@@ -15,13 +15,15 @@ from mooduo.orm import AccessError, Filter
 def test_registro_junta_secoes_de_todos_os_modulos():
     secs = S.load_registry(settings.addons_path, {"mooduo_core", "mooduo_sync", "mooduo_settings"})
     keys = [s.key for s in secs]
-    assert keys[:4] == ["geral", "catalogo", "contatos", "sincronizacao"]
+    assert keys[:5] == ["geral", "site", "catalogo", "contatos", "sincronizacao"]
     assert {"pdv", "restaurante", "servicos", "fiscal", "financeiro"} <= set(keys)
     by = {s.key: s for s in secs}
     assert by["catalogo"].installed and by["sincronizacao"].installed
     assert not by["fiscal"].installed and not by["pdv"].installed   # aparecem como "Em breve"
     defs = S.definitions(secs)
     assert defs["fiscal.ambiente"].options[0][0] == "homologacao"
+    assert "acesso" not in by and by["site"].label == "Site"          # Google mora na seção Site
+    assert defs["acesso.google_client_secret"].section == "site"      # chave antiga mantida: valor salvo não se perde
     assert defs["sync.lote"].scope == "global" and defs["catalogo.compartilhar_padrao"].scope == "company"
     assert all(len(g.settings) <= S.MAX_PER_GROUP for s in secs for g in s.groups)
 
@@ -189,3 +191,17 @@ def test_exigencias_configuradas_valem_nos_cadastros(web):
         assert "salvo" in r.text
     finally:
         web.post("/configuracoes", data={"__keys": ["contatos.exigir_documento", "catalogo.exigir_ncm"]})
+
+
+def test_whatsapp_configuracoes_dentro_do_modulo(web):
+    web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+    geral = web.get("/configuracoes").text
+    assert "servicos.wa_phone_number_id" not in geral          # saiu da tela geral
+    r = web.get("/whatsapp/configuracoes")
+    assert r.status_code == 200
+    assert "servicos.wa_phone_number_id" in r.text and 'action="/whatsapp/configuracoes"' in r.text
+    r = web.post("/whatsapp/configuracoes", data={"__keys": ["servicos.wa_phone_number_id"],
+                                                  "servicos.wa_phone_number_id": "123456"})
+    assert "/whatsapp/configuracoes" in str(r.url) and "123456" in r.text
+    web.post("/whatsapp/configuracoes", data={"__keys": ["servicos.wa_phone_number_id"],
+                                              "servicos.wa_phone_number_id": ""})   # desfaz

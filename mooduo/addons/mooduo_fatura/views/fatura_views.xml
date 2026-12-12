@@ -23,7 +23,9 @@
         </group>
         <notebook>
           <page name="linhas" string="Produtos e serviços">
-            <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="preco_base" row_modal="1">
+            <!-- Linha editada na própria grade, como na fatura: todos os campos do item já são colunas,
+                 então não há janela modal separada para a mesma edição. -->
+            <field name="item_ids" readonly="estado and estado != 'rascunho'" picker="produto_id" picker_preco="preco_base">
               <list>
                 <field name="produto_id"/>
                 <field name="descricao"/>
@@ -33,17 +35,24 @@
                 <field name="subtotal" readonly="1"/>
               </list>
             </field>
-            <group name="totais" class="o-totais">
+            <group name="totais" string="Totais" class="o-totais">
               <group name="totais_a">
                 <field name="subtotal" readonly="1"/>
                 <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"/>
                 <field name="desconto_valor" readonly="1"/>
+                <field name="frete_valor" string="Frete" readonly="1"/>
                 <field name="total" readonly="1"/>
               </group>
             </group>
           </page>
           <page name="outros" string="Outras informações">
             <group name="outros_g">
+              <group name="entrega" string="Entrega (frete cotado pelo CEP)">
+                <field name="frete_transportadora" readonly="1"/>
+                <field name="frete_servico" readonly="1"/>
+                <field name="frete_cep_destino" readonly="1"/>
+                <field name="frete_prazo" readonly="1"/>
+              </group>
               <group name="comissao" string="Comissão do vendedor">
                 <field name="comissao_percentual" readonly="estado and estado != 'rascunho'"/>
                 <field name="comissao_valor" readonly="1"/>
@@ -68,6 +77,7 @@
       <field name="parceiro_id" string="Cliente"/>
       <field name="vendedor_id"/>
       <field name="ref"/>
+      <field name="total" string="Valor" sum="1"/>
       <field name="estado" widget="badge"/>
     </list>
   </view>
@@ -81,7 +91,7 @@
           <field name="data" class="o-k-sub"/>
           <footer>
             <field name="estado" widget="badge"/>
-            <field name="company_id" widget="company_tag"/>
+            <field name="total" string="Valor" class="o-k-valor"/>
           </footer>
         </t>
       </templates>
@@ -840,6 +850,7 @@
             <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
             <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
           </div>
+          <div class="r-assinatura">{{ assinatura }}</div>
         </div>
       </t>
     </report>
@@ -875,6 +886,7 @@
             <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
             <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
           </div>
+          <div class="r-assinatura">{{ assinatura }}</div>
         </div>
       </t>
     </report>

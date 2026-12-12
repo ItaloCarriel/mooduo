@@ -88,7 +88,6 @@ def test_login_invalido_volta_para_o_login_com_aviso_generico(anonimo, login, se
     assert "Usuário ou senha incorretos" in anonimo.get("/login").text
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-WEB-05 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_login_com_caractere_nulo_deve_voltar_ao_login_e_nao_dar_500(anonimo):
     r = anonimo.post("/login", data={"login": "admin\x00", "senha": "x"}, follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == "/login"
@@ -365,7 +364,6 @@ def test_api_produtos_so_aceita_lista(web_qa, corpo):
     assert r.status_code == 422 and "lista de produtos" in r.json()["detail"]
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-WEB-03 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_api_produtos_corpo_que_nao_e_json_nao_deve_dar_500(web_qa):
     r = web_qa.post("/api/produtos", content=b"nao e json", headers={"content-type": "application/json"})
     assert r.status_code < 500
@@ -486,7 +484,6 @@ def test_brl_formata_moeda_brasileira(valor, esperado):
     assert brl(valor) == esperado
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-WEB-04 (docs/qa/BUGS_frete_fiscal_web.md)")
 @pytest.mark.parametrize("valor, esperado", [(D("0.005"), "R$ 0,01"), (D("0.125"), "R$ 0,13"), (D("2.665"), "R$ 2,67")])
 def test_brl_deve_arredondar_meio_para_cima_como_o_calculo_dos_documentos(valor, esperado):
     from mooduo.web.app import brl
@@ -494,7 +491,6 @@ def test_brl_deve_arredondar_meio_para_cima_como_o_calculo_dos_documentos(valor,
     assert brl(valor) == esperado
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-WEB-02 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_brl_de_valor_vazio_nao_deve_mostrar_none_na_tela():
     from mooduo.web.app import brl
 

@@ -11,6 +11,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 
 from mooduo import clock
+from mooduo.addons.mooduo_core.desconto import checar_limite_desconto, desconto_efetivo
 from mooduo.addons.mooduo_pos_base import caixa as _C
 from mooduo.addons.mooduo_pos_base.models import PESO, _desconto_da_linha
 from mooduo.addons.mooduo_settings import sequencia as _seq
@@ -88,10 +89,42 @@ def _limite_desconto(env) -> int:
     return int(get_value(env, "pdv.limite_desconto") or 0)
 
 
-def _checar_desconto(env, percentual: Decimal) -> None:
+def _checar_desconto(env, percentual: Decimal, anterior: Decimal | None = None,
+                     componente: Decimal | None = None) -> None:
+    # Limite pessoal do usuário (cadastro do usuário): trava dura sobre o desconto
+    # efetivo (item + total), mesmo para quem autoriza desconto. O limite da empresa
+    # continua valendo sobre o componente, como antes.
+    checar_limite_desconto(env, percentual, anterior=anterior)
+    percentual = percentual if componente is None else componente
     if percentual > _limite_desconto(env) and not _pode(env, "pode_autorizar_desconto"):
         raise ValueError(
             f"Desconto acima de {_limite_desconto(env)}% precisa de autorização de quem pode autorizar desconto.")
+
+
+def _pct_do_desconto(tipo, percentual, valor, base: Decimal) -> Decimal:
+    """Desconto (% ou R$) convertido para % da base, para comparar com os limites."""
+    if tipo == "percentual":
+        return Decimal(str(percentual or 0))
+    if tipo == "valor" and base > 0:
+        return _dinheiro(valor) * 100 / base
+    return Decimal("0")
+
+
+def _pct_total_da_venda(env, venda, base_extra: Decimal = Decimal("0")) -> Decimal:
+    """Desconto no total da venda em % (para somar ao desconto do item)."""
+    if (venda.desconto_tipo or "nenhum") == "percentual":
+        return Decimal(str(venda.desconto_percentual or 0))
+    if (venda.desconto_tipo or "nenhum") == "valor":
+        itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
+        sub = sum((Decimal(str(i.subtotal)) for i in itens), Decimal("0")) + base_extra
+        return _pct_do_desconto("valor", 0, venda.desconto_valor, sub)
+    return Decimal("0")
+
+
+def _pct_do_item(item) -> Decimal:
+    bruto = (Decimal(str(item.quantidade or 0)) * Decimal(str(item.preco_unitario or 0))).quantize(
+        CENT, ROUND_HALF_UP)
+    return _pct_do_desconto(item.desconto_tipo, item.desconto_percentual, item.desconto_valor, bruto)
 
 
 ESTOQUE_NEGATIVO = ("permitir", "avisar", "bloquear")
@@ -226,10 +259,11 @@ def incluir_item(env, venda_id, produto_id, quantidade, *, origem="digitada", le
     # Venda offline: vale o preço que o cliente pagou no navegador (o cadastro pode ter mudado depois).
     preco = _dinheiro(produto.preco_base if preco_unitario is None else preco_unitario)
     bruto = (qtd * preco).quantize(CENT, ROUND_HALF_UP)
-    if desconto_tipo == "percentual":
-        _checar_desconto(env, Decimal(str(desconto_percentual or 0)))
-    elif desconto_tipo == "valor" and bruto > 0:
-        _checar_desconto(env, _dinheiro(desconto_valor) * 100 / bruto)
+    if desconto_tipo in ("percentual", "valor"):
+        total_pct = _pct_total_da_venda(env, venda, bruto)
+        item_pct = _pct_do_desconto(desconto_tipo, desconto_percentual, desconto_valor, bruto)
+        _checar_desconto(env, desconto_efetivo(item_pct, total_pct),
+                         anterior=desconto_efetivo(0, total_pct), componente=item_pct)
     sequencia = max([i.sequencia for i in env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)]
                     or [0]) + 10
     return env["pos.venda_item"].create({
@@ -268,26 +302,30 @@ def tirar_item(env, item_id) -> None:
 
 def desconto_item(env, item_id, tipo: str, percentual=0, valor=0):
     item = _item_da_venda(env, item_id)
-    if tipo == "percentual":
-        _checar_desconto(env, Decimal(str(percentual or 0)))
-    elif tipo == "valor" and item.quantidade and item.preco_unitario:
-        bruto = (Decimal(str(item.quantidade)) * Decimal(str(item.preco_unitario))).quantize(CENT, ROUND_HALF_UP)
-        if bruto:
-            _checar_desconto(env, _dinheiro(valor) * 100 / bruto)
+    if tipo in ("percentual", "valor"):
+        bruto = (Decimal(str(item.quantidade or 0)) * Decimal(str(item.preco_unitario or 0))).quantize(
+            CENT, ROUND_HALF_UP)
+        venda = env["pos.venda"].browse([item.venda_id])
+        total_pct = _pct_total_da_venda(env, venda)
+        item_pct = _pct_do_desconto(tipo, percentual, valor, bruto)
+        _checar_desconto(env, desconto_efetivo(item_pct, total_pct),
+                         anterior=desconto_efetivo(_pct_do_item(item), total_pct), componente=item_pct)
     item.write({"desconto_tipo": tipo, "desconto_percentual": percentual or 0, "desconto_valor": valor or 0})
     return env["pos.venda_item"].browse([item.id])
 
 
 def desconto_venda(env, venda_id, tipo: str, percentual=0, valor=0):
     venda = _venda_editavel(env, venda_id)
-    if tipo == "percentual":
-        _checar_desconto(env, Decimal(str(percentual or 0)))
-    elif tipo == "valor":
-        # Desconto em R$ no total respeita o mesmo limite do grupo que o desconto em %.
+    if tipo in ("percentual", "valor"):
+        # Desconto em R$ no total respeita o mesmo limite do grupo que o desconto em %,
+        # já somado ao maior desconto de item (efetivo da linha).
         itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
         sub = sum((Decimal(str(i.subtotal)) for i in itens), Decimal("0"))
-        if sub > 0:
-            _checar_desconto(env, _dinheiro(valor) * 100 / sub)
+        maior_item = max([_pct_do_item(i) for i in itens] or [Decimal("0")])
+        novo_total = _pct_do_desconto(tipo, percentual, valor, sub)
+        _checar_desconto(
+            env, desconto_efetivo(maior_item, novo_total),
+            anterior=desconto_efetivo(maior_item, _pct_total_da_venda(env, venda)), componente=novo_total)
     venda.write({"desconto_tipo": tipo, "desconto_percentual": percentual or 0, "desconto_valor": valor or 0})
     return env["pos.venda"].browse([venda.id])
 

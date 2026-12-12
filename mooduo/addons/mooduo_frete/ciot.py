@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
 from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteRest
@@ -47,7 +47,8 @@ def _digitos(v) -> str:
 
 
 def _num(v, casas=2) -> float:
-    return float(Decimal(str(v or 0)).quantize(Decimal(1).scaleb(-casas)))
+    # meio para cima, como o resto do fiscal (dinheiro do NFe/CT-e); o padrão do Decimal é meio para o par
+    return float(Decimal(str(v or 0)).quantize(Decimal(1).scaleb(-casas), rounding=ROUND_HALF_UP))
 
 
 class ClienteAntt:

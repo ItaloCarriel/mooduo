@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}{{ compra.nome }} · Minha conta · Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Minha conta', '/entregas/minha-conta'), (compra.nome, None)]) }}
+    <div class="o-form-buttons">
+      <a class="o-btn o-btn-secondary" href="/entregas/minha-conta#compras">Voltar às minhas compras</a>
+    </div>
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>{{ compra.nome }}</h1></div>
+      <p><strong>{{ compra.status }}</strong>
+        {% if compra.data_fmt %}· {{ compra.data_fmt }}{% endif %}
+        {% if compra.previsao_fmt %}· previsão de entrega {{ compra.previsao_fmt }}{% endif %}
+        {% if compra.rastreio %}· rastreio {{ compra.rastreio }}{% endif %}</p>
+      {% if compra.status_codigo == 'aguardando_fechamento' %}
+      <p><a class="o-btn o-btn-primary" href="/entregas/fechamento/{{ compra.id }}">Finalizar compra</a></p>
+      {% endif %}
+      {% if compra.janela %}<p class="o-muted">Janela de entrega: {{ compra.janela }}</p>{% endif %}
+      {% if compra.retirada %}<p class="o-muted">Retirada na loja{% if compra.entrega_prazo %} · {{ compra.entrega_prazo }}{% endif %}</p>{% endif %}
+
+      <h2>Acompanhamento</h2>
+      <ol>
+        {% for e in compra.linha_do_tempo %}
+        <li>
+          {% if e.estado == 'feito' %}✓{% elif e.estado == 'atual' %}●{% else %}○{% endif %}
+          <strong>{{ e.titulo }}</strong>
+          {% if e.data_fmt %}· {{ e.data_fmt }}{% endif %}
+          {% if e.detalhe %}<span class="o-muted">— {{ e.detalhe }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+
+      <h2>Itens</h2>
+      {% if compra.itens %}
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Item</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Subtotal</th></tr></thead>
+        <tbody>
+          {% for it in compra.itens %}
+          <tr><td>{{ it.descricao }}</td><td class="num">{{ it.quantidade_fmt }}</td>
+              <td class="num">{{ it.preco_fmt }}</td><td class="num">{{ it.subtotal_fmt }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}
+      <p class="o-muted">Este pedido ainda não tem itens.</p>
+      {% endif %}
+
+      <h2>Resumo de valores</h2>
+      <div class="o-grid"><table class="o-grid-table"><tbody>
+        <tr><td>Itens</td><td class="num">{{ compra.subtotal_fmt }}</td></tr>
+        {% if compra.desconto %}<tr><td>Desconto{% if compra.cupom_codigo %} (inclui cupom {{ compra.cupom_codigo }}: − {{ compra.cupom_desconto_fmt }}){% endif %}</td><td class="num">− {{ compra.desconto_fmt }}</td></tr>{% endif %}
+        <tr><td>Entrega{% if compra.entrega_servico %} ({{ compra.entrega_servico }}){% endif %}</td>
+            <td class="num">{% if compra.entrega or compra.entrega_servico %}{{ compra.entrega_fmt }}{% else %}a combinar{% endif %}</td></tr>
+        <tr><td><strong>Total</strong></td><td class="num"><strong>{{ compra.total_fmt }}</strong></td></tr>
+        {% if compra.forma_pagamento %}<tr><td>Forma de pagamento</td><td class="num">{{ compra.forma_pagamento }}</td></tr>{% endif %}
+        {% if compra.entrega_prazo %}<tr><td>Prazo estimado</td><td>{{ compra.entrega_prazo }}</td></tr>{% endif %}
+      </tbody></table></div>
+
+      {% if compra.faturas %}
+      <h2>Pagamento</h2>
+      {% for f in compra.faturas %}
+      <p><strong>{{ f.nome }}</strong> · {{ f.total_fmt }}</p>
+      {% if f.parcelas %}
+      <div class="o-grid"><table class="o-grid-table">
+        <thead><tr><th>Parcela</th><th>Vencimento</th><th class="num">Valor</th><th>Situação</th></tr></thead>
+        <tbody>
+          {% for p in f.parcelas %}
+          <tr><td>{{ p.numero }}</td><td>{{ p.vencimento_fmt }}</td>
+              <td class="num">{{ p.valor_fmt }}</td><td>{{ p.estado }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table></div>
+      {% endif %}
+      {% endfor %}
+      {% endif %}
+
+      <h2>Avaliação</h2>
+      {% if compra.avaliacao %}
+      <p>Sua nota: <strong>{{ compra.avaliacao.nota }}/5</strong>
+        {% if compra.avaliacao.comentario %}· {{ compra.avaliacao.comentario }}{% endif %}</p>
+      {% elif compra.pode_avaliar %}
+      <form method="post" action="/entregas/minha-conta/compras/{{ compra.id }}/avaliar">
+        <p>
+          {% for nota in [5, 4, 3, 2, 1] %}
+          <label><input type="radio" name="nota" value="{{ nota }}" required> {{ nota }}</label>
+          {% endfor %}
+          <span class="o-muted">(5 é ótimo)</span>
+        </p>
+        <p><input class="o-input" name="comentario" placeholder="Como foi a compra? (opcional)"></p>
+        <p><button type="submit" class="o-btn o-btn-primary">Enviar avaliação</button></p>
+      </form>
+      {% else %}
+      <p class="o-muted">A avaliação abre depois que a entrega for concluída.</p>
+      {% endif %}
+
+      {% if compra.itens and (compra.status_codigo == 'entregue') %}
+      <h3>Avaliar os itens</h3>
+      {% for it in compra.itens %}
+      <div class="o-kanban-record">
+        <span class="o-k-title">{{ it.descricao }}</span>
+        {% if it.avaliacao %}
+        <p>Sua nota: <strong>{{ it.avaliacao.nota }}/5</strong>
+          {% if it.avaliacao.comentario %}· {{ it.avaliacao.comentario }}{% endif %}</p>
+        {% elif it.pode_avaliar %}
+        <form method="post" action="/entregas/minha-conta/compras/{{ compra.id }}/itens/{{ it.id }}/avaliar">
+          <p>
+            {% for nota in [5, 4, 3, 2, 1] %}
+            <label><input type="radio" name="nota" value="{{ nota }}" required> {{ nota }}</label>
+            {% endfor %}
+            <span class="o-muted">(5 é ótimo)</span>
+          </p>
+          <p><input class="o-input" name="comentario" placeholder="O que achou deste item? (opcional)"></p>
+          <p><button type="submit" class="o-btn o-btn-secondary">Avaliar item</button></p>
+        </form>
+        {% endif %}
+      </div>
+      {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

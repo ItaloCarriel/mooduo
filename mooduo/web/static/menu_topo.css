@@ -12,15 +12,6 @@ body.o-home .o-systray { background: transparent; }
    --mooduo-bg já é a cor escura no tema escuro (data-theme e prefers-color-scheme), então não vira caixa. */
 body.o-home .o-navbar { transition: background-color .2s ease, border-color .2s ease; }
 body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-color: var(--hairline, var(--mooduo-border)); }
-@supports (background: color-mix(in srgb, red 50%, transparent)) {
-  body.o-home.is-scrolled .o-navbar { background: color-mix(in srgb, var(--mooduo-bg) 88%, transparent); }
-}
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) and (background: color-mix(in srgb, red 50%, transparent)) {
-  body.o-home.is-scrolled .o-navbar {
-    background: color-mix(in srgb, var(--mooduo-bg) 72%, transparent);
-    -webkit-backdrop-filter: saturate(180%) blur(12px); backdrop-filter: saturate(180%) blur(12px);
-  }
-}
 
 /* Itens que foram para o "Mais" (só na barra larga; na gaveta aparecem todos). */
 @media (min-width: 901px) {
@@ -54,7 +45,7 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
 /* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
 .o-sync-ponto { display: none; }
 @media (max-width: 700px) {
-  .o-sync-ponto { display: inline-grid; place-items: center; width: 32px; height: 40px; }
+  .o-sync-ponto { display: inline-grid; place-items: center; width: 44px; height: 44px; }
   .o-sync-ponto::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
   .o-sync-ponto:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; border-radius: 4px; }
   .o-sync-ponto-ok { color: var(--mooduo-success); }
@@ -63,8 +54,9 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
   .o-sync-ponto-error { color: var(--mooduo-danger); }
 }
 
-/* Avatar do usuário na barra: quadrado com canto de 4 px, o padrão (antes saía arredondado em 12 px). */
+/* Avatar do usuário na barra: redondo, como o campo de foto do cadastro (pedido do usuário). */
 .o-navbar .o-avatar { border-radius: 4px; }
+.o-navbar .o-avatar.o-avatar-round { border-radius: 50%; }
 
 /* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
 .o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }

@@ -42,7 +42,6 @@ def test_num_deve_arredondar_para_duas_casas(entrada, esperado):
     assert C._num(entrada) == esperado
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-FRETE-01 (docs/qa/BUGS_frete_fiscal_web.md)")
 @pytest.mark.parametrize("entrada, esperado", [(D("1.005"), 1.01), (D("0.125"), 0.13), (D("2.665"), 2.67)])
 def test_num_deve_arredondar_meio_para_cima_como_o_resto_do_fiscal(entrada, esperado):
     # o resto do emissor usa ROUND_HALF_UP; _num usa o arredondamento padrão do Decimal (meio para o par)

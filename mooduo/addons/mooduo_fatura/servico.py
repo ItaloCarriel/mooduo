@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter, Model
 
+from ..mooduo_core.desconto import checar_limite_desconto
 from ..mooduo_financeiro import regras_contabeis as regras
 from ..mooduo_financeiro.custo import custo_medio
 from .models import CarrinhoItem, ItemCompra, ItemVenda, Linha, Movimento, Parcela, PedidoCompra, PedidoVenda
@@ -683,6 +684,9 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     else:
         conta_dif, aplicado = None, valor
     dif = valor - aplicado                                  # > 0 acréscimo (juros); < 0 desconto
+    if dif < 0 and acao_da_linha(mov.tipo, ln) == "receber" and residual > 0:
+        # Baixa a receber por menos é desconto concedido: respeita o limite do usuário.
+        checar_limite_desconto(env, -dif * Decimal("100") / residual)
     dia = env["fin.diario"].browse([diario_id]) if diario_id else None
     if not dia or dia.tipo not in ("banco", "caixa"):
         raise FaturaErro("Escolha o diário de banco ou caixa.")
@@ -1344,8 +1348,19 @@ def faturar_venda(env, pedido):
     aid = _analitica_do_pedido(env, pedido, itens)
     linhas = []
     total = ZERO
+    # Cupom do fechamento: entra como desconto efetivo adicional das linhas
+    # (percentual equivalente sobre a base já descontada), para o total da
+    # fatura bater com o total do pedido sem linha negativa.
+    cupom_valor = _d(getattr(pedido, "cupom_desconto_valor", None))
+    base_liquida = sum((_subtotal(it.quantidade, it.preco_unitario,
+                                   _desconto_efetivo(it.desconto, pedido.desconto_percentual))
+                        for it in itens), ZERO)
+    cupom_pct = (min(cupom_valor, base_liquida) / base_liquida * Decimal("100")
+                 if cupom_valor > 0 and base_liquida > 0 else ZERO)
     for it in itens:
         desc = _desconto_efetivo(it.desconto, pedido.desconto_percentual)
+        if cupom_pct > 0:
+            desc = _desconto_efetivo(desc, cupom_pct)
         sub = _subtotal(it.quantidade, it.preco_unitario, desc)
         total += sub
         linhas.append({
@@ -1354,6 +1369,18 @@ def faturar_venda(env, pedido):
             "preco_unitario": it.preco_unitario, "desconto": desc, "venda_item_id": it.id,
             "analitica_id": it.analitica_id or aid,
         })
+    frete = _d(getattr(pedido, "frete_valor", None))
+    if frete > 0:
+        # O frete escolhido compõe a compra: linha própria na fatura, para o total bater com o pedido.
+        rotulo = "Frete"
+        if getattr(pedido, "frete_servico", None):
+            rotulo = f"Frete — {pedido.frete_servico}"
+        linhas.append({
+            "sequencia": 900, "tipo_linha": "produto", "produto_id": None, "conta_id": None,
+            "nome": rotulo, "quantidade": 1, "preco_unitario": frete, "desconto": 0,
+            "venda_item_id": None, "analitica_id": aid,
+        })
+        total += frete
     mov = env["fin.movimento"].create({
         "tipo": "venda", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
         "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
@@ -1689,6 +1716,12 @@ def _linha_vals(model, vals, rec):
     desconto = _d(vals.get("desconto", rec.desconto if rec else 0))
     if desconto > 100:
         raise FaturaErro("O desconto fica entre 0 e 100%.")
+    # Limite de desconto do usuário: vale ao aplicar/aumentar na linha manual da fatura de venda.
+    # Linha copiada do pedido/devolução (desconto já existia) e fatura de compra (desconto recebido) não travam.
+    copia = any(vals.get(c) or (rec and getattr(rec, c, None))
+                for c in ("venda_item_id", "compra_item_id", "linha_origem_id"))
+    if "desconto" in vals and not copia and (not mov or mov.tipo != "compra"):
+        checar_limite_desconto(model.env, desconto, anterior=_d(rec.desconto) if rec else ZERO)
     # dados comerciais e saldo da linha (a tela mostra código, subtotal, desconto e total)
     prod_id = vals.get("produto_id") or (rec.produto_id if rec else None)
     if prod_id and (vals.get("produto_id") or not (rec and rec.codigo)):
@@ -1716,6 +1749,21 @@ def _pedido_vals(model, vals, rec):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
     if rec is None and not vals.get("data"):
         vals["data"] = _hoje(model.env)
+    # Limite de desconto do usuário no desconto do pedido de venda, já somado ao desconto
+    # dos itens (efetivo da linha). Só trava ao aplicar/aumentar; desconto antigo fica.
+    if model._name == "venda.pedido" and "desconto_percentual" in vals:
+        novo = _d(vals.get("desconto_percentual"))
+        antigo = _d(rec.desconto_percentual) if rec else ZERO
+        desc_itens = [ZERO]
+        if rec:
+            desc_itens += [_d(it.desconto) for it in
+                           model.env["venda.item"].search(Filter.eq("pedido_id", rec.id), limit=5000)]
+        for cmd in vals.get("item_ids") or []:
+            if isinstance(cmd, (list, tuple)) and len(cmd) >= 2 and isinstance(cmd[-1], dict):
+                desc_itens.append(_d(cmd[-1].get("desconto")))
+        checar_limite_desconto(
+            model.env, max(_desconto_efetivo(d, novo) for d in desc_itens),
+            anterior=max(_desconto_efetivo(d, antigo) for d in desc_itens))
     return vals
 
 
@@ -1737,6 +1785,12 @@ def _item_pedido_vals(model, vals, rec):
         raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
     if ped and _tem_fatura(model.env, ped):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
+    # Limite de desconto do usuário no item do pedido de venda (efetivo: item + pedido).
+    if model._name == "venda.item" and ped and "desconto" in vals:
+        cabecalho = _d(ped.desconto_percentual)
+        checar_limite_desconto(
+            model.env, _desconto_efetivo(vals.get("desconto"), cabecalho),
+            anterior=_desconto_efetivo(rec.desconto if rec else 0, cabecalho))
     return vals
 
 

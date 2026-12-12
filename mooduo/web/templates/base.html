@@ -30,7 +30,7 @@
     function aplicar() { if (marcar() && document.querySelector("[data-control-panel] .o-switch-view")) location.reload(); }
     marcar();
     document.addEventListener("DOMContentLoaded", function () {
-      if (mq.matches && document.querySelector("[data-control-panel] .o-switch-view .o-btn-icon.active[title=Lista]")) location.reload();
+      if (mq.matches && document.querySelector("[data-control-panel]:not([data-lista-celular]) .o-switch-view .o-btn-icon.active[title=Lista]")) location.reload();
     });
     (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(aplicar);
   })();
@@ -113,7 +113,7 @@
     </details>
     {% endif %}
     <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
-      <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
+      <span class="o-sync-dot" aria-hidden="true"></span>
       <span class="sync-text">{{ sync.title }}</span>
     </a>
 
@@ -171,10 +171,10 @@
     </details>
 
     <details class="o-dropdown o-user" data-dropdown>
-      <summary aria-label="Conta de {{ ctx.user.nome }}"><span class="o-avatar">{{ ctx.user.nome|initials }}</span></summary>
+      <summary aria-label="Conta de {{ ctx.user.nome }}">{% if ctx.user.tem_foto %}<img class="o-avatar o-avatar-img o-avatar-round" src="/imagem/core.user/{{ ctx.user.id }}/foto" alt="">{% else %}<span class="o-avatar o-avatar-round">{{ ctx.user.nome|initials }}</span>{% endif %}</summary>
       <div class="o-dropdown-menu o-dropdown-end" role="menu">
         <div class="o-user-card">
-          <span class="o-avatar o-avatar-lg">{{ ctx.user.nome|initials }}</span>
+          {% if ctx.user.tem_foto %}<img class="o-avatar o-avatar-lg o-avatar-img o-avatar-round" src="/imagem/core.user/{{ ctx.user.id }}/foto" alt="">{% else %}<span class="o-avatar o-avatar-lg o-avatar-round">{{ ctx.user.nome|initials }}</span>{% endif %}
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
         <div class="o-user-cel" id="o-user-cel">

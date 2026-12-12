@@ -1,0 +1,37 @@
+sections:
+  - key: entregas
+    label: Entregas
+    icon: frete
+    order: 80
+    groups:
+      - key: entregas_simulacao
+        label: Simulação de frete
+        settings:
+          - key: entregas.peso_padrao_kg
+            label: Peso padrão do pacote (kg)
+            help: Peso usado na simulação de frete do pedido quando o operador não informa outro.
+            type: str
+            scope: company
+            default: "1"
+            max_length: 10
+          - key: entregas.comprimento_padrao_cm
+            label: Comprimento padrão do pacote (cm)
+            help: Dimensão usada na simulação de frete do pedido quando o operador não informa outra.
+            type: str
+            scope: company
+            default: "20"
+            max_length: 10
+          - key: entregas.largura_padrao_cm
+            label: Largura padrão do pacote (cm)
+            help: Dimensão usada na simulação de frete do pedido quando o operador não informa outra.
+            type: str
+            scope: company
+            default: "15"
+            max_length: 10
+          - key: entregas.altura_padrao_cm
+            label: Altura padrão do pacote (cm)
+            help: Dimensão usada na simulação de frete do pedido quando o operador não informa outra.
+            type: str
+            scope: company
+            default: "10"
+            max_length: 10

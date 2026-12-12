@@ -34,7 +34,7 @@ def test_systray_continua_com_fundo_nas_outras_telas():
 
 
 def test_chip_de_sincronizacao_mantem_a_cor_de_estado():
-    assert re.search(r"background:\s*var\(--mooduo-success-soft\)", _regra(MOODUO, ".o-sync-ok"))
+    assert re.search(r"color:\s*var\(--mooduo-success\)", _regra(MOODUO, ".o-sync-ok"))  # sem pílula: só a cor do texto
 
 
 @pytest.fixture()

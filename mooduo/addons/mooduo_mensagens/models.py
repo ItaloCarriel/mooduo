@@ -296,3 +296,6 @@ class Atividade(_Empresa):
 
 
 from . import ganchos  # noqa: E402,F401  — métodos de mixin nos modelos com _mensagens (env_open_hooks)
+
+# O campo ``portal`` do core.user (usuário do portal, chat externo) é ligado em ganchos.py: este arquivo pode
+# carregar antes do núcleo registrar o core.user.

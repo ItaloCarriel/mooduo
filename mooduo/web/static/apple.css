@@ -18,13 +18,6 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 /* ---------------------------------------------------------------- Materiais translúcidos (navbar e barra de controle) */
 .o-navbar { background: var(--mooduo-surface); border-bottom-color: var(--hairline); }
 .o-control-panel { background: var(--mooduo-surface); border-bottom-color: var(--hairline); }
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .o-navbar, .o-control-panel {
-    background: var(--material-bg);
-    -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter);
-  }
-  body.o-home .o-navbar { -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
 /* Menus e painéis que nascem dentro de uma barra com blur ficam opacos: o blur de dentro não enxerga a página */
 .o-menu-drop .o-dropdown-menu, .o-dropdown-menu, .o-search-panel, .o-rel-menu {
   background: var(--surface-raised); border-color: var(--hairline); border-radius: 8px; box-shadow: var(--mooduo-shadow-pop);
@@ -33,11 +26,8 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-menu-drop .o-dropdown-menu a { border-radius: 4px; padding: 7px 12px; }
 .o-menu-drop[open] > summary { border-radius: 4px 4px 0 0; box-shadow: none; background: var(--mooduo-bg); }
 .o-dropdown-item { border-radius: var(--radius-s); }
-.o-dropdown[open] > .o-dropdown-menu, .o-search-panel:not([hidden]) { animation: ap-pop var(--dur-fade) var(--ease-emphasized); transform-origin: top left; }
-.o-dropdown-menu.o-dropdown-end { transform-origin: top right; }
 .o-rel-menu { border-radius: var(--radius-m); padding: 6px; }
 .o-rel-item, .o-rel-action { border-radius: var(--radius-s); }
-@keyframes ap-pop { from { opacity: 0; transform: scale(.97) translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- Botões: canto de 4 px (modelo Odoo), toque a 0.97 */
 .o-btn { border-radius: 4px; height: 34px; padding: 0 16px; transition: transform var(--dur-tap) var(--ease-standard); }
@@ -45,11 +35,7 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 .o-btn-primary { box-shadow: none; }
 .o-btn-secondary { background: var(--mooduo-surface); border-color: var(--mooduo-border-strong); }
 .o-btn-link { border-radius: var(--radius-s); }
-.o-btn:active:not([disabled]):not(.is-loading), .o-btn-icon:active:not(.disabled),
-.o-menu-toggle:active, .o-search-toggle:active, .o-busca-x:active { transform: scale(var(--press-scale)); }
 .o-btn-icon, .o-menu-toggle, .o-search-toggle, .o-busca-x { border-radius: 4px; transition: transform var(--dur-tap) var(--ease-standard); }
-.o-sync { transition: transform var(--dur-tap) var(--ease-standard); }
-.o-sync:active { transform: scale(var(--press-scale)); }
 .o-switch-view { border-radius: 4px; padding: 3px; background: var(--mooduo-bg); border-color: transparent; }
 .o-switch-view .o-btn-icon { border-radius: 4px; width: 32px; }
 .o-switch-view .o-btn-icon.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
@@ -58,7 +44,7 @@ h1, h2, h3 { letter-spacing: var(--ls-large); }
 /* ---------------------------------------------------------------- Campos: foco com anel suave */
 .o-search-input { border-radius: 4px; background: var(--mooduo-surface); border: 1px solid color-mix(in srgb, var(--mooduo-border-strong) 45%, var(--mooduo-border)); padding-inline: 4px; }
 .o-search-input:focus-within { border-color: var(--mooduo-primary); background: var(--mooduo-surface); box-shadow: none; }
-.o-facet { border-radius: var(--radius-pill); overflow: hidden; }
+.o-facet { border-radius: 4px; overflow: hidden; }
 .o-busca-search input, .o-login-form input, .o-setting-control input:not([type=checkbox]), .o-setting-control select,
 .o-preco input, .o-search-period select, .o-search-period input { border-radius: 4px; }
 .o-busca-search input:focus, .o-login-form input:focus, .o-setting-control input:focus, .o-setting-control select:focus,
@@ -81,42 +67,27 @@ select, input, textarea { accent-color: var(--mooduo-primary); }
 }
 .o-kanban-record { border-radius: 8px; border-color: var(--hairline); transition: border-color var(--dur-tap) var(--ease-standard); }
 a.o-kanban-record:hover { transform: none; box-shadow: none; border-color: var(--mooduo-primary); }
-a.o-kanban-record:active { transform: scale(var(--press-scale)); }
 .o-alert, .o-sync-banner, .o-collapsible { border-radius: var(--radius-l); }
-.o-badge, .o-tag, .o-count, .o-sync, .o-company-more { border-radius: var(--radius-pill); }
+.o-tag, .o-count { border-radius: 4px; }
 .o-list-group .o-group-header th:first-child { border-top-left-radius: 0; }
 
-/* Início: ícones de app com mola e toque */
-.o-app .o-app-icon { transition: transform var(--dur-fade) var(--ease-spring); }
-.o-app:hover .o-app-icon, .o-app:focus-visible .o-app-icon { transform: translateY(-3px) scale(1.04); }
-.o-app:active .o-app-icon { transform: scale(var(--press-scale)); transition-duration: var(--dur-tap); }
-.o-app:focus-visible { outline: 0; }
-.o-app:focus-visible .o-app-icon { filter: drop-shadow(0 0 0 transparent) drop-shadow(0 0 6px color-mix(in srgb, var(--mooduo-focus) 60%, transparent)); }
+/* Inicio: icones sobrios, sem lift/scale */
+.o-app:focus-visible { outline: 2px solid var(--mooduo-focus); outline-offset: 2px; }
 
-/* ---------------------------------------------------------------- Abas (notebook) como controle segmentado */
-.o-notebook-headers { display: inline-flex; max-width: 100%; overflow-x: auto; gap: 2px; padding: 3px; border-bottom: 0; background: var(--mooduo-bg); border-radius: 4px; scrollbar-width: none; }
+/* ---------------------------------------------------------------- Abas (notebook) sobrias */
+.o-notebook-headers { display: flex; max-width: 100%; overflow-x: auto; gap: 4px; padding: 0; border-bottom: 1px solid var(--mooduo-border); background: transparent; border-radius: 0; scrollbar-width: none; }
 .o-notebook-headers::-webkit-scrollbar { display: none; }
-.o-notebook-headers button { border: 0; margin: 0; border-radius: 4px; padding: 6px 16px; white-space: nowrap; transition: transform var(--dur-tap) var(--ease-standard); }
-.o-notebook-headers button:hover { background: transparent; }
-.o-notebook-headers button:active { transform: scale(var(--press-scale)); }
-.o-notebook-headers button.active { background: var(--surface-raised); color: var(--mooduo-primary); box-shadow: var(--mooduo-shadow-sm); }
-.o-notebook-page:not([hidden]) { animation: ap-fade var(--dur-fade) var(--ease-standard); }
+.o-notebook-headers button { border: 0; border-bottom: 2px solid transparent; margin: 0 0 -1px; border-radius: 0; padding: 10px 14px; min-height: 44px; white-space: nowrap; background: transparent; color: var(--mooduo-text-muted); }
+.o-notebook-headers button:hover { background: transparent; color: var(--mooduo-text); }
+.o-notebook-headers button.active { background: transparent; color: var(--mooduo-text); font-weight: 600; border-bottom-color: var(--mooduo-primary); box-shadow: none; }
 .o-settings-tabs a { border-radius: var(--radius-m); }
 .o-stage:first-child { border-radius: var(--radius-m) 0 0 var(--radius-m); }
 .o-stage:last-child { border-radius: 0 var(--radius-m) var(--radius-m) 0; }
-@keyframes ap-fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------------------------------------------------------------- Modais / sheets: sobem com escala e fade (350ms, mola) */
 dialog.o-modal {
   border-radius: 8px; border: 1px solid var(--material-edge); box-shadow: var(--mooduo-shadow-pop);
   background: var(--mooduo-surface);
-}
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  dialog.o-modal { background: var(--material-bg-sheet); -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter); }
-  /* janelas grandes têm tabela por dentro: material quase opaco, para o texto não "vazar" */
-  dialog.o-modal.o-busca, dialog.o-modal.o-export, dialog.o-modal.o-rel-embed, dialog.o-modal.o-modal-wide, dialog.o-modal.o-filtro {
-    background: color-mix(in srgb, var(--mooduo-surface) 95%, transparent);
-  }
 }
 dialog.o-modal.o-busca { background-color: color-mix(in srgb, var(--mooduo-surface) 95%, transparent); }
 .o-modal footer { background: color-mix(in srgb, var(--mooduo-bg) 70%, transparent); border-top-color: var(--hairline); }
@@ -124,12 +95,8 @@ dialog.o-modal.o-busca { background-color: color-mix(in srgb, var(--mooduo-surfa
 .o-modal h2, .o-busca-head h2 { font-size: var(--fs-title-3); }
 .o-modal.o-busca > header.o-busca-head, .o-modal > header, .o-busca-bar { border-bottom-color: var(--hairline); }
 .o-busca-table thead th { background: var(--surface-sunken); }
-dialog.o-modal[open] { opacity: 1; transform: none; transition: opacity var(--dur-sheet) var(--ease-emphasized), transform var(--dur-sheet) var(--ease-spring); }
+dialog.o-modal[open] { opacity: 1; }
 dialog.o-modal[open]::backdrop { opacity: 1; transition: opacity var(--dur-sheet) var(--ease-emphasized); }
-@starting-style {
-  dialog.o-modal[open] { opacity: 0; transform: translateY(24px) scale(.96); }
-  dialog.o-modal[open]::backdrop { opacity: 0; }
-}
 dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 
 /* ---------------------------------------------------------------- Toasts: entram do topo com mola */
@@ -137,15 +104,11 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 .toast {
   pointer-events: auto; border-radius: var(--radius-l); border: 1px solid var(--material-edge); background: var(--mooduo-surface);
   box-shadow: var(--mooduo-shadow-pop); padding: 12px 12px 12px 14px;
-  animation: ap-toast-in var(--dur-sheet) var(--ease-spring) backwards;
-  transition: opacity var(--dur-fade) var(--ease-standard), transform var(--dur-fade) var(--ease-standard);
-}
-@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  .toast { background: var(--material-bg-sheet); -webkit-backdrop-filter: var(--material-filter); backdrop-filter: var(--material-filter); }
+  transition: opacity var(--dur-fade) var(--ease-standard);
 }
 .toast, .toast-info, .toast-error { border-left-width: 1px; }
 .toast .toast-icon { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
-.toast.hide { opacity: 0; transform: translateY(-12px) scale(.96); }
+.toast.hide { opacity: 0; }
 .toast-close { border-radius: 50%; width: 22px; height: 22px; }
 @keyframes ap-toast-in { from { opacity: 0; transform: translateY(-24px) scale(.94); } to { opacity: 1; transform: none; } }
 
@@ -155,19 +118,11 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 ::view-transition-group(mo-navbar) { animation-duration: 0s; }
 .o-loading-bar { border-radius: var(--radius-pill); }
 
-/* ---------------------------------------------------------------- Squircle: curva contínua onde o navegador suporta (border-radius segue como reserva) */
-@supports (corner-shape: squircle) {
-  dialog.o-modal, .o-form-sheet, .o-setting-group, .o-login-card, .o-kanban-record, .toast, .o-dropdown-menu,
-  .o-search-panel, .o-rel-menu, .o-alert, .o-sync-banner, .o-collapsible, .o-btn-icon, .o-menu-toggle { corner-shape: squircle; }
-}
 
 /* ---------------------------------------------------------------- Modo escuro: o que estava fixo em cor clara */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) body.o-home::before {
-    background:
-      radial-gradient(1100px 620px at 8% -8%, color-mix(in srgb, var(--mooduo-primary) 16%, transparent), transparent 62%),
-      radial-gradient(900px 600px at 102% 6%, color-mix(in srgb, var(--mooduo-secondary) 14%, transparent), transparent 60%),
-      linear-gradient(180deg, #17181B 0%, var(--mooduo-bg) 100%);
+    background: var(--mooduo-bg);
   }
   :root:not([data-theme="light"]) body.o-login-page::before { opacity: .8; }
   :root:not([data-theme="light"]) body.o-home .o-company > summary:hover, :root:not([data-theme="light"]) body.o-home .o-user > summary:hover,
@@ -185,10 +140,7 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
   :root:not([data-theme="light"]) .o-fav-star { color: #F2C14E; }
 }
 :root[data-theme="dark"] body.o-home::before {
-  background:
-    radial-gradient(1100px 620px at 8% -8%, color-mix(in srgb, var(--mooduo-primary) 16%, transparent), transparent 62%),
-    radial-gradient(900px 600px at 102% 6%, color-mix(in srgb, var(--mooduo-secondary) 14%, transparent), transparent 60%),
-    linear-gradient(180deg, #17181B 0%, var(--mooduo-bg) 100%);
+  background: var(--mooduo-bg);
 }
 :root[data-theme="dark"] .o-caption { text-shadow: none; }
 :root[data-theme="dark"] .o-code, :root[data-theme="dark"] .o-xml-body, :root[data-theme="dark"] .o-py-editor { background: var(--surface-sunken); }
@@ -199,7 +151,7 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
-  .o-sync-syncing .o-sync-ico .o-icon, .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
+  .spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
 }
 
 /* ---------------------------------------------------------------- Menu do avatar: escolha rápida de tema */
@@ -207,7 +159,6 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 .o-theme-menu-label { font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); font-weight: 500; }
 .o-theme-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 4px; background: var(--mooduo-bg); }
 .o-theme-seg button { border: 0; background: none; cursor: pointer; padding: 4px 12px; border-radius: 4px; font-size: var(--o-fs-sm); font-weight: 500; color: var(--mooduo-text-muted); transition: transform var(--dur-tap) var(--ease-standard); }
-.o-theme-seg button:active { transform: scale(var(--press-scale)); }
 .o-theme-seg button[aria-pressed="true"] { background: var(--surface-raised); color: var(--mooduo-primary); font-weight: 600; box-shadow: var(--mooduo-shadow-sm); }
 
 /* ---------------------------------------------------------------- Selects: um só visual em todo o sistema
@@ -244,6 +195,5 @@ select option { background: var(--mooduo-surface); color: var(--mooduo-text); }
 .o-search-period .o-btn { border-radius: var(--radius-s); }
 button.o-search-opt { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; border-radius: var(--radius-s); }
 button.o-search-opt:hover { background: var(--mooduo-primary-tint); }
-button.o-search-opt:active { transform: scale(var(--press-scale)); }
 .o-fav-form input[type="text"] { border-radius: 4px; }
 .o-fav-form input[type="text"]:focus { outline: 0; border-color: var(--mooduo-primary); box-shadow: var(--focus-ring); }

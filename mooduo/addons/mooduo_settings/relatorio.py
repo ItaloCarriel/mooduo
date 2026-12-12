@@ -4,6 +4,13 @@ Uma visão ``type="report"`` descreve o corpo (como o QWeb do Odoo chama
 ``web.external_layout``). O cabeçalho, as cores e o rodapé vêm da empresa
 ativa — Configurações › Layout de documentos. Filial sem escolha própria
 usa o da matriz.
+
+Quem monta o modelo também pode usar ``{{ assinatura }}`` no corpo: é a
+assinatura (HTML) do usuário que gera o relatório, definida na aba
+Assinatura do cadastro do usuário. ``{{ assinatura_texto }}`` traz a mesma
+assinatura em texto puro. Sem assinatura definida, as variáveis ficam
+vazias e um bloco ``<div class="r-assinatura">{{ assinatura }}</div>``
+simplesmente não aparece.
 """
 
 from __future__ import annotations
@@ -275,9 +282,42 @@ def _corpo_elementos(root):
             yield el
 
 
+_VAR_ASSINATURA = re.compile(r"\{\{\s*(assinatura(?:_texto)?)\s*\}\}")
+
+
+def assinatura_usuario(env) -> str:
+    """Assinatura (HTML) do usuário que gera o relatório; vazia se ele não definiu."""
+    try:
+        if env.user_id:
+            linha = env.conn.execute(
+                "SELECT assinatura FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+            return (linha[0] or "").strip() if linha else ""
+    except Exception:  # noqa: BLE001 — relatório não pode quebrar por falta da assinatura
+        return ""
+    return ""
+
+
+def assinatura_usuario_texto(env) -> str:
+    """A assinatura do usuário em texto puro, para onde HTML não cabe."""
+    texto = re.sub(r"(?is)<(script|style).*?</\1>", "", assinatura_usuario(env))
+    texto = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</h\d>|</li>|</tr>", "\n", texto)
+    texto = re.sub(r'(?i)<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"\2 (\1)", texto)
+    texto = re.sub(r"<[^>]+>", "", texto)
+    texto = html.unescape(texto)
+    return re.sub(r"\n{3,}", "\n\n",
+                  "\n".join(linha.strip() for linha in texto.splitlines())).strip()
+
+
+def contexto_relatorio(env) -> dict:
+    """Variáveis de contexto disponíveis para quem monta um modelo de relatório."""
+    return {"assinatura": assinatura_usuario(env),
+            "assinatura_texto": assinatura_usuario_texto(env)}
+
+
 def render_corpo(env, model: str, rec, root) -> str:
     cls = registry.get(model)
-    return "".join(_el(el, rec, env, cls) for el in _corpo_elementos(root))
+    contexto = contexto_relatorio(env)
+    return "".join(_el(el, rec, env, cls, contexto) for el in _corpo_elementos(root))
 
 
 def conteudo_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> dict:
@@ -319,25 +359,30 @@ def pdf_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> tupl
     return HTML(string=pagina).write_pdf(), nome_arquivo_pdf(rec)
 
 
-def _el(el, rec, env, cls) -> str:
+def _el(el, rec, env, cls, contexto: dict | None = None) -> str:
+    contexto = contexto or {}
     if el.tag is ET.Comment:
         return ""
-    if el.tag == "p" and _paragrafo_vazio(el, rec, cls):
+    if el.tag == "p" and _paragrafo_vazio(el, rec, cls, contexto):
         return ""
     if el.tag == "field":
-        return _campo(el, rec, env, cls)
+        return _campo(el, rec, env, cls, contexto)
     if el.tag == "t":
-        return _miolo(el, rec, env, cls)
+        return _miolo(el, rec, env, cls, contexto)
     if el.tag in ("br", "hr"):
         return f"<{el.tag}>"
-    return f"<{el.tag}{_attrs(el)}>{_miolo(el, rec, env, cls)}</{el.tag}>"
+    miolo = _miolo(el, rec, env, cls, contexto)
+    if "r-assinatura" in (el.get("class") or "").split() and not miolo.strip():
+        return ""  # sem assinatura definida, o bloco não aparece no documento
+    return f"<{el.tag}{_attrs(el)}>{miolo}</{el.tag}>"
 
 
-def _paragrafo_vazio(el, rec, cls) -> bool:
+def _paragrafo_vazio(el, rec, cls, contexto: dict | None = None) -> bool:
     """Um parágrafo some quando todos os campos dele estão vazios (ex.: vendedor em branco)."""
     campos = [c for c in el.iter("field") if c is not el]
     if not campos:
-        return False
+        texto = "".join(el.itertext())
+        return bool(_VAR_ASSINATURA.search(texto)) and not (contexto or {}).get("assinatura")
     for campo in campos:
         fld = cls._fields.get(campo.get("name") or "")
         if fld is None or isinstance(fld, F.One2many):
@@ -347,11 +392,27 @@ def _paragrafo_vazio(el, rec, cls) -> bool:
     return True
 
 
-def _miolo(el, rec, env, cls) -> str:
-    partes = [html.escape(el.text or "")]
+def _texto(texto: str | None, contexto: dict) -> str:
+    """Texto do modelo escapado, com ``{{ assinatura }}`` (HTML) e
+    ``{{ assinatura_texto }}`` (texto puro) do usuário que gera o relatório."""
+    partes, pos = [], 0
+    for m in _VAR_ASSINATURA.finditer(texto or ""):
+        partes.append(html.escape((texto or "")[pos:m.start()]))
+        if m.group(1) == "assinatura":
+            partes.append(contexto.get("assinatura") or "")
+        else:
+            partes.append(html.escape(contexto.get("assinatura_texto") or "").replace("\n", "<br>"))
+        pos = m.end()
+    partes.append(html.escape((texto or "")[pos:]))
+    return "".join(partes)
+
+
+def _miolo(el, rec, env, cls, contexto: dict | None = None) -> str:
+    contexto = contexto or {}
+    partes = [_texto(el.text, contexto)]
     for filho in el:
-        partes.append(_el(filho, rec, env, cls))
-        partes.append(html.escape(filho.tail or ""))
+        partes.append(_el(filho, rec, env, cls, contexto))
+        partes.append(_texto(filho.tail, contexto))
     return "".join(partes)
 
 
@@ -364,7 +425,7 @@ def _attrs(el) -> str:
     return "".join(partes)
 
 
-def _campo(el, rec, env, cls) -> str:
+def _campo(el, rec, env, cls, contexto: dict | None = None) -> str:
     nome = el.get("name") or ""
     fld = cls._fields.get(nome)
     if fld is None:
@@ -372,7 +433,7 @@ def _campo(el, rec, env, cls) -> str:
     if isinstance(fld, F.One2many) and list(el):
         linhas = env[fld.comodel].search(Filter.eq(fld.inverse, rec.id))
         line_cls = registry.get(fld.comodel)
-        return "".join(_miolo(el, linha, env, line_cls) for linha in linhas)
+        return "".join(_miolo(el, linha, env, line_cls, contexto) for linha in linhas)
     valor = getattr(rec, nome, None)
     return html.escape(_formatar(fld, valor, env))
 

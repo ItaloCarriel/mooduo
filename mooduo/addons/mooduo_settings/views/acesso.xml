@@ -84,7 +84,7 @@
         name="Usuário com grupos de acesso">
     <xpath expr="//group[@name='empresas']" position="after">
       <group name="grupos" string="Acessos">
-        <field name="grupo_ids" widget="many2many_checkboxes"/>
+        <field name="grupo_ids" widget="many2many_checkboxes" group_by="categoria" nolabel="1"/>
       </group>
     </xpath>
   </view>

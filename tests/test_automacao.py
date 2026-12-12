@@ -160,7 +160,7 @@ def test_regra_valida_o_que_o_usuario_escolheu(make_env):
                                trigger_fields=["zzz"])
 
 
-def test_regra_por_tempo_dispara_na_janela_e_so_uma_vez(make_env, conn):
+def test_regra_por_tempo_dispara_na_janela_e_so_uma_vez(make_env, conn, monkeypatch):
     with make_env("A") as env:
         m = _module(env)
         S.add_field(env, module=m, model="core.produto", label="Vence em", ttype="datetime")
@@ -174,12 +174,14 @@ def test_regra_por_tempo_dispara_na_janela_e_so_uma_vez(make_env, conn):
         AU._cache["auto"] = None
         # vence_em + 2h cai entre 11:00 e 12:00  =>  vence_em entre 09:00 e 10:00
         dentro = _produto(env, "TMP-1", x_vence_em=agora - dt.timedelta(hours=2, minutes=30))
+        dentro2 = _produto(env, "TMP-4", x_vence_em=agora - dt.timedelta(hours=2, minutes=15))
+        monkeypatch.setattr(AU, "MAX_RECORDS", 1)
         fora_antes = _produto(env, "TMP-2", x_vence_em=agora - dt.timedelta(hours=5))
         fora_depois = _produto(env, "TMP-3", x_vence_em=agora - dt.timedelta(minutes=30))
         env.conn.execute("UPDATE core_produto SET x_nota=NULL")
         n = AU.run_time_automations(env.conn, now=agora, company_ids=[env.company_id])
-        assert n == 1
-        assert _p(env, dentro.id).x_nota == "vencido"
+        assert n == 2
+        assert _p(env, dentro.id).x_nota == _p(env, dentro2.id).x_nota == "vencido"
         assert not _p(env, fora_antes.id).x_nota and not _p(env, fora_depois.id).x_nota
         assert AU.run_time_automations(env.conn, now=agora, company_ids=[env.company_id]) == 0   # janela já consumida
 
@@ -209,6 +211,7 @@ def test_acao_programada_roda_quando_vence_e_avanca_a_proxima(make_env, conn):
         assert _p(env, p.id).x_nota == "rodou"
         c = next(c for c in AU.crons(env.conn) if c["id"] == cid)
         assert c["last_status"] == "ok" and c["last_run"] == agora and c["next_run"] == agora + dt.timedelta(minutes=55)
+        assert AU.run_cron(env.conn, cid, now=agora)["status"] == "ignorada"
         assert AU.run_due_crons(env.conn, now=agora) == []      # ainda não venceu de novo
 
 
@@ -312,3 +315,22 @@ def test_edicao_direta_de_visao_de_arquivo_e_restaurar(make_env):
             S.restore_view_override(env, xml_id)
         with pytest.raises(S.StudioError, match="visões de arquivo"):
             S.save_view_override(env, "mooduo_x_nao_existe.form", "<form/>")
+
+
+def test_regra_temporal_que_falha_nao_confirma_janela(make_env):
+    with make_env("A") as env:
+        m = _module(env)
+        S.add_field(env, module=m, model="core.produto", label="Vence em", ttype="datetime")
+        _campos(env, m)
+        action = A.save_action(env, module=m, name="Falha temporal", model="core.produto",
+                               kind="codigo", binding=False,
+                               code="for r in records:\n    r.x_nota = 'parcial'\nx = 1 / 0")
+        agora = dt.datetime(2027, 1, 8, 12, tzinfo=dt.timezone.utc)
+        regra = AU.save_automation(env, module=m, name="Regra falha", model="core.produto",
+                                   trigger="por_tempo", action_ids=[action], time_field="x_vence_em")
+        antes = agora - dt.timedelta(hours=1)
+        env.conn.execute("UPDATE studio_automation SET last_run=%s WHERE id=%s", (antes, regra))
+        item = _produto(env, "TMP-ERRO", x_vence_em=agora - dt.timedelta(minutes=30))
+        assert AU.run_time_automations(env.conn, now=agora, company_ids=[env.company_id]) == 0
+        assert not _p(env, item.id).x_nota
+        assert env.conn.execute("SELECT last_run FROM studio_automation WHERE id=%s", (regra,)).fetchone()[0] == antes

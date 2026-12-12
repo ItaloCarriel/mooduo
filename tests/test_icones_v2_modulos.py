@@ -4,9 +4,7 @@ import re
 
 TPL = pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "templates"
 # Mensagens fica como está (decisão do Design na revisão do PR #204): sem desenho próprio no pacote.
-# WhatsApp (PR #222) está no mesmo caso: o pacote de ícones v2 não tem desenho de mensagens/conversa. Fica no
-# genérico até o Design escolher o ícone; então sai daqui e entra em MOD_ICON.
-EXCECOES = {"mooduo_mensagens", "mooduo_whatsapp"}
+EXCECOES = {"mooduo_mensagens"}
 
 
 def _mapa(src: str, nome: str) -> dict:

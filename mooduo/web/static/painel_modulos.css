@@ -1,13 +1,13 @@
 /* Painéis operacionais: mesmos cartões, superfícies e estados dos painéis de ramo. */
-.pm-pagina { display: grid; gap: 18px; padding-block: 20px 36px; min-width: 0; }
-.pm-titulo { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px; }
-.pm-titulo p { margin: 0 0 3px; color: var(--mooduo-text-muted); font-weight: 600; }
-.pm-titulo h1 { margin: 0; font-size: clamp(22px, 3vw, 32px); line-height: 1.2; }
-.pm-atalhos, .pm-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
-.pm-filtros, .pm-card, .pm-bloco { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface); }
-.pm-filtros { padding: 12px; }
-.pm-filtros label { display: grid; gap: 4px; max-width: 100%; font-weight: 600; }
-.pm-filtros select { min-width: min(140px, 100%); max-width: 100%; height: 36px; color: var(--mooduo-text); background: var(--mooduo-bg); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding-inline: 8px; }
+.o-control-panel.pm-cp:has(.o-cp-center) { grid-template-columns: minmax(0, 1fr) minmax(0, 860px) minmax(max-content, 1fr); }
+.pm-cp .o-cp-right { justify-self: end; }
+.o-content.pm-pagina { display: grid; align-content: start; gap: 18px; padding: 18px var(--o-gutter, 20px) 36px; min-width: 0; }
+.pm-leitor { position: absolute; inline-size: 1px; block-size: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pm-atalhos, .pm-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.pm-card, .pm-bloco { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); background: var(--mooduo-surface); }
+.pm-filtros label { display: grid; flex: 1 1 114px; gap: 3px; min-width: 0; max-width: 100%; font-size: 12px; font-weight: 600; }
+.pm-filtros select { min-width: 0; width: 100%; height: 34px; color: var(--mooduo-text); background: var(--mooduo-bg); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); padding-inline: 8px; }
+.pm-filtros .o-btn { flex: none; min-height: 34px; }
 .pm-cards, .pm-grade { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 .pm-grade { grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); }
 .pm-card { min-width: 0; display: grid; align-content: start; gap: 6px; padding: 16px; text-decoration: none; color: var(--mooduo-text); box-shadow: var(--mooduo-shadow-sm); overflow-wrap: anywhere; }
@@ -21,7 +21,7 @@
 .pm-alerta { --pm-tom: var(--mooduo-offline); }
 .pm-critico { --pm-tom: var(--mooduo-danger); }
 .pm-card:hover, .pm-barras a:hover, .pm-legenda a:hover, .pm-ponto:hover { background: var(--mooduo-primary-tint); text-decoration: none; }
-.pm-pagina :is(a, button, select):focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: 2px; }
+.pm-pagina :is(a, button, select):focus-visible, .pm-filtros :is(a, button, select):focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: 2px; }
 .pm-bloco { min-width: 0; padding: 16px; }
 .pm-bloco h2 { margin: 0 0 16px; font-size: 16px; }
 .pm-vazio { margin: 0; padding-block: 12px; }
@@ -55,8 +55,13 @@
 .pm-ponto-plot { height: var(--pm-plot); margin-top: 6px; position: relative; }
 .pm-ponto-plot > span { position: absolute; left: 50%; bottom: var(--pm-pct); transform: translate(-50%, 50%); background: var(--mooduo-primary); border: 1px solid var(--mooduo-surface); border-radius: 50%; width: 9px; height: 9px; }
 .pm-ponto-rotulo { color: var(--mooduo-text-muted); }
+@media (max-width: 900px) {
+  .o-control-panel.pm-cp:has(.o-cp-center) { grid-template-columns: minmax(0, 1fr) max-content; }
+  .pm-cp .o-cp-center { grid-column: 1 / -1; order: 3; }
+}
 @media (max-width: 460px) {
+  .o-content.pm-pagina { padding-inline: max(12px, var(--o-gutter, 12px)); }
   .pm-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pm-card, .pm-bloco { padding: 12px; }
-  .pm-filtros label { flex: 1 0 min(120px, 42%); }
+  .pm-filtros label { flex-basis: 115px; }
 }

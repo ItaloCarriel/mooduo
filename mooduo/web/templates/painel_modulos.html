@@ -1,14 +1,29 @@
 {% extends "base.html" %}
 {% block title %}Painel · {{ titulo }}{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}-subcabecalho">{% endblock %}
 {% macro tom(t) -%}{{ {'pr-destaque':'destaque','pr-info':'info','pr-bom':'bom','pr-alerta':'alerta','pr-critico':'critico',
                       'destaque':'destaque','info':'info','bom':'bom','alerta':'alerta','critico':'critico',
                       'brand':'destaque','success':'bom','warning':'alerta','danger':'critico','principal':'destaque','sucesso':'bom','ok':'bom'}.get(t, '') }}{%- endmacro %}
 {% macro pt(i) -%}{{ [100,[0,i.pct|float]|max]|min|round(2) }}{%- endmacro %}
 {% macro rotulo(i) -%}{{ i.rotulo }}: {{ i.valor }}{%- endmacro %}
 {% block content %}
-<div class="o-control-panel">
+<div class="o-control-panel pm-cp">
   <div class="o-cp-left">{{ ui.breadcrumbs([(titulo, lista_url), ('Painel', None)]) }}</div>
+  {% if filtros %}
+  <div class="o-cp-center">
+      <form class="pm-filtros" method="get" action="{{ painel_url }}" aria-label="Filtros do painel">
+        {% for f in filtros %}
+        <label for="pm-f-{{ loop.index }}">{{ f.rotulo }}
+          <select id="pm-f-{{ loop.index }}" name="{{ f.nome }}">
+            {% for valor, nome in f.opcoes %}<option value="{{ valor }}" {% if valor|string == f.valor|string %}selected{% endif %}>{{ nome }}</option>{% endfor %}
+          </select>
+        </label>
+        {% endfor %}
+        <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+        <a class="o-btn o-btn-secondary" href="{{ painel_url }}" data-spa="off">Limpar</a>
+      </form>
+  </div>
+  {% endif %}
   <div class="o-cp-right">
     {% if kanban_url %}{{ ui.view_switcher('painel', ('list', 'kanban', 'painel'),
                                           {'list': lista_url, 'kanban': kanban_url, 'painel': painel_url}) }}
@@ -16,26 +31,11 @@
   </div>
 </div>
 <div class="o-content pm-pagina">
-  <section class="pm-titulo" aria-labelledby="pm-titulo">
-    <div><p>Painel</p><h1 id="pm-titulo">{{ titulo }}</h1></div>
-    {% if atalhos %}
-    <nav class="pm-atalhos" aria-label="Atalhos do painel">
-      {% for a in atalhos %}<a class="o-btn o-btn-secondary" href="{{ a.href }}" data-spa="off">{{ a.titulo }}</a>{% endfor %}
-    </nav>
-    {% endif %}
-  </section>
-  {% if filtros %}
-  <form class="pm-filtros" method="get" action="{{ painel_url }}" aria-label="Filtros do painel">
-    {% for f in filtros %}
-    <label for="pm-f-{{ loop.index }}">{{ f.rotulo }}
-      <select id="pm-f-{{ loop.index }}" name="{{ f.nome }}">
-        {% for valor, nome in f.opcoes %}<option value="{{ valor }}" {% if valor|string == f.valor|string %}selected{% endif %}>{{ nome }}</option>{% endfor %}
-      </select>
-    </label>
-    {% endfor %}
-    <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
-    <a class="o-btn o-btn-secondary" href="{{ painel_url }}" data-spa="off">Limpar</a>
-  </form>
+  <h1 class="pm-leitor">{{ titulo }}: Painel</h1>
+  {% if atalhos %}
+  <nav class="pm-atalhos" aria-label="Atalhos do painel">
+    {% for a in atalhos %}<a class="o-btn o-btn-secondary" href="{{ a.href }}" data-spa="off">{{ a.titulo }}</a>{% endfor %}
+  </nav>
   {% endif %}
 
   {% if cards %}

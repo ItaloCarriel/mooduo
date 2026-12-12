@@ -49,6 +49,11 @@ def test_checkout_paineis_carregam_e_abrem_lista_filtrada(monkeypatch):
             # Guarda de módulo por empresa continua respeitada antes do router.
             continue
         assert resposta.status_code == 200, (c.rota, resposta.text[-2000:])
+        toolbar, painel = resposta.text.split('<div class="o-content pm-pagina">', 1)
+        assert 'o-control-panel pm-cp' in toolbar
+        assert 'aria-label="Filtros do painel"' in toolbar
+        assert 'aria-label="Filtros do painel"' not in painel
+        assert '<h1 class="pm-leitor">' in painel and 'class="pm-titulo"' not in painel
         hrefs = [unescape(x) for x in re.findall(r'href="([^"]+)"', resposta.text)]
         links = [x for x in hrefs if x.startswith(c.base + "?") and "dp=1" in x]
         assert links and any("dp_estado=" in x for x in links)

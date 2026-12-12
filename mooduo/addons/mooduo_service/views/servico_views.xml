@@ -368,7 +368,7 @@
             <div class="r-total-final"><span>Total geral</span><span><field name="total"/></span></div>
           </div>
           <p><field name="observacao"/></p>
-          <div class="r-assinatura">{{ assinatura }}</div>
+          <div class="r-assinatura">{{ assinatura_rubrica }}{{ assinatura }}</div>
         </div>
       </t>
     </report>

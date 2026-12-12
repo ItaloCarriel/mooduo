@@ -850,7 +850,7 @@
             <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
             <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
           </div>
-          <div class="r-assinatura">{{ assinatura }}</div>
+          <div class="r-assinatura">{{ assinatura_rubrica }}{{ assinatura }}</div>
         </div>
       </t>
     </report>
@@ -886,7 +886,7 @@
             <div><span>Desconto</span><span><field name="desconto_valor"/></span></div>
             <div class="r-total-final"><span>Valor final</span><span><field name="total"/></span></div>
           </div>
-          <div class="r-assinatura">{{ assinatura }}</div>
+          <div class="r-assinatura">{{ assinatura_rubrica }}{{ assinatura }}</div>
         </div>
       </t>
     </report>

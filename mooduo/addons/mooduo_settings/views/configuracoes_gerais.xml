@@ -120,7 +120,10 @@
         </group>
         <notebook>
           <page name="assinatura" string="Assinatura">
-            <group name="assinatura" string="Assinatura do usuário">
+            <group name="rubrica" string="Assinatura (rubrica) — para documentos">
+              <field name="assinatura_imagem" widget="assinatura_rubrica" nolabel="1"/>
+            </group>
+            <group name="assinatura_email" string="Assinatura de e-mail — texto">
               <field name="assinatura" nolabel="1"
                      placeholder="Ex.: Atenciosamente, Ana Souza — Vendas · (69) 99999-0000"/>
             </group>

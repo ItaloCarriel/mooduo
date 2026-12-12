@@ -1836,7 +1836,7 @@ if "svc.checklist" in CONFIG:
 
 # --------------------------------------------------------------------------- imagem do registro
 IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"),
-                ("core.user", "foto")}
+                ("core.user", "foto"), ("core.user", "assinatura_imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")
@@ -1846,6 +1846,9 @@ def imagem(request: Request, model: str, rid: str, field: str):
     if (model, field) not in IMAGE_FIELDS:
         return Response(status_code=404)
     ctx = load_context(request)
+    if (model, field) == ("core.user", "assinatura_imagem") and not (
+            ctx["user"]["is_admin"] or str(ctx["user"]["id"]) == rid):
+        return Response(status_code=404)   # rubrica: só o próprio usuário ou um administrador
     try:
         rid_u = uuid.UUID(rid)
     except ValueError:

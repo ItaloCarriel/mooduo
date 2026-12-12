@@ -266,9 +266,41 @@
 </ol>
 {%- endmacro %}
 
+
+{# Assinatura (rubrica): desenhar no quadro (dedo/mouse) ou importar imagem, como no Odoo Sign. #}
+{% macro rubrica_widget(el, f, R) -%}
+{% set has = R.raw(f.name) and R.values.get('id') %}
+<style>
+  .o-rubrica { display: grid; gap: 10px; max-width: 560px; }
+  .o-rubrica-atual { background: #fff; border: 1px solid var(--linha, #d9dee5); border-radius: 8px; padding: 10px 14px; }
+  .o-rubrica-atual img { display: block; max-width: 280px; max-height: 84px; object-fit: contain; object-position: left center; }
+  .o-rubrica-quadro { background: #fff; border: 1px dashed var(--linha, #b9c2cc); border-radius: 8px; width: 100%; height: 180px; touch-action: none; cursor: crosshair; }
+  .o-rubrica-acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .o-rubrica-remover { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+</style>
+<div class="o-rubrica" data-rubrica>
+  {% if has %}<div class="o-rubrica-atual"><img src="/imagem/{{ R.cls._name }}/{{ R.values.get('id') }}/{{ f.name }}?v={{ R.values.get('version') or '' }}" alt="Rubrica atual"></div>
+  <small class="o-field-help">Rubrica atual. Desenhe ou importe outra para trocar.</small>{% endif %}
+  {% if not R.readonly(el) %}
+  <canvas class="o-rubrica-quadro" width="560" height="180" aria-label="Quadro para desenhar a assinatura"></canvas>
+  <input type="hidden" name="{{ f.name }}_desenho" value="">
+  <div class="o-rubrica-acoes">
+    <button type="button" class="o-btn o-btn-secondary o-btn-sm" data-rubrica-limpar>Limpar desenho</button>
+    <label class="o-btn o-btn-secondary o-btn-sm">Importar imagem (PNG)
+      <input type="file" name="{{ f.name }}" accept="image/png,image/jpeg,image/webp" hidden data-rubrica-arquivo></label>
+    <span class="o-muted" data-rubrica-nome-arquivo></span>
+    {% if has %}<label class="o-rubrica-remover"><input type="checkbox" name="{{ f.name }}_remover" value="1"> Remover rubrica atual</label>{% endif %}
+  </div>
+  <small class="o-field-help">Desenhe com o dedo ou o mouse, ou importe um PNG da rubrica. Vale ao salvar o usuário. Ela aparece nos documentos gerados por este usuário.</small>
+  <script src="/static/assinatura_rubrica.js" defer></script>
+  {% endif %}
+</div>
+{%- endmacro %}
+
 {% macro widget(el, f, R) -%}
 {% set w = el.get('widget') %}{% set cls = el.get('class') or '' %}{% set ph = el.get('placeholder') or '' %}
-{% if w == 'svc_atributos' %}{{ svc_atributos(R, f, not R.readonly(el)) }}
+{% if w == 'assinatura_rubrica' %}{{ rubrica_widget(el, f, R) }}
+{% elif w == 'svc_atributos' %}{{ svc_atributos(R, f, not R.readonly(el)) }}
 {% elif w == 'timeline' %}{{ timeline_widget(R.raw(f.name)) }}
 {% elif R.readonly(el) %}
   {% if w and w.startswith('dfe_') %}{{ dfe.parte(w, R) }}

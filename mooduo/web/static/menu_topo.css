@@ -58,6 +58,15 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
 .o-navbar .o-avatar { border-radius: 4px; }
 .o-navbar .o-avatar.o-avatar-round { border-radius: 50%; }
 
+/* Celular: a barra nunca corta o nome — empresa trunca com reticências e o avatar fica inteiro. */
+@media (max-width: 900px) {
+  .o-navbar { max-width: 100vw; }
+  .o-systray { min-width: 0; }
+  .o-company-name { max-width: 84px; }
+  .o-menu-brand { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-user > summary { flex: none; }
+}
+
 /* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
 .o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .o-kanban-record.o-module .o-k-main { min-width: 0; }

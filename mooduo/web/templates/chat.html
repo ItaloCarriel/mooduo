@@ -12,6 +12,7 @@
 {%- elif nome == 'pontos' %}<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>
 {%- elif nome == 'silencio' %}<path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>
 {%- elif nome == 'visto' %}<path d="M18 6 7 17l-5-5"/><path d="m22 10-7.5 7.5L13 16"/>
+{%- elif nome == 'lupa' %}<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
 {%- endif %}</svg>
 {%- endmacro %}
 {% macro quando_curto(v) -%}
@@ -89,10 +90,12 @@
     </div>
     {% endif %}
     {% if not m.apagada %}
-    <div class="ch-msg-acoes">
+    <details class="ch-msg-menu">
+      <summary aria-label="Opções da mensagem" title="Opções da mensagem">{{ icone('pontos') }}</summary>
+      <div class="ch-msg-menu-lista">
       {% if membro %}
       <details class="ch-reagir">
-        <summary class="o-btn o-btn-link">Reagir</summary>
+        <summary>Reagir</summary>
         <div class="ch-emojis-painel">
           {% for e in emojis %}
           <form method="post" action="{{ base }}/mensagens/{{ m.id }}/reagir">
@@ -101,18 +104,18 @@
           {% endfor %}
         </div>
       </details>
-      <a class="o-btn o-btn-link" href="{{ base }}?responder={{ m.id }}#fim">Responder</a>
+      <a href="{{ base }}?responder={{ m.id }}#fim">Responder</a>
       {% endif %}
-      <button class="o-btn o-btn-link" type="button" data-ch-copiar="{{ m.corpo }}">Copiar texto</button>
+      <button type="button" data-ch-copiar="{{ m.corpo }}">Copiar texto</button>
       {% if membro %}
       <form method="post" action="{{ base }}/mensagens/{{ m.id }}/{{ 'desfixar' if m.fixada else 'fixar' }}">
-        <button class="o-btn o-btn-link" type="submit">{{ 'Desafixar' if m.fixada else 'Fixar' }}</button></form>
+        <button type="submit">{{ 'Desafixar' if m.fixada else 'Fixar' }}</button></form>
       {% endif %}
       <form method="post" action="{{ base }}/mensagens/{{ m.id }}/{{ 'desfavoritar' if m.favorita else 'favoritar' }}">
-        <button class="o-btn o-btn-link" type="submit">{{ 'Tirar das favoritas' if m.favorita else 'Favoritar' }}</button></form>
+        <button type="submit">{{ 'Tirar das favoritas' if m.favorita else 'Favoritar' }}</button></form>
       {% if m.meu %}
       <details class="ch-editar-msg">
-        <summary class="o-btn o-btn-link">Editar</summary>
+        <summary>Editar</summary>
         <form method="post" action="{{ base }}/mensagens/{{ m.id }}/editar" data-loading>
           <label class="o-label" for="ed-{{ m.id }}">Corrigir a mensagem</label>
           <textarea id="ed-{{ m.id }}" name="corpo" maxlength="20000"{% if not m.anexos %} required{% endif %}>{{ m.corpo }}</textarea>
@@ -120,9 +123,10 @@
         </form>
       </details>
       <form method="post" action="{{ base }}/mensagens/{{ m.id }}/apagar" data-confirm="No lugar dela fica &quot;Mensagem apagada&quot;, com seu nome e a hora. O texto e os anexos saem para todos." data-confirm-title="Apagar a mensagem?" data-confirm-ok="Apagar">
-        <button class="o-btn o-btn-link" type="submit">Apagar</button></form>
+        <button class="ch-msg-apagar" type="submit">Apagar</button></form>
       {% endif %}
-    </div>
+      </div>
+    </details>
     {% endif %}
   </div>
 </li>
@@ -329,10 +333,13 @@
       <a href="/chat/{{ atual.id }}"{% if modo == '' %} aria-current="page"{% endif %}>Conversa</a>
       <a href="/chat/{{ atual.id }}?fixadas=1"{% if modo == 'fixadas' %} aria-current="page"{% endif %}>Mensagens fixadas</a>
       <a href="/chat/{{ atual.id }}?anexos=1"{% if modo == 'anexos' %} aria-current="page"{% endif %}>Anexos</a>
-      <form method="get" action="/chat/{{ atual.id }}" class="ch-buscar">
-        <input type="search" name="buscar" value="{{ busca }}" placeholder="Buscar nesta conversa…" aria-label="Buscar nesta conversa">
-        <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
-      </form>
+      <details class="ch-buscar-wrap"{% if busca %} open{% endif %}>
+        <summary aria-label="Buscar nesta conversa" title="Buscar nesta conversa">{{ icone('lupa') }}</summary>
+        <form method="get" action="/chat/{{ atual.id }}" class="ch-buscar">
+          <input type="search" name="buscar" value="{{ busca }}" placeholder="Buscar nesta conversa…" aria-label="Buscar nesta conversa">
+          <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
+        </form>
+      </details>
     </nav>
 
     <div class="ch-rolagem" data-ch-rolagem>

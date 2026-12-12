@@ -15,7 +15,8 @@ def _mapa(src: str, nome: str) -> dict:
 
 def test_mod_icon_so_usa_chaves_que_existem():
     ui = (TPL / "_ui.html").read_text(encoding="utf-8")
-    chaves = set(_mapa(ui, "APP_SVG")) | set(_mapa(ui, "APP_LINHA"))
+    bloco_linha = ui.split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]
+    chaves = set(_mapa(ui, "APP_SVG")) | set(re.findall(r"'([a-z0-9_]+)':\s*\(", bloco_linha))
     mod = _mapa((TPL / "modulos.html").read_text(encoding="utf-8"), "MOD_ICON")
     assert len(mod) == 30
     assert mod["mooduo_food99"] == "entregas"

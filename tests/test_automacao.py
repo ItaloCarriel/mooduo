@@ -334,3 +334,32 @@ def test_regra_temporal_que_falha_nao_confirma_janela(make_env):
         assert AU.run_time_automations(env.conn, now=agora, company_ids=[env.company_id]) == 0
         assert not _p(env, item.id).x_nota
         assert env.conn.execute("SELECT last_run FROM studio_automation WHERE id=%s", (regra,)).fetchone()[0] == antes
+
+def test_exporta_cron_e_regra_sem_ativar_ou_exportar_estado(make_env, companies):
+    import yaml
+
+    with make_env("A") as env:
+        modulo = _module(env)
+        _campos(env, modulo)
+        primeira = _acao(env, modulo, "Primeira")
+        segunda = _acao(env, modulo, "Segunda")
+        cid = AU.save_cron(env, module=modulo, name="Cron da empresa", action_id=segunda, company_id=companies["A"],
+                           interval_number=2, interval_type="dias", active=True)
+        rid = AU.save_automation(env, module=modulo, name="Regra por data", model="core.produto", trigger="por_tempo",
+                                 action_ids=[segunda, primeira], domain=[["preco_base", ">", 0]],
+                                 time_field="local_created_at", delay_number=0, active=True)
+        env.conn.execute("UPDATE studio_cron SET last_error='nao publicar', last_status='erro' WHERE id=%s", (cid,))
+        texto = S.export_yaml(env.conn, modulo)
+        dados = yaml.safe_load(texto)["studio"]
+        cron, regra = dados["scheduled_actions"][0], dados["automation_rules"][0]
+        assert cron == {"name": "Cron da empresa",
+                        "action": {"module": modulo, "model": "core.produto", "name": "Segunda"},
+                        "interval_number": 2, "interval_type": "dias", "priority": 5,
+                        "active": False, "requires_company_selection": True}
+        assert [ac["name"] for ac in regra["actions"]] == ["Segunda", "Primeira"]
+        assert regra["active"] is False and regra["delay_number"] == 0
+        assert regra["domain"] == [["preco_base", ">", 0]]
+        for segredo in (str(cid), str(rid), str(companies["A"]), "nao publicar", "last_run", "next_run"):
+            assert segredo not in texto
+        assert env.conn.execute("SELECT active FROM studio_cron WHERE id=%s", (cid,)).fetchone()[0]
+        assert env.conn.execute("SELECT active FROM studio_automation WHERE id=%s", (rid,)).fetchone()[0]

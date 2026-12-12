@@ -383,7 +383,8 @@ async def agendada_nova(request: Request):
             toast(request, "error", "Crie uma ação do servidor antes de programá-la.")
             return RedirectResponse("/studio/acoes/nova", status_code=303)
         defaults = {"module": "", "company_id": str(ctx["company_id"]), "interval_number": 1,
-                    "interval_type": "horas", "active": True, "priority": 5, "next_run": _local(clock.now())}
+                    "interval_type": "horas", "active": False, "priority": 5,
+                    "next_run": _local(clock.now() + dt.timedelta(hours=1))}
 
         def build(values):
             f = _ficha_cron(conn, ctx, values)
@@ -561,7 +562,7 @@ async def regra_nova(request: Request):
         if not _all_actions(conn):
             toast(request, "error", "Crie uma ação do servidor antes de criar a regra.")
             return RedirectResponse("/studio/acoes/nova", status_code=303)
-        defaults = {"model": request.query_params.get("model") or "core.produto", "trigger": "ao_criar", "active": True,
+        defaults = {"model": request.query_params.get("model") or "core.produto", "trigger": "ao_criar", "active": False,
                     "module": "", "action_ids": [], "domain": [], "pre_domain": [],
                     "trigger_fields": [], "delay_number": 0, "delay_unit": "dias", "delay_direction": "depois"}
 

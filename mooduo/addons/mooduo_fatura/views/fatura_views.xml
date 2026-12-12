@@ -520,6 +520,7 @@
       <field name="conta_id" groups="mooduo_financeiro.group_contabilidade"/>
       <field name="parceiro_id" string="Parceiro" short="1"/>
       <field name="nome" string="Descrição"/>
+      <field name="vencimento"/>
       <field name="debito"/>
       <field name="credito"/>
       <field name="saldo"/>
@@ -699,6 +700,7 @@
           <field name="movimento_id" class="o-k-title"/>
           <field name="nome" class="o-k-sub"/>
           <field name="parceiro_id" class="o-k-sub"/>
+          <field name="vencimento" class="o-k-sub"/>
           <footer>
             <field name="conta_id" groups="mooduo_financeiro.group_contabilidade"/>
             <field name="debito"/>

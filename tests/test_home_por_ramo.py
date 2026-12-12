@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
-COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "apps", "configuracoes"]
+COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "apps", "configuracoes", "whatsapp_meta"]
 # ramo (core_company.atividade) → ícones esperados na home do administrador, em ordem (sem Site: não é de nenhum ramo)
 RAMOS = {
     "servicos.barbearia": ["barbearia", *COMUNS],

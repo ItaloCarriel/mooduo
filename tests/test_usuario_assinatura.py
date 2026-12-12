@@ -126,3 +126,104 @@ def test_relatorio_sem_assinatura_nao_mostra_bloco(make_env, conn, companies):
         html = R.html_do_relatorio(env_u, "venda.pedido", ped)
         assert "r-assinatura" not in html
         assert "{{ assinatura" not in html
+
+
+PNG_RUBRICA = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+               b"\x00\x00\x00\rIDATx\x9cc\xf8\xcf\xc0\xf0\x1f\x00\x05\x00\x01\xff\x89\x99=\x1d\x00\x00\x00\x00IEND\xaeB`\x82")
+
+
+def test_rubrica_grava_e_aparece_no_documento(make_env, conn, companies):
+    from mooduo.addons.mooduo_settings import relatorio as R
+    from tests.test_entrada import _fornecedor, _produto
+    from tests.test_fatura import _cliente
+
+    with make_env("A") as env:
+        u = _criar_usuario(env, companies["A"], assinatura_imagem=PNG_RUBRICA)
+        assert bytes(env["core.user"].browse([u.id]).assinatura_imagem) == PNG_RUBRICA
+        env_u = _env(conn, companies["A"], u.id)
+        cli, forn, prod = _cliente(env), _fornecedor(env), _produto(env, "RUB-1")
+        from decimal import Decimal as D
+        item = [("create", {"produto_id": prod.id, "descricao": "Item", "quantidade": D("1"),
+                            "preco_unitario": D("10")})]
+        venda = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": item})
+        compra = env["compra.pedido"].create({"parceiro_id": forn.id, "item_ids": item})
+        ordem = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Não liga", "atende": "nenhum"})
+        for modelo, rec in (("venda.pedido", venda), ("compra.pedido", compra), ("svc.ordem", ordem)):
+            html = R.html_do_relatorio(env_u, modelo, rec)
+            assert 'class="r-rubrica"' in html and "data:image/png;base64," in html
+            assert 'class="r-rubrica-nome">Ana Souza<' in html
+        # remover a rubrica: o bloco some do documento
+        u.write({"assinatura_imagem": None})
+        assert "r-rubrica" not in R.html_do_relatorio(env_u, "venda.pedido", venda)
+
+
+def test_rubrica_desenho_do_canvas_valida():
+    import base64
+
+    import pytest
+
+    from mooduo.web.renderer import _rubrica_do_canvas
+
+    uri = "data:image/png;base64," + base64.b64encode(PNG_RUBRICA).decode()
+    assert _rubrica_do_canvas("Assinatura (rubrica)", uri) == PNG_RUBRICA
+    for ruim in ("data:image/png;base64,@@@", "data:image/jpeg;base64," + base64.b64encode(PNG_RUBRICA).decode(),
+                 "data:image/png;base64," + base64.b64encode(b"<svg/>").decode()):
+        with pytest.raises(ValueError, match="desenho inválido"):
+            _rubrica_do_canvas("Assinatura (rubrica)", ruim)
+
+
+def test_rubrica_na_tela_do_usuario_desenhar_importar_remover_e_permissao():
+    import base64
+    import re
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD
+    from mooduo.web.app import app
+
+    def login(c, user):
+        c.post("/logout")
+        senha = ADMIN_PASSWORD if user == "admin" else DEMO_PASSWORD
+        assert c.post("/login", data={"login": user, "senha": senha}).status_code == 200
+
+    with TestClient(app) as c:
+        login(c, "admin")
+        rid = re.findall(r'href="/configuracoes/usuarios/([0-9a-f-]{36})">Ana',
+                         c.get("/configuracoes/usuarios").text)[0]
+        pagina = c.get(f"/configuracoes/usuarios/{rid}").text
+        assert "Assinatura (rubrica)" in pagina and "data-rubrica" in pagina
+        assert "Assinatura de e-mail" in pagina and "assinatura_rubrica.js" in pagina
+        empresa = re.search(r'name="company_id" value="([0-9a-f-]{36})"', pagina).group(1)
+        empresas = re.findall(r'name="company_ids" value="([0-9a-f-]{36})"[^>]*checked', pagina)
+        base = {"nome": "Ana (gerente do Empório)", "login": "ana", "ativo": "1",
+                "company_id": empresa, "company_ids": empresas or [empresa]}
+        url_img = f"/imagem/core.user/{rid}/assinatura_imagem"
+        try:
+            # arquivo que não é imagem: recusa e não grava
+            r = c.post(f"/configuracoes/usuarios/{rid}", data=base,
+                       files={"assinatura_imagem": ("x.svg", b"<svg/>", "image/svg+xml")})
+            assert "importe uma imagem PNG, JPG ou WEBP" in r.text
+            assert c.get(url_img).status_code == 404
+            # importar PNG válido
+            r = c.post(f"/configuracoes/usuarios/{rid}", data=base,
+                       files={"assinatura_imagem": ("rubrica.png", PNG_RUBRICA, "image/png")})
+            assert "Não foi salvo" not in r.text
+            assert c.get(url_img).content == PNG_RUBRICA
+            # a própria usuária vê a rubrica; outro usuário, não
+            login(c, "ana")
+            assert c.get(url_img).status_code == 200
+            login(c, "bruno")
+            assert c.get(url_img).status_code == 404
+            # desenhar no quadro (payload do canvas) troca a rubrica
+            login(c, "admin")
+            desenho = "data:image/png;base64," + base64.b64encode(PNG_RUBRICA).decode()
+            r = c.post(f"/configuracoes/usuarios/{rid}",
+                       data={**base, "assinatura_imagem_desenho": desenho})
+            assert "Não foi salvo" not in r.text and c.get(url_img).content == PNG_RUBRICA
+            # remover
+            r = c.post(f"/configuracoes/usuarios/{rid}",
+                       data={**base, "assinatura_imagem_remover": "1"})
+            assert "Não foi salvo" not in r.text and c.get(url_img).status_code == 404
+        finally:
+            login(c, "admin")
+            c.post(f"/configuracoes/usuarios/{rid}", data={**base, "assinatura_imagem_remover": "1"})

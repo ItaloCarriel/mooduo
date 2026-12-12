@@ -8,6 +8,8 @@ metadados dos campos, valores formatados, opções de many2one e as expressões
 
 from __future__ import annotations
 
+import base64
+import binascii
 import datetime as dt
 import json
 import logging
@@ -342,6 +344,22 @@ def image_type(data: bytes) -> str | None:
     if data[:6] in (b"GIF87a", b"GIF89a"):
         return "image/gif"
     return None
+
+
+def _rubrica_do_canvas(rotulo: str, data_uri: str) -> bytes:
+    """Desenho da rubrica vindo do canvas: só PNG em data URI, até 2 MB."""
+    prefixo = "data:image/png;base64,"
+    if not data_uri.startswith(prefixo):
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.")
+    try:
+        dados = base64.b64decode(data_uri[len(prefixo):], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.") from None
+    if image_type(dados) != "image/png":
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.")
+    if len(dados) > 2 * 1024 * 1024:
+        raise ValueError(f"{rotulo}: desenho grande demais (máximo 2 MB).")
+    return dados
 
 
 class ViewHelper:
@@ -692,7 +710,21 @@ class FormHelper(ViewHelper):
                 vals[name] = [uuid.UUID(x) for x in form.getlist(name) if x]
             elif isinstance(f, F.Binary):
                 up = (files or {}).get(name)
-                if up:
+                if widget == "assinatura_rubrica":
+                    # rubrica: desenho do canvas (data URI PNG) ganha do arquivo importado;
+                    # sem desenho nem arquivo, a caixa "remover" apaga a rubrica atual
+                    desenho = (form.get(name + "_desenho") or "").strip()
+                    if desenho:
+                        vals[name] = _rubrica_do_canvas(f.string, desenho)
+                    elif up:
+                        if image_type(up) not in ("image/png", "image/jpeg", "image/webp"):
+                            raise ValueError(f"{f.string}: importe uma imagem PNG, JPG ou WEBP.")
+                        if len(up) > 2 * 1024 * 1024:
+                            raise ValueError(f"{f.string}: imagem grande demais (máximo 2 MB).")
+                        vals[name] = up
+                    elif form.get(name + "_remover"):
+                        vals[name] = None
+                elif up:
                     if widget == "image":
                         if not image_type(up):
                             raise ValueError(f"{f.string}: envie uma imagem PNG, JPG, WEBP ou GIF.")

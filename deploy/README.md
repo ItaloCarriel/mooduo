@@ -14,9 +14,9 @@ Cloudflare.
 
 **Passo manual único no servidor/Cloudflare** (o túnel é gerenciado pelo painel, com token): no Cloudflare
 Zero Trust → Networks → Tunnels → túnel do Mooduo → Public Hostname de `app.mooduo.com.br`, trocar o
-Service de `http://app:8080` para `http://proxy:8080` e salvar. Antes disso, subir a pilha nova com o
-`up -d` abaixo (o proxy precisa existir). Enquanto o Service apontar para `app:8080`, a página de falha
-não aparece.
+Service de `http://app:8080` para `http://proxy:8080` e salvar. Antes disso, seguir o roteiro de deploy
+abaixo, que roda a checagem fiscal antes de subir a pilha nova. Enquanto o Service apontar para
+`app:8080`, a página de falha não aparece.
 
 ## Travas já ligadas na demo
 - `MOODUO_AMBIENTE=producao`, `MOODUO_AMBIENTE_FISCAL=homologacao` (nunca fala com a SEFAZ/ADN de produção), `MOODUO_COOKIE_SECURE=1`, `MOODUO_CSRF=bloquear`, `MOODUO_2FA_OBRIGATORIO_ADMIN=1`, `MOODUO_RELAY_INTERVAL_SECONDS=0`, `MOODUO_EMAIL_ENVIO_REAL=0`.

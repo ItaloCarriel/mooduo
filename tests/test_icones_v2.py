@@ -32,7 +32,8 @@ def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
     assert len(mapa) == 23
     for chave, arq in mapa.items():
         assert (ICONES / "apps" / f"{arq}.svg").is_file(), chave
-    linha = dict(re.findall(r"'([a-z_]+)':\s*'([a-z_]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
+    linha = dict(re.findall(r"'([a-z_]+)':\s*'([a-z_-]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
+    assert linha["whatsapp_meta"] == "message-circle"
     for a in _A().APPS:
         if not a.get("custom"):        # sem desenho no pacote (Entregas): pictograma de linha no bloco do Sistema
             assert a["key"] in mapa or a["key"] in linha, a["key"]

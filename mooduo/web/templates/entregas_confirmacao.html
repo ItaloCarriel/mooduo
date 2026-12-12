@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Compra confirmada · Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Entregas', '/entregas'), ('Compra confirmada', None)]) }}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Compra confirmada</h1></div>
+      <p>Pedido <strong>{{ pedido_nome }}</strong>{% if cliente %} · {{ cliente }}{% endif %}.</p>
+      <p class="o-muted">A fatura e os lançamentos foram gerados automaticamente. A entrega fica
+      em “A caminho” até ser concluída; depois disso, a compra aparece para avaliação.</p>
+
+      <h2>Resumo</h2>
+      <div class="o-grid"><table class="o-grid-table">
+        <tbody>
+          <tr><td>Itens</td><td class="num">{{ subtotal_fmt }}</td></tr>
+          {% if desconto %}<tr><td>Desconto{% if cupom_codigo %} (inclui cupom {{ cupom_codigo }}: − {{ cupom_desconto_fmt }}){% endif %}</td><td class="num">− {{ desconto_fmt }}</td></tr>{% endif %}
+          <tr><td>Entrega{% if frete_servico %} ({{ frete_servico }}){% endif %}</td>
+              <td class="num">{% if frete or frete_servico %}{{ frete_fmt }}{% else %}a combinar{% endif %}</td></tr>
+          <tr><td><strong>Total</strong></td><td class="num"><strong>{{ total_fmt }}</strong></td></tr>
+          {% if forma_nome %}<tr><td>Forma de pagamento</td><td class="num">{{ forma_nome }}</td></tr>{% endif %}
+          {% if opcao_entrega == 'retirada' %}<tr><td>Retirada</td><td>{{ frete_prazo or 'Retire na loja' }}</td></tr>
+          {% elif endereco_texto %}<tr><td>Entregar em</td><td>{{ endereco_texto }}</td></tr>{% endif %}
+          {% if janela_escolhida %}<tr><td>Janela de entrega</td><td>{{ janela_escolhida }}</td></tr>{% endif %}
+          {% if frete_prazo and opcao_entrega != 'retirada' %}<tr><td>Prazo estimado</td><td>{{ frete_prazo }}</td></tr>{% endif %}
+        </tbody>
+      </table></div>
+
+      <p>
+        {% if eh_minha_compra %}
+        <a class="o-btn o-btn-primary" href="/entregas/minha-conta/compras/{{ pedido_id }}">Ver minha compra</a>
+        <a class="o-btn o-btn-secondary" href="/entregas/minha-conta#a-caminho">A caminho</a>
+        {% endif %}
+        <a class="o-btn o-btn-secondary" href="/vendas/{{ pedido_id }}">Abrir pedido</a>
+      </p>
+    </div>
+  </div>
+</div>
+{% endblock %}

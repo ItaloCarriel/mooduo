@@ -80,7 +80,7 @@
 
 {% macro image_widget(el, R) -%}
 {% set f = R.f(el.get('name')) %}{% set has = R.raw(f.name) and R.values.get('id') %}
-<label class="o-image {% if has or R.padrao_imagem(f.name) %}has-image{% endif %}" title="{{ 'Trocar imagem' if has else 'Enviar imagem' }}">
+<label class="o-image {{ el.get('class') or '' }} {% if has or R.padrao_imagem(f.name) %}has-image{% endif %}" title="{{ 'Trocar imagem' if has else 'Enviar imagem' }}">
   {% set padrao = R.padrao_imagem(f.name) %}
   {% if has %}<img src="/imagem/{{ R.cls._name }}/{{ R.values.get('id') }}/{{ f.name }}?v={{ R.values.get('version') or '' }}" alt="{{ f.string }}">
   {% elif padrao %}<img src="{{ padrao }}" alt="{{ f.string }}" class="o-image-padrao">
@@ -117,7 +117,7 @@
     <input type="text" class="o-rel-input" {% if input_id %}id="{{ input_id }}"{% endif %}
            {% if kind == 'many2one' %}value="{{ pairs[0][1] if pairs else '' }}"{% endif %}
            autocomplete="off" role="combobox" aria-expanded="false" aria-autocomplete="list"
-           {% if required %}required{% endif %} placeholder="{{ placeholder or '' }}" aria-label="{{ title or field }}">
+           {% if required and kind == 'many2one' %}required{% endif %} placeholder="{{ placeholder or '' }}" aria-label="{{ title or field }}">
     {% if kind == 'many2one' %}<input type="hidden" name="{{ input_name }}" value="{{ pairs[0][0] if pairs else '' }}">{% endif %}
     <button type="button" class="o-rel-caret" tabindex="-1" aria-label="Abrir a lista">{{ ui.icon('chev-down') }}</button>
     {% if kind == 'many2one' and info.novo %}<button type="button" class="o-rel-go" tabindex="-1" data-rel-go aria-label="Abrir o registro" title="Abrir o registro"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></button>{% endif %}
@@ -291,11 +291,24 @@
 {% elif f.ttype == 'many2one' %}
   {{ rel_box(R, 'many2one', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), R.required(el), (el.get('estado') or 'estado') if w == 'cidades_do_estado' else '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif f.ttype == 'many2many' and w == 'many2many_checkboxes' %}
+  {% if el.get('group_by') %}
+  <div class="o-check-groups" id="f-{{ f.name }}" role="group" aria-label="{{ f.string }}">
+    {% for titulo, itens in R.options_grouped(f.name, el.get('group_by')) %}
+    <fieldset class="o-check-group">
+      {% if titulo %}<legend class="o-check-group-title">{{ titulo }}</legend>{% endif %}
+      <div class="o-check-list">
+        {% for rid, lbl in itens %}<label class="o-check-item"><input type="checkbox" name="{{ f.name }}" value="{{ rid }}" {% if R.selected(f.name, rid) %}checked{% endif %}> <span>{{ lbl }}</span></label>{% endfor %}
+      </div>
+    </fieldset>
+    {% endfor %}
+  </div>
+  {% else %}
   <div class="o-check-list" id="f-{{ f.name }}" role="group" aria-label="{{ f.string }}">
     {% for rid, lbl in R.options(f.name) %}<label class="o-check-item"><input type="checkbox" name="{{ f.name }}" value="{{ rid }}" {% if R.selected(f.name, rid) %}checked{% endif %}> <span>{{ lbl }}</span></label>{% endfor %}
   </div>
+  {% endif %}
 {% elif f.ttype == 'many2many' %}
-  {{ rel_box(R, 'many2many', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), false, '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
+  {{ rel_box(R, 'many2many', f.comodel, R.cls._name, f.name, f.name, R.rel_pairs(f.name), R.required(el), '', 'f-' ~ f.name, ph, el.get('string') or f.string) }}
 {% elif w == 'password' %}
   <input id="f-{{ f.name }}" name="{{ f.name }}" type="password" value="" autocomplete="new-password" placeholder="{{ ph }}" minlength="6">
 {% elif w == 'secret' %}
@@ -348,7 +361,7 @@
   {% if w == 'company_tag' %}<span class="o-tag {% if txt == 'Todas as empresas' %}o-tag-shared{% endif %}">{{ txt }}</span>
   {% elif w in ('many2many_tags', 'badge') %}{% set pares, extra = L.tag_pairs(row, n) %}{% if pares %}<div class="{{ cls }} o-m2m-tags">{{ m2m_tags(pares, extra) }}</div>{% elif txt %}<div class="{{ cls }}"><span class="o-badge o-badge-{{ L.badge_tone(row[n]) }}">{{ txt }}</span></div>{% endif %}
   {% elif w == 'image' %}{% if row[n] %}<img class="o-k-foto" loading="lazy" alt="" src="/imagem/{{ c.get('options') }}/{{ row.id }}/{{ n }}">{% else %}<span class="o-k-foto o-k-foto-vazia" aria-hidden="true">{{ ((row.nome or row.get('nome') or '?')|string)[:1]|upper }}</span>{% endif %}
-  {% elif w == 'cloud_dot' %}<span class="o-dot {{ 'ok' if row[n] == 'synced' else 'wait' }}" title="{{ 'Na nuvem' if row[n] == 'synced' else 'Aguardando envio' }}"></span>
+  {% elif w == 'cloud_dot' %}<span class="o-dot {{ 'ok' if row[n] == 'synced' else 'wait' }}" title="{{ 'Sincronizado' if row[n] == 'synced' else 'Aguardando envio' }}"></span>
   {% elif txt %}
     {% if w == 'price_uom' %}<div class="{{ cls }}">{{ txt }}{% if row.uom %} <small>/ {{ row.uom }}</small>{% endif %}</div>
     {% elif w == 'phone' %}<div class="{{ cls }}">{{ ui.icon('phone') }} {{ txt }}</div>

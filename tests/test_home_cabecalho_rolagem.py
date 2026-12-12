@@ -1,9 +1,9 @@
-"""Home: a barra do topo fica translúcida só quando a página rola.
+"""Home: a barra do topo ganha o fundo sólido da página só quando a página rola.
 
 Pedido do Italo em 08/12: no celular, ao rolar a grade de apps, os ícones apareciam por trás do chip "Tudo
 sincronizado", do seletor da empresa e do avatar. O menu_topo.js liga ``.is-scrolled`` no body passando de 8 px
-(ouvinte passivo); o menu_topo.css dá à barra da home o fundo da página translúcido, com blur onde houver
-``backdrop-filter``. No topo a barra segue transparente (PR #245). O comportamento do script é conferido com node num
+(ouvinte passivo); o menu_topo.css dá à barra da home o fundo sólido da página (sem translucidez nem blur,
+lote de design). No topo a barra segue transparente (PR #245). O comportamento do script é conferido com node num
 DOM mínimo (sem navegador); o efeito visual em si não.
 """
 
@@ -33,18 +33,11 @@ def test_no_topo_a_barra_da_home_segue_transparente():
     assert re.search(r"background:\s*transparent", "".join(_regras(MENU_TOPO, "body.o-home .o-systray")))
 
 
-def test_rolada_a_barra_ganha_o_fundo_da_pagina_translucido():
+def test_rolada_a_barra_ganha_o_fundo_da_pagina_solido():
     regras = _regras(MENU_TOPO, "body.o-home.is-scrolled .o-navbar")
-    assert len(regras) == 3
-    solido, translucido, com_blur = regras
-    assert re.search(r"background:\s*var\(--mooduo-bg\)", solido)                       # sem color-mix: cor lisa
-    assert re.search(r"background:\s*color-mix\(in srgb, var\(--mooduo-bg\) \d+%, transparent\)", translucido)
-    assert re.search(r"background:\s*color-mix\(in srgb, var\(--mooduo-bg\) \d+%, transparent\)", com_blur)
-    assert re.search(r"(?<!-)backdrop-filter:\s*saturate\(\d+%\) blur\(\d+px\)", com_blur)
-    assert re.search(r"-webkit-backdrop-filter:", com_blur)
-    # o blur só entra junto com color-mix (sem color-mix o fundo ficaria vazio, só com o blur)
-    assert re.search(r"@supports \(\(backdrop-filter: blur\(1px\)\) or \(-webkit-backdrop-filter: blur\(1px\)\)\) "
-                     r"and \(background: color-mix\(", MENU_TOPO)
+    assert len(regras) == 1
+    assert re.search(r"background:\s*var\(--mooduo-bg\)", regras[0])  # cor lisa, sem translucidez nem blur
+    assert "backdrop-filter" not in MENU_TOPO
     assert re.search(r"transition:\s*background-color \.2s ease", "".join(_regras(MENU_TOPO, "body.o-home .o-navbar")))
 
 
@@ -52,7 +45,7 @@ def test_so_a_home_muda_e_o_chip_mantem_o_verde():
     sem_comentarios = re.sub(r"/\*.*?\*/", "", MENU_TOPO, flags=re.S)
     for sel in re.findall(r"([^{}]*\.is-scrolled[^{]*)\{", sem_comentarios):
         assert sel.strip().startswith("body.o-home.is-scrolled"), sel
-    assert re.search(r"background:\s*var\(--mooduo-success-soft\)", "".join(_regras(MOODUO, ".o-sync-ok")))
+    assert re.search(r"color:\s*var\(--mooduo-success\)", "".join(_regras(MOODUO, ".o-sync-ok")))  # sem pílula
     assert "is-scrolled" not in MOODUO
 
 

@@ -773,3 +773,134 @@ def test_rotas_mensagem_direta_e_reacao(web_qa):
             c.__exit__(None, None, None)
     finally:
         _limpar_usuarios([outro, adm])
+
+
+def test_previa_da_ultima_mensagem_e_leituras(make_env):
+    """Lista de conversas (padrão mensageiro): prévia/autor/hora da última mensagem e até onde cada um leu (✓✓)."""
+    with make_env("A") as env:
+        _ligar(env)
+        ana, bia = _dupla(env)
+        a, b = como(env, ana), como(env, bia)
+        canal = CH.criar_canal(a, "Balcão", membros=[bia])
+        CH.postar(a, canal.id, "primeira")
+        msg = CH.postar(b, canal.id, "última do balcão")
+        linha = CH.listar(a)[0]
+        assert linha["ultima_texto"] == "última do balcão" and linha["ultima_autor"] == "Bia Acoes"
+        assert linha["ultima_autor_id"] == bia and linha["ultima"] is not None and not linha["ultima_apagada"]
+        CH.apagar_mensagem(b, msg.id, canal_id=canal.id)
+        linha = CH.listar(a)[0]
+        assert linha["ultima_apagada"] and linha["ultima_texto"] == ""        # apagada não vaza na prévia
+        dm = CH.abrir_direto(a, bia)
+        CH.postar(a, dm, "oi bia")
+        direta = CH.diretos(b)[0]
+        assert direta["ultima_texto"] == "oi bia" and direta["ultima_autor_id"] == ana and direta["ultima"]
+        assert CH.leituras(a, dm) == {}                                       # ninguém abriu ainda
+        CH.marcar_lido(b, b["msg.canal"].browse(dm))
+        assert CH.leituras(a, dm)[bia] is not None
+        voltar(env)
+
+
+def test_tela_do_canal_em_baloes(web_qa):
+    """A tela do canal é um mensageiro: lista com prévia, balões (minha à direita), visto e campo de digitar."""
+    cid = web_qa.empresa.id
+    _ligar_http(cid)
+    nome = f"Equipe {uuid.uuid4().hex[:6]}"
+    r = web_qa.post("/chat/novo", data={"nome": nome, "descricao": "Canal da equipe"}, follow_redirects=False)
+    url = r.headers["location"]
+    assert web_qa.post(f"{url}/mensagens", data={"corpo": "bom dia equipe"},
+                       follow_redirects=False).status_code == 303
+    pagina = web_qa.get(url)
+    assert pagina.status_code == 200
+    for trecho in ("ch-conversa", "ch-balao", "ch-meu", "ch-composer-linha", "ch-enviar", "bom dia equipe",
+                   "Você: bom dia equipe", 'title="Enviada"', "ch-voltar"):
+        assert trecho in pagina.text, trecho
+    lista = web_qa.get("/chat")
+    assert "Você: bom dia equipe" in lista.text                               # prévia na lista de conversas
+
+
+def _portal(env, login, nome):
+    uid = usuario(env, login, env.company_id)
+    env.conn.execute("UPDATE core_user SET nome = %s, portal = true WHERE id = %s", (nome, uid))
+    return uid
+
+
+def test_portal_fala_com_equipe_com_isolamento(make_env):
+    """Cliente do portal: abre direta com qualquer interno e conversa nos dois sentidos; não vê canais (nem
+    públicos), não cria canal, não fala com outro cliente e não lê a conversa de outro cliente."""
+    with make_env("A") as env:
+        _ligar(env)
+        ana = usuario(env, "portal.ana", env.company_id)
+        env.conn.execute("UPDATE core_user SET nome = 'Ana Equipe' WHERE id = %s", (ana,))
+        cli1 = _portal(env, "portal.cli1", "Cliente Um")
+        cli2 = _portal(env, "portal.cli2", "Cliente Dois")
+        a, c1, c2 = como(env, ana), como(env, cli1), como(env, cli2)
+        geral = CH.criar_canal(a, "Geral")
+        CH.postar(a, geral.id, "aviso interno")
+
+        dm = CH.abrir_direto(c1, ana)                                          # cliente chama a equipe
+        CH.postar(c1, dm, "oi, preciso de ajuda")
+        assert [m["corpo"] for m in CH.mensagens(a, dm)["mensagens"]] == ["oi, preciso de ajuda"]
+        CH.postar(a, dm, "oi! como posso ajudar?")                             # equipe responde
+        assert [m["corpo"] for m in CH.mensagens(c1, dm)["mensagens"]] == [
+            "oi, preciso de ajuda", "oi! como posso ajudar?"]
+        assert [d["nome"] for d in CH.diretos(c1)] == ["Ana Equipe"]
+        assert CH.abrir_direto(a, cli1) == dm                                  # interno reabre a mesma conversa
+
+        assert CH.listar(c1) == [] and CH.arquivados(c1) == []                 # canal público não aparece
+        for fn in (lambda: CH.mensagens(c1, geral.id), lambda: CH.postar(c1, geral.id, "oi"),
+                   lambda: CH.entrar(c1, geral.id), lambda: CH.criar_canal(c1, "Meu canal")):
+            with pytest.raises(AccessError):
+                fn()
+        with pytest.raises(MensagensErro, match="equipe"):
+            CH.abrir_direto(c1, cli2)                                          # cliente não fala com cliente
+        with pytest.raises(MensagensErro):                                     # nem entra em canal convidado
+            CH.convidar(a, geral.id, [cli1])
+        assert CH.diretos(c2) == []                                            # outro cliente: nada da conversa
+        with pytest.raises(AccessError):
+            CH.mensagens(c2, dm)
+        assert not c1.acesso.pode("core.parceiro", "read")                     # cerca do ORM: só o chat
+        assert c1.acesso.pode("msg.canal", "read")
+        assert not c1.acesso.app_visivel("vendas") and c1.acesso.app_visivel("chat")
+        voltar(env)
+
+
+def test_portal_na_tela_so_chat(web_qa):
+    """Na tela: cliente entra, vê a equipe para conversar, conversa; qualquer outro endereço volta para /chat."""
+    cid = web_qa.empresa.id
+    _ligar_http(cid)
+    sufixo = uuid.uuid4().hex[:6]
+    login_cli, login_eq = f"portalweb.cli{sufixo}", f"portalweb.eq{sufixo}"
+    with env_commit(cid) as env:
+        eq = usuario(env, login_eq, cid)
+        env.conn.execute("UPDATE core_user SET nome = 'Equipe Portal' WHERE id = %s", (eq,))
+        cli = _portal(env, login_cli, "Cliente Portal")
+    try:
+        c = _logar(login_cli)
+        try:
+            tela = c.get("/chat")
+            assert tela.status_code == 200
+            for trecho in ("Falar com a equipe", "Equipe Portal", "Suas conversas"):
+                assert trecho in tela.text, trecho
+            for fora in ("Novo canal", "Meus canais", "Canais públicos"):
+                assert fora not in tela.text, fora
+            r = c.post("/chat/direto", data={"usuario": str(eq)}, follow_redirects=False)
+            assert r.status_code == 303
+            url = r.headers["location"]
+            assert c.post(f"{url}/mensagens", data={"corpo": "olá equipe"},
+                          follow_redirects=False).status_code == 303
+            assert "olá equipe" in c.get(url).text
+            for caminho in ("/", "/vendas", "/configuracoes", "/chat/novo"):
+                r = c.get(caminho, follow_redirects=False)
+                assert r.status_code in (303, 404), (caminho, r.status_code)
+                if r.status_code == 303:
+                    assert r.headers["location"].endswith("/chat"), caminho
+        finally:
+            c.__exit__(None, None, None)
+        c = _logar(login_eq)                                                   # a equipe vê e responde
+        try:
+            assert "Cliente Portal" in c.get("/chat").text
+            assert "olá equipe" in c.get(url).text
+        finally:
+            c.__exit__(None, None, None)
+    finally:
+        _limpar_usuarios([cli, eq])

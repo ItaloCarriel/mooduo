@@ -231,7 +231,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
 
     # usuário: empresa padrão precisa estar entre as permitidas
-    u = {"nome": "Eva Web", "login": "eva.web", "nova_senha": "segredo1", "company_ids": [wid],
+    u = {"nome": "Eva Web", "login": "eva.web@loja.com.br", "nova_senha": "segredo1", "company_ids": [wid],
          "company_id": str(companies["C"]), "ativo": "1"}
     r = web.post("/configuracoes/usuarios", data=u)
     assert "Empresa padrão: precisa ser uma das empresas permitidas" in r.text
@@ -241,7 +241,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     uid = re.search(r"/configuracoes/usuarios/([0-9a-f-]{36})", str(r.url)).group(1)
     assert "Eva Web" in web.get("/configuracoes/usuarios").text
     # a nova usuária entra, só vê a filial nova e não administra
-    web.post("/login", data={"login": "eva.web", "senha": "segredo1"})
+    web.post("/login", data={"login": "eva.web@loja.com.br", "senha": "segredo1"})
     home = web.get("/").text
     assert "Empresa W · Filial Web" in home and "Cantina" not in home and "Gerenciar empresas" not in home
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
@@ -260,7 +260,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     r = web.post("/configuracoes/empresas/arquivar", data={"ids": [wid]})
     assert "1 empresa arquivada" in r.text and "Filial Web" not in web.get("/configuracoes/empresas").text
     assert "Filial Web" not in web.get("/").text                     # sai do seletor
-    assert web.post("/login", data={"login": "eva.web", "senha": "segredo1"}).url.path == "/login"
+    assert web.post("/login", data={"login": "eva.web@loja.com.br", "senha": "segredo1"}).url.path == "/login"
     uuid.UUID(uid)
 
 

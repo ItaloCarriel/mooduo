@@ -69,6 +69,22 @@ def _clean_parceiro(env, vals: dict, rec=None) -> dict:
     return preparar_pessoa(env, vals, rec)
 
 
+def _clean_usuario(env, vals: dict, rec=None) -> dict:
+    """Login é o e-mail da pessoa; só o admin (e login antigo inalterado) fica sem e-mail."""
+    import re
+
+    if "login" not in vals:
+        return vals
+    login = (vals.get("login") or "").strip().lower()
+    if login == "admin" or (rec and login == (rec.login or "")):
+        return vals
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", login):
+        raise ValueError("Usuário: use um e-mail válido para entrar (ex.: viviane@loja.com.br). "
+                         "Só o admin fica sem e-mail.")
+    vals["login"] = login
+    return vals
+
+
 CONFIG = {
     "core.produto": {
         "base": "/produtos", "title": "Produtos", "one": "produto", "plural": "produtos", "app": "catalogo",
@@ -173,7 +189,7 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
-                         no_archive=True, select=True, app="vendas",
+                         no_archive=True, select=True, app="vendas", lista_no_celular=True,
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
                           "Novo pedido", empty_text="Ao confirmar, nasce a fatura de fornecedor ligada a este pedido.",
@@ -376,7 +392,7 @@ CONFIG.update({
         archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
         archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
     "core.user": _admin_cfg(
-        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário",
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=_clean_usuario,
         archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
         archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
 })
@@ -937,7 +953,19 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L.base = cfg["base"]
         groups = None
         kanban_root, _p, _e = _visao(env, model, "kanban")
-        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        if cfg.get("lista_no_celular"):
+            # Vendas abre sempre em tabela (desktop e celular): a visão lembrada da sessão não manda aqui;
+            # kanban só quando pedido explicitamente (?view=kanban, botão de troca de visão).
+            vista = view if view in ("list", "kanban") and kanban_root is not None else "list"
+        else:
+            vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        if model == "fin.movimento":
+            # Lista já filtrada por um tipo só: o título é o do menu e a coluna "tipo" não repete o filtro.
+            titulos = {"vendas": "Faturas de cliente", "compras": "Faturas de fornecedor"}
+            escolhidos = [k for k in titulos if k in f]
+            if len(escolhidos) == 1:
+                cfg = {**cfg, "title": titulos[escolhidos[0]]}
+                L.ocultar = {"tipo"}
         # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
         ga = g
         if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
@@ -1262,7 +1290,8 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
     with env_of(ctx) as env:
         rec = env[model].browse([rid])
         if not rec:
-            toast(request, "error", f"Esse {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
+            artigo = "Essa" if cfg.get("female") else "Esse"
+            toast(request, "error", f"{artigo} {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
             return RedirectResponse(cfg["base"], status_code=303)
         if cfg.get("antes_form"):
             cfg["antes_form"](env)
@@ -1806,7 +1835,8 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"),
+                ("core.user", "foto")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")

@@ -155,15 +155,23 @@ def _company_hook(model, vals: dict, rec) -> dict:
             raise ValueError("CNPJ inválido: confira os 14 números (os dois últimos são dígitos de controle).")
         vals["cnpj"] = c
     if vals.get("inscricao_estadual") is not None:
-        ie = str(vals["inscricao_estadual"]).strip().upper()
-        ie = "ISENTO" if ie.startswith("ISENT") else only_digits(ie)
+        bruto = str(vals["inscricao_estadual"]).strip().upper()
+        if bruto.startswith("ISENT"):
+            ie = "ISENTO"
+        else:
+            ie = only_digits(bruto)
+            if bruto and not ie:
+                raise ValueError("Inscrição estadual: use só os números (até 14) ou escreva ISENTO.")
         if ie and ie != "ISENTO" and not 2 <= len(ie) <= 14:
             raise ValueError("Inscrição estadual: use só os números (até 14) ou escreva ISENTO.")
         vals["inscricao_estadual"] = ie or None
     if vals.get("inscricao_municipal"):
         vals["inscricao_municipal"] = vals["inscricao_municipal"].upper().replace(" ", "")
     if vals.get("cep") is not None:
-        cep = only_digits(vals["cep"])
+        bruto = str(vals["cep"])
+        cep = only_digits(bruto)
+        if bruto.strip() and not cep:
+            raise ValueError("CEP: use os 8 números, por exemplo 69005-010.")
         if cep and len(cep) != 8:
             raise ValueError("CEP: use os 8 números, por exemplo 69005-010.")
         vals["cep"] = cep or None
@@ -326,6 +334,20 @@ def _user_hook(model, vals: dict, rec) -> dict:
         if not login or " " in login or len(login) < 3:
             raise ValueError("Login: use pelo menos 3 letras ou números, sem espaços (ex.: ana.souza).")
         vals["login"] = login
+    if "desconto_maximo_percentual" in vals:
+        limite = vals["desconto_maximo_percentual"]
+        if limite in (None, ""):
+            vals["desconto_maximo_percentual"] = None
+        else:
+            from decimal import Decimal, InvalidOperation
+
+            try:
+                limite = Decimal(str(limite))
+            except InvalidOperation:
+                raise ValueError("Desconto máximo: informe um percentual, ex.: 10.") from None
+            if limite < 0 or limite > 100:
+                raise ValueError("Desconto máximo: fica entre 0 e 100%. Vazio = sem limite.")
+            vals["desconto_maximo_percentual"] = limite
     senha = vals.pop("nova_senha", None)
     if senha:
         if len(senha) < 6:
@@ -365,6 +387,7 @@ class User(Model):
 
     login = fields.Char("Login", required=True, help="Usado para entrar. Letras minúsculas, sem espaços.")
     nome = fields.Char("Nome", required=True)
+    foto = fields.Binary("Foto")
     password_hash = fields.Char(readonly=True)
     nova_senha = fields.Char("Nova senha", store=False,
                              help="Deixe vazio para manter a senha atual. Mínimo de 6 caracteres.")
@@ -378,9 +401,16 @@ class User(Model):
                               help="Pode mudar Configurações, empresas e usuários.")
     tema = fields.Selection([("system", "Automático (segue o sistema)"), ("light", "Claro"), ("dark", "Escuro")],
                             "Tema", default="system", help="Aparência do Mooduo para este usuário.")
+    assinatura = fields.Html("Assinatura",
+                             help="Assinatura do usuário, como no Odoo: entra nos e-mails que usam "
+                                  "a variável assinatura no modelo. Aceita HTML simples (negrito, links).")
     is_developer = fields.Boolean("Desenvolvedor", default=False,
                                   help="Vê os módulos técnicos e pode ligar o modo desenvolvedor. "
                                        "Só um administrador marca isso.")
+    desconto_maximo_percentual = fields.Numeric(
+        "Desconto máximo (%)", digits=(8, 4),
+        help="Maior desconto que este usuário pode conceder, em qualquer processo (pedido, fatura, "
+             "PDV, ordem de serviço, baixa). Vazio = sem limite. Administrador não tem limite.")
 
     @computed("nome", "login")
     def _compute_display_name(self):

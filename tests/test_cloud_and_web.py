@@ -162,7 +162,7 @@ def test_busca_filtros_agrupamento_e_kanban(web):
     assert "o-kanban-record" in r.text
     assert "o-kanban-record" in web.get("/produtos").text   # a visão escolhida fica lembrada
     web.get("/produtos?view=list")
-    r = web.get("/clientes?view=kanban&g=nuvem")
+    r = web.get("/clientes?view=kanban&g=empresa")   # agrupar por nuvem saiu da interface (design sem estética cloud)
     assert r.status_code == 200 and "o-kanban-group" in r.text
     assert web.get("/sincronizacao?ver=todos&g=situacao").status_code == 200
     assert "o-kanban-record" in web.get("/modulos?view=kanban").text

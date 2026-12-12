@@ -1,0 +1,18 @@
+name: mooduo_entrega_correios
+display_name: "Correios (entrega)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Logística"
+summary: "Cotação de frete dos Correios no pedido de venda (PAC, SEDEX e outros serviços do contrato), pela API Preço e API Prazo oficiais. Precisa de contrato a faturar com os Correios, cartão de postagem e os serviços de API liberados no contrato. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_entregas]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

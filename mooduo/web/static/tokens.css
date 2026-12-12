@@ -32,33 +32,33 @@
   /* Tipografia: SF Pro nos aparelhos Apple, Inter nos demais */
   --mooduo-font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --mooduo-font-heading: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fs-large-title: 2.125rem;  /* 34px — login, vazios, abertura de tela */
+  --fs-large-title: 1.75rem;  /* 34px — login, vazios, abertura de tela */
   --fs-title: 1.75rem;         /* 28px — título do registro */
   --fs-title-2: 1.375rem;      /* 22px */
   --fs-title-3: 1.125rem;      /* 18px — títulos de modal */
   --fs-headline: 0.9375rem;    /* 15px, 600 */
   --fs-body: 0.8125rem;        /* 13px — corpo denso do ERP (o 17px do iOS só em toque, abaixo) */
   --fs-caption: 0.75rem;       /* 12px */
-  --ls-large: -0.022em;        /* tracking dos títulos grandes, como a Apple */
+  --ls-large: -0.01em;        /* tracking dos títulos grandes, como a Apple */
   --o-fs: var(--fs-body);
   --o-fs-sm: var(--fs-caption);
 
   /* Movimento */
   --ease-standard: cubic-bezier(0.25, 0.1, 0.25, 1);   /* troca de estado, hover */
   --ease-emphasized: cubic-bezier(0.4, 0, 0.2, 1);     /* entrar/sair de tela, material */
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);    /* sheet, toast: sobe e assenta */
+  --ease-spring: cubic-bezier(0.25, 0.1, 0.25, 1);    /* sem mola: mesmo easing padrao */
   --dur-tap: 150ms;       /* toque, hover */
   --dur-fade: 200ms;      /* trocas de tela, menus */
   --dur-sheet: 350ms;     /* modal/sheet */
-  --press-scale: 0.97;
+  --press-scale: 1;
   --mooduo-ease: var(--ease-standard);
   --mooduo-motion-fast: var(--dur-tap);
   --mooduo-motion-base: var(--dur-fade);
 
   /* Material translúcido */
-  --material-filter: blur(20px) saturate(180%);
-  --material-alpha: 72%;      /* barras fixas (navbar, painel de controle) */
-  --material-alpha-sheet: 86%; /* modais e menus soltos */
+  --material-filter: none;
+  --material-alpha: 100%;      /* barras fixas (navbar, painel de controle) */
+  --material-alpha-sheet: 100%; /* modais e menus soltos */
 
   /* Foco: anel suave */
   --focus-ring-w: 3px;
@@ -79,14 +79,14 @@
   --text-tertiary: #8E8E93;             /* tertiaryLabel: só para dicas decorativas, nunca para texto essencial */
   --mooduo-border: #E1E1E6;             /* separator */
   --mooduo-border-strong: #8A8A8E;      /* borda de controle — 3.4:1 */
-  --system-blue: #0062CC;               /* systemBlue (ajustado p/ AA: 6.0:1 sobre branco) */
+  --system-blue: #0B6B57;               /* acento unico (verde); nome mantido p/ compatibilidade */
   --system-gray: #8E8E93;
   --mooduo-link: var(--system-blue);
   --mooduo-secondary: var(--system-blue);
-  --mooduo-secondary-soft: #E5F0FC;
-  --mooduo-syncing: var(--system-blue);
-  --mooduo-syncing-soft: #E5F0FC;
-  --mooduo-focus: #0A7AFF;              /* anel de foco: systemBlue vivo (o anel é semitransparente) */
+  --mooduo-secondary-soft: #E7F0EC;
+  --mooduo-syncing: var(--mooduo-primary);
+  --mooduo-syncing-soft: #E7F0EC;
+  --mooduo-focus: #0B6B57;              /* anel de foco: systemBlue vivo (o anel é semitransparente) */
   --mooduo-overlay: rgba(0, 0, 0, 0.32);
   --material-bg: color-mix(in srgb, var(--mooduo-surface) var(--material-alpha), transparent);
   --material-bg-sheet: color-mix(in srgb, var(--mooduo-surface) var(--material-alpha-sheet), transparent);
@@ -115,14 +115,14 @@
     --text-tertiary: #8E8E93;
     --mooduo-border: #38383A;
     --mooduo-border-strong: #7C7C80;    /* 3.6:1 sobre surface */
-    --system-blue: #0A84FF;             /* 5.5:1 sobre surface */
+    --system-blue: #3FB596;
     --system-gray: #8E8E93;
-    --mooduo-link: #409CFF;
-    --mooduo-secondary: #409CFF;
-    --mooduo-secondary-soft: #14263D;
-    --mooduo-syncing: #409CFF;
-    --mooduo-syncing-soft: #14263D;
-    --mooduo-focus: #409CFF;
+    --mooduo-link: #5CC7AA;
+    --mooduo-secondary: #5CC7AA;
+    --mooduo-secondary-soft: #16362E;
+    --mooduo-syncing: #5CC7AA;
+    --mooduo-syncing-soft: #16362E;
+    --mooduo-focus: #5CC7AA;
     --mooduo-primary: #3FB596; --mooduo-primary-hover: #5CC7AA; --mooduo-primary-active: #7BD3BB;
     --mooduo-primary-soft: #16362E; --mooduo-primary-tint: #1A2A26; --mooduo-on-primary: #08130F;
     --mooduo-success: #4CC27F; --mooduo-success-soft: #173323;
@@ -142,9 +142,9 @@
   --mooduo-bg: #121214; --mooduo-surface: #1C1C1E; --surface-raised: #2C2C2E; --surface-sunken: #161618;
   --mooduo-text: #F5F5F7; --mooduo-text-muted: #A1A1A6; --text-tertiary: #8E8E93;
   --mooduo-border: #38383A; --mooduo-border-strong: #7C7C80;
-  --system-blue: #0A84FF; --system-gray: #8E8E93; --mooduo-link: #409CFF;
-  --mooduo-secondary: #409CFF; --mooduo-secondary-soft: #14263D; --mooduo-syncing: #409CFF; --mooduo-syncing-soft: #14263D;
-  --mooduo-focus: #409CFF;
+  --system-blue: #3FB596; --system-gray: #8E8E93; --mooduo-link: #5CC7AA;
+  --mooduo-secondary: #5CC7AA; --mooduo-secondary-soft: #16362E; --mooduo-syncing: #5CC7AA; --mooduo-syncing-soft: #16362E;
+  --mooduo-focus: #5CC7AA;
   --mooduo-primary: #3FB596; --mooduo-primary-hover: #5CC7AA; --mooduo-primary-active: #7BD3BB;
   --mooduo-primary-soft: #16362E; --mooduo-primary-tint: #1A2A26; --mooduo-on-primary: #08130F;
   --mooduo-success: #4CC27F; --mooduo-success-soft: #173323;

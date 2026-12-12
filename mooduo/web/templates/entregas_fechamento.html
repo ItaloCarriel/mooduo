@@ -1,0 +1,279 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Fechamento da compra · Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Entregas', '/entregas'), ('Fechamento da compra', None)]) }}
+    <div class="o-form-buttons">
+      <a class="o-btn o-btn-secondary" href="/vendas/{{ pedido_id }}">Voltar ao pedido</a>
+      <a class="o-btn o-btn-secondary" href="/entregas/minha-conta">Minha conta</a>
+    </div>
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Fechamento da compra</h1></div>
+      <p class="o-muted">{{ pedido_nome }}{% if cliente %} · {{ cliente }}{% endif %}</p>
+      <ol>
+        <li><strong>Endereço</strong></li>
+        <li><strong>Entrega</strong></li>
+        <li><strong>Pagamento</strong></li>
+        <li><strong>Cupom</strong></li>
+        <li><strong>Revisão e confirmação</strong></li>
+      </ol>
+
+      {% if error %}
+      <div class="o-alert" role="alert"><div>{{ error }}</div></div>
+      {% endif %}
+
+      {% if estado == 'cancelado' %}
+      <div class="o-alert" role="status"><div>Este pedido foi cancelado e não pode ser finalizado.</div></div>
+      {% elif ja_finalizado %}
+      <div class="o-alert" role="status"><div>Compra já confirmada. Os lançamentos já foram gerados;
+      finalizar de novo não duplica nada.</div></div>
+      <p><a class="o-btn o-btn-primary" href="/entregas/fechamento/{{ pedido_id }}/confirmacao">Ver confirmação</a></p>
+      {% endif %}
+
+      <form method="post" action="/entregas/fechamento/{{ pedido_id }}/finalizar">
+        <input type="hidden" name="endereco_id" value="{{ endereco_id }}">
+
+        <h2>1. Endereço de entrega</h2>
+        {% if metodo_entrega and metodo_entrega.permite_retirada and estado == 'rascunho' %}
+        <p>
+          <label><input type="radio" name="opcao_entrega" value="entrega"
+            {% if opcao_entrega != 'retirada' %}checked{% endif %}> Receber em casa</label>
+          <label><input type="radio" name="opcao_entrega" value="retirada"
+            {% if opcao_entrega == 'retirada' %}checked{% endif %}> Retirar na loja (sem valor de entrega)</label>
+        </p>
+        {% if metodo_entrega.endereco_retirada %}
+        <p class="o-muted">Retirada: {{ metodo_entrega.endereco_retirada }}</p>
+        {% endif %}
+        {% endif %}
+        {% if enderecos_salvos %}
+        <p class="o-muted">Use um endereço salvo ou informe outro abaixo.</p>
+        <div class="o-kanban">
+          {% for e in enderecos_salvos %}
+          <div class="o-kanban-record">
+            <span class="o-k-title">{{ e.rotulo }}{% if e.padrao %} · padrão{% endif %}</span>
+            <div class="o-k-foot"><span class="o-k-sub">{{ e.texto }}</span></div>
+            {% if e.id == endereco_id %}
+            <p><strong>Endereço selecionado</strong></p>
+            {% else %}
+            <p><a class="o-btn o-btn-secondary" href="/entregas/fechamento/{{ pedido_id }}?endereco_id={{ e.id }}">Usar este endereço</a></p>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="o-inner-group">
+          <div class="o-field">
+            <label class="o-label" for="f-cep">CEP</label>
+            <div class="o-field-widget"><input class="o-input" id="f-cep" name="cep" inputmode="numeric"
+              autocomplete="postal-code" value="{{ endereco.cep }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-logradouro">Endereço</label>
+            <div class="o-field-widget"><input class="o-input" id="f-logradouro" name="logradouro"
+              autocomplete="street-address" value="{{ endereco.logradouro }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-numero">Número</label>
+            <div class="o-field-widget"><input class="o-input" id="f-numero" name="numero"
+              value="{{ endereco.numero }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-complemento">Complemento</label>
+            <div class="o-field-widget"><input class="o-input" id="f-complemento" name="complemento"
+              value="{{ endereco.complemento }}" {% if estado != 'rascunho' %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-bairro">Bairro</label>
+            <div class="o-field-widget"><input class="o-input" id="f-bairro" name="bairro"
+              value="{{ endereco.bairro }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-cidade">Cidade</label>
+            <div class="o-field-widget"><input class="o-input" id="f-cidade" name="cidade"
+              autocomplete="address-level2" value="{{ endereco.cidade }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-uf">UF</label>
+            <div class="o-field-widget"><input class="o-input" id="f-uf" name="uf" maxlength="2"
+              autocomplete="address-level1" value="{{ endereco.uf }}" {% if estado == 'rascunho' %}required{% else %}readonly{% endif %}></div>
+          </div>
+          <div class="o-field">
+            <label class="o-label" for="f-rotulo">Nome do endereço</label>
+            <div class="o-field-widget"><input class="o-input" id="f-rotulo" name="rotulo_endereco"
+              value="{{ endereco.rotulo or 'Casa' }}" placeholder="Casa, Trabalho…"></div>
+          </div>
+        </div>
+        {% if estado == 'rascunho' %}
+        <p><label><input type="checkbox" name="salvar_endereco" value="1"
+          {% if not enderecos_salvos %}checked{% endif %}> Salvar este endereço na minha conta</label></p>
+        <p><button type="submit" class="o-btn o-btn-secondary"
+          formaction="/entregas/fechamento/{{ pedido_id }}/calcular-entrega" formnovalidate>
+          Calcular entrega para este endereço</button></p>
+        {% endif %}
+
+        <h2>2. Entrega</h2>
+        {% if entrega_resultado and entrega_resultado.mensagem %}
+        <div class="o-alert" role="status"><div>{{ entrega_resultado.mensagem }}</div></div>
+        {% endif %}
+        {% if metodo_entrega and metodo_entrega.frete_gratis_acima_fmt %}
+        <p class="o-muted">Frete grátis em compras a partir de {{ metodo_entrega.frete_gratis_acima_fmt }} em mercadorias.</p>
+        {% endif %}
+        {% if janelas and estado == 'rascunho' %}
+        <div class="o-field">
+          <label class="o-label" for="f-janela">Janela de entrega</label>
+          <div class="o-field-widget">
+            <select class="o-input" id="f-janela" name="janela">
+              <option value="">Escolha o horário…</option>
+              {% for j in janelas %}
+              <option value="{{ j.texto }}"{% if j.texto == janela_escolhida %} selected{% endif %}>{{ j.texto }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        {% elif janela_escolhida %}
+        <p class="o-muted">Janela de entrega: {{ janela_escolhida }}</p>
+        {% endif %}
+        {% if frete or frete_servico %}
+        <p><strong>{{ frete_servico or 'Entrega' }}</strong>: {{ frete_fmt }}
+          {% if frete_prazo %}· {{ frete_prazo }}{% endif %}
+          {% if endereco_texto %}· para {{ endereco_texto }}{% endif %}</p>
+        {% elif metodo_entrega %}
+        <p class="o-muted">{{ metodo_entrega.nome }}{% if metodo_entrega.prazo %} · {{ metodo_entrega.prazo }}{% endif %}.
+        Informe a cidade e o bairro e calcule a entrega; se houver valor definido para o local,
+        ele entra automaticamente no total.</p>
+        {% else %}
+        <p class="o-muted">Entrega a combinar: a entrega padrão ainda não foi configurada para esta empresa.
+        A compra pode ser concluída sem valor de entrega no total.</p>
+        {% endif %}
+        {% if estado == 'rascunho' %}
+        <p class="o-muted"><a href="/entregas/simular?pedido={{ pedido_id }}">Cotar transportadora pelo CEP</a>
+        (opção do operador; o portal usa a entrega padrão).</p>
+        {% endif %}
+
+        <h2>3. Pagamento</h2>
+        {% if formas %}
+        <div class="o-inner-group">
+          {% for f in formas %}
+          <div class="o-field">
+            <label class="o-label" for="f-forma-{{ loop.index }}">
+              <input type="radio" id="f-forma-{{ loop.index }}" name="forma_pagamento_id"
+                value="{{ f.id }}" {% if f.id == forma_id %}checked{% endif %} required>
+              {{ f.nome }}{% if f.preferida %} · preferida{% endif %}
+            </label>
+          </div>
+          {% endfor %}
+          <div class="o-field">
+            <label class="o-label" for="f-condicao">Condição de pagamento</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="f-condicao" name="condicao_id">
+                <option value="">À vista (uma parcela)</option>
+                {% for c in condicoes %}
+                <option value="{{ c.id }}"{% if c.id == condicao_id %} selected{% endif %}>{{ c.nome }}{% if c.resumo %} — {{ c.resumo }}{% endif %}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+        </div>
+        {% else %}
+        <div class="o-alert" role="status"><div>Nenhuma forma de pagamento ativa nesta empresa.
+        Um administrador precisa cadastrar em Configurações › Formas de pagamento.</div></div>
+        {% endif %}
+
+        <h2>4. Cupom de desconto</h2>
+        {% if cupom_codigo %}
+        <p>Cupom <strong>{{ cupom_codigo }}</strong> aplicado: − {{ cupom_desconto_fmt }}
+          {% if estado == 'rascunho' %}
+          <button type="submit" class="o-btn o-btn-secondary" name="remover_cupom" value="1"
+            formaction="/entregas/fechamento/{{ pedido_id }}/cupom" formnovalidate>Remover cupom</button>
+          {% endif %}</p>
+        {% elif estado == 'rascunho' %}
+        <div class="o-field">
+          <label class="o-label" for="f-cupom">Tem um cupom?</label>
+          <div class="o-field-widget"><input class="o-input" id="f-cupom" name="cupom"
+            placeholder="Digite o código" autocomplete="off"></div>
+        </div>
+        <p><button type="submit" class="o-btn o-btn-secondary"
+          formaction="/entregas/fechamento/{{ pedido_id }}/cupom" formnovalidate>Aplicar cupom</button></p>
+        {% else %}
+        {{ vz.vazio('Nenhum cupom aplicado nesta compra.', compacto=True) }}
+        {% endif %}
+
+        <h2>5. Revisão</h2>
+        {% if itens %}
+        <div class="o-grid"><table class="o-grid-table">
+          <thead><tr><th>Item</th><th class="num">Qtd.</th><th class="num">Preço</th><th class="num">Subtotal</th></tr></thead>
+          <tbody>
+            {% for it in itens %}
+            <tr><td>{{ it.descricao }}</td><td class="num">{{ it.quantidade_fmt }}</td>
+                <td class="num">{{ it.preco_fmt }}</td><td class="num">{{ it.subtotal_fmt }}</td></tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+        {% else %}
+        <div class="o-alert" role="status"><div>Este pedido ainda não tem itens.</div></div>
+        {% endif %}
+        <div class="o-grid"><table class="o-grid-table">
+          <tbody>
+            <tr><td>Itens</td><td class="num">{{ subtotal_fmt }}</td></tr>
+            {% if desconto %}<tr><td>Desconto{% if cupom_codigo %} (inclui cupom {{ cupom_codigo }}){% endif %}</td><td class="num">− {{ desconto_fmt }}</td></tr>{% endif %}
+            <tr><td>Entrega{% if frete_servico %} ({{ frete_servico }}){% endif %}</td>
+                <td class="num">{% if frete or frete_servico %}{{ frete_fmt }}{% else %}a combinar{% endif %}</td></tr>
+            <tr><td><strong>Total da compra</strong></td><td class="num"><strong>{{ total_fmt }}</strong></td></tr>
+          </tbody>
+        </table></div>
+        <p class="o-muted">Ao confirmar, o Mooduo gera automaticamente o pedido confirmado, a fatura
+        lançada com as parcelas a receber, os lançamentos contábeis, a baixa de estoque e a entrega
+        em “A caminho”.</p>
+
+        {% if pode_finalizar %}
+        <p><button type="submit" class="o-btn o-btn-primary" {% if not formas or not itens %}disabled{% endif %}>
+          Confirmar compra · {{ total_fmt }}</button></p>
+        {% endif %}
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  // Retirada na loja dispensa o endereço: sem required nesses campos.
+  var opcoes = document.querySelectorAll('input[name="opcao_entrega"]');
+  var campos = ['f-cep', 'f-logradouro', 'f-numero', 'f-bairro', 'f-cidade', 'f-uf'];
+  function ajustar() {
+    var retirada = document.querySelector('input[name="opcao_entrega"]:checked');
+    var dispensa = retirada && retirada.value === 'retirada';
+    campos.forEach(function (id) {
+      var campo = document.getElementById(id);
+      if (campo && !campo.readOnly) campo.required = !dispensa;
+    });
+  }
+  opcoes.forEach(function (o) { o.addEventListener('change', ajustar); });
+  ajustar();
+
+  var cep = document.getElementById('f-cep');
+  if (!cep || cep.readOnly) return;
+  cep.addEventListener('blur', function () {
+    var digitos = cep.value.replace(/\D/g, '');
+    if (digitos.length !== 8) return;
+    fetch('/api/br/cep/' + digitos).then(function (r) { return r.json(); }).then(function (d) {
+      if (!d || !d.ok || !d.dados) return;  // sem resposta: preenchimento manual, sem travar
+      var mapa = { 'f-logradouro': d.dados.logradouro, 'f-bairro': d.dados.bairro,
+                   'f-cidade': d.dados.municipio, 'f-uf': d.dados.uf };
+      Object.keys(mapa).forEach(function (id) {
+        var campo = document.getElementById(id);
+        if (campo && !campo.value && mapa[id]) campo.value = mapa[id];
+      });
+      var numero = document.getElementById('f-numero');
+      if (numero && !numero.value) numero.focus();
+    }).catch(function () { /* consulta fora do ar: segue manual */ });
+  });
+})();
+</script>
+{% endblock %}

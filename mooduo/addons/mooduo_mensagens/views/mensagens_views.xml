@@ -12,4 +12,12 @@
       </xpath>
     </data>
   </view>
+  <view id="mooduo_mensagens.usuario_form_portal" model="core.user" type="form" priority="24"
+        inherit="mooduo_settings.usuario_form" name="Usuário do portal (chat com a equipe)">
+    <data>
+      <xpath expr="//group[@name='empresas']" position="inside">
+        <field name="portal"/>
+      </xpath>
+    </data>
+  </view>
 </mooduo>

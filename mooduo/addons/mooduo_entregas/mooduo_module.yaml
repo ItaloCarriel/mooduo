@@ -1,18 +1,31 @@
 name: mooduo_entregas
 display_name: "Entregas"
-version: "0.1.0"
+version: "0.4.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Logística"
-summary: "Entregas ao cliente e recebimentos do fornecedor num app só: painel, lista com filtros e registro por item. Usa o carrinho do pedido (Faturas); não move estoque. Instale para usar."
+summary: "Entregas ao cliente e recebimentos do fornecedor num app só: painel, lista com filtros e registro por item. Usa o carrinho do pedido (Faturas); não move estoque. É também a base do fechamento da compra do portal (entrega padrão por cidade/bairro, pagamento e lançamentos automáticos), da área do cliente (compras, a caminho, endereços, formas de pagamento e avaliações) e da simulação de frete por CEP: cada transportadora (Correios, Uber, 99) é um módulo instalável à parte. Instale para usar."
 application: true
 countries: [br]
 runtime: both
 depends: [mooduo_fatura]
 auto_install: false
 on_demand: true
-models: []
+models:
+  - entrega.metodo
+  - entrega.metodo_local
+  - entrega.endereco_cliente
+  - entrega.forma_pagamento_cliente
+  - entrega.avaliacao_compra
+  - entrega.metodo_janela
+  - entrega.cupom
+  - entrega.avaliacao_item
+multi_company:
+  transactional_models: [entrega.metodo, entrega.metodo_local, entrega.endereco_cliente,
+                         entrega.forma_pagamento_cliente, entrega.avaliacao_compra,
+                         entrega.metodo_janela, entrega.cupom, entrega.avaliacao_item]
+  company_field: company_id
 sync:
   contract_version: 1
   publish: []

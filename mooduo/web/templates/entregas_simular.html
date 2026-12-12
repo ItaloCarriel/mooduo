@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Simular frete · Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Entregas', '/entregas'), ('Simular frete', None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="entregas-simular-form" class="o-btn o-btn-primary">Simular</button>
+      <a class="o-btn o-btn-secondary" href="{{ voltar }}">Voltar</a>
+    </div>
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if error %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ error }}</div></div>{% endif %}
+    {% if transportadoras %}
+    <div class="o-form-sheet">
+      <h2>Transportadoras</h2>
+      {% for t in transportadoras %}
+      <div class="o-alert" role="status"><div>
+        <strong>{{ t.nome }}</strong> — {{ t.mensagem }}
+        {% if t.situacao == 'sem_configuracao' %}Informe em <a href="/configuracoes">Configurações › {{ t.secao }}</a>; vale na hora, sem reiniciar.{% endif %}
+        {% if t.pode_testar %}
+        <form method="post" action="/entregas/testar/{{ t.codigo }}{% if pedido_id %}?pedido={{ pedido_id }}{% endif %}" style="display:inline">
+          <button type="submit" class="o-btn o-btn-secondary">Testar credenciais</button>
+        </form>
+        {% endif %}
+      </div></div>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <form id="entregas-simular-form" class="o-form-sheet" method="post" action="/entregas/simular">
+      <div class="o-title"><h1>Simular frete</h1></div>
+      <p class="o-muted">Informe o CEP de destino para cotar o frete nas transportadoras instaladas e configuradas.
+      {% if pedido_nome %}Pedido {{ pedido_nome }}{% if cliente %} · {{ cliente }}{% endif %}: ao escolher uma opção,
+      o frete compõe o total da compra.{% endif %}</p>
+      {% if frete_atual %}<div class="o-alert" role="status"><div>Frete já aplicado neste pedido:
+      <strong>{{ frete_atual.servico }}</strong> por {{ frete_atual.valor_fmt }}{% if frete_atual.prazo %} · {{ frete_atual.prazo }}{% endif %}
+      {% if frete_atual.cep %} · CEP {{ frete_atual.cep }}{% endif %}. Total da compra: {{ total_fmt }}.
+      Simular de novo e escolher outra opção troca o frete.</div></div>{% endif %}
+      {% if pedido_id %}<input type="hidden" name="pedido" value="{{ pedido_id }}">{% endif %}
+      <div class="o-inner-group">
+        <div class="o-field">
+          <label class="o-label" for="f-cep">CEP de destino</label>
+          <div class="o-field-widget"><input class="o-input" id="f-cep" name="cep_destino" type="text"
+            inputmode="numeric" autocomplete="off" maxlength="9" value="{{ valores.cep_destino }}" required></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-logradouro">Logradouro (para Uber Direct)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-logradouro" name="logradouro" type="text"
+            autocomplete="off" value="{{ valores.logradouro }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-numero">Número</label>
+          <div class="o-field-widget"><input class="o-input" id="f-numero" name="numero" type="text"
+            autocomplete="off" value="{{ valores.numero }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-bairro">Bairro</label>
+          <div class="o-field-widget"><input class="o-input" id="f-bairro" name="bairro" type="text"
+            autocomplete="off" value="{{ valores.bairro }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-cidade">Cidade</label>
+          <div class="o-field-widget"><input class="o-input" id="f-cidade" name="cidade" type="text"
+            autocomplete="off" value="{{ valores.cidade }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-uf">UF</label>
+          <div class="o-field-widget"><input class="o-input" id="f-uf" name="uf" type="text"
+            autocomplete="off" maxlength="2" value="{{ valores.uf }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-peso">Peso do pacote (kg)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-peso" name="peso_kg" type="text"
+            inputmode="decimal" autocomplete="off" value="{{ valores.peso_kg }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-comp">Comprimento (cm)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-comp" name="comprimento_cm" type="text"
+            inputmode="decimal" autocomplete="off" value="{{ valores.comprimento_cm }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-larg">Largura (cm)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-larg" name="largura_cm" type="text"
+            inputmode="decimal" autocomplete="off" value="{{ valores.largura_cm }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-alt">Altura (cm)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-alt" name="altura_cm" type="text"
+            inputmode="decimal" autocomplete="off" value="{{ valores.altura_cm }}"></div>
+        </div>
+        <div class="o-field">
+          <label class="o-label" for="f-valor">Valor declarado (R$)</label>
+          <div class="o-field-widget"><input class="o-input" id="f-valor" name="valor_declarado" type="text"
+            inputmode="decimal" autocomplete="off" value="{{ valores.valor_declarado }}"></div>
+        </div>
+      </div>
+
+      {% if resultados is not none %}
+      <h2>Opções de entrega</h2>
+      {% if not resultados %}
+      <div class="o-alert" role="status"><div>Nenhuma transportadora instalada. Instale Correios, Uber Direct ou
+      99 Entrega em Apps para simular o frete aqui.</div></div>
+      {% endif %}
+      {% for r in resultados %}
+        {% if r.situacao == 'ok' and r.opcoes %}
+        <div class="o-grid"><table class="o-grid-table">
+          <thead><tr><th>Transportadora</th><th>Serviço</th><th class="num">Preço</th><th>Prazo</th>{% if pedido_id %}<th></th>{% endif %}</tr></thead>
+          <tbody>
+            {% for o in r.opcoes %}
+            <tr><td>{{ r.nome }}</td><td>{{ o.servico }}</td><td class="num">{{ o.preco_fmt }}</td><td>{{ o.prazo }}</td>
+            {% if pedido_id %}<td><button type="submit" class="o-btn o-btn-secondary"
+              formaction="/entregas/simular/escolher" name="escolha" value="{{ r.codigo }}|{{ o.servico }}">Usar este frete</button></td>{% endif %}</tr>
+            {% endfor %}
+          </tbody>
+        </table></div>
+        {% elif r.situacao == 'ok' %}
+        <div class="o-alert" role="status"><div>{{ r.nome }}: nenhuma opção de entrega para este destino.</div></div>
+        {% else %}
+        <div class="o-alert" role="status"><div>{{ r.mensagem }}</div></div>
+        {% endif %}
+      {% endfor %}
+      {% endif %}
+    </form>
+  </div>
+</div>
+{% endblock %}

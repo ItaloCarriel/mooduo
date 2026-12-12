@@ -2,7 +2,7 @@
 
 * **Empresa** vira uma pessoa jurídica (razão social, nome fantasia, CNPJ, inscrição, endereço, telefone e e-mail) marcada como
   cliente e fornecedor, para as vendas e compras entre as empresas do grupo.
-* **Usuário** vira uma pessoa física marcada como funcionário (e não como cliente), na empresa padrão dele.
+* **Usuário** vira uma pessoa física marcada como funcionário e também como cliente, na empresa padrão dele.
 
 A ligação fica em ``parceiro_id`` na empresa e no usuário. Se já existe um parceiro com o mesmo CNPJ (ou, no usuário, o mesmo e-mail
 de funcionário) ele é ligado em vez de duplicado. Quando a empresa ou o usuário muda de nome, contato ou situação, o parceiro
@@ -64,7 +64,7 @@ def vals_da_empresa(c) -> dict:
 def vals_do_usuario(u) -> dict:
     email = u.login if "@" in (u.login or "") else None
     return _so_existentes({
-        "tipo_pessoa": "fisica", "nome": u.nome, "email": email, "eh_cliente": False, "eh_funcionario": True,
+        "tipo_pessoa": "fisica", "nome": u.nome, "email": email, "eh_cliente": True, "eh_funcionario": True,
         "trabalha_para_empresa": True, "codigo_funcionario": u.login, "ativo": bool(u.ativo), "observacao": OBSERVACAO_USUARIO})
 
 
@@ -117,13 +117,30 @@ def _email_unico(e, email):
     return None if ocupado else r[0]
 
 
+def _marcar_cliente(parceiro) -> None:
+    """O parceiro do usuário é funcionário e também cliente (cadastro antigo, só funcionário, ganha o papel)."""
+    if parceiro.eh_cliente:
+        return
+    token = _modo_automatico().set(True)               # marcar o papel não exige CPF/CNPJ do usuário
+    try:
+        parceiro.write({"eh_cliente": True})
+    finally:
+        _modo_automatico().reset(token)
+
+
 def garantir_do_usuario(env, u) -> bool:
-    if u.parceiro_id:
-        return True
     cid = u.company_id
+    if u.parceiro_id:
+        linha = env.conn.execute("SELECT company_id FROM core_parceiro WHERE id = %s", (u.parceiro_id,)).fetchone()
+        with _env_da_empresa(env, cid, linha[0] if linha else None) as e:
+            parceiro = e["core.parceiro"].browse([u.parceiro_id])
+            if parceiro:
+                _marcar_cliente(parceiro)
+        return True
     with _env_da_empresa(env, cid) as e:
         vals = vals_do_usuario(u)
         parceiro = _email_unico(e, vals.get("email")) or _criar(e, {**vals, "company_id": cid})
+        _marcar_cliente(parceiro)                      # funcionário antigo ligado pelo e-mail também vira cliente
         _gravar_ligacao(e, "core.user", u.id, parceiro.id)
     return True
 
@@ -185,7 +202,9 @@ def garantir(conn) -> dict:
     feitos = {"empresas": 0, "usuarios": 0, "falhas": 0}
     try:
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company WHERE parceiro_id IS NULL ORDER BY razao_social")]
-        usuarios = [(r[0], r[1]) for r in conn.execute("SELECT id, company_id FROM core_user WHERE parceiro_id IS NULL ORDER BY nome")]
+        usuarios = [(r[0], r[1]) for r in conn.execute(
+            "SELECT u.id, u.company_id FROM core_user u LEFT JOIN core_parceiro p ON p.id = u.parceiro_id "
+            "WHERE u.parceiro_id IS NULL OR NOT p.eh_cliente ORDER BY u.nome")]   # sem parceiro, ou parceiro ainda só funcionário
     except Exception:  # noqa: BLE001 — banco sem a coluna (módulo de clientes não instalado)
         return feitos
     for cid in empresas:

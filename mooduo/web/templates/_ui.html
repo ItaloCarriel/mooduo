@@ -64,18 +64,18 @@
   'oficina': 'oficina_autopecas'
 } %}
 
-{# Seções sem desenho no pacote: bloco do Sistema (#3F4A5A) com o pictograma de linha do ICONS, no mesmo tamanho (36 px em 68). #}
-{% set APP_LINHA = {'email': 'mail', 'entregas': 'box', 'chat': 'users'} %}
+{# Seções sem desenho no pacote: bloco neutro (#EDF0EE) com o pictograma de linha do ICONS, no mesmo tamanho (36 px em 68). #}
+{% set APP_LINHA = {'email': 'mail', 'entregas': 'box', 'chat': 'users', 'whatsapp': 'message-circle'} %}
 
 {% macro app_icon(key, size=64, cls='') -%}
-<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 68 68" aria-hidden="true" focusable="false">{%- if key in APP_LINHA and key not in APP_SVG -%}<rect width="68" height="68" rx="16" fill="#3F4A5A"/><g transform="translate(16 16) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[APP_LINHA[key]]|safe }}</g>{%- else -%}{% include 'icones/apps/' ~ APP_SVG.get(key, 'apps') ~ '.svg' %}{%- endif -%}</svg>
+<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 68 68" aria-hidden="true" focusable="false">{%- if key in APP_LINHA and key not in APP_SVG -%}<rect width="68" height="68" rx="10" fill="#EDF0EE"/><g transform="translate(16 16) scale(1.5)" fill="none" stroke="#2F3A35" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[APP_LINHA[key]]|safe }}</g>{%- else -%}{% include 'icones/apps/' ~ APP_SVG.get(key, 'apps') ~ '.svg' %}{%- endif -%}</svg>
 {%- endmacro %}
 
 {# Ícone de app criado no Studio: cor escolhida + pictograma de linha branco #}
 {% macro custom_icon(icon, color, size=64, cls='') -%}
 <svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-  <rect width="64" height="64" rx="16" fill="{{ color or '#0B6B57' }}"/>
-  <g transform="translate(14 14) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS.get(icon, ICONS['layers'])|safe }}</g>
+  <rect width="64" height="64" rx="10" fill="#EDF0EE"/>
+  <g transform="translate(14 14) scale(1.5)" fill="none" stroke="#2F3A35" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS.get(icon, ICONS['layers'])|safe }}</g>
 </svg>
 {%- endmacro %}
 
@@ -228,9 +228,9 @@
 {%- endmacro %}
 
 {% macro cloud_state(status) -%}
-{% if status == 'synced' or status == 'acked' %}<span class="o-badge o-badge-ok">{{ icon('cloud-check') }} Na nuvem</span>
-{% elif status in ('rejected', 'dead') %}<span class="o-badge o-badge-err">{{ icon('alert') }} {{ STATUS_LABELS.get(status, status) }}</span>
-{% else %}<span class="o-badge o-badge-wait">{{ icon('clock') }} Aguardando envio</span>{% endif %}
+{% if status == 'synced' or status == 'acked' %}<span class="o-badge o-badge-ok">Sincronizado</span>
+{% elif status in ('rejected', 'dead') %}<span class="o-badge o-badge-err">{{ STATUS_LABELS.get(status, status) }}</span>
+{% else %}<span class="o-badge o-badge-wait">Aguardando envio</span>{% endif %}
 {%- endmacro %}
 
 {% macro statusbar(stages, current) -%}

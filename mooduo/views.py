@@ -177,7 +177,9 @@ def _locate(root: ET.Element, spec: ET.Element) -> ET.Element:
         try:
             path = _xpath(expr, root)
             found = root if path == "." else root.find(path)
-        except SyntaxError:
+        except (SyntaxError, TypeError, KeyError):
+            # o ElementTree levanta TypeError/KeyError (não SyntaxError) para predicado sem fechar;
+            # tudo vira ViewError para o Studio avisar em vez de responder 500
             raise ViewError(f"Caminho inválido: {expr}") from None
         where = expr
     else:

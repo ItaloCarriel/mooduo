@@ -39,6 +39,7 @@ class Acesso:
         self.env = env
         self._ok = False
         self.super = True
+        self.portal = False
         self.grupos: set = set()
         self.categorias_do_usuario: set[str] = set()
         self.categorias_existentes: set[str] = set()
@@ -55,9 +56,16 @@ class Acesso:
         self._ok = True
         env = self.env
         self.super = env.user_id is None
+        self.portal = False
         if not self.super:
-            r = env.conn.execute("SELECT is_admin FROM core_user WHERE id=%s AND ativo", (env.user_id,)).fetchone()
+            try:
+                r = env.conn.execute("SELECT is_admin, portal FROM core_user WHERE id=%s AND ativo",
+                                     (env.user_id,)).fetchone()
+            except Exception:  # noqa: BLE001 — banco sem a coluna portal (migração do chat do portal)
+                r = env.conn.execute("SELECT is_admin, false FROM core_user WHERE id=%s AND ativo",
+                                     (env.user_id,)).fetchone()
             self.super = bool(r and r[0])         # usuário inexistente ou desativado: sem grupos, não é administrador
+            self.portal = bool(r and r[1]) and not self.super
         if self.super:
             return
         if not _tabelas(env.conn):
@@ -87,6 +95,8 @@ class Acesso:
 
     def pode(self, model: str, perm: str) -> bool:
         self._carregar()
+        if self.portal and not model.startswith("msg."):
+            return False                           # portal (cliente externo): só o chat, nenhum cadastro do sistema
         if self.super or self._sistema or (self._interno and perm == "read"):
             return True
         linhas = self._perm.get(model)
@@ -151,6 +161,8 @@ class Acesso:
     def app_visivel(self, chave: str) -> bool:
         """O aplicativo aparece se o usuário está em algum grupo dele; aplicativo sem grupos cadastrados fica aberto."""
         self._carregar()
+        if self.portal:
+            return chave == "chat"                 # portal só enxerga o Chat
         return self.super or chave not in self.categorias_existentes or chave in self.categorias_do_usuario
 
     def tem_grupo(self, categoria: str, nome: str | None = None) -> bool:

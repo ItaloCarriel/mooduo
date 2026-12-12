@@ -1,3 +1,44 @@
+// App Chat, padrão mensageiro: campo que cresce com o texto, Enter envia (Shift+Enter quebra a linha),
+// nomes dos anexos escolhidos e a conversa aberta já na última mensagem.
+(function () {
+  "use strict";
+  var rolagem = document.querySelector("[data-ch-rolagem]");
+  if (rolagem && !location.hash) rolagem.scrollTop = rolagem.scrollHeight;
+  if (rolagem && location.hash === "#fim") rolagem.scrollTop = rolagem.scrollHeight;
+
+  var campo = document.querySelector("[data-ch-campo]");
+  if (campo) {
+    var crescer = function () {
+      campo.style.height = "auto";
+      campo.style.height = Math.min(campo.scrollHeight, 132) + "px";
+    };
+    campo.addEventListener("input", crescer);
+    crescer();
+    campo.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Enter" || ev.shiftKey || ev.isComposing) return;
+      ev.preventDefault();
+      var form = campo.form;
+      if (form) { if (form.requestSubmit) form.requestSubmit(); else form.submit(); }
+    });
+  }
+
+  var arquivos = document.querySelector("[data-ch-arquivos]");
+  var nomes = document.querySelector("[data-ch-anexos-nomes]");
+  if (arquivos && nomes) {
+    arquivos.addEventListener("change", function () {
+      var lista = Array.prototype.map.call(arquivos.files || [], function (f) { return f.name; });
+      nomes.textContent = lista.length ? "Anexado: " + lista.join(", ") : "";
+    });
+  }
+
+  // menu de opções e painel de emoji fecham ao clicar fora
+  document.addEventListener("click", function (ev) {
+    Array.prototype.forEach.call(document.querySelectorAll(".ch-menu[open], .ch-emojis[open]"), function (d) {
+      if (!d.contains(ev.target)) d.removeAttribute("open");
+    });
+  });
+})();
+
 // App Chat: gravar áudio no navegador (MediaRecorder) e mandar junto com a mensagem.
 // Sem MediaRecorder ou sem microfone (ou fora de HTTPS), o botão some e fica o aviso para anexar um arquivo de áudio.
 (function () {
@@ -58,7 +99,8 @@
   function terminou(g, pedacos, tipo) {
     soltar(g);
     if (atual === g) atual = null;
-    botao.textContent = "Gravar áudio";
+    botao.classList.remove("ch-gravando-ativo");
+    botao.title = "Gravar áudio"; botao.setAttribute("aria-label", "Gravar áudio");
     var mime = (g.gravador.mimeType || tipo || "audio/webm").split(";")[0];
     var ext = mime.indexOf("ogg") >= 0 ? "ogg" : mime.indexOf("mp4") >= 0 ? "m4a" : "webm";
     var nome = "audio-" + new Date().toISOString().slice(0, 19).replace(/[-:T]/g, "") + "." + ext;
@@ -97,7 +139,8 @@
       gravador.ondataavailable = function (ev) { if (ev.data && ev.data.size) pedacos.push(ev.data); };
       gravador.onstop = function () { terminou(g, pedacos, tipo); };
       gravador.start();
-      botao.textContent = "Parar gravação";
+      botao.classList.add("ch-gravando-ativo");
+      botao.title = "Parar gravação"; botao.setAttribute("aria-label", "Parar gravação");
       estado.textContent = "Gravando… 0:00";
       g.relogio = setTimeout(function () { tique(g); }, 500);
     }).catch(function () {
@@ -134,6 +177,7 @@
       var ini = campo.selectionStart == null ? campo.value.length : campo.selectionStart;
       var fim = campo.selectionEnd == null ? ini : campo.selectionEnd;
       campo.value = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      campo.dispatchEvent(new Event("input", { bubbles: true }));
       campo.focus();
       campo.selectionStart = campo.selectionEnd = ini + e.length;
       var painel = b.closest("details");

@@ -2,7 +2,7 @@
 {% import "_arch.html" as arch %}
 {% block title %}{{ cfg.title }}{% endblock %}
 {% block content %}
-<div class="o-control-panel" data-control-panel>
+<div class="o-control-panel" data-control-panel{% if cfg.lista_no_celular %} data-lista-celular="1"{% endif %}>
   <div class="o-cp-left">
     {% if cfg.create_choices %}
       {% for label, href in cfg.create_choices %}
@@ -99,6 +99,19 @@
         {% endfor %}
       {% else %}
         <tbody>{% for r in records %}{{ row(r) }}{% endfor %}</tbody>
+      {% endif %}
+      {% if cols|selectattr('attrib.sum')|list %}
+      <tfoot><tr class="o-list-total">
+        {% if not cfg.no_archive or cfg.select %}<td></td>{% endif %}
+        {% set ns = namespace(rotulo=false) %}
+        {% for c in cols %}
+          {% if c.attrib.sum %}<td class="num">{{ L.soma(c, records) }}</td>
+          {% elif not ns.rotulo %}{% set ns.rotulo = true %}<td>{{ 'Total da página' if total > records|length else 'Total' }}</td>
+          {% else %}<td></td>{% endif %}
+        {% endfor %}
+        {% if model == 'fin.banco' %}<td></td><td></td>{% endif %}
+        {% if extra is not none %}<td></td><td></td>{% endif %}
+      </tr></tfoot>
       {% endif %}
     </table>
   </form>

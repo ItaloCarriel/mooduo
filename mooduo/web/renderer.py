@@ -396,6 +396,26 @@ class ViewHelper:
             self._opts[name] = opts
         return self._opts[name]
 
+    def options_grouped(self, name: str, group_field: str) -> list[tuple[str, list[tuple]]]:
+        """Opções do many2many_checkboxes agrupadas por um campo texto do cadastro
+        (ex.: grupos de acesso por aplicativo, como a aba de direitos do Odoo).
+        Devolve [(título do grupo, [(id, rótulo), ...]), ...] ordenado por grupo e,
+        dentro dele, por ``nivel`` quando o cadastro tem esse campo."""
+        opts = self.options(name)
+        f = self.cls._fields[name]
+        if f.comodel not in self.env or group_field not in self.env[f.comodel]._fields:
+            return [("", opts)] if opts else []
+        recs = {r.id: r for r in self.env[f.comodel].browse([rid for rid, _ in opts])}
+        grupos: dict[str, list[tuple]] = {}
+        for rid, lbl in opts:
+            rec = recs.get(rid)
+            chave = (getattr(rec, group_field, None) or "").strip() if rec else ""
+            titulo = chave.replace("_", " ").strip().capitalize() or "Outros"
+            nivel = getattr(rec, "nivel", 0) if rec else 0
+            grupos.setdefault(titulo, []).append((nivel if isinstance(nivel, int) else 0, lbl, rid))
+        return [(titulo, [(rid, lbl) for _, lbl, rid in sorted(itens, key=lambda x: (x[0], x[1].lower()))])
+                for titulo, itens in sorted(grupos.items(), key=lambda kv: kv[0].lower())]
+
     def ref_label(self, comodel: str, rid) -> str:
         if not _id_ok(rid):
             return ""
@@ -940,6 +960,7 @@ def registry_get(model: str):
 class ListHelper(ViewHelper):
     parents: set = set()
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
+    ocultar: set = set()  # colunas escondidas nesta abertura (ex.: "tipo" na lista já filtrada por um tipo só)
 
     def uma_empresa(self) -> bool:
         """A pessoa só tem acesso a uma empresa e o modelo não é compartilhável entre empresas: "Empresa" na lista
@@ -949,7 +970,15 @@ class ListHelper(ViewHelper):
     def columns(self, root: ET.Element) -> list[ET.Element]:
         mono = self.uma_empresa()
         return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")
+                and c.get("name") not in self.ocultar
                 and not (mono and c.get("widget") in WIDGETS_EMPRESA)]
+
+    def soma(self, el, recs) -> str:
+        """Rodapé da lista: soma da coluna marcada com sum="1" sobre as linhas mostradas."""
+        nome = el.get("name")
+        total = sum((Decimal(str(r._records[0].get(nome) or 0)) for r in recs), Decimal("0"))
+        f = self.cls._fields.get(nome)
+        return brl(total) if isinstance(f, F.Monetary) else fmt_input(f, total)
 
     def label(self, el) -> str:
         return el.get("string") or self.f(el.get("name")).string

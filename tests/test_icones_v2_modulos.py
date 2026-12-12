@@ -4,21 +4,20 @@ import re
 
 TPL = pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "templates"
 # Mensagens fica como está (decisão do Design na revisão do PR #204): sem desenho próprio no pacote.
-# WhatsApp (PR #222) está no mesmo caso: o pacote de ícones v2 não tem desenho de mensagens/conversa. Fica no
-# genérico até o Design escolher o ícone; então sai daqui e entra em MOD_ICON.
-EXCECOES = {"mooduo_mensagens", "mooduo_whatsapp"}
+# WhatsApp usa o pictograma de linha 'message-circle' (APP_LINHA) e entrou em MOD_ICON.
+EXCECOES = {"mooduo_mensagens"}
 
 
 def _mapa(src: str, nome: str) -> dict:
     bloco = src.split("{% set " + nome + " = {", 1)[1].split("} %}", 1)[0]
-    return dict(re.findall(r"'([a-z0-9_]+)':\s*'([a-z0-9_]+)'", bloco))
+    return dict(re.findall(r"'([a-z0-9_]+)':\s*'([a-z0-9_-]+)'", bloco))
 
 
 def test_mod_icon_so_usa_chaves_que_existem():
     ui = (TPL / "_ui.html").read_text(encoding="utf-8")
     chaves = set(_mapa(ui, "APP_SVG")) | set(_mapa(ui, "APP_LINHA"))
     mod = _mapa((TPL / "modulos.html").read_text(encoding="utf-8"), "MOD_ICON")
-    assert len(mod) == 26
+    assert len(mod) == 30
     assert mod["mooduo_food99"] == "entregas"
     assert mod["mooduo_infinitepay"] == "financeiro"
     assert {v for v in mod.values() if v not in chaves} == set()

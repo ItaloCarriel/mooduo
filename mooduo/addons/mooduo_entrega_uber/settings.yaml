@@ -1,0 +1,27 @@
+sections:
+  - key: entrega_uber
+    label: Uber Direct
+    icon: frete
+    order: 82
+    groups:
+      - key: entrega_uber_acesso
+        label: Conta Uber Direct da empresa
+        settings:
+          - key: uber.customer_id
+            label: Customer ID
+            help: Fica no painel do Uber Direct (direct.uber.com), aba Developer. É o código da organização da empresa. Depois de salvar, confira em Entregas › Simular frete (estado e botão Testar credenciais); vale na hora, sem reiniciar.
+            type: str
+            scope: company
+            max_length: 80
+          - key: uber.client_id
+            label: Client ID
+            help: Fica no painel do Uber Direct, aba Developer, junto do Customer ID.
+            type: str
+            scope: company
+            max_length: 120
+          - key: uber.client_secret
+            label: Client Secret
+            help: Fica só nesta empresa. Sem as três credenciais, a simulação do Uber Direct não aparece no pedido.
+            type: secret
+            scope: company
+            max_length: 200

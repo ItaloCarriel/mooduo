@@ -202,7 +202,6 @@ def test_deve_recusar_cep_que_nao_tem_8_numeros(make_env, cep):
             _empresa(env, "665544330009", cep=cep)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-CORE-01 (docs/qa/BUGS_catalogo_clientes.md)")
 @pytest.mark.parametrize("campo, valor", [("cep", "abc"), ("inscricao_estadual", "abc")])
 def test_deve_recusar_cep_e_ie_digitados_so_com_letras_em_vez_de_apagar_o_valor(make_env, campo, valor):
     with make_env("A") as env:

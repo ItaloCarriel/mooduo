@@ -8,7 +8,7 @@ import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
 import psycopg
@@ -87,10 +87,14 @@ templates.env.globals.update(EVENT_LABELS=EVENT_LABELS, STATUS_LABELS=STATUS_LAB
 
 
 def brl(v) -> str:
+    if v is None or v == "":
+        return ""
     try:
-        s = f"{Decimal(v):,.2f}"
+        # meio para cima (ROUND_HALF_UP), como o cálculo dos documentos fiscais; o format padrão arredonda meio para o par
+        n = Decimal(v).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     except (InvalidOperation, TypeError):
         return str(v)
+    s = f"{n:,.2f}"
     return "R$ " + s.replace(",", "X").replace(".", ",").replace("X", ".")
 
 
@@ -402,7 +406,7 @@ def load_context(request: Request) -> dict:
         raise NotLogged()
     with db.init_pool().connection() as conn:
         user = conn.execute(
-            """SELECT id, login, nome, company_id, is_admin, is_developer, developer_mode, tema
+            """SELECT id, login, nome, company_id, is_admin, is_developer, developer_mode, tema, foto IS NOT NULL
                  FROM core_user WHERE id=%s AND ativo""",
             (uid,)).fetchone()
         if not user:
@@ -446,7 +450,8 @@ def load_context(request: Request) -> dict:
     info = {c[0]: c for c in companies}
     return {
         "user": {"id": user[0], "login": user[1], "nome": user[2], "is_admin": bool(user[4]),
-                 "is_developer": bool(user[5]), "developer_mode": bool(user[6]), "tema": user[7] or "system"},
+                 "is_developer": bool(user[5]), "developer_mode": bool(user[6]), "tema": user[7] or "system",
+                 "tem_foto": bool(user[8])},
         "companies": [{"id": cid, "nome": info[cid][1], "cnpj": info[cid][2], "segmento": info[cid][3],
                        "nivel": nivel, "visivel": cid in visible} for cid, _n, nivel, _p in tree],
         "company_id": active,
@@ -527,6 +532,10 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
     ac = Acesso(types.SimpleNamespace(conn=conn, user_id=user_id))
     if ac.e_super():
         return apps
+    ac._carregar()
+    if ac.portal:                                          # cliente do portal: só o Chat, sem criar canal
+        return [{**a, "menus": [m for m in a.get("menus", []) if m[1] == "/chat"]}
+                for a in apps if a["key"] == "chat"]
     # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
     # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
     apps = [a for a in apps if a["key"] != "apps"]
@@ -1005,6 +1014,10 @@ def login_page(request: Request):
 def login(request: Request, login: str = Form(...), senha: str = Form(...)):
     from . import limite_login as _lim
 
+    if "\x00" in login or "\x00" in senha:
+        # o PostgreSQL recusa NUL em campo texto (DataError → 500); trata como login inválido
+        toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
+        return RedirectResponse("/login", status_code=303)
     ip = _lim.ip_do_cliente(request)
     espera = _lim.segundos_bloqueado(ip, login)
     if espera:
@@ -1277,7 +1290,9 @@ APPS: list[dict] = [
     # (que lê APPS) e o menu continuam tratando a lista como de Vendas.
     {"key": "entregas", "name": "Entregas", "href": "/entregas", "module": "mooduo_entregas", "prefixes": ("/entregas",),
      "menus": [("Painel", "/entregas"), ("Entregas", "/carrinhos?f=entrega"), ("Recebimentos", "/carrinhos?f=recebimento"),
-               ("Todos", "/carrinhos"), ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
+               ("Todos", "/carrinhos"), ("Métodos de entrega", "/entregas/metodos"),
+               ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta"),
+               ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
@@ -1347,6 +1362,8 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
+    {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
+     "prefixes": ("/whatsapp",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1410,7 +1427,7 @@ APPS: list[dict] = [
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
-ADMIN_MENUS = {"Usuários e Empresas", "Comunicação"}
+ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
 # Módulos técnicos: só quem o administrador marcou como desenvolvedor.
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
@@ -1534,10 +1551,12 @@ def active_menu(request: Request, menus: list) -> str | None:
 
 from ..addons.mooduo_settings.models import travada_pela_instalacao as _chave_travada  # noqa: E402
 from ..seed import dica_de_login as _dica_de_login  # noqa: E402
+from .login_google import configurado as _google_login_ativo  # noqa: E402
 
 templates.env.globals.update(url_with=url_with, active_menu=active_menu, ADMIN_MENUS=ADMIN_MENUS, DEV_MENUS=DEV_MENUS,
                              itens_busca=itens_busca,   # busca de apps e menus da home (busca_menus.py)
-                             dica_login_demo=_dica_de_login, chave_travada=_chave_travada)
+                             dica_login_demo=_dica_de_login, chave_travada=_chave_travada,
+                             google_login_ativo=_google_login_ativo)
 
 
 def initials(nome: str) -> str:
@@ -1941,12 +1960,15 @@ def modulos(request: Request, view: str | None = None, f: str = "", q: str = "")
 SEGMENTOS = {"varejo": "Varejo", "restaurante": "Restaurante", "servicos": "Serviços"}
 
 
-def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, errors: dict | None = None):
+def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, errors: dict | None = None,
+                   secao: str | None = None):
     from ..addons.mooduo_settings.models import get_values_info, load_registry
 
     with db.init_pool().connection() as conn:
         installed = installed_modules(conn)
     sections = load_registry(settings.addons_path, installed)
+    # WhatsApp mora dentro do próprio módulo (/whatsapp/configuracoes), não na tela geral.
+    sections = [s for s in sections if (s.key == secao if secao else s.key != 'whatsapp')]
     keys = [d.key for s in sections if s.installed for g in s.groups for d in g.settings]
     with env_of(ctx) as env:
         info = get_values_info(env, keys)
@@ -1984,7 +2006,9 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
     return render(request, "configuracoes.html", ctx, sections=sections, values=values, company=company, conta_opcoes=conta_opcoes,
                   users=[{"nome": u[0], "login": u[1], "is_admin": u[2], "is_developer": u[3], "empresas": u[4]}
                          for u in users],
-                  herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {})
+                  herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {},
+                  settings_action="/whatsapp/configuracoes" if secao == "whatsapp" else "/configuracoes",
+                  settings_title="WhatsApp" if secao == "whatsapp" else "Configurações")
 
 
 @app.get("/configuracoes", response_class=HTMLResponse)
@@ -1993,14 +2017,23 @@ def configuracoes(request: Request):
     return _settings_page(request, ctx)
 
 
+@app.get("/whatsapp/configuracoes", response_class=HTMLResponse)
+def whatsapp_configuracoes(request: Request):
+    """Configurações do WhatsApp dentro do próprio módulo (mesmos campos e valores da tela geral)."""
+    ctx = load_context(request)
+    return _settings_page(request, ctx, secao="whatsapp")
+
+
 @app.post("/configuracoes")
+@app.post("/whatsapp/configuracoes")
 async def configuracoes_salvar(request: Request):
     from ..addons.mooduo_settings.models import load_registry, set_values
 
     ctx = load_context(request)
+    destino = "/whatsapp/configuracoes" if request.url.path.startswith("/whatsapp") else "/configuracoes"
     if not ctx["user"]["is_admin"]:
         toast(request, "error", "Só administradores podem alterar as configurações. Peça a um deles.")
-        return RedirectResponse("/configuracoes", status_code=303)
+        return RedirectResponse(destino, status_code=303)
     form = await request.form()
     with db.init_pool().connection() as conn:
         installed = installed_modules(conn)
@@ -2018,18 +2051,19 @@ async def configuracoes_salvar(request: Request):
         except ValueError as exc:
             errors[key] = str(exc)
     if errors:
-        return _settings_page(request, ctx, submitted=raw, errors=errors)
+        return _settings_page(request, ctx, submitted=raw, errors=errors,
+                              secao="whatsapp" if destino.startswith("/whatsapp") else None)
     try:
         with env_of(ctx) as env:
             changed = set_values(env, parsed)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", friendly_error(exc))
-        return RedirectResponse("/configuracoes", status_code=303)
+        return RedirectResponse(destino, status_code=303)
     if changed:
         toast(request, "success", f"Configurações salvas ({plural(len(changed), 'alteração', 'alterações')}).")
     else:
         toast(request, "success", "Nada mudou: as configurações já estavam assim.")
-    return RedirectResponse("/configuracoes", status_code=303)
+    return RedirectResponse(destino, status_code=303)
 
 
 @app.post("/configuracoes/desenvolvedor")
@@ -2161,7 +2195,10 @@ def api_produtos(request: Request):
 async def api_produtos_criar(request: Request):
     """Criação em lote: corpo = lista de produtos. Tudo ou nada."""
     ctx = load_context(request)
-    body = await request.json()
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(422, "envie uma lista de produtos em JSON válido") from None
     if not isinstance(body, list):
         raise HTTPException(422, "envie uma lista de produtos")
     try:
@@ -2210,10 +2247,12 @@ from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
 from .email_web import router as _email_router  # noqa: E402
 from .doisfatores import router as _2fa_router  # noqa: E402
+from .login_google import router as _google_router  # noqa: E402
 from .balancas_web import router as _balancas_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_2fa_router)
+app.include_router(_google_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
 app.include_router(_studio_router)

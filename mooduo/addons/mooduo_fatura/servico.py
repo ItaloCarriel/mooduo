@@ -1995,3 +1995,138 @@ def linhas_em_aberto(env, papel: str) -> list[str]:
         elif lado_da_partida(deb, cred, tipo) == papel:
             out.add(str(lid))
     return sorted(out)
+
+
+# --------------------------------------------------------------------------- kanban e painel das telas de contas
+SITUACOES_TITULO = [("vencido", "Vencidos"), ("vence_hoje", "Vence hoje"),
+                    ("parcial", "Parciais"), ("a_vencer", "A vencer")]
+
+
+def situacao_titulo(titulo: dict, hoje: dt.date) -> str:
+    """Coluna do kanban de contas: vencido manda; depois vence hoje; parcial é o que já teve baixa e ainda não
+    venceu; o resto está a vencer."""
+    venc = titulo.get("vencimento")
+    if venc and venc < hoje:
+        return "vencido"
+    if venc and venc == hoje:
+        return "vence_hoje"
+    if _d(titulo.get("pago")) > 0:
+        return "parcial"
+    return "a_vencer"
+
+
+def titulos_contas(env, papel: str) -> list[dict]:
+    """Títulos em aberto de um lado (``pagar``/``receber``) com o que o kanban e o painel mostram: documento,
+    parceiro, parcela, vencimento, valor, já baixado e saldo. Mesmo critério de lado de ``titulos_em_aberto``."""
+    if "fin.parcela" not in env:
+        return []
+    rows = env.conn.execute(
+        """SELECT p.id, p.movimento_id, p.numero, p.vencimento, p.valor, p.pago, p.saldo, m.tipo, m.nome,
+                  COALESCE(p.parceiro_id, m.parceiro_id) AS parceiro_id, par.nome AS parceiro_nome,
+                  lig.id AS linha_id, lig.debito AS lig_debito, lig.credito AS lig_credito,
+                  doc.debito AS doc_debito, doc.credito AS doc_credito
+             FROM fin_parcela p
+             JOIN fin_movimento m ON m.id = p.movimento_id
+             LEFT JOIN core_parceiro par ON par.id = COALESCE(p.parceiro_id, m.parceiro_id)
+             LEFT JOIN LATERAL (SELECT l.id, l.debito, l.credito FROM fin_movimento_linha l
+                                 WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                 ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+             LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                  FROM fin_movimento_linha l
+                                 WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+            WHERE p.company_id = %s AND p.situacao = 'aberta'
+              AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL
+            ORDER BY p.vencimento, m.nome, p.numero""",
+        (env.company_id,)).fetchall()
+    out = []
+    for (pid, mid, numero, venc, valor, pago, saldo, tipo, nome, parceiro_id, parceiro_nome,
+         linha_id, ld, lc, dd, dc) in rows:
+        lado = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) else lado_da_partida(dd, dc, tipo)
+        if lado != papel:
+            continue
+        out.append({"parcela_id": pid, "movimento_id": mid, "linha_id": linha_id, "numero": numero,
+                    "documento": nome or "Documento", "parceiro_id": parceiro_id,
+                    "parceiro_nome": parceiro_nome or "Sem parceiro", "vencimento": venc,
+                    "valor": _d(valor), "pago": _d(pago), "saldo": _d(saldo), "lado": lado})
+    return out
+
+
+def _baixado_no_mes(env, papel: str, hoje: dt.date) -> Decimal:
+    """Quanto foi baixado (recebido ou pago) no mês de ``hoje`` naquele lado, pelas baixas não estornadas."""
+    if "fin.parcela_baixa" not in env:
+        return ZERO
+    inicio = hoje.replace(day=1)
+    fim = (inicio + dt.timedelta(days=32)).replace(day=1)
+    rows = env.conn.execute(
+        """SELECT b.parcela_id, SUM(b.valor) FROM fin_parcela_baixa b
+             JOIN fin_movimento pag ON pag.id = b.pagamento_id
+            WHERE b.company_id = %s AND NOT COALESCE(b.estornada, false)
+              AND pag.data >= %s AND pag.data < %s
+            GROUP BY b.parcela_id""",
+        (env.company_id, inicio, fim)).fetchall()
+    if not rows:
+        return ZERO
+    # o lado de cada parcela baixada, pelo mesmo critério dos títulos em aberto (a parcela pode já estar paga)
+    pids = [r[0] for r in rows]
+    lados = {}
+    for pid, tipo, ld, lc, dd, dc in env.conn.execute(
+            """SELECT p.id, m.tipo, lig.debito, lig.credito, doc.debito, doc.credito
+                 FROM fin_parcela p JOIN fin_movimento m ON m.id = p.movimento_id
+                 LEFT JOIN LATERAL (SELECT l.debito, l.credito FROM fin_movimento_linha l
+                                     WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                     ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+                 LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                      FROM fin_movimento_linha l
+                                     WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+                WHERE p.id = ANY(%s)""", (pids,)).fetchall():
+        lados[pid] = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) \
+            else lado_da_partida(dd, dc, tipo)
+    return sum((_d(v) for pid, v in rows if lados.get(pid) == papel), ZERO)
+
+
+def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
+    """Indicadores da tela de contas de um lado, calculados dos títulos em aberto e das baixas do mês."""
+    hoje = hoje or _hoje(env)
+    titulos = titulos_contas(env, papel)
+
+    def soma(pred) -> tuple[Decimal, int]:
+        sel = [t for t in titulos if pred(t)]
+        return sum((t["saldo"] for t in sel), ZERO), len(sel)
+
+    def faixa(rotulo, pred):
+        total, qtd = soma(pred)
+        return {"rotulo": rotulo, "total": total, "quantidade": qtd}
+
+    faixas = [
+        faixa("Vencido", lambda t: t["vencimento"] and t["vencimento"] < hoje),
+        faixa("Vence hoje", lambda t: t["vencimento"] == hoje),
+        faixa("Próximos 7 dias", lambda t: t["vencimento"] and hoje < t["vencimento"] <= hoje + dt.timedelta(days=7)),
+        faixa("8 a 30 dias", lambda t: t["vencimento"] and hoje + dt.timedelta(days=7) < t["vencimento"]
+              <= hoje + dt.timedelta(days=30)),
+        faixa("Depois de 30 dias", lambda t: not t["vencimento"] or t["vencimento"] > hoje + dt.timedelta(days=30)),
+    ]
+    maior = max((f["total"] for f in faixas), default=ZERO)
+    for f in faixas:
+        f["pct"] = int(f["total"] * 100 / maior) if maior > 0 else 0
+    por_parceiro: dict = {}
+    for t in titulos:
+        chave = str(t["parceiro_id"] or t["parceiro_nome"])
+        item = por_parceiro.setdefault(chave, {"parceiro_id": t["parceiro_id"], "nome": t["parceiro_nome"],
+                                               "total": ZERO, "quantidade": 0})
+        item["total"] += t["saldo"]
+        item["quantidade"] += 1
+    vencido, vencido_qtd = soma(lambda t: t["vencimento"] and t["vencimento"] < hoje)
+    hoje_total, hoje_qtd = soma(lambda t: t["vencimento"] == hoje)
+    sete, sete_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=7))
+    trinta, trinta_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=30))
+    parcial, parcial_qtd = soma(lambda t: t["pago"] > 0)
+    return {"hoje": hoje, "titulos": titulos,
+            "total": sum((t["saldo"] for t in titulos), ZERO), "quantidade": len(titulos),
+            "vencido": vencido, "vencido_qtd": vencido_qtd,
+            "vence_hoje": hoje_total, "vence_hoje_qtd": hoje_qtd,
+            "proximos_7": sete, "proximos_7_qtd": sete_qtd,
+            "proximos_30": trinta, "proximos_30_qtd": trinta_qtd,
+            "parcial": parcial, "parcial_qtd": parcial_qtd,
+            "baixado_mes": _baixado_no_mes(env, papel, hoje),
+            "faixas": faixas,
+            "maiores": sorted(por_parceiro.values(), key=lambda i: -i["total"])[:5]}

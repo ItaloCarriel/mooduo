@@ -222,9 +222,10 @@
 {%- endmacro %}
 
 {% macro view_switcher(current, views=('list', 'kanban')) -%}
+{% set rotulos = {'list': 'Lista', 'kanban': 'Kanban', 'painel': 'Painel'} %}
 <div class="o-switch-view" role="group" aria-label="Visão">
   {% for v in views %}
-  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ 'Lista' if v == 'list' else 'Kanban' }}" aria-label="Ver como {{ 'lista' if v == 'list' else 'kanban' }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon(v) }}</a>
+  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ rotulos.get(v, v) }}" aria-label="Ver como {{ rotulos.get(v, v)|lower }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon('trend' if v == 'painel' else v) }}</a>
   {% endfor %}
 </div>
 {%- endmacro %}

@@ -16,7 +16,7 @@ def _c():
 
 def test_nenhum_servico_publica_porta():
     c = _c()
-    assert set(c["services"]) == {"db", "app", "cloudflared"}
+    assert set(c["services"]) == {"db", "app", "proxy", "cloudflared"}
     for nome, s in c["services"].items():
         assert "ports" not in s, nome
     assert c["networks"]["interna"]["internal"] is True
@@ -31,6 +31,17 @@ def test_travas_da_demo_ligadas_e_midia_do_site_em_volume():
     assert env["MOODUO_SITE_MEDIA_DIR"].startswith("/app/data/")
     assert any(v.endswith(":/app/data") for v in app["volumes"])
     assert app["tmpfs"]
+
+
+def test_proxy_de_borda_serve_pagina_de_falha_sem_esperar_o_app():
+    c = _c()
+    proxy = c["services"]["proxy"]
+    assert any("erro/nginx.conf" in v for v in proxy["volumes"])
+    assert any(v.endswith(":/usr/share/nginx/html/erro:ro") for v in proxy["volumes"])
+    # O proxy precisa estar de pé justamente quando o app está fora: nada de service_healthy.
+    assert proxy["depends_on"]["app"]["condition"] == "service_started"
+    assert c["services"]["cloudflared"]["depends_on"]["proxy"]["condition"] == "service_started"
+    assert proxy["networks"]["borda"]["ipv4_address"].startswith("172.31.250.")
 
 
 def test_modelo_de_env_nao_tem_valores():

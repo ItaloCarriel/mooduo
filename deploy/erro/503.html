@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estamos trocando a lâmpada do servidor. · Mooduo</title>
+<style>
+:root{--bg:#F5F5F7;--surface:#FFFFFF;--text:#1D1D1F;--muted:#636366;--line:#E1E1E6;--line-strong:#8A8A8E;
+  --primary:#0B6B57;--primary-hover:#08513F;--on-primary:#FFFFFF;--focus:#0062CC}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121214;--surface:#1C1C1E;
+  --text:#F5F5F7;--muted:#A1A1A6;--line:#38383A;--line-strong:#636366;--primary:#3FB596;--primary-hover:#5CC7AA;
+  --on-primary:#08130F;--focus:#7DB5FF}}
+:root[data-theme="dark"]{--bg:#121214;--surface:#1C1C1E;--text:#F5F5F7;--muted:#A1A1A6;--line:#38383A;
+  --line-strong:#636366;--primary:#3FB596;--primary-hover:#5CC7AA;--on-primary:#08130F;--focus:#7DB5FF}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:40px 16px;
+  background:var(--bg);color:var(--text);font:400 13px/1.5 "Inter",-apple-system,BlinkMacSystemFont,system-ui,"Segoe UI",sans-serif}
+main{width:100%;max-width:440px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px}
+.ic{width:48px;height:48px;color:var(--muted);margin-bottom:8px}
+.rotulo{margin:0;font-size:12px;font-weight:600;color:var(--muted)}
+h1{margin:4px 0 0;font-size:24px;line-height:1.25;font-weight:600;letter-spacing:-.01em}
+.apoio{margin:4px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+.acoes{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.botao{display:inline-flex;align-items:center;justify-content:center;height:34px;padding:0 16px;border-radius:4px;
+  font-family:inherit;font-size:13px;font-weight:600;text-decoration:none;cursor:pointer;border:1px solid var(--line-strong);
+  background:var(--surface);color:var(--text)}
+.botao:hover{border-color:var(--text)}
+.botao.principal{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.botao.principal:hover{background:var(--primary-hover);border-color:var(--primary-hover)}
+.botao:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.codigo{display:inline-block;margin-top:18px;padding:4px 10px;border-radius:4px;background:var(--surface);
+  border:1px solid var(--line);font:600 13px/1.2 ui-monospace,Menlo,Consolas,monospace;color:var(--muted);user-select:all}
+.suporte{margin:14px 0 0;font-size:12px;line-height:1.5;color:var(--muted)}
+</style>
+</head>
+<body data-request-id="-">
+<main>
+  <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.3 5.3L4 17l3 3 5.4-5.4a4 4 0 0 0 5.3-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>
+  <p class="rotulo">Erro 503 · Em manutenção</p>
+  <h1>Estamos trocando a lâmpada do servidor.</h1>
+  <p class="apoio">O Mooduo está voltando já. Voltamos logo, prometemos.</p>
+  <div class="acoes"><button class="botao principal" type="button" onclick="location.reload()">Tentar novamente</button><a class="botao" href="/">Voltar para o início</a></div>
+  
+  <p class="suporte">Se o problema persistir, fale com a equipe Mooduo. </p>
+  <p class="suporte" id="recarrega">Recarregando automaticamente em <span id="segundos">10</span> segundos…</p>
+<script>(function(){var s=10,e=document.getElementById("segundos");var t=setInterval(function(){s-=1;if(s<=0){clearInterval(t);location.reload();}else if(e){e.textContent=s;}},1000);})();</script>
+</main>
+</body>
+</html>

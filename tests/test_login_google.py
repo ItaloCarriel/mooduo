@@ -5,6 +5,7 @@ lista são recusados. As respostas do Google são simuladas (chave RSA do própr
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import time
 import uuid
@@ -191,9 +192,6 @@ def test_cancelamento_no_google_volta_com_mensagem(app_cliente, google):
 
 
 # ------------------------------------------------------------------ configuração na tela
-import contextlib
-
-
 @contextlib.contextmanager
 def _configuracao_tela(make_env, valores):
     """Grava valores em Configurações › Site como a tela grava (parse + set_values) e apaga no fim."""

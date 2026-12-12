@@ -20,6 +20,13 @@ class Config(Model):
                               help="Só contas do piloto. Sem chave cadastrada na conta, o envio usa esta variável.")
     diario_id = fields.Many2one("fin.diario", "Diário do recebível InfinitePay", required=True, check_company=True)
     url_publica = fields.Char("URL pública HTTPS do Mooduo", required=True)
+    ambiente = fields.Selection([("producao", "Produção"), ("sandbox", "Sandbox (testes)")],
+                                "Ambiente", required=True, default="producao",
+                                help="Sandbox: use a conta/chave de testes e cole a URL base da sandbox abaixo.")
+    url_base = fields.Char("URL base da API", required=True,
+                           default="https://api.checkout.infinitepay.io",
+                           help="Produção: https://api.checkout.infinitepay.io. "
+                                "Sandbox: cole a URL base informada pela InfinitePay para a sua conta de testes.")
     ativo = fields.Boolean("Ativo", default=True)
 
     def _administrador(self):

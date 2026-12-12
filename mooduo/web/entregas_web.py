@@ -469,6 +469,7 @@ def _fechamento_ctx(env, pedido_id, *, endereco=None, endereco_id="", entrega_re
     if entrega_resultado and entrega_resultado.get("valor") is not None:
         entrega_resultado = {**entrega_resultado, "valor_fmt": _brl(entrega_resultado["valor"])}
         d["entrega_resultado"] = entrega_resultado
+    d["infinitepay_disponivel"] = _infinitepay_disponivel(env)
     d["pedido_id"] = str(pedido_id)
     d["pedido_nome"] = d["pedido"].nome or "Pedido em aberto"
     d["estado"] = d["pedido"].estado
@@ -478,6 +479,29 @@ def _fechamento_ctx(env, pedido_id, *, endereco=None, endereco_id="", entrega_re
     if condicao_id is not None:
         d["condicao_id"] = condicao_id
     return d
+
+
+def _infinitepay_disponivel(env) -> bool:
+    """Método só aparece com módulo instalado e conta configurada (handle+chave)."""
+    try:
+        from .app import installed_modules
+        if "mooduo_infinitepay" not in installed_modules(env.conn):
+            return False
+        from ..addons.mooduo_infinitepay import servico as IP
+        return IP.disponivel(env)
+    except Exception:  # noqa: BLE001 - sem configuração, o método simplesmente não aparece
+        return False
+
+
+def _linha_a_receber(env, fatura_id):
+    linhas = env["fin.movimento_linha"].search(Filter.and_(
+        Filter.eq("movimento_id", fatura_id), Filter.eq("tipo_linha", "contrapartida")))
+    abertas = [ln for ln in linhas if ln.parcela_id]
+    if len(abertas) != 1:
+        raise FEC.FechamentoErro(
+            "O pagamento InfinitePay é de parcela única; esta fatura tem "
+            f"{len(abertas)} parcelas. Cobre pelo título em Financeiro › InfinitePay.")
+    return abertas[0]
 
 
 @router.get("/entregas/fechamento/{pedido_id}", response_class=HTMLResponse)
@@ -575,12 +599,19 @@ async def fechamento_finalizar(request: Request, pedido_id: uuid.UUID):
     ctx = load_context(request)
     form = await request.form()
     endereco = _endereco_da_tela(form)
+    via_infinitepay = str(form.get("forma_pagamento_id") or "") == "infinitepay"
     try:
+        cobranca_id = company_id = None
         with env_of(ctx) as env:
             pedido = env["venda.pedido"].browse([pedido_id])
+            if via_infinitepay and not _infinitepay_disponivel(env):
+                raise FEC.FechamentoErro(
+                    "O pagamento InfinitePay não está configurado nesta empresa. "
+                    "Escolha outra forma de pagamento.")
             resultado = FEC.finalizar(
                 env, pedido_id,
-                forma_pagamento_id=str(form.get("forma_pagamento_id") or ""),
+                pagamento_externo=via_infinitepay,
+                forma_pagamento_id="" if via_infinitepay else str(form.get("forma_pagamento_id") or ""),
                 condicao_id=str(form.get("condicao_id") or ""),
                 endereco=endereco if pedido and pedido.estado == "rascunho" else None,
                 endereco_id=str(form.get("endereco_id") or ""),
@@ -591,6 +622,11 @@ async def fechamento_finalizar(request: Request, pedido_id: uuid.UUID):
                 cupom=str(form.get("cupom") or ""))
             nome = resultado["pedido"].nome or ""
             total_fmt = _brl(resultado["total"])
+            if via_infinitepay:
+                from ..addons.mooduo_infinitepay import servico as IP
+                linha = _linha_a_receber(env, resultado["fatura"].id)
+                cobranca_id = IP.reservar(env, linha.id, exigir_acesso=False)
+                company_id = env.company_id
     except Exception as exc:  # noqa: BLE001
         erro = str(exc) if isinstance(exc, (FEC.FechamentoErro, FaturaErro)) else friendly_error(exc)
         with env_of(ctx) as env:
@@ -604,8 +640,51 @@ async def fechamento_finalizar(request: Request, pedido_id: uuid.UUID):
         resp = render(request, "entregas_fechamento.html", ctx, **d)
         resp.status_code = 422
         return resp
+    if via_infinitepay:
+        # Link criado server-side (chave/handle nunca vão ao navegador);
+        # o pedido só é baixado após payment_check confirmar o pagamento.
+        from ..addons.mooduo_infinitepay import servico as IP
+        from ..addons.mooduo_infinitepay.cliente import InfinitePayErro
+        try:
+            url = IP.enviar_cobranca_agora(company_id, cobranca_id)
+        except InfinitePayErro as exc:
+            toast(request, "error", f"Compra registrada, mas o link InfinitePay não foi gerado: {exc}")
+            return RedirectResponse(f"/entregas/fechamento/{pedido_id}/confirmacao", status_code=303)
+        return RedirectResponse(url, status_code=303)
     toast(request, "success", f"Compra confirmada: pedido {nome}, total {total_fmt}.")
     return RedirectResponse(f"/entregas/fechamento/{pedido_id}/confirmacao", status_code=303)
+
+
+@router.post("/entregas/fechamento/{pedido_id}/infinitepay")
+async def fechamento_infinitepay(request: Request, pedido_id: uuid.UUID):
+    """Pagar (ou retomar o pagamento) de compra já confirmada via InfinitePay."""
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            if not _infinitepay_disponivel(env):
+                raise FEC.FechamentoErro("O pagamento InfinitePay não está configurado nesta empresa.")
+            d = FEC.resumo(env, pedido_id)
+            if d is None:
+                raise FEC.FechamentoErro("Pedido não encontrado.")
+            from ..addons.mooduo_fatura import servico as FAT
+            fatura = FAT._fatura_aberta(env, "venda_id", pedido_id)
+            if not fatura or fatura.estado != "lancado":
+                raise FEC.FechamentoErro("Confirme a compra antes de pagar com InfinitePay.")
+            linha = _linha_a_receber(env, fatura.id)
+            from ..addons.mooduo_infinitepay import servico as IP
+            cobranca_id, company_id = IP.reservar(env, linha.id, exigir_acesso=False), env.company_id
+    except Exception as exc:  # noqa: BLE001
+        erro = str(exc) if isinstance(exc, (FEC.FechamentoErro, FaturaErro)) else friendly_error(exc)
+        toast(request, "error", erro)
+        return RedirectResponse(f"/entregas/fechamento/{pedido_id}", status_code=303)
+    from ..addons.mooduo_infinitepay import servico as IP
+    from ..addons.mooduo_infinitepay.cliente import InfinitePayErro
+    try:
+        url = IP.enviar_cobranca_agora(company_id, cobranca_id)
+    except InfinitePayErro as exc:
+        toast(request, "error", str(exc))
+        return RedirectResponse(f"/entregas/fechamento/{pedido_id}/confirmacao", status_code=303)
+    return RedirectResponse(url, status_code=303)
 
 
 @router.get("/entregas/fechamento/{pedido_id}/confirmacao", response_class=HTMLResponse)

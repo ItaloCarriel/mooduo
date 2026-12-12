@@ -33,6 +33,11 @@
 
       <p>
         {% if eh_minha_compra %}
+        {% if infinitepay_disponivel %}
+        <form method="post" action="/entregas/fechamento/{{ pedido_id }}/infinitepay" style="display:inline">
+          {{ csrf_campo() }}<button type="submit" class="o-btn o-btn-primary">Pagar com InfinitePay</button>
+        </form>
+        {% endif %}
         <a class="o-btn o-btn-primary" href="/entregas/minha-conta/compras/{{ pedido_id }}">Ver minha compra</a>
         <a class="o-btn o-btn-secondary" href="/entregas/minha-conta#a-caminho">A caminho</a>
         {% endif %}

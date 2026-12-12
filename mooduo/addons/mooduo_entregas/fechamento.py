@@ -254,6 +254,7 @@ def resumo(env, pedido_id, *, endereco: dict | None = None, endereco_id: str = "
 
 
 def finalizar(env, pedido_id, *, forma_pagamento_id: str = "", condicao_id: str = "",
+              pagamento_externo: bool = False,
               endereco: dict | None = None, endereco_id: str = "",
               salvar_endereco: bool = False, rotulo_endereco: str = "Casa",
               opcao: str = "entrega", janela: str = "", cupom: str = "") -> dict:
@@ -329,13 +330,18 @@ def finalizar(env, pedido_id, *, forma_pagamento_id: str = "", condicao_id: str 
             raise FechamentoErro("Essa condição de pagamento não está disponível. Escolha outra da lista.")
         vals["condicao_id"] = cid
 
+    if pagamento_externo:
+        # Checkout externo (InfinitePay): pagamento único lá fora; sem forma
+        # nem condição internas, a fatura nasce com uma parcela a receber,
+        # que a confirmação do provedor baixa. Nunca marca pago aqui.
+        vals = {"forma_pagamento_id": None, "condicao_id": None}
     if pedido.estado == "rascunho":
-        if not (vals.get("forma_pagamento_id") or pedido.forma_pagamento_id):
+        if not pagamento_externo and not (vals.get("forma_pagamento_id") or pedido.forma_pagamento_id):
             raise FechamentoErro("Escolha a forma de pagamento para finalizar a compra.")
         if vals:
             pedido.write(vals)
         pedido = FAT.confirmar_venda(env, env["venda.pedido"].browse([pedido.id]))
-    elif vals and pedido.estado == "confirmado":
+    elif vals and pedido.estado == "confirmado" and not pagamento_externo:
         pedido.write(vals)
 
     fatura = FAT._fatura_aberta(env, "venda_id", pedido.id) or FAT.faturar_venda(env, pedido)

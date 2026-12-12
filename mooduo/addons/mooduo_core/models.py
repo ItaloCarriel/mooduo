@@ -401,9 +401,13 @@ class User(Model):
                               help="Pode mudar Configurações, empresas e usuários.")
     tema = fields.Selection([("system", "Automático (segue o sistema)"), ("light", "Claro"), ("dark", "Escuro")],
                             "Tema", default="system", help="Aparência do Mooduo para este usuário.")
-    assinatura = fields.Html("Assinatura",
-                             help="Assinatura do usuário, como no Odoo: entra nos e-mails que usam "
-                                  "a variável assinatura no modelo. Aceita HTML simples (negrito, links).")
+    assinatura = fields.Html("Assinatura de e-mail",
+                             help="Texto que entra nos e-mails que usam a variável assinatura no modelo "
+                                  "(como a assinatura do Odoo). Aceita HTML simples (negrito, links).")
+    assinatura_imagem = fields.Binary(
+        "Assinatura (rubrica)",
+        help="Rubrica desenhada na tela ou importada como imagem (PNG). Aparece nos documentos "
+             "(pedido de venda, pedido de compra e ordem de serviço) de quem gera o relatório.")
     is_developer = fields.Boolean("Desenvolvedor", default=False,
                                   help="Vê os módulos técnicos e pode ligar o modo desenvolvedor. "
                                        "Só um administrador marca isso.")

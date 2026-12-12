@@ -37,6 +37,43 @@
       if (!d.contains(ev.target)) d.removeAttribute("open");
     });
   });
+
+  // Ações da mensagem: escondidas no menu do balão; tocar no balão abre/fecha, tocar fora fecha.
+  var menus = document.querySelectorAll(".ch-msg-menu");
+  function fecharMenus(exceto) {
+    Array.prototype.forEach.call(menus, function (d) {
+      if (d !== exceto) { d.removeAttribute("open"); d.classList.remove("ch-abre-cima"); }
+    });
+  }
+  function ajustarDirecao(menu) {
+    var lista = menu.querySelector(".ch-msg-menu-lista");
+    if (!lista || !rolagem) return;
+    menu.classList.remove("ch-abre-cima");
+    if (lista.getBoundingClientRect().bottom > rolagem.getBoundingClientRect().bottom) {
+      menu.classList.add("ch-abre-cima");
+    }
+  }
+  Array.prototype.forEach.call(menus, function (menu) {
+    menu.addEventListener("toggle", function () {
+      if (menu.open) { fecharMenus(menu); ajustarDirecao(menu); }
+    });
+  });
+  document.addEventListener("click", function (ev) {
+    var balao = ev.target.closest ? ev.target.closest(".ch-balao") : null;
+    if (balao && !ev.target.closest("a, button, summary, input, textarea, label, video, audio, details")) {
+      var col = balao.closest(".ch-balao-col");
+      var menu = col && col.querySelector(".ch-msg-menu");
+      if (menu) {
+        if (menu.open) menu.removeAttribute("open");
+        else { fecharMenus(menu); menu.setAttribute("open", ""); ajustarDirecao(menu); }
+        return;
+      }
+    }
+    if (!ev.target.closest || !ev.target.closest(".ch-msg-menu")) fecharMenus(null);
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") fecharMenus(null);
+  });
 })();
 
 // App Chat: gravar áudio no navegador (MediaRecorder) e mandar junto com a mensagem.

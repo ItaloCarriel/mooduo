@@ -532,8 +532,10 @@ def _dominio_do_recorte(r: dict):
 
 def _extra_linhas(env, recs, groups) -> dict:
     """Itens de diário: só a linha a pagar/a receber tem parceiro, residual e botão Pagar/Receber (None nas demais)."""
-    from ..addons.mooduo_fatura.servico import acao_da_linha, boleto_da_parcela, residual_da_linha
+    from ..addons.mooduo_fatura.servico import _hoje, acao_da_linha, boleto_da_parcela, residual_da_linha
     from .app import brl
+
+    hoje = _hoje(env)
 
     todos = list(recs or [])
     for _rot, rs in (groups.items() if isinstance(groups, dict) else (groups or [])):
@@ -548,8 +550,21 @@ def _extra_linhas(env, recs, groups) -> dict:
             mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
         res = residual_da_linha(env, ln, mov)
         bol = boleto_da_parcela(env, ln.parcela_id) if ln.parcela_id else None
+        parcela = env["fin.parcela"].browse([ln.parcela_id]) if ln.parcela_id else None
+        venc = (parcela.vencimento if parcela else None) or ln.vencimento
+        if venc and not ln._records[0].get("vencimento"):
+            ln._records[0]["vencimento"] = venc          # a coluna Vencimento mostra o da parcela do título
+        situacao = ""
+        if res > 0 and venc:
+            if venc < hoje:
+                situacao = f"vencido há {(hoje - venc).days} dia(s)"
+            elif venc == hoje:
+                situacao = "vence hoje"
+            elif parcela and (parcela.pago or 0) > 0:
+                situacao = "parcial"
         out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo, ln) == "receber" else "Pagar",
-                           "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
+                           "residual": brl(res), "situacao": situacao,
+                           "aberto": res > 0 and mov.estado == "lancado",
                            "pagamento_id": ln.pagamento_id, "parcela": bool(ln.parcela_id),
                            "boleto": bool(bol and (bol["codigo"] or bol["tem_pdf"]))}
     return out
@@ -914,7 +929,7 @@ def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
 
 
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int, *,
-              base_lista: str | None = None):
+              base_lista: str | None = None, cfg_extra: dict | None = None):
     """Lista do modelo. ``base_lista`` é o endereço da própria tela quando ela não é a do modelo (ex.: Contas a pagar
     mostra os itens de diário): a busca, a troca lista/kanban e as voltas ficam nela. Linha, Boleto e Pagar seguem o
     cadastro do modelo (o Financeiro)."""
@@ -932,6 +947,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         cfg = cfg_do_ramo(env, config_for(model), model)
         if ajuste:
             cfg = {**cfg, **ajuste["cfg"]}
+        if cfg_extra:
+            cfg = {**cfg, **cfg_extra}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
         destino = base_lista or cfg["base"]
@@ -1836,7 +1853,7 @@ if "svc.checklist" in CONFIG:
 
 # --------------------------------------------------------------------------- imagem do registro
 IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"),
-                ("core.user", "foto")}
+                ("core.user", "foto"), ("core.user", "assinatura_imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")
@@ -1846,6 +1863,9 @@ def imagem(request: Request, model: str, rid: str, field: str):
     if (model, field) not in IMAGE_FIELDS:
         return Response(status_code=404)
     ctx = load_context(request)
+    if (model, field) == ("core.user", "assinatura_imagem") and not (
+            ctx["user"]["is_admin"] or str(ctx["user"]["id"]) == rid):
+        return Response(status_code=404)   # rubrica: só o próprio usuário ou um administrador
     try:
         rid_u = uuid.UUID(rid)
     except ValueError:

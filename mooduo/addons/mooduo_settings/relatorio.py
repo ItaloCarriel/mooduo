@@ -6,11 +6,12 @@ ativa — Configurações › Layout de documentos. Filial sem escolha própria
 usa o da matriz.
 
 Quem monta o modelo também pode usar ``{{ assinatura }}`` no corpo: é a
-assinatura (HTML) do usuário que gera o relatório, definida na aba
+assinatura de e-mail (HTML) do usuário que gera o relatório, definida na aba
 Assinatura do cadastro do usuário. ``{{ assinatura_texto }}`` traz a mesma
-assinatura em texto puro. Sem assinatura definida, as variáveis ficam
-vazias e um bloco ``<div class="r-assinatura">{{ assinatura }}</div>``
-simplesmente não aparece.
+assinatura em texto puro. ``{{ assinatura_rubrica }}`` traz a rubrica do
+usuário (imagem desenhada ou importada, embutida como data URI) com linha e
+nome abaixo. Sem assinatura definida, as variáveis ficam vazias e um bloco
+``<div class="r-assinatura">...</div>`` simplesmente não aparece.
 """
 
 from __future__ import annotations
@@ -282,7 +283,7 @@ def _corpo_elementos(root):
             yield el
 
 
-_VAR_ASSINATURA = re.compile(r"\{\{\s*(assinatura(?:_texto)?)\s*\}\}")
+_VAR_ASSINATURA = re.compile(r"\{\{\s*(assinatura(?:_texto|_rubrica)?)\s*\}\}")
 
 
 def assinatura_usuario(env) -> str:
@@ -308,10 +309,35 @@ def assinatura_usuario_texto(env) -> str:
                   "\n".join(linha.strip() for linha in texto.splitlines())).strip()
 
 
+def rubrica_usuario(env) -> str:
+    """Rubrica (imagem) do usuário que gera o relatório, como bloco HTML pronto:
+    a imagem embutida, linha e nome abaixo. Vazia se ele não cadastrou rubrica."""
+    try:
+        if not env.user_id:
+            return ""
+        linha = env.conn.execute(
+            "SELECT nome, assinatura_imagem FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+    except Exception:  # noqa: BLE001 — relatório não pode quebrar por falta da rubrica
+        return ""
+    if not linha or not linha[1]:
+        return ""
+    dados = bytes(linha[1])
+    tipo = ("image/png" if dados[:8] == b"\x89PNG\r\n\x1a\n" else
+            "image/jpeg" if dados[:3] == b"\xff\xd8\xff" else
+            "image/webp" if dados[:4] == b"RIFF" and dados[8:12] == b"WEBP" else None)
+    if not tipo:
+        return ""
+    uri = f"data:{tipo};base64," + base64.b64encode(dados).decode()
+    nome = html.escape((linha[0] or "").strip())
+    return (f'<span class="r-rubrica-bloco"><img class="r-rubrica" src="{uri}" alt="Assinatura">'
+            f'<span class="r-rubrica-nome">{nome}</span></span>')
+
+
 def contexto_relatorio(env) -> dict:
     """Variáveis de contexto disponíveis para quem monta um modelo de relatório."""
     return {"assinatura": assinatura_usuario(env),
-            "assinatura_texto": assinatura_usuario_texto(env)}
+            "assinatura_texto": assinatura_usuario_texto(env),
+            "assinatura_rubrica": rubrica_usuario(env)}
 
 
 def render_corpo(env, model: str, rec, root) -> str:
@@ -382,7 +408,8 @@ def _paragrafo_vazio(el, rec, cls, contexto: dict | None = None) -> bool:
     campos = [c for c in el.iter("field") if c is not el]
     if not campos:
         texto = "".join(el.itertext())
-        return bool(_VAR_ASSINATURA.search(texto)) and not (contexto or {}).get("assinatura")
+        variaveis = _VAR_ASSINATURA.findall(texto)
+        return bool(variaveis) and not any((contexto or {}).get(v) for v in variaveis)
     for campo in campos:
         fld = cls._fields.get(campo.get("name") or "")
         if fld is None or isinstance(fld, F.One2many):
@@ -398,8 +425,8 @@ def _texto(texto: str | None, contexto: dict) -> str:
     partes, pos = [], 0
     for m in _VAR_ASSINATURA.finditer(texto or ""):
         partes.append(html.escape((texto or "")[pos:m.start()]))
-        if m.group(1) == "assinatura":
-            partes.append(contexto.get("assinatura") or "")
+        if m.group(1) in ("assinatura", "assinatura_rubrica"):
+            partes.append(contexto.get(m.group(1)) or "")
         else:
             partes.append(html.escape(contexto.get("assinatura_texto") or "").replace("\n", "<br>"))
         pos = m.end()

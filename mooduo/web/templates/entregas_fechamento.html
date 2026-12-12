@@ -159,17 +159,28 @@
         {% endif %}
 
         <h2>3. Pagamento</h2>
-        {% if formas %}
+        {% if formas or infinitepay_disponivel %}
         <div class="o-inner-group">
           {% for f in formas %}
           <div class="o-field">
             <label class="o-label" for="f-forma-{{ loop.index }}">
-              <input type="radio" id="f-forma-{{ loop.index }}" name="forma_pagamento_id"
+              <input type="radio" id="f-forma-{{ loop.index }}" name="forma_pagamento_id" style="width:auto;height:auto;flex:none"
                 value="{{ f.id }}" {% if f.id == forma_id %}checked{% endif %} required>
               {{ f.nome }}{% if f.preferida %} · preferida{% endif %}
             </label>
           </div>
           {% endfor %}
+          {% if infinitepay_disponivel %}
+          <div class="o-field">
+            <label class="o-label" for="f-forma-infinitepay">
+              <input type="radio" id="f-forma-infinitepay" name="forma_pagamento_id" style="width:auto;height:auto;flex:none"
+                value="infinitepay" {% if forma_id == 'infinitepay' %}checked{% endif %} required>
+              Pagar com InfinitePay (Pix ou cartão)
+            </label>
+            <p class="o-muted">Você é redirecionado ao checkout seguro da InfinitePay e volta para cá.
+            A compra só é baixada após a confirmação do pagamento.</p>
+          </div>
+          {% endif %}
           <div class="o-field">
             <label class="o-label" for="f-condicao">Condição de pagamento</label>
             <div class="o-field-widget">
@@ -234,7 +245,8 @@
         em “A caminho”.</p>
 
         {% if pode_finalizar %}
-        <p><button type="submit" class="o-btn o-btn-primary" {% if not formas or not itens %}disabled{% endif %}>
+        <p><button type="submit" id="btn-finalizar" class="o-btn o-btn-primary"
+          {% if (not formas and not infinitepay_disponivel) or not itens %}disabled{% endif %}>
           Confirmar compra · {{ total_fmt }}</button></p>
         {% endif %}
       </form>
@@ -243,6 +255,17 @@
 </div>
 <script>
 (function () {
+  // InfinitePay: o botão vira "Finalizar pagamento" (redireciona ao checkout).
+  var btn = document.getElementById('btn-finalizar');
+  var radios = document.querySelectorAll('input[name="forma_pagamento_id" style="width:auto;height:auto;flex:none"]');
+  function rotulo() {
+    if (!btn) return;
+    var sel = document.querySelector('input[name="forma_pagamento_id" style="width:auto;height:auto;flex:none"]:checked');
+    btn.textContent = (sel && sel.value === 'infinitepay')
+      ? 'Finalizar pagamento · {{ total_fmt }}' : 'Confirmar compra · {{ total_fmt }}';
+  }
+  radios.forEach(function (r) { r.addEventListener('change', rotulo); r.addEventListener('click', rotulo); });
+  rotulo();
   // Retirada na loja dispensa o endereço: sem required nesses campos.
   var opcoes = document.querySelectorAll('input[name="opcao_entrega"]');
   var campos = ['f-cep', 'f-logradouro', 'f-numero', 'f-bairro', 'f-cidade', 'f-uf'];

@@ -32,3 +32,14 @@ base.automation diretamente para o Mooduo.
 - Cron: dois ciclos com o mesmo horário não executam a mesma ocorrência duas vezes.
 - Regra temporal: valide mais registros do que cabem em um lote e simule falha; o horário da última execução só deve avançar quando a janela terminar sem erro.
 - Regra por alteração: edição de campo não monitorado não dispara; uma ação que escreve no próprio registro não volta a chamar a mesma regra dentro da execução.
+
+
+## Exportar para revisão
+
+Em **Studio → Módulos**, abra seu módulo e use **Exportar**. O YAML inclui a
+definição das ações do servidor, os agendamentos e as regras, com as ações
+vinculadas na ordem em que rodam. Agendamentos e regras saem desativados; o
+arquivo não inclui empresa vinculada, próxima execução, última execução ou
+erro operacional. Na revisão, escolha a empresa e o primeiro horário do cron,
+e confira as referências às ações e os filtros. A exportação é para revisão
+ou reprodução manual, não instala nem executa estas definições.

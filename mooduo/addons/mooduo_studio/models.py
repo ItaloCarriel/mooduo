@@ -537,6 +537,37 @@ def uninstall_module(env, name: str) -> list[str]:
     return chain
 
 
+def _export_automacoes(conn, name: str) -> dict:
+    """Definicoes para revisao, sem estado operacional nem identidade de empresa."""
+    def referencia(acao):
+        return {k: acao[k] for k in ("module", "model", "name")}
+
+    agenda = []
+    for cron in _rows(conn, """SELECT c.name AS cron_name, c.interval_number, c.interval_type, c.priority,
+                                      a.module, a.model, a.name
+                                 FROM studio_cron c JOIN studio_action a ON a.id=c.action_id
+                                WHERE c.module=%s ORDER BY c.priority, c.name, c.id""", (name,)):
+        agenda.append({"name": cron["cron_name"], "action": referencia(cron),
+                       "interval_number": cron["interval_number"], "interval_type": cron["interval_type"],
+                       "priority": cron["priority"], "active": False, "requires_company_selection": True})
+
+    regras = _rows(conn, """SELECT id, name, model, trigger, trigger_fields, pre_domain, domain, time_field,
+                                 delay_number, delay_unit, delay_direction, sequence
+                            FROM studio_automation WHERE module=%s ORDER BY sequence, name, id""", (name,))
+    por_id = {regra["id"]: [] for regra in regras}
+    if por_id:
+        for acao in _rows(conn, """SELECT x.automation_id, a.module, a.model, a.name
+                                    FROM studio_automation_action x JOIN studio_action a ON a.id=x.action_id
+                                   WHERE x.automation_id=ANY(%s) ORDER BY x.automation_id, x.sequence, x.action_id""",
+                          (list(por_id),)):
+            por_id[acao["automation_id"]].append(referencia(acao))
+    return {
+        "scheduled_actions": agenda,
+        "automation_rules": [{**{k: v for k, v in regra.items() if k != "id"}, "active": False,
+                              "actions": por_id[regra["id"]]} for regra in regras],
+    }
+
+
 def export_yaml(conn, name: str) -> str:
     """Manifesto completo do módulo (formato mooduo_module.yaml + seção studio)."""
     m = _module_row(conn, name)
@@ -559,6 +590,7 @@ def export_yaml(conn, name: str) -> str:
             "server_actions": clean(_rows(conn, "SELECT name, model, kind, target_model, assignments, code, binding,"
                                           " trigger, trigger_fields, domain, active FROM studio_action WHERE module=%s"
                                           " ORDER BY sequence, created_at", (name,)), set()),
+            **_export_automacoes(conn, name),
             "migrations": [{"description": r["description"], "up": r["up_sql"], "down": r["down_sql"]}
                            for r in _rows(conn, "SELECT description, up_sql, down_sql FROM studio_migration"
                                           " WHERE module=%s AND direction='up' ORDER BY id", (name,))],

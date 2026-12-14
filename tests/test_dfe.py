@@ -479,7 +479,7 @@ def test_ciencia_automatica_so_roda_se_a_empresa_ligou(make_env, tmp_path):
     cert = Certificado(gerar_pfx(tmp_path), "senha")
     sefaz = Sefaz(ret_evento())
     with make_env("A") as env:
-        _com_resumo(env)
+        _com_resumo(env).write({"data_documento": S._agora()})
         assert S.manifestar_pendentes(abrir_de(env), sefaz.client, cert) == 0 and not sefaz.pedidos
         from mooduo.addons.mooduo_settings.models import set_values
 

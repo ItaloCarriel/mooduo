@@ -920,7 +920,9 @@ def test_janela_virada_estrita_volta_para_contingencia_e_tenta_depois_da_janela(
                                    [(7, "elemento inesperado")])
 
         monkeypatch.setattr(T, "autorizar_xml", recusa_na_janela)
-        _transmissao_em(monkeypatch, dt.datetime(2026, 12, 14, 4, 30, tzinfo=dt.timezone.utc))   # 14/12 00:30 Manaus
+        instante = dt.datetime(2026, 12, 14, 4, 30, tzinfo=dt.timezone.utc)   # 14/12 00:30 Manaus
+        _transmissao_em(monkeypatch, instante)
+        monkeypatch.setattr(clock, "now", lambda: instante)
         assert FS.autorizar_contingencias(env) == []
         assert sefaz_sim.enviadas() == []
         doc = env["fiscal.emitido"].browse([doc.id])

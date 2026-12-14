@@ -1,51 +1,65 @@
 {% extends "base.html" %}
 {% block title %}{{ titulo }} | E-commerce{% endblock %}
 {% block content %}
+{% set caminho = root ~ '/' ~ secao %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
-    {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ root }}/{{ secao }}/novo">Novo</a>{% endif %}
-    {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', root), (titulo, None)]) }}
+    {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ caminho }}/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', '/site/ecommerce')] + ([(pai[0], root ~ '/' ~ pai[1])] if pai else []) + [(titulo, None)]) }}
   </div>
   {% if secao != 'tokens' %}
-  <form class="o-cp-search" method="get" action="{{ root }}/{{ secao }}" role="search">
-    <label for="config-busca" class="o-visually-hidden">Buscar registros</label>
-    <input id="config-busca" name="q" value="{{ q }}" maxlength="120" placeholder="Buscar…">
-    <button class="o-btn o-btn-secondary">Buscar</button>
-  </form>
+  <div class="o-cp-center">
+    {{ ui.searchview(caminho, q, facets, filter_options, filtros, hidden={'f': filtros}, placeholder='Buscar registros…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limite, total) }}</div>
   {% endif %}
 </div>
-<div class="o-content o-list-view">
-  <nav aria-label="Configurações de e-commerce" class="o-form-buttons">
-    {% for nome, href in secoes %}<a class="o-btn o-btn-secondary" href="{{ href }}" {% if href == root ~ '/' ~ secao %}aria-current="page"{% endif %}>{{ nome }}</a>{% endfor %}
-    {% if relacionados %}<a class="o-btn o-btn-secondary" href="{{ root }}/{{ relacionados[1] }}">{{ relacionados[0] }}</a>{% endif %}
-  </nav>
-  <p class="o-muted">{{ ajuda }}</p>
+
+<div class="o-content">
+  {% if secao != 'tokens' %}
+  <div class="o-alert o-alert-info" role="note">{{ ui.icon('info') }}<div>{{ ajuda }}</div></div>
+  {% endif %}
   {% if linhas %}
-  <table class="o-list-table">
-    <thead><tr>{% for chave, rotulo, tipo in campos %}<th scope="col">{{ rotulo }}</th>{% endfor %}<th scope="col">Situação</th></tr></thead>
+  <table class="o-list" aria-label="{{ titulo }}">
+    <thead>
+      <tr>
+        {% for chave, rotulo, tipo in campos %}<th scope="col" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{{ rotulo }}</th>{% endfor %}
+        <th scope="col">Situação</th>
+      </tr>
+    </thead>
     <tbody>
     {% for linha in linhas %}
-      <tr>
-      {% for chave, rotulo, tipo in campos %}
-        {% if tipo == 'check' %}{% set valor = 'Sim' if linha[chave] else 'Não' %}
-        {% elif tipo == 'entrega' %}{% set valor = 'Retirada' if linha[chave] == 'retirada' else 'Entrega' %}
-        {% elif tipo == 'faixa-cor' %}{% set valor = cores.get(linha[chave], '') %}
-        {% elif tipo in ('metodo','atributo','lista','faixa','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
-        {% else %}{% set valor = linha[chave] %}{% endif %}
-        <td>{% if loop.first %}<a href="{{ root }}/{{ secao }}/{{ linha.id }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
-      {% endfor %}
-      <td><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-wait' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>
+      {% set href = caminho ~ '/' ~ linha.id %}
+      <tr data-href="{{ href }}">
+        {% for chave, rotulo, tipo in campos %}
+          {% if tipo == 'check' %}{% set valor = 'Sim' if linha[chave] else 'Não' %}
+          {% elif tipo == 'entrega' %}{% set valor = 'Retirada' if linha[chave] == 'retirada' else 'Entrega' %}
+          {% elif tipo == 'faixa-cor' %}{% set valor = cores.get(linha[chave], '') %}
+          {% elif tipo in ('metodo','atributo','lista','faixa','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
+          {% elif tipo == 'moeda' %}{% set valor = linha[chave]|brl %}
+          {% else %}{% set valor = linha[chave] %}{% endif %}
+          <td data-label="{{ rotulo }}" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{% if loop.first %}<a href="{{ href }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
+        {% endfor %}
+        <td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>
       </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% elif secao != 'tokens' %}<p>Nenhum registro encontrado.</p>{% endif %}
-  {% if pagina > 1 or mais %}
-  <nav class="o-form-buttons" aria-label="Paginação">
-    {% if pagina > 1 %}<a class="o-btn o-btn-secondary" href="?q={{ q|urlencode }}&pagina={{ pagina - 1 }}">Anterior</a>{% endif %}
-    <span>Página {{ pagina }}</span>
-    {% if mais %}<a class="o-btn o-btn-secondary" href="?q={{ q|urlencode }}&pagina={{ pagina + 1 }}">Próxima</a>{% endif %}
-  </nav>
+  {% else %}
+  <div class="o-nocontent">
+    {{ ui.app_icon('site', 64) }}
+    {% if secao == 'tokens' %}
+      <p class="o-nocontent-title">Nenhum token de pagamento disponível</p>
+      <p>{{ ajuda }}</p>
+    {% elif facets %}
+      <p class="o-nocontent-title">Nenhum registro encontrado</p>
+      <p>Tente outra palavra ou remova os filtros da busca.</p>
+      <a class="o-btn o-btn-secondary" href="{{ caminho }}">Limpar busca e filtros</a>
+    {% else %}
+      <p class="o-nocontent-title">Nenhum registro cadastrado</p>
+      <a class="o-btn o-btn-primary o-btn-lg" href="{{ caminho }}/novo">Novo</a>
+    {% endif %}
+  </div>
   {% endif %}
 </div>
 {% endblock %}

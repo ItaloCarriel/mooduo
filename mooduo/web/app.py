@@ -2389,6 +2389,35 @@ RAMOS_DOS_MODULOS = {"mooduo_salao": ("servicos.salao", "salao"), "mooduo_barbea
                      "mooduo_oficina": ("varejo.oficina", "oficina"),
                      "mooduo_refrigeracao": ("varejo.refrigeracao", "refrigeracao")}
 
+def ligar_na_empresa_ativa(conn, company_id, modulos) -> list[str]:
+    """Quem instala em Apps está numa empresa: os opcionais recém-instalados que essa empresa ainda tem desligados
+    (fora do ramo ou ``so_a_mao``) ligam nela. Sem isso o redirecionamento para o app recém-instalado dava 404
+    (``guarda_modulos``) até alguém ligar o módulo em Configurações › Módulos da empresa.
+
+    Empresa ainda não configurada (vê o que está instalado) passa a ter o estado gravado igual ao que já via, mais os
+    novos. Devolve os módulos ligados agora."""
+    from ..addons.mooduo_core import segmentos as _seg
+
+    if not company_id:
+        return []
+    novos = [m for m in modulos if m in _seg.OPCIONAIS]
+    if not novos:
+        return []
+    fora = _seg.desligados(conn, company_id) if _seg.estado(conn, company_id) is not None else {
+        m for m in _seg.OPCIONAIS if not _seg.ligado_sem_configuracao(m, installed_modules(conn))}
+    ligar = [m for m in novos if m in fora]
+    if not ligar:
+        return []
+    atual = _seg.estado(conn, company_id)
+    if atual is None:
+        instalados = installed_modules(conn)
+        atual = {m: _seg.ligado_sem_configuracao(m, instalados) for m in _seg.OPCIONAIS}
+    with conn.transaction():
+        _seg.ajustar(conn, company_id, {m for m, ligado in atual.items() if ligado} | set(ligar))
+    _seg.limpar_cache()
+    return ligar
+
+
 def configurar_empresas_do_ramo(modulo: str) -> list:
     """Depois de instalar um módulo de ramo: cada empresa ativa daquele ramo ganha ``servicos.tipo_padrao`` (se vazio)
     e os tipos de serviço do ramo. Idempotente. Devolve os ids das empresas atendidas."""
@@ -2429,6 +2458,11 @@ def modulo_instalar(request: Request, name: str):
         log.warning("instalação de %s falhou", name, exc_info=True)
         toast(request, "error", str(exc) if isinstance(exc, ValueError) else "Não foi possível instalar o módulo. O erro foi registrado.")
         return RedirectResponse("/modulos", status_code=303)
+    try:
+        with db.init_pool().connection() as conn:
+            ligar_na_empresa_ativa(conn, ctx.get("company_id"), list(novos) or [name])
+    except Exception:  # noqa: BLE001 — a instalação já está feita; o módulo pode ser ligado em Módulos da empresa
+        log.warning("módulo %s não ligado na empresa ativa", name, exc_info=True)
     with db.init_pool().connection() as conn:
         rotulos = {m["name"]: m["display_name"] for m in module_overview(conn, settings.addons_path)}
     nomes = ", ".join(rotulos.get(n, n) for n in novos) or rotulos.get(name, name)

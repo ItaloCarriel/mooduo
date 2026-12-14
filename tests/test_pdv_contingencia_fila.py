@@ -54,6 +54,10 @@ class Sefaz:
         self.consulta_fora = False            # só a consulta sem rede
         self.envio_normal_cai: str | None = None   # "depois": a SEFAZ autoriza a normal e a resposta se perde;
         #                                           "antes": a normal não chega à SEFAZ
+        self.eventos: list[tuple[str, str, str]] = []      # (tpEvento, chave, chNFeRef) aceitos
+        self.inutilizacoes: list[tuple[int, int, int]] = []  # (série, nNFIni, nNFFin) homologadas
+        self.evento_cstat: int | None = None               # recusa o evento com este cStat
+        self.inutilizacao_cstat: int | None = None
 
     def handler(self, req):
         arvore = etree.fromstring(req.content)
@@ -69,6 +73,33 @@ class Sefaz:
                     f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto><chNFe>{chave}</chNFe>{prot(chave)}'
                     f'</retConsSitNFe>')
             return resposta_soap(nao_consta(chave))
+        if arvore.xpath("//*[local-name()='envEvento']"):
+            chave = arvore.xpath("string(//*[local-name()='chNFe'])")
+            self.chamadas.append(("evento", chave))
+            if self.fora:
+                raise httpx.ConnectError("sem rede")
+            cstat = self.evento_cstat or 135
+            if cstat == 135:
+                self.eventos.append((arvore.xpath("string(//*[local-name()='tpEvento'])"), chave,
+                                     arvore.xpath("string(//*[local-name()='chNFeRef'])")))
+            return resposta_soap(
+                f'<retEnvEvento xmlns="{NS_NFE}" versao="1.00"><idLote>1</idLote><tpAmb>2</tpAmb><verAplic>x</verAplic>'
+                f'<cOrgao>13</cOrgao><cStat>128</cStat><xMotivo>Lote de Evento Processado</xMotivo>'
+                f'<retEvento versao="1.00"><infEvento><tpAmb>2</tpAmb><verAplic>x</verAplic><cOrgao>13</cOrgao>'
+                f'<cStat>{cstat}</cStat><xMotivo>Evento</xMotivo><nProt>913260000000009</nProt></infEvento>'
+                f'</retEvento></retEnvEvento>')
+        if arvore.xpath("//*[local-name()='inutNFe']"):
+            self.chamadas.append(("inutilizacao", ""))
+            if self.fora:
+                raise httpx.ConnectError("sem rede")
+            cstat = self.inutilizacao_cstat or 102
+            if cstat == 102:
+                self.inutilizacoes.append((int(arvore.xpath("string(//*[local-name()='serie'])")),
+                                           int(arvore.xpath("string(//*[local-name()='nNFIni'])")),
+                                           int(arvore.xpath("string(//*[local-name()='nNFFin'])"))))
+            return resposta_soap(
+                f'<retInutNFe xmlns="{NS_NFE}" versao="4.00"><infInut><tpAmb>2</tpAmb><verAplic>x</verAplic>'
+                f'<cStat>{cstat}</cStat><xMotivo>Inutilizacao</xMotivo><cUF>13</cUF></infInut></retInutNFe>')
         chave = arvore.xpath("string(//*[local-name()='infNFe']/@Id)")[3:]
         self.chamadas.append(("autorizacao", chave))
         if self.envio_normal_cai == "antes" and chave[34] == "1":
@@ -334,7 +365,7 @@ def test_falha_da_nfce_da_venda_offline_fica_visivel_e_nao_e_engolida(make_env, 
         venda = env["pos.venda"].browse([uuid.UUID(r["venda_id"])])
         assert "certificado ilegível" in (venda.pendencia_fiscal or "")
         d = pdv_nfce_web.dados_fiscais(env, venda)                 # o cupom mostra a pendência
-        assert d["estado"] == "rejeitada" and "certificado ilegível" in d["motivo"]
+        assert d["estado"] == "pendente_documento" and "certificado ilegível" in d["motivo"]   # R3-c
 
 
 def test_relogio_do_caixa_adiantado_6_min_nao_vira_hora_da_venda_e_fica_ressalvado(make_env, monkeypatch, sefaz_sim):
@@ -665,7 +696,11 @@ def test_b2_normal_autorizada_com_resposta_perdida_e_adotada_pela_consulta_sem_c
         assert ("consulta", r.chave) in sefaz_sim.chamadas
 
 
-def test_b2_consulta_diz_nao_consta_gera_contingencia_sem_marcar_a_normal_desconhecida(make_env, sefaz_sim):
+def _numero(chave: str) -> int:
+    return int(chave[25:34])
+
+
+def test_r3_d_consulta_diz_nao_consta_gera_contingencia_com_numero_novo_e_liga_a_normal(make_env, sefaz_sim):
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
@@ -674,10 +709,13 @@ def test_b2_consulta_diz_nao_consta_gera_contingencia_sem_marcar_a_normal_descon
         assert r.situacao == "contingencia" and r.chave[34] == "9"
         normal = _normal(env, venda)
         assert len(normal) == 1 and normal[0].situacao == "assinada"
-        assert not _item(env, r.chave).normal_conferencia
+        assert _numero(r.chave) == _numero(normal[0].chave) + 1 and r.chave[22:25] == normal[0].chave[22:25]
+        item = _item(env, r.chave)
+        assert item.normal_emitido_id == normal[0].id and item.normal_conferencia == "pendente"
 
 
-def test_b2_sem_rede_para_consultar_gera_contingencia_e_marca_a_normal_retorno_desconhecido(make_env, sefaz_sim):
+def test_r3_d_sem_rede_para_consultar_gera_contingencia_com_numero_novo_e_marca_a_normal_retorno_desconhecido(
+        make_env, sefaz_sim):
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
@@ -686,6 +724,7 @@ def test_b2_sem_rede_para_consultar_gera_contingencia_e_marca_a_normal_retorno_d
         assert r.situacao == "contingencia"
         normal = _normal(env, venda)
         assert len(normal) == 1 and normal[0].situacao == "retorno_desconhecido"
+        assert _numero(r.chave) == _numero(normal[0].chave) + 1            # AS 19/16 cl. 11ª §2º I
         item = _item(env, r.chave)
         assert item.normal_emitido_id == normal[0].id and item.normal_conferencia == "pendente"
 
@@ -697,65 +736,118 @@ def _voltar_a_rede(env, sim):
     env.conn.execute("UPDATE fiscal_fila_nfce SET proxima_tentativa_em = NULL")
 
 
-def test_b2_quando_a_rede_volta_as_duas_autorizadas_vao_para_a_conciliacao(make_env, sefaz_sim):
-    """As duas chaves autorizadas (a contingência saiu por outro caminho antes da conferência): 110112."""
-    with make_env("A") as env:
-        _habilitar(env)
-        _ped, prod = preparar(env)
-        caixa, _s, _p = _loja(env)
-        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
-        assert r.situacao == "contingencia" and _item(env, r.chave).normal_conferencia == "pendente"
-        _voltar_a_rede(env, sefaz_sim)
-        sefaz_sim.autorizadas.add(r.chave)
-        env["fiscal.emitido"].browse([_item(env, r.chave).emitido_id]).write({"situacao": "autorizada"})
-        FS.autorizar_contingencias(env, em=EM)
-        item = _item(env, r.chave)
-        assert item.estado == "autorizada" and item.normal_conferencia == "conciliacao"
-        assert "110112" in item.ultimo_erro
-        assert _normal(env, venda)[0].situacao == "autorizada"
-        assert r.chave not in sefaz_sim.enviadas()
+AGORA = dt.datetime(2026, 11, 19, 12, 30, tzinfo=MANAUS)     # a normal do teste foi autorizada às 10:00 de 19/11
 
 
-def test_r2_1_normal_autorizada_com_resposta_perdida_nao_deixa_a_contingencia_ir_a_sefaz(make_env, sefaz_sim):
-    """Caso do Fiscal (rodada 2): a normal foi autorizada e a resposta se perdeu; a consulta também ficou sem rede.
-    Quando a rede volta, a normal é consultada ANTES do envio: a contingência não é transmitida (não há 539)."""
+def test_r3_d_normal_autorizada_com_resposta_perdida_a_contingencia_sai_com_n_mais_1_e_a_normal_recebe_o_110112(
+        make_env, sefaz_sim):
+    """O caso do Fiscal (rodadas 2 e 3): a normal foi autorizada e a resposta se perdeu. A contingência NÃO reusa o
+    número (nada de 539): sai com N+1, é autorizada, e a normal é cancelada por substituição (110112)."""
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
         caixa, _s, _p = _loja(env)
         venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
         normal = _normal(env, venda)[0]
-        assert normal.situacao == "retorno_desconhecido" and r.chave[34] == "9"
-        assert normal.chave[22:34] == r.chave[22:34]          # mesma série e número, outra chave
+        assert normal.situacao == "retorno_desconhecido" and _numero(r.chave) == _numero(normal.chave) + 1
         _voltar_a_rede(env, sefaz_sim)
         sefaz_sim.chamadas.clear()
-        assert FS.autorizar_contingencias(env, em=EM) == []
-        assert r.chave not in sefaz_sim.enviadas()
-        assert sefaz_sim.chamadas[0] == ("consulta", normal.chave)
+        FILA.processar(env, em=EM, agora=AGORA)
+        assert r.chave in sefaz_sim.enviadas()                              # a contingência impressa é transmitida
         item = _item(env, r.chave)
-        assert item.estado == "ocorrencia" and item.normal_conferencia == "so_normal"
-        assert "não foi transmitida" in item.ultimo_erro and "impresso" in item.ultimo_erro
-        assert "gerente" in item.ultimo_erro and item.ultimo_cstat != 539
-        assert _normal(env, venda)[0].situacao == "autorizada"
-        assert env["fiscal.emitido"].browse([item.emitido_id]).situacao == "contingencia"   # nada rejeitado
+        assert item.estado == "autorizada" and item.ultimo_cstat != 539 and item.normal_conferencia == "so_contingencia"
+        assert sefaz_sim.eventos == [("110112", normal.chave, r.chave)]     # normal cancelada em favor da contingência
+        assert _normal(env, venda)[0].situacao == "cancelada"
+        assert env["fiscal.emitido"].browse([item.emitido_id]).situacao == "autorizada"
+        assert sefaz_sim.inutilizacoes == []
 
 
-def test_r2_1_simulador_rejeita_539_para_a_mesma_serie_e_numero_com_outra_chave(make_env, sefaz_sim):
-    """Sem a guarda, a contingência iria à SEFAZ e voltaria 539 (o simulador agora aplica a duplicidade por número)."""
+def test_r3_d_normal_inexistente_na_sefaz_tem_o_numero_inutilizado(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        normal = _normal(env, venda)[0]
+        _voltar_a_rede(env, sefaz_sim)
+        FILA.processar(env, em=EM, agora=AGORA)
+        item = _item(env, r.chave)
+        assert item.estado == "autorizada" and item.normal_conferencia == "so_contingencia"
+        assert sefaz_sim.inutilizacoes == [(int(normal.serie), int(normal.numero), int(normal.numero))]
+        assert sefaz_sim.eventos == []
+        assert _normal(env, venda)[0].situacao == "inutilizada"
+
+
+def test_r3_d_contingencia_ainda_na_fila_a_normal_nao_e_cancelada_nem_inutilizada(make_env, sefaz_sim):
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
         caixa, _s, _p = _loja(env)
         venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
         _voltar_a_rede(env, sefaz_sim)
-        env.conn.execute("UPDATE fiscal_fila_nfce SET normal_conferencia = 'nenhuma'")   # desliga a conferência
-        FS.autorizar_contingencias(env, em=EM)
+        sefaz_sim.cstat_lote[r.chave] = 108                 # a contingência ainda não consegue ser transmitida
+        FILA.processar(env, em=EM, agora=AGORA)
         item = _item(env, r.chave)
-        assert r.chave in sefaz_sim.enviadas()
-        assert item.estado == "ocorrencia" and item.ultimo_cstat == 539
+        assert item.estado == "contingencia" and item.normal_conferencia == "pendente"
+        assert sefaz_sim.eventos == [] and sefaz_sim.inutilizacoes == []
+        assert _normal(env, venda)[0].situacao == "autorizada"
 
 
-def test_r2_1_sem_rede_para_consultar_a_normal_a_contingencia_nao_sai_nesta_passagem(make_env, sefaz_sim):
+def test_r3_d_normal_autorizada_ha_mais_de_168_h_vai_para_a_conciliacao_sem_evento(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        FILA.processar(env, em=EM, agora=AGORA + dt.timedelta(hours=170))
+        item = _item(env, r.chave)
+        assert item.normal_conferencia == "conciliacao" and "168 h" in item.ultimo_erro
+        assert sefaz_sim.eventos == [] and _normal(env, venda)[0].situacao == "autorizada"
+
+
+def test_r3_d_evento_recusado_pela_sefaz_vai_para_a_conciliacao(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.evento_cstat = 494
+        FILA.processar(env, em=EM, agora=AGORA)
+        item = _item(env, r.chave)
+        assert item.normal_conferencia == "conciliacao" and "110112" in item.ultimo_erro and "494" in item.ultimo_erro
+        assert _normal(env, venda)[0].situacao == "autorizada"
+
+
+def test_r3_d_inutilizacao_fora_do_prazo_vai_para_a_conciliacao(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        FILA.processar(env, em=EM, agora=dt.datetime(2026, 12, 11, 9, 0, tzinfo=MANAUS))   # depois do dia 10
+        item = _item(env, r.chave)
+        assert item.normal_conferencia == "conciliacao" and "dia 10" in item.ultimo_erro
+        assert sefaz_sim.inutilizacoes == [] and _normal(env, venda)[0].situacao == "rejeitada"
+
+
+def test_r3_d_so_a_normal_autorizada_e_contingencia_rejeitada_nao_cancela_a_normal(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.cstat_lote[r.chave] = 778                 # rejeição de negócio da contingência
+        FILA.processar(env, em=EM, agora=AGORA)
+        item = _item(env, r.chave)
+        assert item.estado == "rejeitada" and item.normal_conferencia == "so_normal"
+        assert sefaz_sim.eventos == [] and _normal(env, venda)[0].situacao == "autorizada"
+
+
+def test_r3_d_sem_rede_nada_e_cancelado_nem_inutilizado_e_a_contingencia_nao_sai(make_env, sefaz_sim):
     with make_env("A") as env:
         _habilitar(env)
         _ped, prod = preparar(env)
@@ -764,39 +856,12 @@ def test_r2_1_sem_rede_para_consultar_a_normal_a_contingencia_nao_sai_nesta_pass
         _voltar_a_rede(env, sefaz_sim)
         sefaz_sim.consulta_fora = True                      # a autorização responderia, a consulta não
         sefaz_sim.chamadas.clear()
-        assert FS.autorizar_contingencias(env, em=EM) == []
-        assert sefaz_sim.enviadas() == []
+        assert FILA.processar(env, em=EM, agora=AGORA) == []
+        assert sefaz_sim.enviadas() == [] and sefaz_sim.eventos == [] and sefaz_sim.inutilizacoes == []
         item = _item(env, r.chave)
         assert item.estado == "contingencia" and item.normal_conferencia == "pendente"
-        assert item.proxima_tentativa_em is not None and "NFC-e normal" in item.ultimo_erro
+        assert item.proxima_tentativa_em is not None
         assert _normal(env, venda)[0].situacao == "retorno_desconhecido"
-
-
-def test_b2_so_a_normal_autorizada_tira_a_contingencia_da_fila(make_env, sefaz_sim):
-    with make_env("A") as env:
-        _habilitar(env)
-        _ped, prod = preparar(env)
-        caixa, _s, _p = _loja(env)
-        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
-        _voltar_a_rede(env, sefaz_sim)
-        sefaz_sim.cstat_lote[r.chave] = 108                 # a contingência ainda não consegue ser transmitida
-        FS.autorizar_contingencias(env, em=EM)
-        item = _item(env, r.chave)
-        assert item.normal_conferencia == "so_normal" and item.estado == "ocorrencia"
-        assert _normal(env, venda)[0].situacao == "autorizada"
-
-
-def test_b2_nenhuma_das_duas_na_sefaz_a_normal_deixa_de_ser_desconhecida(make_env, sefaz_sim):
-    with make_env("A") as env:
-        _habilitar(env)
-        _ped, prod = preparar(env)
-        caixa, _s, _p = _loja(env)
-        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
-        _voltar_a_rede(env, sefaz_sim)
-        FS.autorizar_contingencias(env, em=EM)
-        item = _item(env, r.chave)
-        assert item.estado == "autorizada" and item.normal_conferencia == "so_contingencia"
-        assert _normal(env, venda)[0].situacao == "rejeitada"
 
 
 # ------------------------------------------------------------------ N1: página do navegador com as duas vias

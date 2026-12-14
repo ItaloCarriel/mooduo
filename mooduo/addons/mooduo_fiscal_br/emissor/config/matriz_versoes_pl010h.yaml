@@ -58,6 +58,7 @@ documentos:
           inutilizacao: inutNFe_v4.00.xsd
           evento: evento/envEvento_v1.00.xsd
           evento_cancelamento: evento_cancelamento/envEventoCancNFe_v1.00.xsd
+          evento_substituicao: evento_substituicao/envEventoCancSubst_v1.00.xsd
           evento_cce: evento_cce/envCCe_v1.00.xsd
           evento_epec: evento_epec/envEPEC_v1.00.xsd
         verificar: false

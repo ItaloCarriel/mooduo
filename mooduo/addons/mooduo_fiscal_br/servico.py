@@ -236,7 +236,10 @@ def _consultar_antes_da_contingencia(env, origem, soap, repo, *, uf, ambiente, e
 
 
 def _ligar_normal_desconhecida(env, resultado_contingencia, normais) -> None:
-    """A contingência gerada sem saber o retorno da normal: a fila guarda a normal para conferir as duas chaves."""
+    """A contingência gerada depois de um envio normal sem retorno: a fila guarda a normal (``normal_emitido_id``).
+
+    Quando a rede voltar, a normal é consultada: autorizada = cancelada por substituição (110112, até 168 h); não
+    consta = o número dela é inutilizado (``fila.conferir_normais_desconhecidas``)."""
     from . import fila
 
     if not normais or getattr(resultado_contingencia, "situacao", "") != "contingencia":
@@ -322,8 +325,16 @@ def _apos_envio_normal_interrompido(env, nf, ctx, repo, soap, origem, *, permiti
         return adotada
     if not permitir_contingencia:
         raise SefazIndisponivel(causa)
+    # R3-d (Fiscal, errata da rodada 3; AS 19/16 cl. 11ª §2º I e Dec. AM 34.459 art. 8º §1º): o número da normal que foi
+    # TRANSMITIDA sem retorno não volta em contingência. A tpEmis 9 pega o próximo número da série e a normal fica
+    # "retorno desconhecido" (ou "assinada" se a consulta disse que não consta) até ser cancelada ou inutilizada.
+    interrompidas = _normais_interrompidas(env, origem)
+    if interrompidas:
+        from .faturamento import proximo_numero
+
+        nf.numero = proximo_numero(env, "nfce", int(nf.serie))
     r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
-    _ligar_normal_desconhecida(env, r, desconhecidas)
+    _ligar_normal_desconhecida(env, r, interrompidas)
     return r
 
 

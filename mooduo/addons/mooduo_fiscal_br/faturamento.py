@@ -179,15 +179,18 @@ def numero_da_origem(env, origem: tuple[str, str], documento: str, serie: int) -
     recs = env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("origem_modelo", origem[0]), Filter.eq("origem_id", origem[1]),
         Filter.eq("documento", documento)))
-    reservado = None
+    candidatos = []
     for rec in recs:
         d = dict(rec._records[0])
         if d["situacao"] == "autorizada":
             nome = dict(DOCUMENTOS).get(documento, documento)
             raise ErroFiscal(
                 f"Já existe a {nome} {d['serie']}/{d['numero']} autorizada para este documento (chave {d['chave']}).")
-        if d.get("numero") and reservado is None:
-            reservado = d
+        if d.get("numero") and d["situacao"] != "retorno_desconhecido":
+            candidatos.append(d)
+    # R3-d (Fiscal): a contingência (tpEmis 9) tem número próprio, diferente do da normal transmitida sem retorno
+    # (AS 19/16 cl. 11ª §2º I). Quem reaproveita o número é a contingência rejeitada, e a normal que nunca saiu.
+    reservado = next((d for d in candidatos if (d.get("tp_emis") or 1) == 9), None) or (candidatos[0] if candidatos else None)
     if reservado:
         return int(reservado["numero"]), int(reservado.get("serie") or serie)
     return proximo_numero(env, documento, serie), serie

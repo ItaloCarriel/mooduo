@@ -235,7 +235,7 @@
 </dialog>
 <dialog id="dlg-dev-dados" class="o-modal o-modal-wide" aria-label="Dados">
   <header><h2>Dados · {{ devtools.label }}</h2></header>
-  <div class="o-modal-body"><pre class="o-code" style="max-height:60vh;overflow:auto">{{ devtools.data_json }}</pre></div>
+  <div class="o-modal-body"><pre class="o-code o-code-scroll">{{ devtools.data_json }}</pre></div>
   <footer><button type="button" class="o-btn o-btn-primary" data-dialog-close>Fechar</button></footer>
 </dialog>
 {% endif %}
@@ -243,9 +243,9 @@
   <form method="dialog">
     <header><h2 id="confirm-title">Tem certeza?</h2></header>
     <p id="confirm-text"></p>
-    <label id="confirm-justificativa-wrap" hidden style="display:block;margin:0 0 12px">
+    <label id="confirm-justificativa-wrap" class="o-confirm-just" hidden>
       <span>Justificativa</span>
-      <textarea id="confirm-justificativa" rows="3" maxlength="2000" style="width:100%"></textarea>
+      <textarea id="confirm-justificativa" rows="3" maxlength="2000"></textarea>
     </label>
     <footer>
       <button class="o-btn o-btn-danger" value="ok" id="confirm-ok">Confirmar</button>

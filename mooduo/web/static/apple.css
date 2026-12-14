@@ -124,7 +124,6 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
   :root:not([data-theme="light"]) body.o-home::before {
     background: var(--mooduo-bg);
   }
-  :root:not([data-theme="light"]) body.o-login-page::before { opacity: .8; }
   :root:not([data-theme="light"]) body.o-home .o-company > summary:hover, :root:not([data-theme="light"]) body.o-home .o-user > summary:hover,
   :root:not([data-theme="light"]) body.o-home .o-menu-toggle:hover { background: rgba(255,255,255,.10); }
   :root:not([data-theme="light"]) .o-caption { text-shadow: none; }

@@ -185,11 +185,33 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     return res
 
 
+_wa_segredos_migrados = [False]
+
+
+def migrar_segredos_whatsapp(conn) -> dict | None:
+    """Com o módulo ``mooduo_whatsapp`` instalado, tira os segredos antigos do WhatsApp de settings_value
+    (``mooduo_whatsapp.credenciais.migrar_segredos_antigos``). O repositório não tem gancho Python pós-migração: roda no
+    primeiro ``tick_envio`` de cada processo (e de novo até dar certo uma vez). Idempotente."""
+    from ..mooduo_whatsapp import credenciais as CR
+    from ..mooduo_whatsapp.envio_wa import modulo_instalado
+
+    if not modulo_instalado(conn):
+        return None
+    with conn.transaction():
+        return CR.migrar_segredos_antigos(conn)
+
+
 def tick_envio() -> None:
     """Chamado pelo agendador do servidor: percorre as empresas e envia as mensagens pendentes."""
     from mooduo import db
 
     with db.init_pool().connection() as conn:
+        if not _wa_segredos_migrados[0]:
+            try:
+                if migrar_segredos_whatsapp(conn) is not None:
+                    _wa_segredos_migrados[0] = True
+            except Exception:  # noqa: BLE001 — a migração nunca derruba o envio; tenta de novo no próximo tick
+                log.exception("migração dos segredos antigos do WhatsApp falhou")
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
     for cid in empresas:
         try:

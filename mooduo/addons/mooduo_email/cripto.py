@@ -18,18 +18,22 @@ class SenhaIlegivel(Exception):
     pass
 
 
-def _fernet() -> Fernet:
-    chave = hashlib.sha256(f"mooduo-email-smtp:{settings.secret_key}".encode()).digest()
+ROTULO_SMTP = "mooduo-email-smtp"
+
+
+def _fernet(rotulo: str = ROTULO_SMTP) -> Fernet:
+    # ``rotulo`` separa as chaves de cada uso (SMTP, WhatsApp...): a mesma MOODUO_SECRET_KEY, chaves Fernet diferentes.
+    chave = hashlib.sha256(f"{rotulo}:{settings.secret_key}".encode()).digest()
     return Fernet(base64.urlsafe_b64encode(chave))
 
 
-def cifrar(texto: str) -> str:
-    return _fernet().encrypt(texto.encode("utf-8")).decode("ascii")
+def cifrar(texto: str, rotulo: str = ROTULO_SMTP) -> str:
+    return _fernet(rotulo).encrypt(texto.encode("utf-8")).decode("ascii")
 
 
-def decifrar(token: str) -> str:
+def decifrar(token: str, rotulo: str = ROTULO_SMTP) -> str:
     try:
-        return _fernet().decrypt(token.encode("ascii")).decode("utf-8")
+        return _fernet(rotulo).decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, ValueError):
         raise SenhaIlegivel("Não consegui abrir a senha guardada do e-mail (a chave de segurança do servidor mudou). "
                             "Digite a senha de novo em Configurações › E-mail › Servidor de e-mail.") from None

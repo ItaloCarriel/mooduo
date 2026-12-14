@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 import re
@@ -314,6 +315,33 @@ def _valor_travado(key: str):
     return "homologacao" if key == "fiscal.ambiente" else "2"
 
 
+# ---------------------------------------------------------------------------
+# Ponto de extensão: segredos guardados fora de settings_value
+# ---------------------------------------------------------------------------
+# settings_value é publicado na sincronização. Um módulo que guarda um segredo em tabela própria (cifrado, fora da
+# sincronização) registra aqui quem grava e quem diz se há valor. A tela não muda: ``set_values`` entrega o valor ao
+# gravador (em vez de settings_value) e ``get_values_info`` devolve só o marcador "definido", nunca o conteúdo.
+@dataclass(frozen=True)
+class GuardaSegredo:
+    # gravar(env, valor): valor em claro, ou None para limpar. Devolve False quando não pôde guardar (ex.: a tabela do
+    # módulo ainda não existe); aí o valor segue o caminho normal de settings_value.
+    gravar: Callable[[Any, Any], bool]
+    # definido(env): há valor guardado para a empresa ativa?
+    definido: Callable[[Any], bool]
+
+
+_GUARDAS_SEGREDO: dict[str, GuardaSegredo] = {}
+
+
+def registrar_guarda_segredo(key: str, *, gravar: Callable[[Any, Any], bool], definido: Callable[[Any], bool]) -> None:
+    """Registra (ou troca) o guarda de uma chave do tipo ``secret``. O módulo dono chama ao carregar."""
+    _GUARDAS_SEGREDO[key] = GuardaSegredo(gravar=gravar, definido=definido)
+
+
+def guarda_segredo(key: str) -> GuardaSegredo | None:
+    return _GUARDAS_SEGREDO.get(key)
+
+
 def get_values_info(env, keys: list[str]) -> dict[str, dict]:
     """Valor efetivo de cada chave e de onde ele vem.
 
@@ -360,6 +388,12 @@ def get_values_info(env, keys: list[str]) -> dict[str, dict]:
             out[k] = {"value": d.default_value(), "source": "padrao", "from": None}
         if travada_pela_instalacao(k):
             out[k] = {"value": _valor_travado(k), "source": "instalacao", "from": None}
+        g = _GUARDAS_SEGREDO.get(k)
+        if g is not None:
+            # só o marcador; um valor antigo que ainda esteja em settings_value também conta como definido
+            definido = bool(g.definido(env)) or out[k]["value"] not in (None, "")
+            out[k] = {"value": "definido" if definido else None, "source": "empresa" if definido else "padrao",
+                      "from": None}
     return out
 
 
@@ -417,6 +451,10 @@ def set_values(env, values: dict[str, Any]) -> list[str]:
             continue         # campo secreto em branco: o valor gravado fica como está
         if travada_pela_instalacao(key):
             continue         # a instalação manda (MOODUO_AMBIENTE_FISCAL): nada é gravado
+        g = _GUARDAS_SEGREDO.get(key)
+        if g is not None and g.gravar(env, val if val != "" else None):
+            changed.append(key)
+            continue         # segredo guardado pelo módulo dono, fora de settings_value (e da sincronização)
         if current[key] == val or (current[key] in (None, "") and val in (None, "")):
             continue         # texto vazio e "sem valor" são a mesma coisa: salvar sem mexer em nada não conta como alteração
         rec = Model_.search(Filter.and_(Filter.eq("key", key), _scope_filter(env, d)))

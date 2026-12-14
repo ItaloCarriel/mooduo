@@ -70,8 +70,9 @@ def test_valor_antigo_em_settings_e_migrado_cifrado(make_env):
         arq = env.conn.execute("SELECT valor_enc FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
                                (env.company_id, "servicos.wa_chave")).fetchone()
         assert arq and "CHAVE-EVOLUTION-ANTIGA" not in arq[0]
-        assert CR.decifrar(arq[0]) == "CHAVE-EVOLUTION-ANTIGA"
-        assert CR.migrar_segredos_antigos(env.conn) == {"token": 0, "evolution": 0, "globais": 0}   # idempotente
+        assert CR.decifrar(arq[0]) == ("CHAVE-EVOLUTION-ANTIGA", False)
+        assert CR.migrar_segredos_antigos(env.conn) == {"token": 0, "evolution": 0, "globais": 0,
+                                                        "recifrados": 0}   # idempotente
 
 
 def test_segredos_do_whatsapp_nao_entram_na_sync_outbox(make_env):
@@ -147,3 +148,79 @@ def test_empresa_nao_grava_na_quarentena(make_env):
             with env.conn.transaction():
                 env.conn.execute("INSERT INTO wa_evento_quarentena (id, tipo, motivo, bruto)"
                                  " VALUES (gen_random_uuid(), 'outro', 'x', '{}'::jsonb)")
+
+
+
+# ------------------------------------------------------------------ revisão rev 1.8: R-b, R-e, R-d, R-v
+def test_rb_migracao_no_agendador_sem_abrir_a_tela(make_env):
+    from mooduo.addons.mooduo_service import envio as EV
+
+    with make_env("A") as env:
+        _gravar_settings_direto(env, "servicos.wa_token", "TOKEN-DO-AGENDADOR")
+        _gravar_settings_direto(env, "servicos.wa_chave", "CHAVE-EVOLUTION-AGENDADOR")
+        r = EV.migrar_segredos_whatsapp(env.conn)
+        assert r and r["token"] >= 1 and r["evolution"] >= 1
+        vals = dict(env.conn.execute("SELECT key, value FROM settings_value WHERE company_id = %s AND key IN"
+                                     " ('servicos.wa_token', 'servicos.wa_chave')", (env.company_id,)).fetchall())
+        assert vals == {"servicos.wa_token": None, "servicos.wa_chave": None}      # a linha fica, o valor vira NULL
+        assert CR.token(env) == "TOKEN-DO-AGENDADOR"
+        arq = env.conn.execute("SELECT valor_enc, kid FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
+                               (env.company_id, "servicos.wa_chave")).fetchone()
+        assert CR.decifrar(arq[0])[0] == "CHAVE-EVOLUTION-AGENDADOR" and arq[1] == CR.KID
+        again = EV.migrar_segredos_whatsapp(env.conn)                               # idempotente
+        assert again["token"] == 0 and again["evolution"] == 0
+        assert CR.token(env) == "TOKEN-DO-AGENDADOR"
+
+
+def test_rb_tick_envio_chama_a_migracao_uma_vez(monkeypatch):
+    from mooduo.addons.mooduo_service import envio as EV
+
+    chamadas = []
+    monkeypatch.setattr(EV, "_wa_segredos_migrados", [False])
+    monkeypatch.setattr(EV, "migrar_segredos_whatsapp", lambda conn: chamadas.append(1) or {})
+    monkeypatch.setattr(EV, "canais_ligados", lambda env: [])                       # nada é enviado
+    EV.tick_envio()
+    EV.tick_envio()
+    assert chamadas == [1]
+
+
+def test_re_rotulo_proprio_e_leitura_do_rotulo_antigo(make_env):
+    from mooduo.addons.mooduo_email import cripto
+
+    with make_env("A") as env:
+        antigo = cripto.cifrar("TOKEN-ROTULO-SMTP")                                # como o commit 4762636 gravava
+        env.conn.execute("INSERT INTO wa_credencial (id, company_id, token_enc, kid) VALUES (gen_random_uuid(), %s, %s, %s)"
+                         " ON CONFLICT (company_id) DO UPDATE SET token_enc = EXCLUDED.token_enc, kid = EXCLUDED.kid",
+                         (env.company_id, antigo, CR.KID_ANTIGO))
+        with pytest.raises(cripto.SenhaIlegivel):
+            cripto.decifrar(antigo, CR.ROTULO)                                     # rótulos diferentes, chaves diferentes
+        assert CR.token(env) == "TOKEN-ROTULO-SMTP"                                # cai no antigo…
+        enc, kid = env.conn.execute("SELECT token_enc, kid FROM wa_credencial WHERE company_id = %s",
+                                    (env.company_id,)).fetchone()
+        assert kid == CR.KID and enc != antigo                                     # …e regrava com o novo
+        assert cripto.decifrar(enc, CR.ROTULO) == "TOKEN-ROTULO-SMTP"
+        # arquivo da Evolution cifrado com o rótulo antigo: o agendador regrava
+        env.conn.execute("INSERT INTO wa_credencial_arquivo (id, company_id, origem, valor_enc, kid)"
+                         " VALUES (gen_random_uuid(), %s, 'servicos.wa_chave', %s, %s)"
+                         " ON CONFLICT (company_id, origem) DO UPDATE SET valor_enc = EXCLUDED.valor_enc, kid = EXCLUDED.kid",
+                         (env.company_id, cripto.cifrar("EVO-SMTP"), CR.KID_ANTIGO))
+        assert CR.migrar_segredos_antigos(env.conn)["recifrados"] >= 1
+        enc, kid = env.conn.execute("SELECT valor_enc, kid FROM wa_credencial_arquivo WHERE company_id = %s",
+                                    (env.company_id,)).fetchone()
+        assert kid == CR.KID and CR.decifrar(enc) == ("EVO-SMTP", False)
+    assert cripto.decifrar(cripto.cifrar("senha-smtp")) == "senha-smtp"            # o e-mail segue igual
+
+
+def test_rd_ponto_de_extensao_sem_trocar_funcoes():
+    assert S.set_values.__qualname__ == "set_values" and S.set_values.__module__ == S.__name__
+    assert S.get_values_info.__qualname__ == "get_values_info" and S.get_values_info.__module__ == S.__name__
+    assert S.guarda_segredo("servicos.wa_token").gravar is CR.gravar_token
+    assert S.guarda_segredo("servicos.wa_chave").gravar is CR.gravar_evolution
+    assert S.guarda_segredo("servicos.smtp_senha") is None                         # outros segredos: nada muda
+
+
+def test_rv_versao_do_modulo():
+    from mooduo.config import settings
+    from mooduo.modules.manifest import load_manifests
+
+    assert load_manifests(settings.addons_path)["mooduo_whatsapp"].version == "0.2.0"

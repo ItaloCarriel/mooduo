@@ -481,3 +481,32 @@ def test_modulo_oculto_quando_nao_ligado_e_aberto_quando_ligado():
         assert c.get("/locacao/contratos/novo").status_code == 200
         assert c.get("/locacao/precos").status_code == 200
         assert c.get("/locacao/precos/novo").status_code == 200
+
+
+def test_disponibilidade_abre_com_lista_filtro_kanban_e_ficha(make_env, monkeypatch):
+    from contextlib import nullcontext
+    from mooduo.web import app as A, locacao_web as W
+
+    with _locacao_ligada(True), make_env("A") as env:
+        bem = _bem(env, _produto(env, "LOC-PADRAO-1"), "Unidade São José")
+        outro = _bem(env, _produto(env, "LOC-PADRAO-2"), "Unidade Dois")
+        modelo, _ = _modelo(env)
+        LS.assinar(env, _contrato(env, _cliente(env, "Cliente da consulta"), modelo, [outro]))
+        monkeypatch.setattr(W, "env_of", lambda ctx: nullcontext(env))
+        with TestClient(A.app) as c:
+            c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            base = "/locacao/disponibilidade"
+            lista = c.get(base)
+            ficha = f"/locacao/bens/{bem.id}"
+            assert lista.status_code == 200 and '<table class="o-list">' in lista.text
+            assert f'data-href="{ficha}"' in lista.text and 'href="/locacao/bens/novo"' in lista.text
+            assert "Filtros e agrupamentos" in lista.text and "Ver como kanban" in lista.text
+            kanban = c.get(base, params={"inicio": INI.isoformat(), "fim": FIM.isoformat(), "view": "kanban"})
+            assert kanban.status_code == 200 and 'class="o-kanban-grouped"' in kanban.text
+            assert 'aria-label="Reservados"' in kanban.text and "Reservado (LOC-" in kanban.text
+            filtrada = c.get(base, params={"inicio": INI.isoformat(), "fim": FIM.isoformat(),
+                                          "view": "kanban", "q": "sao jose", "situacao": "livre"})
+            assert "Unidade São José" in filtrada.text and "Unidade Dois" not in filtrada.text
+            assert f'href="{ficha}"' in filtrada.text and 'aria-label="Reservados"' not in filtrada.text
+            invertida = c.get(base, params={"inicio": FIM.isoformat(), "fim": INI.isoformat()})
+            assert "O fim do período é antes do início" in invertida.text

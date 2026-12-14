@@ -28,7 +28,7 @@ from .restaurante_nav import menus_topo as restaurante_menus, papeis_de as resta
 
 from .. import __version__, db
 from ..config import settings
-from ..modules.installer import import_models, module_overview
+from ..modules.installer import import_bundled_models, import_models, module_overview
 from ..orm import AccessError, DomainError, Filter
 from ..security import verify_password
 
@@ -259,7 +259,7 @@ async def lifespan(app: FastAPI):
     ativos = atualizar_modulos_ativos()
     import_models(sorted(m for m in ROTAS_SOB_DEMANDA if ativos is None or m in ativos))     # só o que foi instalado
     if ativos:
-        import_models(sorted(ativos))
+        import_bundled_models(ativos, HERE.parent / "addons")
     carregar_rotas_instaladas()
     try:
         from ..addons.mooduo_studio.models import load as studio_load

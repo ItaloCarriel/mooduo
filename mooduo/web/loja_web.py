@@ -20,6 +20,7 @@ from ..addons.mooduo_loja_roupas import relatorios as REL
 from ..addons.mooduo_loja_roupas import servico as LOJA
 from ..addons.mooduo_loja_roupas.acesso import exigir_vendas
 from ..orm import Filter
+from . import lista_busca as LB
 from .records import CONFIG, _aux, bulk_archive, form_create, form_new, form_open, form_save, list_page
 
 router = APIRouter()
@@ -205,8 +206,17 @@ def clientes(request: Request, q: str = ""):
     return render(request, "loja_clientes.html", ctx, itens=itens, q=q, base=CLIENTES, empresa=empresa)
 
 
+def _venda_casa(venda: dict, termos: list[str]) -> bool:
+    """A venda entra na busca quando todos os termos aparecem no número ou em algum item (SKU, modelo, cor, tamanho)."""
+    partes = [str(venda.get("numero") or "")]
+    for i in venda.get("itens") or []:
+        partes += [str(i.get(k) or "") for k in ("sku", "descricao", "modelo", "cor", "tamanho")]
+    texto = " ".join(partes).lower()
+    return all(t in texto for t in termos)
+
+
 @router.get(CLIENTES + "/{pid:uuid}/compras", response_class=HTMLResponse)
-def compras_do_cliente(request: Request, pid: uuid.UUID):
+def compras_do_cliente(request: Request, pid: uuid.UUID, q: str = "", offset: int = 0):
     env_of, load_context, render, toast, _fe = _web()
     ctx = load_context(request)
     with env_of(ctx) as env:
@@ -218,8 +228,12 @@ def compras_do_cliente(request: Request, pid: uuid.UUID):
         except REL.RelatorioErro as exc:
             toast(request, "error", str(exc))
             return RedirectResponse(CLIENTES, status_code=303)
-    return render(request, "loja_cliente_compras.html", ctx, hist=hist, empresa=empresa, clientes_url=CLIENTES,
-                  variacoes_url=VARIACOES)
+    termos = (q or "").lower().split()
+    vendas = [v for v in hist["vendas"] if _venda_casa(v, termos)] if termos else list(hist["vendas"])
+    vendas, offset, limit, total = LB.fatiar(vendas, offset)
+    return render(request, "loja_cliente_compras.html", ctx, hist=hist, vendas=vendas, empresa=empresa,
+                  clientes_url=CLIENTES, variacoes_url=VARIACOES, q=q, offset=offset, limit=limit, total=total,
+                  facets=LB.facetas(request, q), base=f"{CLIENTES}/{pid}/compras")
 
 
 # --------------------------------------------------------------------------- relatórios (Fase C)

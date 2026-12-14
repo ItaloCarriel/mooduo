@@ -4,41 +4,72 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import Filter
+from . import lista_busca as LB
 from .app import env_of, load_context, render, toast
 
 router = APIRouter()
 
 
-def _linhas(env) -> list[dict]:
+FILTROS_NFSE = {"sem_fatura": "Sem fatura", "autorizada": "Autorizadas", "cancelada": "Canceladas"}
+OPCOES_NFSE = [("sem_fatura", "fatura", "Sem fatura"), ("autorizada", "situacao", "Autorizadas"),
+               ("cancelada", "situacao", "Canceladas")]
+
+
+def _dominio(q: str = "", f: list[str] | None = None):
+    """Busca da lista: número (só dígitos) ou chave; filtros de situação e "sem fatura" (autorizada sem fatura ligada)."""
+    f = [x for x in (f or []) if x in FILTROS_NFSE]
+    situacoes = [s for s in ("autorizada", "cancelada") if s in f] or ["autorizada", "cancelada"]
+    conds = [Filter.eq("documento", "nfse_nacional")]
+    if "sem_fatura" in f:
+        situacoes = [s for s in situacoes if s == "autorizada"]
+        conds.append(Filter.or_(Filter.is_null("origem_id"), Filter.is_null("origem_modelo"),
+                                Filter.ne("origem_modelo", "fin.movimento")))
+    conds.append(Filter.in_("situacao", situacoes or ["-"]))
+    q = (q or "").strip()
+    if q:
+        texto = Filter.or_(Filter.ilike("chave", q), Filter.ilike("chave_acesso", q))
+        conds.append(Filter.or_(Filter.eq("numero", int(q)), texto) if q.isdigit() and len(q) < 10 else texto)
+    return Filter.and_(*conds)
+
+
+def _linhas(env, q: str = "", f: list[str] | None = None, offset: int = 0,
+            limite: int = LB.PAGINA) -> tuple[list[dict], int, int]:
+    """Uma página da lista (80 por vez, do banco): (linhas, offset, total)."""
     from ..addons.mooduo_fiscal_br.nfse_distribuicao import ler_nfse
 
+    dominio = _dominio(q, f)
+    total = env["fiscal.emitido"].search_count(dominio)
+    offset = LB.limite_offset(offset, total, limite)
     saida = []
-    for rec in env["fiscal.emitido"].search(Filter.and_(
-            Filter.eq("documento", "nfse_nacional"), Filter.in_("situacao", ["autorizada", "cancelada"])),
-            order="criado_em desc", limit=100):
+    for rec in env["fiscal.emitido"].search(dominio, order="criado_em desc", limit=limite, offset=offset):
         dados = ler_nfse(rec.xml_autorizado.encode("utf-8")) if rec.xml_autorizado else {}
         mov = env["fin.movimento"].browse([rec.origem_id]) if rec.origem_modelo == "fin.movimento" and rec.origem_id else None
         saida.append({"id": rec.id, "chave": rec.chave, "numero": rec.numero, "situacao": rec.situacao,
                       "ambiente": rec.ambiente, "data": rec.data_documento, "tomador": dados.get("tomador_nome") or "",
                       "valor": dados.get("valor") or "", "fatura": (mov.nome or str(mov.id)[:8]) if mov else "",
                       "fatura_id": mov.id if mov else None, "pendente": mov is None and rec.situacao == "autorizada"})
-    return saida
+    return saida, offset, total
 
 
 @router.get("/fiscal/nfse-portal", response_class=HTMLResponse)
-def nfse_portal(request: Request, vincular: uuid.UUID | None = None):
+def nfse_portal(request: Request, vincular: uuid.UUID | None = None, q: str = "",
+                f: list[str] = Query(default=[]), offset: int = 0):
     from ..addons.mooduo_fiscal_br import servico as fiscal
     from ..addons.mooduo_fiscal_br.nfse_distribuicao import candidatas, ultimo_nsu
 
     ctx = load_context(request)
     unica = len(ctx["company_ids"]) == 1 and ctx["company_id"] is not None
+    f = [x for x in f if x in FILTROS_NFSE]
     with env_of(ctx) as env:
         amb = fiscal.ambiente_configurado(env) if unica else None
-        return render(request, "nfse_portal.html", ctx, linhas=_linhas(env) if unica else [], unica=unica,
+        linhas, offset, total = _linhas(env, q, f, offset) if unica else ([], 0, 0)
+        return render(request, "nfse_portal.html", ctx, linhas=linhas, unica=unica, q=q, selected=f,
+                      offset=offset, limit=LB.PAGINA, total=total, filter_options=OPCOES_NFSE,
+                      facets=LB.facetas(request, q, FILTROS_NFSE, f),
                       ambiente=amb, nsu=ultimo_nsu(env, amb) if amb else 0,
                       escolha=vincular, candidatas=candidatas(env, vincular) if vincular else [])
 

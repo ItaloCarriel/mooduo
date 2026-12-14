@@ -1,0 +1,53 @@
+{% import "_ui.html" as ui %}
+<link rel="stylesheet" href="/static/edicao_lote.css?v={{ version }}">
+<div data-bulk-editor-data data-bulk-url="{{ cfg.base }}/editar-em-massa" data-bulk-total="{{ total }}" data-bulk-limit="5000">
+  <p class="o-alert o-alert-success" role="status" data-bulk-feedback hidden></p>
+  <div data-bulk-place></div>
+  <template data-bulk-editor-template>
+    <div class="o-card o-bulk-editor" data-bulk-editor>
+      <label>Campo <select data-bulk-choose-field>
+        <option value="">Escolha um campo</option>
+        {% for nome, campo in edicao_lote.items() %}<option value="{{ nome }}">{{ campo.label }}</option>{% endfor %}
+      </select></label>
+      <label>Alcance <select data-bulk-scope>
+        <option value="selected">Somente os marcados</option>
+        <option value="all" data-bulk-scope-all>Todos os {{ total }} resultados desta busca</option>
+      </select></label>
+      <div data-bulk-value></div>
+      <p class="o-alert o-alert-danger" role="alert" data-bulk-error hidden></p>
+      <button type="button" class="o-btn o-btn-primary" data-bulk-preview disabled>Revisar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-bulk-clear-field hidden>Limpar campo</button>
+      <button type="button" class="o-btn o-btn-secondary" data-bulk-close-editor>Cancelar</button>
+    </div>
+  </template>
+  {% for nome, campo in edicao_lote.items() %}
+  <template data-bulk-field="{{ nome }}" data-bulk-required="{{ '1' if campo.required else '0' }}">
+    {% if campo.kind == 'selection' %}
+      <label>{{ campo.label }} <select data-bulk-option><option value="">Escolha uma opção</option>
+      {% for code, label in campo.opcoes %}<option value="{{ code }}">{{ label }}</option>{% endfor %}</select></label>
+    {% else %}
+      <div class="o-rel" data-rel="{{ campo.kind }}" data-model="{{ campo.comodel }}"
+           data-source="{{ model }}" data-field="{{ nome }}" data-input-name="bulk_val" data-title="{{ campo.label }}">
+        <div class="o-rel-control">
+          <input type="text" class="o-rel-input" autocomplete="off" role="combobox" aria-expanded="false"
+                 aria-autocomplete="list" aria-label="{{ campo.label }}" placeholder="Digite para buscar">
+          {% if campo.kind == 'many2one' %}<input type="hidden" name="bulk_val" value="">{% endif %}
+          <button type="button" class="o-rel-caret" aria-label="Abrir a lista" tabindex="-1">{{ ui.icon('chev-down') }}</button>
+        </div>
+      </div>
+    {% endif %}
+  </template>
+  {% endfor %}
+  <dialog class="o-modal" aria-labelledby="bulk-confirm-title" data-bulk-confirm>
+    <div class="o-modal-body">
+      <h2 id="bulk-confirm-title">Confirmar edição em massa</h2>
+      <p data-bulk-confirm-summary></p>
+      <p data-bulk-confirm-scope></p>
+      <p data-bulk-confirm-tags>As etiquetas atuais deste campo serão substituídas pelos valores escolhidos.</p>
+      <p class="o-alert o-alert-danger" role="alert" data-bulk-apply-error hidden></p>
+      <button type="button" class="o-btn o-btn-primary" data-bulk-apply>Confirmar alteração</button>
+      <button type="button" class="o-btn o-btn-secondary" data-bulk-cancel>Cancelar</button>
+    </div>
+  </dialog>
+</div>
+<script src="/static/edicao_lote.js?v={{ version }}" defer></script>

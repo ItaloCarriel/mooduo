@@ -1,0 +1,6 @@
+/* Editar aparece na linha marcada, sem mexer no clique normal que abre a ficha. */
+.o-list .o-bulk-cell { display: none; }
+.o-list tr.is-selected .o-bulk-cell { display: inline-flex; }
+.o-bulk-editor { margin: .5rem 1rem; padding: .75rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.o-list .o-bulk-editor { margin: .25rem 0; min-width: min(28rem, 70vw); white-space: normal; }
+.o-bulk-editor [data-bulk-value] { min-width: 11rem; }

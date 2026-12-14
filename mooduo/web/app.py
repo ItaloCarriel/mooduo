@@ -2327,6 +2327,9 @@ app.include_router(_2fa_router)
 app.include_router(_google_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
+from .painel_modulos import router as _paineis_router  # noqa: E402
+
+app.include_router(_paineis_router)
 app.include_router(_studio_router)
 app.include_router(_automacao_router)
 app.include_router(_tecnico_router)

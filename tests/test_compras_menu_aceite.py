@@ -25,6 +25,7 @@ def test_ordem_final_do_menu_de_compras():
     A = _web()
     novos = A._apps_dentro_de_outro(A.apps_for({"mooduo_core", "mooduo_fatura", "mooduo_dfe", "mooduo_entrada"}))
     compras = next(a for a in novos if a["key"] == "compras")
+    assert compras["href"] == "/compras"
     assert [m[0] for m in compras["menus"]] == ["Pedidos de compra", "Recebimentos", "Notas recebidas",
                                                 "Entrada de mercadoria", "Devoluções de compra", "Configuração"]
 

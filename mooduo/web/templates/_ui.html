@@ -62,12 +62,13 @@
   'estoque': 'estoque', 'frete': 'frete', 'vendas': 'vendas', 'compras': 'compras', 'financeiro': 'financeiro',
   'configuracoes': 'configuracoes', 'petshop': 'petshop', 'salao': 'salao_beleza', 'barbearia': 'barbearia',
   'refrigeracao': 'refrigeracao', 'apps': 'apps', 'site': 'site', 'loja_roupas': 'loja_roupas',
-  'oficina': 'oficina_autopecas'
+  'oficina': 'oficina_autopecas', 'whatsapp_meta': 'whatsapp_meta'
 } %}
 
 {# Seções sem desenho no pacote: bloco colorido da categoria com o pictograma de linha do ICONS em branco,
    no mesmo tamanho (36 px em 68). Cores: Sistema #3F4A5A, Operação #D6336C, Vendas #0E8F62. #}
 {% set APP_LINHA = {'email': ('mail', '#3F4A5A'), 'entregas': ('box', '#D6336C'), 'chat': ('users', '#3F4A5A'),
+                    'mcp': ('settings', '#3F4A5A'), 'whatsapp_meta': ('message-circle', '#0E8F62'),
                     'whatsapp': ('message-circle', '#0E8F62')} %}
 
 {% macro app_icon(key, size=64, cls='') -%}
@@ -222,11 +223,12 @@
 {% endif %}
 {%- endmacro %}
 
-{% macro view_switcher(current, views=('list', 'kanban')) -%}
-{% set rotulos = {'list': 'Lista', 'kanban': 'Kanban', 'painel': 'Painel'} %}
-<div class="o-switch-view" role="group" aria-label="Visão">
+{% macro view_switcher(current, views=('list', 'kanban'), urls=none) -%}
+{% set labels = {'list': 'Lista', 'kanban': 'Kanban', 'painel': 'Painel'} %}
+<div class="o-switch-view{% if 'painel' in views %} has-panel{% endif %}" role="group" aria-label="Visão">
   {% for v in views %}
-  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ rotulos.get(v, v) }}" aria-label="Ver como {{ rotulos.get(v, v)|lower }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon('trend' if v == 'painel' else v) }}</a>
+  {% set destino = urls.get(v) if urls else none %}
+  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ destino or url_with(request, view=v) }}" title="{{ labels[v] }}" aria-label="Ver como {{ labels[v]|lower }}" {% if v == current %}{% if 'painel' in views %}aria-current="page"{% else %}aria-pressed="true"{% endif %}{% endif %}{% if destino %} data-spa="off"{% endif %}>{% if v == 'painel' %}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M8 16v-5m5 5V7m5 9V9"/></svg>{% else %}{{ icon(v) }}{% endif %}</a>
   {% endfor %}
 </div>
 {%- endmacro %}

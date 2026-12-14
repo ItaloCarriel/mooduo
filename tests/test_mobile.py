@@ -26,13 +26,14 @@ def test_css_do_celular_nao_esconde_o_menu_sem_alternativa(web):
     assert "@media (max-width: 700px)" in css and ".o-switch-view { display: none; }" in css
 
 
-def test_celular_sempre_kanban_e_computador_guarda_a_escolha(web):
+def test_celular_prefere_kanban_e_computador_guarda_a_escolha(web):
     web.get("/produtos?view=list")                         # no computador escolhi lista
     assert "o-kanban-record" not in web.get("/produtos").text
     web.cookies.set("o_cel", "1")
     try:
         assert "o-kanban-record" in web.get("/produtos").text            # celular: kanban
-        assert "o-kanban-record" in web.get("/produtos?view=list").text  # nem pedindo lista
+        assert "o-kanban-record" not in web.get("/produtos?view=list").text  # escolha explícita via seletor de três opções
+        assert "o-kanban-record" in web.get("/produtos").text
     finally:
         web.cookies.set("o_cel", "0")
     assert "o-kanban-record" not in web.get("/produtos").text            # a escolha do computador não mudou

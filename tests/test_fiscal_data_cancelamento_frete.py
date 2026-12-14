@@ -5,6 +5,7 @@ SEFAZ simulada: nada é transmitido. 110112 no MDF-e é ENCERRAMENTO e nunca pre
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import pytest
 from lxml import etree
@@ -18,8 +19,10 @@ from .test_fiscal_mdfe import _ret, _ret_evento, _soap, sefaz
 from .test_fiscal_nfe import assinador  # noqa: F401
 from .test_frete import HOJE, _ctx, _ficha_pronta, preparar
 
-DH = "2026-12-08T00:10:00-03:00"                                   # SVRS: 07/12 23:10 em Manaus (depois da emissão real do teste)
-INSTANTE = dt.datetime(2026, 12, 8, 3, 10, tzinfo=dt.timezone.utc)
+# Instante do evento, SVRS (-03:00): relativo ao relógio real, sempre DEPOIS da emissão do teste (a emissão usa o "agora").
+INSTANTE = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=10)).replace(second=0, microsecond=0)
+DH = INSTANTE.astimezone(dt.timezone(dt.timedelta(hours=-3))).isoformat()
+DATA_LOCAL = INSTANTE.astimezone(ZoneInfo("America/Manaus")).date()
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -59,7 +62,7 @@ def test_mdfe_cancelamento_grava_retorno(make_env, monkeypatch, assinador):  # n
         FR.cancelar_viagem(env, v2.id, "Documento incluido por engano na viagem", em=HOJE)
         d2 = _emitido(env, r2.chave)
         assert (d2.situacao, d2.data_cancelamento_origem, d2.data_cancelamento) == ("cancelada", "retorno", INSTANTE)
-        assert C.data_local(env, d2) == dt.date(2026, 12, 7)
+        assert C.data_local(env, d2) == DATA_LOCAL
         ev2 = env["fiscal.evento"].search(Filter.and_(Filter.eq("chave", r2.chave), Filter.eq("tp_evento", "110111")),
                                           limit=1)
         assert etree.QName(etree.fromstring(ev2.xml.encode())).localname == "procEventoMDFe"

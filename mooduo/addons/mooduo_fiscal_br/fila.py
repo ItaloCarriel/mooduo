@@ -373,7 +373,9 @@ def _tem_coluna_normal(env) -> bool:
 
 
 def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
-    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` para a chave do XML (consulta, sem enviar)."""
+    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` | ``indefinida`` para a chave do XML (consulta,
+    sem enviar). R4-a (Fiscal): ``nao_consta`` só com cStat 217; qualquer outro retorno sem protocolo de autorização ou
+    denegação (108, 109, 999...) é ``indefinida`` e nada é decidido."""
     from types import SimpleNamespace
 
     if isinstance(xml, str):
@@ -389,15 +391,16 @@ def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
         return "cancelada"
     pc = c.corpo.xpath(".//*[local-name()='protNFe']")
     if not pc:
-        return "nao_consta"
+        return "nao_consta" if cstat == NAO_CONSTA else "indefinida"
     pcst, _m, _p = nfe_transmitter._interpretar_protocolo(pc[0], chave)
     if pcst in nfe_transmitter.AUTORIZADA:
         return "autorizada"
     if pcst in nfe_transmitter.DENEGADA:
         return "denegada"
-    return "nao_consta"
+    return "indefinida"
 
 
+NAO_CONSTA = 217                                     # "NF-e não consta na base de dados da SEFAZ"
 PRAZO_SUBSTITUICAO = dt.timedelta(hours=168)        # AS 19/16 cl. 15ª-A; AM Dec. 34.459 art. 10 §1º
 # Ato Conjunto RFB/CGIBS 12, art. 22: a normal sem resposta coberta por contingência da mesma operação pode ser
 # cancelada em até 168 h, com a chave da contingência no pedido (110112, chNFeRef). Parâmetro por UF, 168 por padrão.
@@ -409,19 +412,25 @@ def prazo_substituicao(env) -> dt.timedelta:
     uf = (getattr(env.company, "uf", "") or "").upper()
     horas = PRAZO_SUBSTITUICAO_HORAS_POR_UF.get(uf)
     return dt.timedelta(hours=int(horas)) if horas else PRAZO_SUBSTITUICAO
+
+
 _MOTIVO_SUBSTITUICAO = "Cancelamento por substituicao: NFC-e emitida em contingencia offline com novo numero"
 _MOTIVO_INUTILIZACAO = "Numero da NFC-e normal sem retorno, substituida por NFC-e emitida em contingencia offline"
 
 
 def _consultar_normal(normal, soap, repo, *, uf, em) -> str:
-    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` para a NFC-e normal sem retorno. Autorizada ou
-    denegada: o protocolo é adotado (grava o procNFe e o ``nProt`` para o evento)."""
+    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` | ``indefinida`` para a NFC-e normal sem retorno.
+    Autorizada ou denegada: o protocolo é adotado (grava o procNFe e o ``nProt`` para o evento). R4-a: ``nao_consta``
+    (que leva à inutilização) só com cStat 217; 108, 109, 999 ou qualquer outro retorno sem protocolo = ``indefinida``."""
+    retorno: dict = {}
     try:
         r = nfe_transmitter.adotar_da_consulta(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2),
-                                               em=em)
+                                               em=em, retorno=retorno)
     except ErroRejeicao:
         return "cancelada"
-    return r.situacao if r is not None else "nao_consta"
+    if r is not None:
+        return r.situacao
+    return "nao_consta" if retorno.get("cstat") == NAO_CONSTA else "indefinida"
 
 
 def _com_fuso(valor: dt.datetime | None, ref: dt.datetime) -> dt.datetime | None:
@@ -473,32 +482,29 @@ def _limite_inutilizacao(emitida: dt.datetime) -> dt.datetime:
 
 def _inutilizar_normal(env, normal, soap, repo, *, uf, em, agora, assinador, permitir_producao):
     """A SEFAZ não tem a normal: o número dela é inutilizado, dentro do prazo. Mesmo retorno de ``_substituir_normal``."""
-    from .emissor.nfe import events
+    from . import servico
 
     if assinador is None or (int(normal.ambiente or 2) == 1 and not permitir_producao):
         return None
     emitida = _com_fuso(_dh_emi_do_xml(normal) or normal.criado_em or agora, agora)
     if agora > _limite_inutilizacao(emitida):
-        normal.write({"situacao": "rejeitada", "motivo": "Normal sem retorno: a SEFAZ não a autorizou e o prazo de "
-                                                         "inutilização do número passou."})
+        # R4-e (Fiscal): prazo vencido é rótulo de conciliação; a situação fiscal da normal não muda
         return "conciliacao", ("O número da NFC-e normal sem retorno não foi inutilizado no prazo (dia 10 do mês "
-                               "seguinte): conciliação do gerente.")
-    from . import servico
-
+                               "seguinte): conciliação do gerente. A situação da normal não foi alterada.")
     try:
-        servico.exigir_numero_inutilizavel(env, "nfce", int(normal.serie), int(normal.numero), nao_consta_id=normal.id)
-    except ErroFiscal as exc:                    # CA5: número de contingência impressa nunca é inutilizado
-        return "conciliacao", f"Inutilização recusada: {exc} Conciliação do gerente."[:255]
-    cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
-    try:
-        cstat, motivo, _nprot = events.inutilizar(
-            soap, assinador, modelo=65, uf=uf, ambiente=int(normal.ambiente or 2), ano=emitida.year, cnpj=cnpj,
-            serie=int(normal.serie), ini=int(normal.numero), fim=int(normal.numero), justificativa=_MOTIVO_INUTILIZACAO,
-            em=em)
+        cstat, motivo, _nprot = servico.inutilizar_numero(
+            env, soap, assinador, documento="nfce", uf=uf, ambiente=int(normal.ambiente or 2), ano=emitida.year,
+            serie=int(normal.serie), numero=int(normal.numero), justificativa=_MOTIVO_INUTILIZACAO, em=em,
+            nao_consta_id=normal.id)
+    except ErroTransporte:
+        raise
     except ErroRejeicao as exc:
-        normal.write({"situacao": "rejeitada", "motivo": "Normal sem retorno; a inutilização do número foi recusada."})
+        # R4-a (Fiscal): recusa da SEFAZ (ex.: 241, número já usado) não reescreve a situação da normal
         return "conciliacao", (f"A SEFAZ recusou a inutilização do número da NFC-e normal: "
-                               f"{getattr(exc, 'cstat', '')} {getattr(exc, 'motivo', exc)}. Conciliação do gerente.")[:255]
+                               f"{getattr(exc, 'cstat', '')} {getattr(exc, 'motivo', exc)}. A situação da normal não "
+                               f"foi alterada. Conciliação do gerente.")[:255]
+    except ErroFiscal as exc:                    # CA5 (dentro do serviço): número usado nunca é inutilizado
+        return "conciliacao", f"Inutilização recusada: {exc} Conciliação do gerente."[:255]
     normal.write({"situacao": "inutilizada", "cstat": cstat, "motivo": (motivo or _MOTIVO_INUTILIZACAO)[:255]})
     repo.registrar_tentativa(normal.chave, "inutilizacao", cstat=cstat, motivo=motivo, http=1)
     log.warning("Número %s/%s da NFC-e normal sem retorno inutilizado", normal.serie, normal.numero)
@@ -546,6 +552,8 @@ def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.da
                 if normal.situacao != "cancelada":
                     normal.write({"situacao": "cancelada"})
                 acao = ("so_contingencia" if cont_ok else "nenhuma", None)
+            elif s_normal == "indefinida":
+                acao = None                      # R4-a: só o 217 leva à inutilização; o resto continua pendente
             elif s_normal in ("autorizada", "denegada"):
                 if s_normal == "autorizada" and s_cont == "autorizada":
                     acao = _substituir_normal(env, item, normal, cont, soap, repo, uf=uf, em=em, agora=agora,

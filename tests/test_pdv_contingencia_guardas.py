@@ -173,3 +173,66 @@ def test_ato_conjunto_12_art_22_cancela_a_normal_com_a_chave_da_contingencia_no_
         else:
             assert sefaz_sim.eventos == [] and item.normal_conferencia == "conciliacao"
             assert "2 h" in (item.ultimo_erro or "")
+
+
+# ------------------------------------------------------------------ R4 (Fiscal, rodada 4)
+@pytest.mark.parametrize("cstat", [108, 109, 999])
+def test_r4_a_consulta_sem_217_nao_inutiliza_e_continua_pendente(make_env, sefaz_sim, cstat):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.consulta_cstat = cstat
+        FILA.processar(env, em=EM, agora=AGORA)
+        item = _item(env, r.chave)
+        assert item.estado == "autorizada"                                   # a contingência impressa foi transmitida
+        assert sefaz_sim.inutilizacoes == [] and ("inutilizacao", "") not in sefaz_sim.chamadas
+        assert item.normal_conferencia == "pendente"
+        assert _normal(env, venda)[0].situacao == "retorno_desconhecido"
+
+
+def test_r4_a_inutilizacao_recusada_241_nao_grava_rejeitada_e_vai_para_a_conciliacao(make_env, sefaz_sim):
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        _voltar_a_rede(env, sefaz_sim)
+        sefaz_sim.inutilizacao_cstat = 241                                   # número já usado
+        FILA.processar(env, em=EM, agora=AGORA)
+        item = _item(env, r.chave)
+        assert item.normal_conferencia == "conciliacao" and "241" in (item.ultimo_erro or "")
+        assert _normal(env, venda)[0].situacao == "retorno_desconhecido"   # nada de "rejeitada"
+        assert sefaz_sim.inutilizacoes == []
+
+
+def test_r4_b_chamador_direto_do_servico_de_inutilizacao_e_recusado_pela_guarda(make_env, sefaz_sim, assinador):  # noqa: F811
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="antes", consulta_responde=False)
+        cont = env["fiscal.emitido"].search(Filter.eq("chave", r.chave), limit=1)
+        normal = _normal(env, venda)[0]
+        _voltar_a_rede(env, sefaz_sim)
+        soap = FS.ClienteSoap(None)
+        args = dict(documento="nfce", uf=env.company.uf, ambiente=2, ano=2026, justificativa="Teste da guarda CA5 no servico")
+        with pytest.raises(ErroFiscal, match="contingência"):
+            FS.inutilizar_numero(env, soap, assinador, serie=int(cont.serie), numero=int(cont.numero), em=EM, **args)
+        with pytest.raises(ErroFiscal, match="já foi usado"):              # sem a consulta 217 confirmada
+            FS.inutilizar_numero(env, soap, assinador, serie=int(normal.serie), numero=int(normal.numero), em=EM, **args)
+        assert ("inutilizacao", "") not in sefaz_sim.chamadas               # nada foi enviado
+        FS.inutilizar_numero(env, soap, assinador, serie=int(normal.serie), numero=int(normal.numero), em=EM,
+                             nao_consta_id=normal.id, **args)
+        assert sefaz_sim.inutilizacoes == [(int(normal.serie), int(normal.numero), int(normal.numero))]
+
+
+def test_r4_b_events_inutilizar_so_e_chamado_pelo_servico_unico():
+    import pathlib
+
+    raiz = pathlib.Path(FS.__file__).resolve().parents[2]
+    chamadores = sorted(str(p.relative_to(raiz)).replace("\\", "/") for p in raiz.rglob("*.py")
+                        if "events.inutilizar(" in p.read_text(encoding="utf-8"))
+    assert chamadores == ["addons/mooduo_fiscal_br/servico.py"]

@@ -58,6 +58,7 @@ class Sefaz:
         self.inutilizacoes: list[tuple[int, int, int]] = []  # (série, nNFIni, nNFFin) homologadas
         self.evento_cstat: int | None = None               # recusa o evento com este cStat
         self.inutilizacao_cstat: int | None = None
+        self.consulta_cstat: int | None = None             # R4-a: consulta responde este cStat, sem protNFe
 
     def handler(self, req):
         arvore = etree.fromstring(req.content)
@@ -66,6 +67,11 @@ class Sefaz:
             self.chamadas.append(("consulta", chave))
             if self.fora or self.consulta_fora:
                 raise httpx.ConnectError("sem rede")
+            if self.consulta_cstat:
+                return resposta_soap(
+                    f'<retConsSitNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
+                    f'<cStat>{self.consulta_cstat}</cStat><xMotivo>Retorno sem protocolo</xMotivo><cUF>11</cUF>'
+                    f'<dhRecbto>2026-11-19T10:00:05-04:00</dhRecbto><chNFe>{chave}</chNFe></retConsSitNFe>')
             if chave in self.autorizadas:
                 return resposta_soap(
                     f'<retConsSitNFe xmlns="{NS_NFE}" versao="4.00"><tpAmb>2</tpAmb><verAplic>SVRS</verAplic>'
@@ -830,7 +836,8 @@ def test_r3_d_inutilizacao_fora_do_prazo_vai_para_a_conciliacao(make_env, sefaz_
         FILA.processar(env, em=EM, agora=dt.datetime(2026, 12, 11, 9, 0, tzinfo=MANAUS))   # depois do dia 10
         item = _item(env, r.chave)
         assert item.normal_conferencia == "conciliacao" and "dia 10" in item.ultimo_erro
-        assert sefaz_sim.inutilizacoes == [] and _normal(env, venda)[0].situacao == "rejeitada"
+        assert sefaz_sim.inutilizacoes == []
+        assert _normal(env, venda)[0].situacao == "retorno_desconhecido"   # R4-e: só o rótulo de conciliação
 
 
 def test_r3_d_so_a_normal_autorizada_e_contingencia_rejeitada_nao_cancela_a_normal(make_env, sefaz_sim):

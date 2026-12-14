@@ -137,7 +137,6 @@
   // Menu do app no celular: botão "Menu" abre a gaveta com todas as seções; Esc, toque num item ou a tela larga a fecham.
   (function () {
     var bs = $$("[data-menu-burger]");
-    if (!bs.length) return;
     function abrir(sim) {
       document.body.classList.toggle("o-menu-open", sim);
       bs.forEach(function (b) {
@@ -226,7 +225,8 @@
   var drops = $$("details[data-dropdown]");
   drops.forEach(function (d) {
     d.addEventListener("toggle", function () {
-      if (d.open) drops.forEach(function (o) { if (o !== d) o.open = false; });
+      // Não fecha ancestral/descendente: no celular a empresa fica dentro do menu do usuário.
+      if (d.open) drops.forEach(function (o) { if (o !== d && !o.contains(d) && !d.contains(o)) o.open = false; });
     });
   });
   document.addEventListener("click", function (ev) {
@@ -885,7 +885,13 @@
   }
   function relValidar(box) {
     var txt = $(".o-rel-input", box);
-    if (!txt || box.dataset.rel === "many2many") return;
+    if (!txt) return;
+    if (box.dataset.rel === "many2many") {
+      // etiquetas obrigatórias (ex.: empresas do usuário): pelo menos uma escolhida
+      var nenhuma = !box.querySelector("input[type=hidden]");
+      txt.setCustomValidity(box.dataset.need && nenhuma ? "Escolha pelo menos uma opção da lista." : "");
+      return;
+    }
     var hid = box.querySelector("input[type=hidden]"), vazio = !(hid && hid.value);
     if ((txt.required || box.dataset.need) && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
     else if (txt.value.trim() && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
@@ -1599,7 +1605,6 @@
 
   // Indicador de sincronização: atualiza a cada 10 s, sem recarregar a página.
   var pill = document.getElementById("sync-pill");
-  var ICON = { ok: "cloud-check", syncing: "refresh-cw", local: "cloud-off", error: "alert" };
   if (pill) {
     setInterval(function () {
       fetch("/api/sync-status", { credentials: "same-origin", mooduoBackground: true }).then(function (r) { return r.ok ? r.json() : null; })
@@ -1608,13 +1613,11 @@
           pill.className = "o-sync o-sync-" + s.kind;
           pill.title = s.detail;
           pill.querySelector(".sync-text").textContent = s.title;
-          pill.dataset.icon = ICON[s.kind] || "alert";
         }).catch(function () {
           // servidor fora do ar/reiniciando: só mostra no indicador, sem alarde (o wrapper de fetch não registra erro)
           pill.className = "o-sync o-sync-local";
           pill.title = "Sem resposta do servidor local agora. Tentando de novo em instantes.";
           pill.querySelector(".sync-text").textContent = "Reconectando…";
-          pill.dataset.icon = ICON.local;
         });
     }, 10000);
   }
@@ -1706,7 +1709,11 @@ if (window.MooduoPy) window.MooduoPy.mountAll();
   var dadosEl = document.getElementById("io-dados");
   var form = document.querySelector("[data-io-export]");
   if (!dadosEl || !form) return;
-  var dados = JSON.parse(dadosEl.textContent);
+  // Lista sem pacote de exportação (iod vazio: tela que desliga o exportar, módulo de importação ausente) deixa o
+  // <script id="io-dados"> vazio: sem dados não há o que montar, e JSON.parse("") derrubaria o resto do arquivo.
+  var dados;
+  try { dados = JSON.parse(dadosEl.textContent || "null"); } catch (e) { dados = null; }
+  if (!dados || typeof dados !== "object") return;
   var disp = form.querySelector("[data-io-disponiveis]");
   var escolhidos = form.querySelector("[data-io-escolhidos]");
   var molde = document.getElementById("io-linha");
@@ -1927,4 +1934,26 @@ if (window.MooduoPy) window.MooduoPy.mountAll();
       form.appendChild(inp);
     });
   });
+})();
+
+/* Celular: a lista vira cartões com o rótulo da coluna acima do valor (CSS .o-list td[data-label]).
+   As listas montadas à mão (fiscal, extrato, serviços…) não trazem data-label: copia do cabeçalho. */
+(function () {
+  "use strict";
+  function rotular() {
+    document.querySelectorAll("table.o-list").forEach(function (t) {
+      var ths = t.querySelectorAll("thead th");
+      if (!ths.length) return;
+      var rotulos = Array.prototype.map.call(ths, function (th) { return th.textContent.trim(); });
+      t.querySelectorAll("tbody tr").forEach(function (tr) {
+        if (tr.classList.contains("o-group-header")) return;
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          if (td.tagName === "TD" && !td.dataset.label && rotulos[i]) td.dataset.label = rotulos[i];
+        });
+      });
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rotular);
+  else rotular();
+  document.addEventListener("mooduo:tela", rotular);
 })();

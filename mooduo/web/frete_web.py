@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_frete import models as _models  # noqa: F401  (registra os modelos no ORM)
@@ -376,11 +376,16 @@ async def api_preencher(request: Request):
     from ..addons.mooduo_frete import servico as frete
 
     env_of, _fe, load_context, _render, _toast = _web()
-    corpo = await request.json()
+    ctx = load_context(request)          # login antes de qualquer coisa: anônimo volta para /login (303)
+    try:
+        corpo = await request.json()
+    except ValueError:
+        raise HTTPException(422, "envie um corpo JSON válido") from None
+    if not isinstance(corpo, dict):
+        raise HTTPException(422, "envie um corpo JSON válido")
     modelo = str(corpo.get("modelo") or "")
     if modelo not in frete.OBSERVADOS:
         return JSONResponse({"preencher": {}})
-    ctx = load_context(request)
     with env_of(ctx) as env:
         dados = frete.sugestoes(env, modelo, str(corpo.get("campo") or ""), corpo.get("valor"), corpo.get("atuais") or {})
     return JSONResponse({"preencher": dados})

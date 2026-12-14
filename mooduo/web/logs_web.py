@@ -56,6 +56,51 @@ def _mesma_origem(request: Request) -> bool:
     return urlsplit(origem).netloc.lower() == (request.headers.get("host") or "").lower()
 
 
+# Consultas de fundo (indicador on-line/off-line): 502/503/504 nelas vem do proxy de borda/túnel quando o app reinicia
+# ou a conexão pisca; o pedido nem chega ao app (não há linha no log HTTP). Mesma lista de mooduo.js (BACKGROUND_POLL).
+_CONSULTAS_DE_FUNDO = ("/api/sync-status", "/health")
+_STATUS_DE_GATEWAY = {502, 503, 504}
+
+
+def _host(url: str | None) -> str:
+    from urllib.parse import urlsplit
+
+    try:
+        return urlsplit(str(url or "").strip()).netloc.lower()
+    except ValueError:
+        return ""
+
+
+def ruido_do_navegador(data: dict, host_do_app: str | None) -> str | None:
+    """Motivo para não registrar o erro do navegador, ou None (registra).
+
+    * recurso de outra origem que não carregou (beacon do Cloudflare Web Analytics injetado pela borda, extensões,
+      bloqueadores de anúncio): não é código do Mooduo e não há o que corrigir;
+    * ``Script error.`` sem arquivo: o navegador esconde o detalhe de script de outra origem;
+    * 502/503/504 numa consulta de fundo (``/api/sync-status``, ``/health``): reinício ou piscada do túnel.
+    """
+    kind = str(data.get("kind") or "")
+    msg = str(data.get("message") or "")
+    if kind == "resource":
+        url = msg.split(":", 1)[1] if ":" in msg else ""
+        recurso = _host(url)
+        proprios = {h for h in (str(host_do_app or "").lower(), _host(data.get("url"))) if h}
+        if recurso and proprios and recurso not in proprios:
+            return "recurso de outra origem"
+    if kind == "error" and msg.strip() == "Script error." and not data.get("source") and not data.get("stack"):
+        return "script de outra origem"
+    if kind == "fetch" and isinstance(data.get("fetch"), dict):
+        f = data["fetch"]
+        caminho = str(f.get("url") or "").split("#")[0].split("?")[0]
+        if "://" in caminho:
+            from urllib.parse import urlsplit
+
+            caminho = urlsplit(caminho).path
+        if _inteiro(f.get("status")) in _STATUS_DE_GATEWAY and caminho in _CONSULTAS_DE_FUNDO:
+            return "gateway em consulta de fundo"
+    return None
+
+
 def _inteiro(v) -> int | None:
     try:
         return int(v) if v is not None and str(v).strip() != "" else None
@@ -91,6 +136,10 @@ async def log_client(request: Request):
             raise ValueError
     except Exception:  # noqa: BLE001
         return JSONResponse({"ok": False, "detail": "JSON inválido"}, status_code=400)
+    motivo = ruido_do_navegador(data, request.headers.get("host"))
+    if motivo:
+        clog.debug("erro do navegador ignorado (%s): %s", motivo, _s(data.get("message"), 300))
+        return {"ok": True, "ignorado": motivo}
     rc = request_ctx.get() or {}
     kind = _s(data.get("kind"), 40) or "error"
     msg = _s(data.get("message"), 2000) or "(sem mensagem)"

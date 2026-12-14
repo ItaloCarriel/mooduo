@@ -231,5 +231,5 @@ async def mcp(request: Request):
         return JSONResponse(_rpc_error(request_id, -32001, str(exc)), status_code=401)
     except (AccessError, DomainError, ValueError, TypeError) as exc:
         return JSONResponse(_rpc_error(request_id, -32602, str(exc)), status_code=400)
-    except Exception as exc:  # noqa: BLE001 — nunca vazar detalhes internos pelo MCP
+    except Exception:  # noqa: BLE001 — nunca vazar detalhes internos pelo MCP
         return JSONResponse(_rpc_error(request_id, -32603, "erro interno do servidor MCP"), status_code=500)

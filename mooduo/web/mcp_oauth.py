@@ -349,7 +349,7 @@ def instalar_rotas(router):
     @router.get(PREFIXO+"/authorize",include_in_schema=False)
     def autorizar(request: Request):
         from .app import load_context
-        from .mcp_web import _consultas_chave, _pagina
+        from .mcp_web import _pagina
 
         _proteger_host(request)
         limite = _limitar(request,"authorize")
@@ -406,7 +406,7 @@ def instalar_rotas(router):
     @router.post(PREFIXO+"/consent",include_in_schema=False)
     async def consentir(request: Request):
         from .app import load_context
-        from .mcp_web import _consultas_chave, _csrf_admin
+        from .mcp_web import _csrf_admin
 
         _proteger_host(request)
         dados = await _corpo(request,"application/x-www-form-urlencoded",max_campos=64)

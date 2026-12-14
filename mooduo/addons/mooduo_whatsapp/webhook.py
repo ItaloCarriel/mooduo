@@ -63,7 +63,6 @@ def verificar_get(modo: str | None, token: str | None, challenge: str | None) ->
 def empresas_do_numero(phone_number_id: str) -> list:
     """Somente configuração explícita de empresa ativa; filial não herda ID de recebimento."""
     from mooduo import db
-    from ..mooduo_settings.models import get_value
 
     if not phone_number_id:
         return []

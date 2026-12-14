@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}{{ rotulo }} da fatura{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/fiscal.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% macro valor(nome, padrao) -%}
 {%- if ajustes is not none and nome in ajustes -%}{{ ajustes[nome] }}{%- else -%}{{ padrao or '' }}{%- endif -%}
@@ -143,8 +144,7 @@
                              'Nacional com conteúdo importado acima de 40%', 'Nacional · processos produtivos básicos',
                              'Estrangeira · importação direta, sem similar', 'Estrangeira · mercado interno, sem similar',
                              'Nacional com conteúdo importado de 40% a 70%', 'Nacional com conteúdo importado abaixo de 40%'] %}
-          <style>.o-item-modal .o-field{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-height:0;padding:6px 0}.o-item-modal .o-field .o-label{font-size:12px;color:var(--mooduo-text-muted)}.o-item-modal .o-field-widget{width:100%}.o-item-modal .o-field-widget input,.o-item-modal .o-field-widget select{width:100%;min-width:0;box-sizing:border-box}.o-item-modal .o-inner-group{display:grid;grid-template-columns:1fr 1fr;gap:24px}.o-item-abas{display:flex;gap:4px;border-bottom:1px solid var(--mooduo-border);padding:0 24px}.o-item-abas button{background:none;border:0;padding:10px 14px;cursor:pointer;color:var(--mooduo-text-muted);border-bottom:2px solid transparent;font-size:14px}.o-item-abas button.active{color:var(--mooduo-primary);border-bottom-color:var(--mooduo-primary);font-weight:600}.o-item-pag{display:none}.o-item-pag.active{display:block}.o-item-pag .o-group{margin-bottom:12px}</style>
-          {% set _itens_modal = quadro_itens if (eh_devolucao and quadro_itens) else (nf.itens if nf and nf.itens else []) %}
+                    {% set _itens_modal = quadro_itens if (eh_devolucao and quadro_itens) else (nf.itens if nf and nf.itens else []) %}
           {% for _itx in _itens_modal %}
           {% set row = _itx if eh_devolucao and quadro_itens else none %}
           {% set it = (nf.itens[loop.index0] if nf and nf.itens and loop.index0 < (nf.itens|length) else none) %}
@@ -153,7 +153,7 @@
           {% set sug = row.sugestao if row and row.sugestao else {} %}
           {% set eh_csosn = ('csosn' in it.icms) if it and it.icms is defined and it.icms else (eh_devolucao and emitente_simples) %}
           {% set orig_atual = alt.icms_orig if alt.get('icms_orig') else ((it.icms.orig if it and it.icms is defined and it.icms and it.icms.get('orig') is not none else '0') | string) %}
-          <dialog class="o-modal o-item-modal" id="item-{{ loop.index }}" aria-labelledby="item-{{ loop.index }}-titulo" style="width:min(900px,94vw);max-width:none;max-height:88vh;overflow:auto">
+          <dialog class="o-modal o-item-modal fiscal-item-dlg" id="item-{{ loop.index }}" aria-labelledby="item-{{ loop.index }}-titulo">
             <header class="o-modal-head"><h2 id="item-{{ loop.index }}-titulo">Item {{ loop.index }} — {{ (it.descricao if it and it.descricao is defined else (row.dev.nome if row and row.dev else '')) }}</h2></header>
             <nav class="o-item-abas" role="tablist">
               <button type="button" class="active" data-aba="produto">Produto</button>
@@ -303,7 +303,7 @@
                 </div>
               </section>
             </div>
-            <footer class="o-modal-foot"><button type="button" class="o-btn o-btn-secondary" data-fechar-item>Fechar</button></footer>
+            <footer class="o-modal-foot"><button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button></footer>
           </dialog>
           {% endfor %}
           <script>
@@ -316,7 +316,7 @@
                 abrirItem(tr.dataset.itemLinha);
               });
             });
-            document.querySelectorAll('[data-fechar-item]').forEach(function (b) {
+            document.querySelectorAll('.o-item-modal [data-dialog-close]').forEach(function (b) {
               b.addEventListener('click', function () { var d = b.closest('dialog'); if (d) d.close(); });
             });
             function abrirItem(n) {
@@ -420,7 +420,7 @@
               <div class="o-field"><label class="o-label" for="origem_cnpj">CNPJ do emitente</label>
                 <div class="o-field-widget"><input id="origem_cnpj" name="origem_cnpj" class="mono" maxlength="18" value="{{ (doc_origem.origem_cnpj if doc_origem else '') or '' }}"></div></div>
               <div class="o-field"><label class="o-label" for="origem_uf">UF</label>
-                <div class="o-field-widget"><input id="origem_uf" name="origem_uf" maxlength="2" value="{{ (doc_origem.origem_uf if doc_origem else '') or '' }}" style="width:4em"></div></div>
+                <div class="o-field-widget"><input id="origem_uf" name="origem_uf" maxlength="2" value="{{ (doc_origem.origem_uf if doc_origem else '') or '' }}" class="fiscal-uf"></div></div>
             </div>
           </div>
 
@@ -575,7 +575,7 @@
 
         <div class="o-notebook-page" data-tab-page="adic" role="tabpanel">
           <div class="o-field"><label class="o-label" for="informacao">Informações complementares (infCpl)</label>
-            <textarea id="informacao" name="informacao" maxlength="2000" rows="5" style="min-height:96px">{{ valor('informacao', nf.informacao_complementar) }}</textarea></div>
+            <textarea id="informacao" name="informacao" maxlength="2000" rows="5" class="fiscal-info">{{ valor('informacao', nf.informacao_complementar) }}</textarea></div>
         </div>
 
         <div class="o-notebook-page" data-tab-page="xml" role="tabpanel">
@@ -613,7 +613,7 @@
           {% endif %}
           {% if historico and historico.xml %}
           <div class="o-group-title">XML do rascunho</div>
-          <pre class="mono small" style="white-space:pre-wrap;word-break:break-all;max-height:70vh;overflow:auto;border:1px solid var(--mooduo-border);border-radius:6px;padding:12px">{{ historico.xml }}</pre>
+          <pre class="mono small fiscal-pre">{{ historico.xml }}</pre>
           {% elif not historico or not historico.rascunho %}
           {{ vz.vazio('Ainda não há rascunho nem eventos para esta NF-e.', compacto=True) }}
           {% endif %}

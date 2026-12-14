@@ -11,6 +11,7 @@
 {%- endmacro %}
 
 {% macro parte(w, R) -%}
+<link rel="stylesheet" href="/static/fiscal.css?v={{ version }}">{# widget do record_form, que não carrega o CSS do fiscal #}
 {% set x = R.extra or {} %}{% set dados = x.dados or {} %}{% set d = x.d or {} %}{% set cte = d.servico == 'cte' %}
 {% set completa = dados and not dados.erro %}{% set tipos = x.tipos_manifestacao or {} %}
 {% if not d %}
@@ -83,7 +84,7 @@
       {% for p in dados.pagamentos or [] %}{{ campo(p.forma, p.valor|brl if p.valor is not none else '', 'num') }}{% else %}<p class="o-muted">Sem forma de pagamento informada.</p>{% endfor %}</div>
   </div>
 {% elif w == 'dfe_adicional' %}
-  <p style="white-space:pre-wrap">{{ dados.informacoes or 'Sem informações adicionais.' }}</p>
+  <p class="fiscal-texto">{{ dados.informacoes or 'Sem informações adicionais.' }}</p>
 {% elif w == 'dfe_protocolo' %}
   <div class="o-group">
     {{ campo('Protocolo de autorização', (dados.protocolo or {}).numero, 'mono') }}
@@ -93,7 +94,7 @@
   </div>
 {% elif w == 'dfe_danfe' %}
   {% if x.imprimivel %}
-  <iframe src="/dfe/{{ d.id }}/pdf" title="{{ 'DACTE' if cte else 'DANFE' }}" style="width:100%;height:80vh;border:1px solid var(--mooduo-border);border-radius:6px"></iframe>
+  <iframe src="/dfe/{{ d.id }}/pdf" title="{{ 'DACTE' if cte else 'DANFE' }}" class="fiscal-doc-frame"></iframe>
   {% else %}
   <div class="o-nocontent"><p class="o-nocontent-title">Sem DANFE ainda.</p>
     <p>Um resumo não tem itens nem totais para imprimir. O PDF aparece aqui assim que a nota completa for baixada.</p></div>

@@ -163,14 +163,14 @@ def lancar_regra(env, codigo: str, valor, chave, *, debito=None, credito=None, i
                            data=data, narracao=rotulo, parceiro_id=parceiro_id)
 
 
-def estornar(env, ref: str):
-    """Estorna o lançamento automático ``ref`` (uma vez só)."""
+def estornar(env, ref: str, data=None):
+    """Estorna o lançamento automático ``ref`` (uma vez só), na data contábil ``data`` (padrão: hoje)."""
     mov = _existente(env, ref)
     if mov is None or mov.estornado or mov.estado != "lancado":
         return None
     from ..mooduo_fatura import servico as F
 
-    return F.estornar_movimento(env, mov)
+    return F.estornar_movimento(env, mov, data=data)
 
 
 # --------------------------------------------------------------------------- caixa do PDV
@@ -526,14 +526,17 @@ def lancar_impostos_venda(env, emitido) -> None:
         # que exista por engano fica para o Contador (diagnóstico, item 12), não é estornado em silêncio.
         return
     if emitido.situacao == "cancelada":
-        if getattr(emitido, "data_cancelamento_origem", None) == "estimada":
-            # 6a (parecer do Contador 7.5): a data estimada não vem do instante oficial do autorizador. O estorno do
-            # imposto não sai sozinho; a nota fica listada no diagnóstico (item 11) para o Contador conferir a data.
-            # Regra futura do estorno contábil: retorno = data local de data_cancelamento; estimada = só depois da
-            # conferência do Contador; local = sem estorno de imposto.
+        if getattr(emitido, "data_cancelamento_origem", None) in (None, "estimada"):
+            # 6a (parecer do Contador 7.5 e 12.4): a data estimada não vem do instante oficial do autorizador, e a
+            # origem nula (legado sem a data) não tem data nenhuma. O estorno do imposto não sai sozinho; a nota fica
+            # listada no diagnóstico (item 11) para o Contador conferir a data.
             return
+        # origem retorno: o estorno sai na data local do instante oficial (data_cancelamento), não em hoje
+        from ..mooduo_fiscal_br import cancelamento as canc
+
+        dia = canc.data_local(env, emitido)
         for codigo in REFS_VENDA:
-            estornar(env, referencia(codigo, emitido.chave))
+            estornar(env, referencia(codigo, emitido.chave), data=dia)
         return
     if emitido.situacao != "autorizada" or not emitido.xml_autorizado:
         return

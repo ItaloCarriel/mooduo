@@ -11,6 +11,7 @@ from mooduo.addons.mooduo_financeiro import plano_padrao
 from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 from mooduo.addons.mooduo_pos_retail import servico as S
 from mooduo.orm import Filter
+from tests.contabil_asserts import cancelar_com_retorno
 from tests.test_fatura import _partidas
 from tests.test_pdv_fluxo import _forma, _loja, _venda_com_itens
 from tests.test_pdv_fluxo import _produto as _produto_pdv
@@ -116,7 +117,7 @@ def test_impostos_da_venda_no_presumido_usam_a_aliquota_cumulativa(make_env):
         assert saldo["3.2.03.001.003"] == D("30.00") and saldo["2.1.01.005.008"] == D("-30.00")     # COFINS 3%
         em.write({"motivo": "reprocessado"})                                                      # nova gravação: não duplica
         assert len(_auto(env, "impostos_venda", em.chave)) == 1
-        em.write({"situacao": "cancelada"})                                                       # cancelou: estorna uma vez
+        cancelar_com_retorno(em)                                                       # cancelou: estorna uma vez
         mov = env["fin.movimento"].browse([mov.id])
         assert mov.estornado
         assert env["fin.movimento"].search_count(Filter.eq("estorno_de", mov.id)) == 1

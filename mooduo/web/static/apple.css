@@ -68,7 +68,8 @@ select, input, textarea { accent-color: var(--mooduo-primary); }
 .o-kanban-record { border-radius: 8px; border-color: var(--hairline); transition: border-color var(--dur-tap) var(--ease-standard); }
 a.o-kanban-record:hover { transform: none; box-shadow: none; border-color: var(--mooduo-primary); }
 .o-alert, .o-sync-banner, .o-collapsible { border-radius: var(--radius-l); }
-.o-tag, .o-count { border-radius: 4px; }
+.o-tag { border-radius: 4px; }
+.o-count { border-radius: var(--radius-pill); }   /* contador é indicador: pílula */
 .o-list-group .o-group-header th:first-child { border-top-left-radius: 0; }
 
 /* Inicio: icones sobrios, sem lift/scale */
@@ -109,7 +110,7 @@ dialog.o-modal::backdrop { background: var(--mooduo-overlay); }
 .toast, .toast-info, .toast-error { border-left-width: 1px; }
 .toast .toast-icon { width: 22px; height: 22px; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); }
 .toast.hide { opacity: 0; }
-.toast-close { border-radius: 50%; width: 22px; height: 22px; }
+.toast-close { border-radius: var(--radius-m); width: 22px; height: 22px; }
 @keyframes ap-toast-in { from { opacity: 0; transform: translateY(-24px) scale(.94); } to { opacity: 1; transform: none; } }
 
 /* ---------------------------------------------------------------- Troca de tela (View Transitions, ligada pelo spa.js) */

@@ -187,7 +187,7 @@
 
   function ligarModal() {
     $$("[data-chave]", modalCorpo).forEach(function (i) { i.value = chave(); });
-    $$("[data-modal-fechar]", modalCorpo).forEach(function (b) { b.addEventListener("click", function () { modal.close(); }); });
+    $$("[data-modal-fechar], [data-dialog-close]", modalCorpo).forEach(function (b) { b.addEventListener("click", function () { modal.close(); }); });
     $$("form[data-salao-form]", modalCorpo).forEach(function (f) {
       f.addEventListener("submit", function (ev) {
         ev.preventDefault();

@@ -1,3 +1,4 @@
+{% import "_ui.html" as ui with context %}
 {# Modal "Fechar conta" do salão (carregado por fetch). As regras são as da conta de sempre (conta.py e servico.py).
    Duas colunas: à esquerda o que se está cobrando (conferir), à direita o recebimento (pagar); embaixo, finalizar. #}
 {% macro valor_campo(v) %}{{ '%.2f'|format(v|float)|replace('.', ',') }}{% endmacro %}
@@ -8,7 +9,7 @@
 {%- endmacro %}
 {% if not d %}
 <header class="salao-modal-cab"><h2 id="salao-modal-titulo">Fechar conta</h2>
-  <button type="button" class="salao-x" data-modal-fechar aria-label="Fechar">&times;</button></header>
+  <button type="button" class="o-btn-icon salao-x" data-dialog-close aria-label="Fechar">{{ ui.icon('x') }}</button></header>
 <div class="o-modal-body"><div class="salao-estado salao-estado-erro" role="alert"><p>{{ erro or 'Comanda não encontrada.' }}</p></div></div>
 {% else %}
 {% set c = d.c %}
@@ -25,7 +26,7 @@
     <li class="{{ 'is-atual' if passo == 3 }}"{% if passo == 3 %} aria-current="step"{% endif %}>Finalizar</li>
   </ol>
   {% endif %}
-  <button type="button" class="salao-x" data-modal-fechar aria-label="Fechar">&times;</button>
+  <button type="button" class="o-btn-icon salao-x" data-dialog-close aria-label="Fechar">{{ ui.icon('x') }}</button>
 </header>
 <div class="o-modal-body salao-modal-corpo">
   {% if ok %}<div class="salao-msg salao-msg-ok" role="status">{{ ok }}</div>{% endif %}
@@ -159,7 +160,7 @@
        plural(d.pendentes, 'item a entregar', 'itens a entregar') if d.pendentes else '',
        'A comanda não tem itens' if not d.n_itens else '']|select|join(' · ')) %}
   {% if motivo %}<span class="salao-motivo" id="sf-motivo">{{ motivo }}</span>{% endif %}
-  <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
+  <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button>
   <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/finalizar" data-salao-form data-finalizar
         data-confirmar="Fechar a conta? A fatura e a NFC-e saem pelo fluxo de sempre. Em Produção a nota vale de verdade.">
     {{ csrf_campo() }}
@@ -167,7 +168,7 @@
             title="{{ motivo }}">Finalizar e fechar</button>
   </form>
   {% else %}
-  <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
+  <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Fechar</button>
   <a class="o-btn o-btn-primary" href="/restaurante/{{ d.id }}">Abrir comanda</a>
   {% endif %}
 </footer>

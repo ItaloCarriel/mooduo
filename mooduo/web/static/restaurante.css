@@ -520,7 +520,8 @@ html { -webkit-text-size-adjust: 100%; }
 .salao-aba-corpo { display: flex; flex-direction: column; flex: 1; padding-bottom: 18px; }
 .salao-aba-corpo[hidden] { display: none; }
 .salao-gaveta-x, .salao-veu { display: none; }
-.salao-x { border: 0; background: transparent; font-size: 26px; line-height: 1; width: 44px; height: 44px; flex: none; border-radius: 4px; cursor: pointer; color: var(--mooduo-text-muted, #636366); }
+.salao-x, .o-btn-icon.salao-x { border: 0; background: transparent; width: 44px; height: 44px; flex: none; border-radius: var(--radius-m); cursor: pointer; color: var(--mooduo-text-muted, #636366); }
+.salao-x svg { width: 20px; height: 20px; }
 .salao-x:hover { background: var(--mooduo-bg, #f5f5f7); }
 .salao-abas { display: flex; border-bottom: 1px solid var(--mooduo-border, #e1e1e6); margin: 0 -18px 14px; position: sticky; top: 0; background: inherit; z-index: 2; }
 .salao-aba { flex: 1; min-height: 48px; border: 0; background: transparent; font: inherit; font-weight: 500; padding: 12px 8px; cursor: pointer; color: var(--mooduo-text-muted, #636366);

@@ -110,7 +110,7 @@
     if (tab) { ativa = tab.dataset.cat; filtrar(); return; }
     var abrir = e.target.closest("[data-abrir]");
     if (abrir) { var d = document.getElementById(abrir.dataset.abrir); if (d && d.showModal) d.showModal(); return; }
-    var fechar = e.target.closest("[data-fechar]");
+    var fechar = e.target.closest("[data-fechar], [data-dialog-close]");
     if (fechar) { fechar.closest("dialog").close(); return; }
     var mini = e.target.closest(".cl-mini");
     if (mini) {

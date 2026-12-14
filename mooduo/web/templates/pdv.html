@@ -75,7 +75,7 @@
       <input name="fundo" value="0,00" inputmode="decimal" required>
     </label>
     <div class="o-modal-acoes">
-      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
       <button class="o-btn o-btn-primary" type="submit">Abrir caixa</button>
     </div>
   </form>
@@ -98,7 +98,7 @@
       </label>
     </div>
     <div class="o-modal-acoes">
-      <button class="o-btn o-btn-secondary" type="button" data-fechar-dlg>Cancelar</button>
+      <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
       <button class="o-btn o-btn-primary" type="submit">{{ 'Criar e abrir caixa' if caixas_total else 'Abrir caixa' }}</button>
     </div>
   </form>
@@ -118,7 +118,7 @@
     }
     var b = t.closest('[data-abrir-dlg]');
     if (b) { abrir(b.getAttribute('data-abrir-dlg')); return; }
-    var f = t.closest('[data-fechar-dlg]');
+    var f = t.closest('[data-fechar-dlg], [data-dialog-close]');
     if (f) { var dl = f.closest('dialog'); if (dl) dl.close(); }
   });
 })();

@@ -218,7 +218,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   border-left: 3px solid var(--mooduo-primary); border-radius: var(--radius-l); font-size: var(--o-fs-sm); }
 .ch-resposta-faixa span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-composer-linha { display: flex; align-items: flex-end; gap: 4px; max-width: 100%; min-width: 0; background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); border-radius: var(--radius-l); padding: 5px 6px 5px 10px; }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); padding: 5px 6px 5px 10px; }
 .ch-composer-linha:focus-within { border-color: var(--mooduo-primary); }
 .ch-composer-linha textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; font: inherit;
   font-size: 15px; line-height: 1.4; padding: 9px 4px; max-height: 132px; overflow-y: auto;

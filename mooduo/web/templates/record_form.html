@@ -54,7 +54,7 @@
         {% endif %}
       </div>
       {% if not is_new and cfg.stages %}{{ ui.statusbar(cfg.stages, record.estado) }}
-      {% elif has_sync %}{{ ui.statusbar([('novo', 'Novo'), ('pending', 'Aguardando envio'), ('synced', 'Na nuvem')], 'novo' if is_new else ('synced' if record.sync_status == 'synced' else 'pending')) }}{% endif %}
+      {% elif has_sync and not is_new %}<span class="o-sync-state">{{ ui.cloud_state(record.sync_status) }}</span>{% endif %}
     </div>
 
     <form id="record-form" class="o-form-sheet" method="post" action="{{ form_action }}" data-loading data-dirty-track data-showif-form {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}data-affect-url="{{ cfg.base }}/{{ record.id }}/produtos"{% endif %} {% if R.multipart %}enctype="multipart/form-data"{% endif %}>
@@ -93,14 +93,14 @@
         {% endfor %}
       </ol>
       {% else %}
-      <p class="o-chatter-empty">O histórico aparece aqui depois que você salvar.</p>
+      <p class="o-chatter-empty">{{ 'O histórico aparece aqui depois que você salvar.' if is_new else 'Nenhum evento registrado para este registro ainda.' }}</p>
       {% endif %}
     </div>
   </aside>
   <script src="/static/chatter_formulario.js?v={{ version }}" defer></script>
   <script src="/static/conversa.js?v={{ version }}" defer></script>
   {% else %}
-  {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.') }}
+  {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.' if is_new else 'Nenhum evento registrado para este registro ainda.') }}
   {% endif %}
 </div>
 {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}

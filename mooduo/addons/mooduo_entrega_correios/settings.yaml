@@ -1,0 +1,58 @@
+sections:
+  - key: entrega_correios
+    label: Correios
+    icon: frete
+    order: 81
+    groups:
+      - key: entrega_correios_contrato
+        label: Contrato e acesso às APIs
+        settings:
+          - key: correios.usuario
+            label: Usuário idCorreios (pessoa jurídica)
+            help: Login do Meu Correios da empresa, o mesmo usado no CWS (Correios Web Services). Depois de salvar, confira em Entregas › Simular frete (estado e botão Testar credenciais); vale na hora, sem reiniciar.
+            type: str
+            scope: company
+            max_length: 80
+          - key: correios.codigo_acesso
+            label: Código de acesso às APIs
+            help: Gerado no CWS, em Gestão de acesso a API's. Fica só nesta empresa.
+            type: secret
+            scope: company
+            max_length: 200
+          - key: correios.cartao_postagem
+            label: Cartão de postagem
+            help: Número do cartão de postagem do contrato a faturar. O contrato precisa ter os serviços 38202 (API Preços) e 38210 (API Prazos) liberados.
+            type: str
+            scope: company
+            max_length: 40
+      - key: entrega_correios_cotacao
+        label: Cotação
+        settings:
+          - key: correios.contrato
+            label: Número do contrato (opcional)
+            help: Só preencha junto com a DR; sem os dois, a cotação usa o cartão de postagem.
+            type: str
+            scope: company
+            max_length: 40
+          - key: correios.dr
+            label: DR do contrato (opcional)
+            help: Número da Superintendência Estadual (DR). Obrigatório se o número do contrato for informado.
+            type: str
+            scope: company
+            max_length: 10
+          - key: correios.servicos
+            label: Serviços a cotar (códigos separados por vírgula)
+            help: "Códigos dos serviços habilitados no contrato. Exemplos dos manuais: 03220 SEDEX, 03298 PAC, 03158 SEDEX 10, 03140 SEDEX 12."
+            type: str
+            scope: company
+            default: "03220,03298"
+            max_length: 120
+          - key: correios.ambiente
+            label: Ambiente
+            help: "Produção cota de verdade. Homologação serve só para teste e exige replicação do contrato pedida aos Correios."
+            type: select
+            scope: company
+            default: "producao"
+            options:
+              - ["producao", "Produção"]
+              - ["homologacao", "Homologação (teste)"]

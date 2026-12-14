@@ -1,0 +1,27 @@
+sections:
+  - key: entrega_99
+    label: 99 Entrega
+    icon: frete
+    order: 83
+    groups:
+      - key: entrega_99_acesso
+        label: Conta 99Entrega da empresa
+        settings:
+          - key: entrega99.client_id
+            label: Client ID
+            help: Fica no painel da 99Entrega (entrega.99app.com), em Modo de desenvolvedor. O Client ID também identifica o ambiente (teste ou produção). As credenciais já podem ficar salvas; a cotação liga quando a conta empresarial aprovada liberar a documentação completa.
+            type: str
+            scope: company
+            max_length: 120
+          - key: entrega99.client_secret
+            label: Client Secret
+            help: Fica só nesta empresa, junto do Client ID no Modo de desenvolvedor.
+            type: secret
+            scope: company
+            max_length: 200
+          - key: entrega99.chave_assinatura
+            label: Chave de assinatura do webhook
+            help: Webhook Signing Key do Modo de desenvolvedor. Usada para conferir os avisos de status da entrega.
+            type: secret
+            scope: company
+            max_length: 200

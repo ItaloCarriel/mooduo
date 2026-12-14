@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 from decimal import Decimal
 import uuid
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Form, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Form, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from .. import db
@@ -21,6 +22,7 @@ from ..addons.mooduo_pos_restaurant import salao as SL
 from ..addons.mooduo_pos_restaurant import servico as RS
 from ..addons.mooduo_pos_restaurant.servico import RestauranteErro
 from ..orm import Filter
+from . import painel_lista_origem
 from . import restaurante_nav as NAV
 from .records import CONFIG
 
@@ -995,7 +997,7 @@ async def mesa_pedir(request: Request, cid: uuid.UUID, codigo: str):
 # ------------------------------------------------------------------ iFood
 @router.get("/restaurante/delivery", response_class=HTMLResponse)
 @router.get("/restaurante/ifood", response_class=HTMLResponse)
-def ifood_pagina(request: Request):
+def ifood_pagina(request: Request, pedido: uuid.UUID | None = None):
     env_of, _fe, load_context, render, _toast = _web()
     ctx = load_context(request)
     from ..addons.mooduo_settings.models import get_value
@@ -1006,7 +1008,8 @@ def ifood_pagina(request: Request):
         ligado = ifood_ligado or dm_ligado
         agora = clock_now()
         pedidos = []
-        for p in env["rest.ifood_pedido"].search(Filter.TRUE, order="recebido_em desc", limit=100):
+        for p in env["rest.ifood_pedido"].search(Filter.eq("id", pedido) if pedido else Filter.TRUE,
+                                             order="recebido_em desc", limit=100):
             falta = int((p.confirmar_ate - agora).total_seconds() // 60) if p.estado == "PLACED" and p.confirmar_ate else None
             pedidos.append({"id": p.id, "numero": p.display_id, "estado": p.estado, "tipo": p.tipo, "cliente": p.cliente_nome or "",
                             "telefone": p.telefone or "", "endereco": p.endereco or "", "obs": p.observacao or "",
@@ -1270,7 +1273,19 @@ def caixa_pagina(request: Request):
         resumo = PN.resumo_caixa(env, PN.inicio_do_periodo(1))
         pode_gerencia = NAV.pode_gerencia(NAV.papeis_do_usuario(env))
     a_receber = sum((f["restante"] for f in fila), Decimal("0"))
-    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber, pode_gerencia=pode_gerencia)
+    def detalhe(recorte, chave=""):
+        lista = painel_lista_origem.url_comandas(1, recorte, chave)
+        return lista or ("/restaurante/caixa/detalhe?" + urlencode({"recorte": recorte, "chave": chave}))
+
+    return render(request, "restaurante_caixa.html", ctx, fila=fila, resumo=resumo, a_receber=a_receber,
+                  pode_gerencia=pode_gerencia, detalhe=detalhe)
+
+
+@router.get("/restaurante/caixa/detalhe", response_class=HTMLResponse)
+def caixa_detalhe(request: Request, recorte: str, chave: str = "", offset: int = 0):
+    if recorte not in ("caixa", "vendas", "ticket") or len(chave) > 500:
+        raise HTTPException(404)
+    return _restaurante_detalhe(request, recorte, 1, chave, offset, gerente=False)
 
 
 @router.post("/restaurante/caixa/{rid}/fechar")
@@ -1297,7 +1312,52 @@ def gerente_pagina(request: Request, dias: int = 1):
             toast(request, "error", "Os números da gerência são do Gerente e de quem administra a empresa.")
             return RedirectResponse("/restaurante/painel", status_code=303)
         d = PN.indicadores(env, dias)
-    return render(request, "restaurante_gerente.html", ctx, d=d, dias=dias)
+    def detalhe(recorte, chave=""):
+        lista = painel_lista_origem.url_comandas(dias, recorte, chave)
+        return lista or ("/restaurante/gerente/detalhe?" + urlencode({"dias": dias, "recorte": recorte, "chave": chave}))
+
+    return render(request, "restaurante_gerente.html", ctx, d=d, dias=dias, detalhe=detalhe)
+
+
+@router.get("/restaurante/gerente/detalhe", response_class=HTMLResponse)
+def gerente_detalhe(request: Request, recorte: str, dias: int = 1, chave: str = "", offset: int = 0):
+    return _restaurante_detalhe(request, recorte, dias, chave, offset, gerente=True)
+
+
+def _restaurante_detalhe(request, recorte, dias, chave, offset, *, gerente):
+    from .app import url_with
+
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    if recorte not in PN.DETALHES or dias not in (1, 7, 30) or len(chave) > 500:
+        raise HTTPException(404)
+    with env_of(ctx) as env:
+        if gerente and not (ctx["user"].get("is_admin") or env.acesso.tem_grupo(NAV.CATEGORIA, "Gerente")):
+            raise HTTPException(403)
+        papeis = NAV.papeis_do_usuario(env)
+        if not gerente and papeis is not None and not ({"Caixa", "Gerente"} & papeis):
+            raise HTTPException(403)
+        inicio = PN.inicio_do_periodo(dias)
+        if gerente:
+            d = PN.indicadores(env, dias, recorte=recorte, chave=chave)
+            registros = d["registros"]
+        elif recorte == "caixa":
+            caixa = PN.resumo_caixa(env, inicio, detalhe=True)
+            registros = [{"rotulo": forma, "href": f"/restaurante/{cid}", "data": quando,
+                          "valor": valor, "qtd": None}
+                         for forma, cid, quando, valor in caixa["registros"] if not chave or chave == forma]
+        else:
+            filtro = Filter.and_(Filter.eq("estado", "fechada"), Filter.ge("fechada_em", inicio))
+            registros = [{"rotulo": c.nome, "href": f"/restaurante/{c.id}", "data": c.fechada_em,
+                          "valor": c.total, "qtd": None}
+                         for c in env["rest.comanda"].search(filtro, limit=5000)]
+    pagina = 50
+    offset = max(0, min(offset, ((len(registros) - 1) // pagina) * pagina)) if registros else 0
+    return render(request, "restaurante_gerente_detalhe.html", ctx, dias=dias, chave=chave,
+                  titulo=PN.DETALHES[recorte], inicio=inicio, registros=registros[offset:offset + pagina],
+                  volta="Gerência" if gerente else "Caixa", volta_url=f"/restaurante/gerente?dias={dias}" if gerente else "/restaurante/caixa",
+                  quantidade=len(registros), anterior=url_with(request, offset=max(offset - pagina, 0)) if offset else None,
+                  proxima=url_with(request, offset=offset + pagina) if offset + pagina < len(registros) else None)
 
 
 @router.post("/restaurante/mapa/mesa/{mid}/atendido")

@@ -484,8 +484,18 @@ def env_of(ctx: dict):
 
 
 def _foto_da_conta(ctx: dict, *, apenas_existe: bool = False):
-    """Usa só a foto do parceiro ligado à sessão, sob o mesmo escopo de empresas da tela."""
+    """Foto da conta autenticada; se ausente, usa o parceiro vinculado."""
     with env_of(ctx) as env:
+        from .renderer import image_type
+
+        if ctx["user"].get("tem_foto"):
+            campo_usuario = "substring(foto from 1 for 12)" if apenas_existe else "foto"
+            foto = env.conn.execute(
+                f"SELECT {campo_usuario} FROM core_user WHERE id=%s AND ativo",
+                (ctx["user"]["id"],),
+            ).fetchone()
+            if foto and image_type(bytes(foto[0] or b"")):
+                return True if apenas_existe else foto[0]
         if "mooduo_clientes" not in installed_modules(env.conn):
             return None
         if "core.parceiro" not in env or "foto" not in env["core.parceiro"]._fields:
@@ -686,6 +696,7 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
             continue
         alvo = saida[i]
         menus = list(alvo.get("menus", []))
+        grupo_config = "Configurações" if alvo_key == "compras" else "Configuração"
         itens, config = [], []
         for label, href in a["menus"]:
             (config if isinstance(href, (list, tuple)) else itens).extend(href if isinstance(href, (list, tuple))
@@ -699,19 +710,19 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
         pos = next((n for n, m in enumerate(menus) if m[0] == a.get("antes_de")), None)
         if pos is None:
             pos = next((n for n, m in enumerate(menus) if isinstance(m[1], (list, tuple)) and m[0] not in ja
-                        and m[0] != "Configuração"), None)
+                        and m[0] != grupo_config), None)
         if pos is None:
-            pos = next((n for n, m in enumerate(menus) if m[0] == "Configuração"), len(menus))
+            pos = next((n for n, m in enumerate(menus) if m[0] == grupo_config), len(menus))
         if itens:
             nome = a.get("no_grupo") or a["name"]    # sem o submenu de ``no_grupo`` à vista, ele nasce com estes itens
             menus.insert(pos, (nome, itens))
             ja.add(nome)
         if config:
-            n = next((n for n, m in enumerate(menus) if m[0] == "Configuração" and isinstance(m[1], (list, tuple))), None)
+            n = next((n for n, m in enumerate(menus) if m[0] == grupo_config and isinstance(m[1], (list, tuple))), None)
             if n is None:
-                menus.append(("Configuração", config))
+                menus.append((grupo_config, config))
             else:
-                menus[n] = ("Configuração", list(menus[n][1]) + config)
+                menus[n] = (grupo_config, list(menus[n][1]) + config)
         saida[i] = {**alvo, "menus": menus, "prefixes": tuple(alvo.get("prefixes", ())) + tuple(a.get("prefixes", ()))}
     return saida
 
@@ -812,7 +823,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         # leva ?app=<módulo atual>. O módulo de origem vale nas telas de registro; na lista ou no início ele solta.
         import re as _re
 
-        param = request.query_params.get("app")
+        # As telas da central Meta mantem o menu proprio tambem nas fichas.
+        central_whatsapp = (data["current_app"] or {}).get("key") == "whatsapp_meta"
+        param = None if central_whatsapp else request.query_params.get("app")
         if param and any(a["key"] == param for a in data["apps"]):
             if request.session.get("app_origem") != param:
                 request.session.pop("crumb_origem", None)
@@ -821,7 +834,10 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         origem = request.session.get("app_origem")
         # o módulo de origem vale em qualquer tela de registro (abrir outro produto pela seta do cabeçalho, voltar
         # pela trilha, salvar…) e só solta na lista ou no início, como o menu raiz do Odoo
-        valido = bool(param) or (origem and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path))
+        etiquetas_no_app = origem in ("vendas", "compras") and request.url.path in (
+            "/cadastros/etiquetas", "/cadastros/etiquetas/novo")
+        valido = not central_whatsapp and (bool(param) or etiquetas_no_app
+                                           or (origem and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path)))
         if origem and valido:
             data["current_app"] = next((a for a in data["apps"] if a["key"] == origem), data["current_app"])
             if request.url.path.startswith("/financeiro/movimentos") and origem in ("vendas", "compras"):
@@ -1352,19 +1368,21 @@ APPS: list[dict] = [
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
                                                     ("Entregas", "/carrinhos?f=entrega&app=vendas"),
-                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas")]},
+                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas"),
+                                                    ("Configurações", [("Configuração de etiqueta", "/cadastros/etiquetas")])]},
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
      "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
-                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras"),
+                                        ("Configurações", [("Configuração de etiqueta", "/cadastros/etiquetas")])]},
     # Entregas (opcional, por empresa): com o app ligado, /carrinhos passa a ser dele e Entregas/Recebimentos saem de
     # Vendas e Compras (_entregas_assume_carrinhos). O prefixo /carrinhos não entra aqui: sem o app, a guarda de módulo
     # (que lê APPS) e o menu continuam tratando a lista como de Vendas.
     {"key": "entregas", "name": "Entregas", "href": "/entregas", "module": "mooduo_entregas", "prefixes": ("/entregas",),
-     "menus": [("Painel", "/entregas"), ("Entregas", "/carrinhos?f=entrega"), ("Recebimentos", "/carrinhos?f=recebimento"),
-               ("Todos", "/carrinhos"), ("Métodos de entrega", "/entregas/metodos"),
-               ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta"),
-               ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
+     "menus": [("Todos", "/entregas"), ("Envios", "/entregas?f=entrega"), ("Recebimentos", "/entregas?f=recebimento"),
+               ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta"),
+               ("Configuração", [("Métodos de entrega", "/entregas/metodos"),
+                                 ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta")])]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
@@ -1435,7 +1453,7 @@ APPS: list[dict] = [
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
-     "prefixes": ("/whatsapp",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
+     "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1498,7 +1516,7 @@ APPS: list[dict] = [
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
     {"key": "whatsapp_meta", "name": "WhatsApp", "href": "/whatsapp-meta",
      "module": "mooduo_whatsapp", "prefixes": ("/whatsapp-meta",),
-     "menus": [("Visão geral", "/whatsapp-meta"), ("Configuração", "/configuracoes#sec-whatsapp")]},
+     "menus": [("Modelos", "/whatsapp-meta/modelos"), ("Mensagens", "/whatsapp-meta/mensagens"), ("Contas", "/whatsapp-meta/contas")]},
     {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
      "prefixes": ("/integracoes/mcp",),
      "menus": [("Operação", [("Conexões", "/integracoes/mcp"),
@@ -1545,7 +1563,7 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
-        if a["key"] == "whatsapp_meta" and not ready:
+        if a["key"] == "whatsapp_evolution" or (a["key"] == "whatsapp_meta" and not ready):
             continue
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),

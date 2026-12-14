@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
@@ -122,28 +123,31 @@ def cep_valido(valor):
 
 
 def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido,
-           entrega_cotada=None, cliente_token=None):
+           entrega_cotada=None, cliente_token=None, codigo_visitante=None):
     from .conta import cliente_atual
     from .configuracao import entregas_disponiveis, validar_quantidades
     from .pagamentos import opcoes, reservar
 
     cliente = cliente_atual(env, site, cliente_token)
-    if not cliente:
-        raise LojaErro("Entre na sua conta para finalizar o pedido.")
+    digest = _rastreio_digest(codigo_visitante) if not cliente and not cliente_token else None
+    if not cliente and (not digest or not compra_visitante_habilitada(env, site)):
+        raise LojaErro("Entre na sua conta ou escolha a compra como visitante.")
+    cliente_id = cliente["id"] if cliente else None
     # Serializa o mesmo clique/chave sem gravar um segundo pedido.
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (str(site.id) + str(chave),))
     anterior = env.conn.execute("SELECT numero FROM ecommerce_pedido WHERE site_id=%s AND company_id=%s "
-                                "AND chave=%s AND cliente_loja_id=%s",
-                                (site.id, env.company_id, chave, cliente["id"])).fetchone()
+                                "AND chave=%s AND cliente_loja_id IS NOT DISTINCT FROM %s "
+                                "AND rastreio_hash IS NOT DISTINCT FROM %s",
+                                (site.id, env.company_id, chave, cliente_id, digest)).fetchone()
     if anterior:
         return anterior[0]
     linhas, subtotal = carrinho(env, site, quantidades)
     if not linhas or len(linhas) != len(quantidades):
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
-    nome = cliente["nome"] if cliente["email"] else " ".join(dados["nome"].split())
+    nome = cliente["nome"] if cliente and cliente["email"] else " ".join(dados["nome"].split())
     # Contas SMS podem indicar somente um e-mail de contato do pedido, sem vincular identidades.
-    email = cliente["email"] or dados["email"].strip().lower()
+    email = (cliente["email"] if cliente else None) or dados["email"].strip().lower()
     telefone = dados["telefone"].strip()
     if not 2 <= len(nome) <= 120 or len(email) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
         raise LojaErro("Informe nome e e-mail válidos.")
@@ -152,7 +156,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     cep = cep_valido(dados["cep"].strip())
     entrega = (entrega_cotada if entrega_cotada and entrega_cotada["id"] == entrega_id else
                next((x for x in entregas_disponiveis(env, cep) if x["id"] == entrega_id), None))
-    if not entrega:
+    if not entrega or (digest and entrega["tipo"] != "retirada"):
         raise LojaErro("Selecione uma entrega disponível.")
     endereco = dados["endereco"].strip()
     if entrega["tipo"] != "retirada" and (not cep or not 5 <= len(endereco) <= 240):
@@ -162,7 +166,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     frete = moeda(entrega["valor"])
     total = moeda(subtotal + frete)
     pagamento = next((x for x in opcoes(env,total) if x["id"] == pagamento_id),None)
-    if not pagamento:
+    if not pagamento or (digest and pagamento["tipo"] != "a_combinar"):
         raise LojaErro("Selecione uma forma de pagamento disponível.")
     if total != total_exibido:
         raise LojaErro("O total mudou. Atualize o carrinho e confira os valores.")
@@ -179,15 +183,49 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
               "preco":str(p["preco_base"]), "total":str(p["total"])} for p in linhas]
     env.conn.execute(
         """INSERT INTO ecommerce_pedido
-           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id,
+            rastreio_hash,rastreio_expira_em)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                   CASE WHEN %s THEN now() + interval '90 days' ELSE NULL END)""",
         (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
          subtotal, frete, entrega["nome"], pagamento["nome"],
          pagamento["tipo"] if pagamento["tipo"] in {"infinitepay","mercado_pago"} else None,
-         entrega.get("provedor"), entrega.get("ref"), cliente["id"]),
+         entrega.get("provedor"), entrega.get("ref"), cliente_id, digest, bool(digest)),
     )
     reservar(env,pedido,total,pagamento)
     return numero
+
+
+def compra_visitante_habilitada(env, site):
+    row = env.conn.execute("""SELECT checkout_visitante_habilitado FROM site_site
+        WHERE company_id=%s AND id=%s""", (env.company_id, site.id)).fetchone()
+    return bool(row and row[0])
+
+
+def configurar_compra_visitante(env, site, ativo):
+    from .configuracao import entregas_disponiveis, pagamentos_disponiveis
+
+    if ativo and (not entregas_disponiveis(env, "") or not pagamentos_disponiveis(env)):
+        raise LojaErro("Habilite retirada e um pagamento a combinar antes de ativar a compra como visitante.")
+    env.conn.execute("""UPDATE site_site SET checkout_visitante_habilitado=%s
+        WHERE company_id=%s AND id=%s""", (bool(ativo), env.company_id, site.id))
+
+
+def _rastreio_digest(codigo):
+    if not isinstance(codigo, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", codigo):
+        return None
+    return hashlib.sha256(codigo.encode("ascii")).hexdigest()
+
+
+def acompanhar_visitante(env, site, codigo):
+    """Capacidade privada e expirada no banco; não devolve dados pessoais nem meios de pagamento."""
+    digest = _rastreio_digest(codigo)
+    if not digest:
+        return None
+    rows = _rows(env, """SELECT numero, estado FROM ecommerce_pedido
+        WHERE company_id=%s AND site_id=%s AND cliente_loja_id IS NULL AND rastreio_hash=%s
+          AND rastreio_expira_em > now()""", (env.company_id, site.id, digest))
+    return rows[0] if rows else None
 
 
 def _filtro_pedidos(env, site, *, q="", nao_pagos=False, estados=()):

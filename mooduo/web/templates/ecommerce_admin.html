@@ -1,29 +1,47 @@
 {% extends "base.html" %}
 {% block title %}E-commerce · Site{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}-loja">{% endblock %}
 {% block content %}
 {% macro moeda(v) %}R$ {{ ("%.2f"|format(v|float))|replace(".",",") }}{% endmacro %}
 {% set base='/site/ecommerce' %}
 {% set tela={'produtos':'Produtos','produto':'Produto','categorias':'Categorias do e-commerce','relatorios':'Relatórios'}[modo] %}
 <div class="o-control-panel" data-control-panel>
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce',base), (tela,None)]) }}</div>
+  <div class="o-cp-left">{% if modo in ('produtos','produto') %}<a class="o-btn o-btn-primary" href="/produtos/novo">Novo</a>{% endif %}{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce',base), (tela,None)]) }}</div>
   {% if modo == 'produtos' %}
   <div class="o-cp-center">
     {% set facets = [{'kind':'search','label':q,'remove':url_with(request,q=none,p=none)}] if q else [] %}
-    {{ ui.searchview(base ~ '/produtos', q, facets, placeholder='Buscar produto ou código…') }}
+    {% if publicados %}{% set facets = facets + [{'kind':'filter','label':'Publicados','remove':url_with(request,publicados=none,p=none)}] %}{% endif %}
+    {{ ui.searchview(base ~ '/produtos', q, facets, hidden={'view':view,'publicados':'1' if publicados else ''}, placeholder='Buscar produto ou código…') }}
   </div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/s/{{ site }}/loja-online">Ver loja</a></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/s/{{ site }}/loja-online">Ver loja</a><a class="o-btn o-btn-secondary" href="/site/ecommerce/config/visitante">Compra como visitante</a>{{ ui.view_switcher(view, ("list","kanban","painel")) }}</div>
+  {% elif modo == 'relatorios' %}
+  <div class="o-cp-right">{{ ui.view_switcher(view, ('list','kanban','painel')) }}</div>
   {% endif %}
 </div>
-<div class="o-content{% if modo == 'produto' %} o-form-view{% endif %}">
-  {% if modo == 'produto' %}<div class="o-form-renderer"><div class="o-form-sheet">{% endif %}
+<div class="o-content{% if modo == 'produto' %} o-form-view{% elif modo in ('produtos','relatorios') and view == 'painel' %} pm-pagina{% endif %}">
+  {% if modo == 'produto' %}<div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+      <button class="o-btn o-btn-primary" form="ec-produto-form" type="submit">Salvar publicação</button>
+      <a class="o-btn o-btn-secondary" href="{{ base }}/produtos">Voltar</a>
+    </div></div><div class="o-form-sheet">{% endif %}
   <h1 class="o-title">{{ tela }}</h1>
   {% if modo == "produtos" %}
   <p>Abra um produto e marque <strong>Publicado na loja</strong> para disponibilizá-lo aos clientes deste site.</p>
+  {% if view == 'painel' %}
+  {% include "_ecommerce_indicadores.html" %}
+  {% elif view == 'kanban' %}
+  <div class="o-kanban" aria-label="Produtos">{% for r in rows %}
+    <article class="o-kanban-record"><a href="{{ base }}/produtos/{{ r.id }}"><strong>{{ r.nome }}</strong></a>
+      <p>{{ r.sku or 'Sem código' }} · {{ moeda(r.preco_base or 0) }}</p><p>{{ r.categoria or 'Sem categoria' }}</p>
+      <span class="o-badge {{ 'o-badge-ok' if r.publicado and r.ativo else 'o-badge-muted' }}">{{ 'Publicado' if r.publicado and r.ativo else 'Fora da loja' }}</span>
+    </article>{% else %}<div class="o-nocontent"><p>Nenhum produto encontrado.</p></div>{% endfor %}</div>
+  {% else %}
   <table class="o-list"><thead><tr><th>Produto</th><th>Código</th><th class="num">Preço base</th><th>Categoria</th><th>Publicação</th></tr></thead>
   <tbody>{% for r in rows %}<tr data-href="{{ base }}/produtos/{{ r.id }}"><td data-label="Produto"><a href="{{ base }}/produtos/{{ r.id }}">{{ r.nome }}</a></td><td data-label="Código">{{ r.sku }}</td><td class="num" data-label="Preço base">{{ moeda(r.preco_base or 0) }}</td><td data-label="Categoria">{{ r.categoria or '—' }}</td><td data-label="Publicação">{{ 'Publicado' if r.publicado and r.ativo else 'Fora da loja' }}</td></tr>{% else %}<tr><td colspan="5">Nenhum produto encontrado.</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
   {% elif modo == "produto" %}
   <h2>{{ item.nome }}</h2>
-  <form method="post" enctype="multipart/form-data" class="o-group">{{ csrf_campo() }}
+  <form id="ec-produto-form" method="post" enctype="multipart/form-data" class="o-group" data-loading data-dirty-track>{{ csrf_campo() }}
     <p><label><input name="publicado" type="checkbox" value="true" {% if item.publicado %}checked{% endif %}> Publicado na loja</label></p>
     <p><label>Categoria <select name="categoria"><option value="">Sem categoria</option>{% for c in categorias %}<option value="{{ c.id }}" {% if c.id == item.categoria_id %}selected{% endif %}>{{ c.nome }}</option>{% endfor %}</select></label></p>
     <p><label>Descrição da loja <textarea name="descricao" maxlength="2000">{{ item.descricao }}</textarea></label></p>
@@ -43,10 +61,18 @@
   <table class="o-list"><thead><tr><th>Categoria</th></tr></thead><tbody>{% for r in rows %}<tr><td>{{ r.nome }}</td></tr>{% else %}<tr><td>Nenhuma categoria cadastrada.</td></tr>{% endfor %}</tbody></table>
   {% elif modo == "relatorios" %}
   <p>Pedidos recebidos por situação. Os totais não substituem o relatório financeiro.</p>
-  <table class="o-list"><thead><tr><th>Situação</th><th>Pedidos</th><th>Total</th></tr></thead>
-  <tbody>{% for r in rows %}<tr><td>{{ rotulos[r.estado] }}</td><td>{{ r.quantidade }}</td><td>{{ moeda(r.total) }}</td></tr>{% else %}<tr><td colspan="3">Ainda não há pedidos.</td></tr>{% endfor %}</tbody></table>
+  {% if view == 'painel' %}{% include "_ecommerce_indicadores.html" %}
+  {% elif view == 'kanban' %}
+    <div class="o-kanban" aria-label="Pedidos por situação">{% for r in rows %}<article class="o-kanban-record">
+      <a href="{{ base }}/pedidos?f={{ r.estado }}"><strong>{{ rotulos[r.estado] }}</strong></a>
+      <p>{{ r.quantidade }} pedidos · {{ moeda(r.total) }}</p></article>
+    {% else %}<div class="o-nocontent"><p>Ainda não há pedidos.</p></div>{% endfor %}</div>
+  {% else %}
+    <table class="o-list"><thead><tr><th>Situação</th><th>Pedidos</th><th>Total</th></tr></thead>
+    <tbody>{% for r in rows %}<tr data-href="{{ base }}/pedidos?f={{ r.estado }}"><td><a href="{{ base }}/pedidos?f={{ r.estado }}">{{ rotulos[r.estado] }}</a></td><td>{{ r.quantidade }}</td><td>{{ moeda(r.total) }}</td></tr>{% else %}<tr><td colspan="3">Ainda não há pedidos.</td></tr>{% endfor %}</tbody></table>
   {% endif %}
-  {% if modo == "produtos" %}<nav class="o-form-buttons" aria-label="Páginas">{% if p > 0 %}<a class="o-btn" href="?p={{ p-1 }}&amp;q={{ q|urlencode }}">Anterior</a>{% endif %}{% if proxima %}<a class="o-btn" href="?p={{ p+1 }}&amp;q={{ q|urlencode }}">Próxima</a>{% endif %}</nav>{% endif %}
+  {% endif %}
+  {% if modo == "produtos" and view != "painel" %}<nav class="o-form-buttons" aria-label="Páginas">{% if p > 0 %}<a class="o-btn" href="{{ url_with(request,p=p-1) }}">Anterior</a>{% endif %}{% if proxima %}<a class="o-btn" href="{{ url_with(request,p=p+1) }}">Próxima</a>{% endif %}</nav>{% endif %}
   {% if modo == 'produto' %}</div></div>{% endif %}
 </div>
 {% endblock %}

@@ -10,11 +10,13 @@ import base64
 import logging
 import re
 import uuid
+from datetime import timedelta
 from io import BytesIO
 
 from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse
 
+from .. import clock
 from ..orm import Filter
 from .app import env_of, load_context, toast
 
@@ -72,7 +74,7 @@ def anotar_pendencia(ctx: dict, venda_id, texto: str | None) -> None:
 
 
 def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool = False,
-                    venda_offline_em=None, relogio_divergente=None) -> tuple[bool | None, str]:
+                    venda_offline_em=None, relogio_divergente=None, somente_contingencia: bool = False) -> tuple[bool | None, str]:
     """Emite a NFC-e numa transação própria (a venda já está paga). Devolve (ok, mensagem); ``None`` = nada a fazer.
 
     ``venda_offline_em`` é a venda recuperada (o caixa vendeu sem conexão e ela chegou depois): a NFC-e sai normal,
@@ -81,7 +83,8 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool
     """
     try:
         ok, msg = _emitir_da_venda(ctx, venda_id, automatico=automatico, contingencia=contingencia,
-                                   venda_offline_em=venda_offline_em, relogio_divergente=relogio_divergente)
+                                   venda_offline_em=venda_offline_em, relogio_divergente=relogio_divergente,
+                                   somente_contingencia=somente_contingencia)
     except Exception as exc:  # noqa: BLE001 — a venda já está paga: o erro vira aviso visível, não 500 nem silêncio
         log.exception("NFC-e da venda %s não emitida", venda_id)
         ok, msg = False, f"NFC-e não emitida por erro inesperado: {exc}"[:500]
@@ -93,19 +96,45 @@ def emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool
     return ok, msg
 
 
+def contingencia_no_cupom(env, venda) -> bool:
+    from ..addons.mooduo_fiscal_br import faturamento, servico as fiscal
+
+    if not venda or venda.estado != "paga" or venda.documento_fiscal_id or not fiscal._na_janela(env.company_id):
+        return False
+    if getattr(venda, "pendencia_fiscal", None) or not venda.paga_em or not venda.paga_em.tzinfo:
+        return False
+    if not timedelta(0) <= clock.now() - venda.paga_em <= timedelta(minutes=10):
+        return False
+    caixa = env["fin.caixa"].browse([venda.caixa_id])
+    if not caixa or not caixa.nfce_contingencia_manual or not fiscal.habilitado(env, "nfce"):
+        return False
+    if faturamento.venda_recuperada(env, venda.id):
+        return False
+    # Uma tentativa anterior exige reconciliação pelo fluxo fiscal preexistente, não um novo XML manual.
+    return not bool(env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", "nfce"), Filter.eq("origem_modelo", "pos.venda"),
+        Filter.eq("origem_id", str(venda.id))), limit=1))
+
+
 def _emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: bool, venda_offline_em,
-                     relogio_divergente) -> tuple[bool | None, str]:
+                     relogio_divergente, somente_contingencia: bool = False) -> tuple[bool | None, str]:
     from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
     from ..addons.mooduo_fiscal_br import faturamento
     from ..addons.mooduo_fiscal_br import servico as fiscal
     from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
     with env_of(ctx) as env:
-        try:
-            fiscal.autorizar_contingencias(env)
-        except Exception:  # noqa: BLE001 — a fila não impede o cupom da venda que acabou de ser paga
-            log.exception("fila de NFC-e em contingência não processada agora")
+        if somente_contingencia:
+            faturamento.travar_emissao_nfce(env, ("pos.venda", str(venda_id)))
+        else:
+            try:
+                fiscal.autorizar_contingencias(env)
+            except Exception:  # noqa: BLE001 — a fila não impede o cupom da venda que acabou de ser paga
+                log.exception("fila de NFC-e em contingência não processada agora")
         venda = env["pos.venda"].browse([venda_id])
+        if somente_contingencia and not contingencia_no_cupom(env, venda):
+            return None, ("Contingência indisponível para esta venda. Confira o status da nota "
+                          "e use Emitir NFC-e quando indicado no cupom.")
         if not venda or venda.estado != "paga":
             return None, ""
         if venda.documento_fiscal_id:
@@ -126,7 +155,8 @@ def _emitir_da_venda(ctx: dict, venda_id, *, automatico: bool, contingencia: boo
             producao = fiscal.ambiente_configurado(env) == 1
             r = faturamento.emitir_venda_pdv(env, venda_id, permitir_producao=producao, contingencia=contingencia,
                                              venda_offline_em=venda_offline_em,
-                                             relogio_divergente=relogio_divergente)
+                                             relogio_divergente=relogio_divergente,
+                                             **({"somente_contingencia": True} if somente_contingencia else {}))
             if getattr(r, "situacao", "") == "contingencia":
                 return True, "NFC-e em contingência. Será autorizada quando a SEFAZ voltar."
             return True, "NFC-e autorizada."
@@ -188,14 +218,17 @@ def dados_fiscais(env, venda) -> dict:
 
 
 @router.post("/pdv/venda/{venda_id}/emitir-nfce")
+@router.post("/pdv/venda/{venda_id}/emitir-nfce-contingencia")
 def emitir_nfce(request: Request, venda_id: uuid.UUID):
     ctx = load_context(request)
     try:
-        ok, msg = emitir_da_venda(ctx, venda_id, automatico=False)
+        manual = request.url.path.endswith("/emitir-nfce-contingencia")
+        ok, msg = emitir_da_venda(ctx, venda_id, automatico=False,
+                                  **({"somente_contingencia": True} if manual else {}))
     except Exception:  # noqa: BLE001 — a venda já está paga: volta ao cupom com a mensagem, nunca erro 500
         log.exception("NFC-e da venda %s: erro inesperado ao emitir pelo cupom", venda_id)
         ok, msg = False, ("NFC-e não emitida por um erro interno. A venda está paga e a nota fica pendente: "
                           "tente de novo pelo cupom ou avise o suporte.")
-    if ok is not None:
+    if ok is not None or msg:
         toast(request, "success" if ok else "error", msg)
     return RedirectResponse(f"/pdv/venda/{venda_id}/cupom", status_code=303)

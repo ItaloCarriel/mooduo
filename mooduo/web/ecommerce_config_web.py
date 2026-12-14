@@ -68,13 +68,14 @@ def configuracoes(request: Request):
 def lista(request: Request, secao: str, q: str = Query("", max_length=120),
           pagina: int | None = Query(None, ge=1, le=10000),
           offset: int | None = Query(None, ge=0, le=500000),
-          f: list[str] = Query(default=[])):
+          f: list[str] = Query(default=[]), view: str = "list"):
     from .app import url_with
 
     _, titulo, campos = _section(secao, tokens=True)
     env_of, load_context, render, _toast = _web()
     ctx = load_context(request)
     q = q.strip()
+    view = view if view in ("list", "kanban", "painel") else "list"
     limite = 50
     filtros = [chave for chave, _, _ in FILTROS if chave in f]
     ativo = filtros[0] == "ativo" if len(filtros) == 1 else None
@@ -89,17 +90,26 @@ def lista(request: Request, secao: str, q: str = Query("", max_length=120),
         if pagina and offset is None:
             # Links antigos continuam funcionando e passam a usar a paginação nativa.
             return RedirectResponse(url_with(request, pagina=None, offset=(pagina - 1) * limite), status_code=303)
+        cards = []
         if secao == "tokens":
             linhas, total, offset = [], 0, 0
         else:
             total = config.listar_configuracoes(env, secao, q, ativo=ativo, contar=True)
             offset = min((offset or 0) // limite, max(0, (total - 1) // limite)) * limite
             linhas = config.listar_configuracoes(env, secao, q, offset // limite + 1, ativo=ativo)[:limite]
+            if view == "painel":
+                cards = [{"label": "Registros", "valor": total, "href": url_with(request, view="list", offset=None)}]
+                for chave, _, rotulo in FILTROS:
+                    estado = chave == "ativo"
+                    n = 0 if ativo is not None and ativo != estado else config.listar_configuracoes(
+                        env, secao, q, ativo=estado, contar=True)
+                    cards.append({"label": rotulo, "valor": n,
+                                  "href": url_with(request, view="list", f=[chave], offset=None)})
     return render(request, "ecommerce_config_lista.html", ctx, titulo=titulo, campos=campos, linhas=linhas,
                   q=q, total=total, offset=offset, limite=limite, filtros=filtros, facets=facets,
                   filter_options=FILTROS, root=BASE, secao=secao, ajuda=AJUDAS[secao],
                   pai=PAIS.get(secao),
-                  cores=config.PALETA_FAIXAS)
+                  cores=config.PALETA_FAIXAS, view=view, cards=cards)
 
 
 def _ficha(request, secao, rid=None):

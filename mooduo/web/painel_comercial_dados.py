@@ -119,8 +119,7 @@ def dados(env, model, recorte, link):
         except AccessError:
             pass
     maior_resp = max((responsaveis[r] for r in top), default=0)
-    por_resp = [_ponto(nomes.get(r) or "Responsável sem acesso", responsaveis[r], maior_resp,
-                       link(responsavel=str(r)) if r in nomes else None) for r in top]
+    por_resp = [_ponto(nomes[r], responsaveis[r], maior_resp, link(responsavel=str(r))) for r in top if r in nomes]
     return {
         "cards": cards,
         "graficos": [

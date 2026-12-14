@@ -19,6 +19,108 @@
   window.addEventListener("scroll", marcarRolagem, { passive: true });
   document.addEventListener("mooduo:tela", marcarRolagem);   // o spa.js só leva a página ao topo depois de rodar este arquivo
 
+  function ligarMensagens() {
+    var janela = document.querySelector("[data-chat-recentes]");
+    if (!janela) return;
+    var resumo = janela.querySelector("summary"), lista = janela.querySelector("[data-chat-lista]");
+    var busca = janela.querySelector("[data-chat-busca]"), aviso = janela.querySelector("[data-chat-aviso]");
+    var filtros = Array.from(janela.querySelectorAll("[data-chat-tipo]"));
+    var pendente, timer, tipo = "tudo";
+    var formato = new Intl.DateTimeFormat(document.documentElement.lang || "pt-BR", { day: "numeric", month: "short" });
+    function texto(tag, classe, valor) {
+      var el = document.createElement(tag);
+      el.className = classe;
+      el.textContent = valor;
+      return el;
+    }
+    function conversa(c) {
+      var li = document.createElement("li"), a = document.createElement("a");
+      a.className = "o-chat-recente" + (c.nao_lidas ? " tem-nao-lidas" : "");
+      a.href = (c.externo === "whatsapp" ? "/chat/whatsapp/" : "/chat/") + encodeURIComponent(c.id);
+      a.setAttribute("data-spa", "off");
+      var avatar = texto("span", "o-chat-recente-avatar", c.externo === "whatsapp" ? "W" : (c.tipo === "canal" ? "#" : c.nome.charAt(0).toLocaleUpperCase()));
+      avatar.setAttribute("aria-hidden", "true");
+      var dados = texto("span", "o-chat-recente-dados", "");
+      dados.append(texto("strong", "o-chat-recente-nome", c.externo === "whatsapp" ? c.nome + " · WhatsApp" : c.nome),
+        texto("small", "o-chat-recente-previa", c.previa || (c.tipo === "canal" ? "Canal" : "Conversa individual")));
+      var fim = texto("span", "o-chat-recente-fim", "");
+      if (c.quando) {
+        var data = new Date(c.quando);
+        if (!Number.isNaN(data.valueOf())) {
+          var time = texto("time", "", formato.format(data)); time.dateTime = c.quando; fim.appendChild(time);
+        }
+      }
+      if (c.nao_lidas) {
+        var badge = texto("span", "o-badge o-badge-ok", String(c.nao_lidas));
+        badge.setAttribute("aria-label", c.nao_lidas + (c.nao_lidas === 1 ? " mensagem não lida" : " mensagens não lidas"));
+        fim.appendChild(badge);
+      }
+      a.append(avatar, dados, fim);
+      li.appendChild(a);
+      return li;
+    }
+    function carregar() {
+      clearTimeout(timer);
+      if (pendente) pendente.abort();
+      if (!janela.open) return;
+      var pedido = new AbortController();
+      pendente = pedido;
+      lista.replaceChildren();
+      aviso.textContent = "Carregando conversas…";
+      lista.setAttribute("aria-busy", "true");
+      var params = new URLSearchParams({ tipo: tipo, q: busca.value });
+      fetch("/chat/recentes?" + params.toString(), {
+        credentials: "same-origin", cache: "no-store", signal: pedido.signal,
+        headers: { Accept: "application/json" }
+      }).then(function (r) {
+        if (!r.ok || !r.headers.get("content-type") || !r.headers.get("content-type").includes("application/json")) {
+          throw new Error("Sem acesso às conversas");
+        }
+        return r.json();
+      }).then(function (dados) {
+        if (pendente !== pedido || pedido.signal.aborted || !janela.open || !janela.isConnected) return;
+        lista.replaceChildren.apply(lista, dados.conversas.map(conversa));
+        aviso.textContent = dados.conversas.length ? "" : "Nenhuma conversa encontrada.";
+      }).catch(function (err) {
+        if (pendente === pedido && err.name !== "AbortError" && janela.open && janela.isConnected) {
+          aviso.textContent = "Não foi possível carregar. Abra o Chat ou tente de novo.";
+        }
+      }).finally(function () {
+        if (pendente === pedido) lista.removeAttribute("aria-busy");
+      });
+    }
+    filtros.forEach(function (botao) {
+      botao.addEventListener("click", function () {
+        tipo = botao.getAttribute("data-chat-tipo");
+        filtros.forEach(function (outro) { outro.setAttribute("aria-pressed", String(outro === botao)); });
+        carregar();
+      });
+    });
+    busca.addEventListener("input", function () {
+      clearTimeout(timer);
+      if (pendente) pendente.abort();
+      timer = setTimeout(carregar, 200);
+    });
+    janela.addEventListener("toggle", function () {
+      if (janela.open) carregar();
+      else {
+        clearTimeout(timer);
+        if (pendente) pendente.abort();
+        lista.replaceChildren();
+        aviso.textContent = "";
+      }
+    });
+    janela.addEventListener("keydown", function (ev) {
+      if (ev.key !== "Escape" || !janela.open) return;
+      ev.preventDefault(); ev.stopPropagation(); janela.open = false; resumo.focus();
+    });
+    if (location.pathname === "/chat" && location.hash === "#ch-direto-pessoa") {
+      var alvo = document.getElementById("ch-direto-pessoa");
+      if (alvo) alvo.focus();
+    }
+  }
+  ligarMensagens();
+
   if (!nav) return;
 
   var FOLGA = 16;                                           // espaço mínimo entre o último item e a sincronização

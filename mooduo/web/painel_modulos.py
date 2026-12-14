@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from importlib import import_module
+from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -11,8 +12,11 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .. import clock
+from ..addons.mooduo_entregas import painel as painel_entregas
+from ..addons.mooduo_service import painel as painel_servicos
 from ..orm import Filter
 from ..orm import fields as F
+from . import painel_lista_origem as origem_lista
 
 router = APIRouter()
 
@@ -45,9 +49,13 @@ CONFIGS = {
     )
 }
 ROTA_POR_MODELO = {m: c.rota for m, c in CONFIGS.items()}
+COMERCIAIS = {"venda.pedido", "compra.pedido"}
+CAMADAS = (("operacional", "Operacional"), ("gerencial", "Gerencial"), ("estrategica", "Estratégica"))
 PERIODOS = (("hoje", "Hoje"), ("semana", "Últimos 7 dias"), ("mes", "Este mês"),
             ("30d", "Últimos 30 dias"), ("todos", "Todo o período"))
-PARAMS = ("dp", "dp_periodo", "dp_de", "dp_ate", "dp_estado", "dp_responsavel", "dp_dia", "dp_metrica", "dp_vazio")
+PARAMS = ("dp", "dp_periodo", "dp_de", "dp_ate", "dp_estado", "dp_responsavel", "dp_dia", "dp_metrica", "dp_vazio",
+          "dp_produto", "dp_categoria", "dp_fornecedor", "dp_camada", "dp_meta",
+          *painel_servicos.PARAMS, *origem_lista.PARAMS, *painel_entregas.PARAMS)
 
 
 def situacoes(env, c):
@@ -75,6 +83,19 @@ def _id(s):
         return ""
 
 
+def _uuid(s):
+    v = _id(s)
+    return UUID(v) if v and v != "sem" else None
+
+
+def _meta(s):
+    try:
+        v = Decimal(str(s or "0").replace(",", "."))
+    except InvalidOperation:
+        return None
+    return v if v.is_finite() and 0 < v <= 10**12 else None
+
+
 @dataclass(frozen=True)
 class Recorte:
     periodo: str
@@ -85,12 +106,19 @@ class Recorte:
     dia: date | None = None
     metrica: str = ""
     vazio: bool = False
+    produto: UUID | None = None
+    categoria: UUID | None = None
+    fornecedor: UUID | None = None
+    camada: str = ""
+    meta: Decimal | None = None
 
     def params(self):
         return {k: str(v) for k, v in {
             "dp": "1", "dp_periodo": self.periodo, "dp_de": self.de, "dp_ate": self.ate,
             "dp_estado": self.estado, "dp_responsavel": self.responsavel, "dp_dia": self.dia,
             "dp_metrica": self.metrica, "dp_vazio": "1" if self.vazio else "",
+            "dp_produto": self.produto, "dp_categoria": self.categoria,
+            "dp_fornecedor": self.fornecedor, "dp_camada": self.camada, "dp_meta": self.meta,
         }.items() if v}
 
 
@@ -105,14 +133,23 @@ def ler(env, c: Config, p, *, lista=False):
         "mes": (today.replace(day=1), (today.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)),
         "30d": (today - timedelta(days=29), today), "todos": (None, None),
     }[periodo]
-    if lista:
-        de, ate = _dia(p.get("dp_de")) or de, _dia(p.get("dp_ate")) or ate
+    if lista or c.modelo in COMERCIAIS:
+        de, ate = _dia(p.get(prefixo + "de")) or de, _dia(p.get(prefixo + "ate")) or ate
+    if de and ate and de > ate and not lista:
+        raise HTTPException(400, "A data inicial deve ser anterior ou igual à final.")
     estado = p.get(prefixo + "estado") or ""
     if estado not in dict(situacoes(env, c)):
         estado = ""
-    return Recorte(periodo, de, ate, estado, _id(p.get(prefixo + "responsavel")),
-                   _dia(p.get("dp_dia")) if lista else None, p.get("dp_metrica", "") if lista else "",
-                   lista and p.get("dp_vazio") == "1")
+    filtro = Recorte(periodo, de, ate, estado, _id(p.get(prefixo + "responsavel")),
+                     _dia(p.get("dp_dia")) if lista else None, p.get("dp_metrica", "") if lista else "",
+                     lista and p.get("dp_vazio") == "1")
+    if c.modelo not in COMERCIAIS:
+        return filtro
+    camada = p.get(prefixo + "camada")
+    return replace(filtro, produto=_uuid(p.get(prefixo + "produto")), categoria=_uuid(p.get(prefixo + "categoria")),
+                   fornecedor=_uuid(p.get(prefixo + "fornecedor")) if c.modelo == "compra.pedido" else None,
+                   camada=camada if camada in dict(CAMADAS) else "gerencial",
+                   meta=_meta(p.get(prefixo + "meta")))
 
 
 def _limite(env, c, dia):
@@ -143,19 +180,36 @@ def dominio(env, c, recorte):
                      Filter.eq(c.relacao, UUID(recorte.responsavel)))
     if recorte.metrica == "sem_preco" and c.modelo == "core.produto":
         lista.append(Filter.or_(Filter.is_null("preco_base"), Filter.le("preco_base", 0)))
-    return Filter.and_(*lista) if lista else Filter.TRUE
+    dom = Filter.and_(*lista)
+    if c.modelo in COMERCIAIS:
+        from .painel_comercial_executivo import dominio_comercial
+
+        return dominio_comercial(env, c.modelo, dom, recorte)
+    return dom
 
 
-def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica="", visao="list"):
+def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica="", visao="list",
+          produto=None, categoria=None, fornecedor=None, ate=None):
+    produto, categoria, fornecedor = _uuid(produto), _uuid(categoria), _uuid(fornecedor)
     responsavel = _id(responsavel)
     conflito = ((estado and recorte.estado and estado != recorte.estado) or
-                (responsavel and recorte.responsavel and responsavel != recorte.responsavel))
+                (responsavel and recorte.responsavel and responsavel != recorte.responsavel) or
+                any(p and s and p != s for p, s in ((produto, recorte.produto), (categoria, recorte.categoria),
+                                                     (fornecedor, recorte.fornecedor))))
     mod = replace(recorte, estado=estado or recorte.estado, responsavel=responsavel or recorte.responsavel,
-                  dia=_dia(dia) or recorte.dia, metrica=metrica, vazio=bool(conflito))
+                  dia=_dia(dia) or recorte.dia, metrica=metrica, vazio=bool(conflito),
+                  produto=produto or recorte.produto, categoria=categoria or recorte.categoria,
+                  fornecedor=fornecedor or recorte.fornecedor, ate=_dia(ate) or recorte.ate)
     return c.base + "?" + urlencode({"view": visao, "pd": "1", **mod.params()})
 
 
 def filtro_lista(env, model, p):
+    if model == "ped.carrinho":
+        return painel_entregas.dominio(env, p)
+    if origem_lista.origem(model, p):
+        return origem_lista.filtro_lista(env, model, p)
+    if p.get("dp_svc") == "1" and model in ("svc.ordem", "svc.agendamento"):
+        return painel_servicos.filtro_lista(env, model, p)
     cfg = CONFIGS.get(model)
     if not cfg or p.get("dp") != "1":
         return Filter.TRUE
@@ -163,6 +217,13 @@ def filtro_lista(env, model, p):
 
 
 def facet_lista(env, model, p):
+    if model == "ped.carrinho":
+        return painel_entregas.rotulo_filtro(env, p)
+    if origem_lista.origem(model, p):
+        return origem_lista.facet_lista(model, p)
+    if p.get("dp_svc") == "1" and model in ("svc.ordem", "svc.agendamento"):
+        de, ate = _dia(p.get("dp_svc_de")), _dia(p.get("dp_svc_ate"))
+        return f"Painel · {de:%d/%m/%Y} a {ate:%d/%m/%Y}" if de and ate else "Painel"
     c = CONFIGS.get(model)
     if not c or p.get("dp") != "1":
         return None
@@ -178,6 +239,22 @@ def facet_lista(env, model, p):
         parts.append("Sem " + c.rotulo_relacao.lower() if f.responsavel == "sem" else c.rotulo_relacao + " selecionado")
     if f.metrica == "sem_preco":
         parts.append("Sem preço")
+    if f.produto:
+        parts.append("Produto selecionado")
+    if f.categoria:
+        parts.append("Categoria selecionada")
+    if f.fornecedor:
+        parts.append("Fornecedor selecionado")
+    if f.metrica == "ativos":
+        parts.append("Confirmados e faturados")
+    if f.metrica == "com_cmv":
+        parts.append("Com CMV lançado")
+    if f.metrica == "prazo_baixa":
+        parts.append("Com baixa realizada")
+    if f.metrica == "cobertura":
+        parts.append("Com saída de estoque")
+    if f.metrica == "recebimento_pendente":
+        parts.append("Com recebimento pendente")
     if f.vazio:
         parts.append("Sem correspondência")
     return " · ".join(parts)
@@ -207,6 +284,46 @@ def _opcoes_relacao(env, c, atual):
     return [("", "Todos"), ("sem", "Sem " + c.rotulo_relacao.lower()), *opcoes]
 
 
+def _opcoes_comerciais(env, nome, filtro, escolhido):
+    from ..orm import AccessError
+
+    if nome not in env or not env.acesso.pode(nome, "read"):
+        return []
+    try:
+        m = env[nome]
+        registros = {r.id: str(r.display_name) for r in m.search(filtro, limit=250)}
+        if escolhido and escolhido not in registros:
+            reg = m.search(Filter.and_(filtro, Filter.eq("id", escolhido)), limit=1)
+            if reg:
+                registros[escolhido] = str(reg[0].display_name)
+        return [("", "Todos"), *((str(k), v) for k, v in registros.items())]
+    except AccessError:
+        return []
+
+
+def _filtros_comerciais(env, c, f, params):
+    itens = [
+        {"nome": "camada", "rotulo": "Visão", "valor": f.camada, "opcoes": CAMADAS},
+        {"nome": "de", "rotulo": "De", "valor": _dia(params.get("de")) or "", "tipo": "date"},
+        {"nome": "ate", "rotulo": "Até", "valor": _dia(params.get("ate")) or "", "tipo": "date"},
+        {"nome": "meta", "rotulo": "Meta simulada (R$)", "valor": f.meta or "", "tipo": "number"},
+    ]
+    ativo = Filter.eq("company_id", env.company_id)
+    definicoes = [
+        ("categoria", "Categoria", "catalogo.categoria", ativo),
+        ("produto", "Produto", "core.produto", Filter.or_(ativo, Filter.is_null("company_id"), Filter.eq("shared", True))),
+    ]
+    if c.modelo == "compra.pedido":
+        definicoes.append(("fornecedor", "Fornecedor", "core.parceiro",
+                           Filter.and_(Filter.or_(ativo, Filter.is_null("company_id")), Filter.eq("eh_fornecedor", True))))
+    for k, rotulo, nome, dom in definicoes:
+        atual = getattr(f, k)
+        opcoes = _opcoes_comerciais(env, nome, dom, atual)
+        if opcoes:
+            itens.append({"nome": k, "rotulo": rotulo, "valor": atual or "", "opcoes": opcoes})
+    return itens
+
+
 def _pagina(c):
     def handler(request: Request):
         from .app import apps_visiveis, env_of, load_context, render
@@ -220,7 +337,19 @@ def _pagina(c):
                 raise HTTPException(404)
             env.acesso.exigir(c.modelo, "read")
             f = ler(env, c, request.query_params)
-            dados = builder.dados(env, c.modelo, dominio(env, c, f), lambda **args: _alvo(c, f, **args))
+            link = lambda **args: _alvo(c, f, **args)  # noqa: E731
+            if c.modelo in COMERCIAIS:
+                from . import painel_comercial_executivo
+
+                def cruzar(modelo):
+                    cfg = CONFIGS[modelo]
+                    rf = replace(f, estado="", responsavel="", fornecedor=None)
+                    return dominio(env, cfg, rf), lambda **args: _alvo(cfg, rf, **args)
+
+                dados = painel_comercial_executivo.dados(env, c.modelo, dominio(env, c, f),
+                                                        link, recorte=f, cruzar=cruzar)
+            else:
+                dados = builder.dados(env, c.modelo, dominio(env, c, f), link)
             opcoes = _opcoes_relacao(env, c, f.responsavel)
             filtros = [
                 {"nome": "periodo", "rotulo":"Período", "valor":f.periodo, "opcoes": PERIODOS},
@@ -229,6 +358,8 @@ def _pagina(c):
             ]
             if opcoes:
                 filtros.append({"nome":"responsavel", "rotulo":c.rotulo_relacao, "valor":f.responsavel, "opcoes":opcoes})
+            if c.modelo in COMERCIAIS:
+                filtros.extend(_filtros_comerciais(env, c, f, request.query_params))
         return render(request, "painel_modulos.html", ctx, titulo=c.titulo, painel_url=c.rota,
                       lista_url=_alvo(c, f), kanban_url=_alvo(c, f, visao="kanban"), filtros=filtros, **dados)
 

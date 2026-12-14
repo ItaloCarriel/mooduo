@@ -1,15 +1,24 @@
 {% extends "base.html" %}
 {% block title %}{{ titulo }} | E-commerce{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}-loja">{% endblock %}
 {% block content %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site/sites'), ('E-commerce', '/site/ecommerce'), (titulo, none)]) }}</div>
   <div class="o-cp-center">
-    {{ ui.searchview(base, q, facets, filtros, f, hidden={'f': f}, placeholder='Buscar pedido, cliente ou e-mail…') }}
+    {{ ui.searchview(base, q, facets, filtros, f, hidden={'f': f, 'view': view}, placeholder='Buscar pedido, cliente ou e-mail…') }}
   </div>
-  <div class="o-cp-right">{{ ui.pager(offset, limite, total) }}{{ ui.view_switcher('list', ('list',)) }}</div>
+  <div class="o-cp-right">{% if view != 'painel' %}{{ ui.pager(offset, limite, total) }}{% endif %}{{ ui.view_switcher(view, ('list','kanban','painel')) }}</div>
 </div>
-<div class="o-content">
-  {% if rows %}
+<div class="o-content{% if view == 'painel' %} pm-pagina{% endif %}">
+  {% if view == 'painel' %}
+  {% include "_ecommerce_indicadores.html" %}
+  {% elif rows and view == 'kanban' %}
+  <div class="o-kanban" aria-label="{{ titulo }}">{% for r in rows %}<article class="o-kanban-record">
+    <a href="/site/ecommerce/pedidos/{{ r.id }}"><strong>{{ r.numero }}</strong></a>
+    <p>{{ r.nome }} · {{ r.criado_em.strftime('%d/%m/%Y') }}</p><p>{{ r.total|brl }}</p>
+    <span class="o-badge {{ tons[r.estado] }}">{{ rotulos[r.estado] }}</span></article>{% endfor %}
+  </div>
+  {% elif rows %}
   <table class="o-list" aria-label="{{ titulo }}">
     <thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col">Data</th><th scope="col" class="num">Total</th><th scope="col">Situação</th></tr></thead>
     <tbody>{% for r in rows %}

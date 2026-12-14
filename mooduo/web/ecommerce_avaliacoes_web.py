@@ -73,16 +73,55 @@ async def enviar_publica(request, chave, pid):
     return _no_cache(RedirectResponse(_base(request,chave)+f"/produto/{pid}#avaliacoes",status_code=303))
 
 
+ROTULOS = {"pendente": "Pendentes", "publicada": "Publicadas", "oculta": "Ocultas"}
+BASE = "/site/ecommerce/avaliacoes"
+
+
 @router.get("")
-def lista(request: Request, estado: str="pendente", pagina: int=Query(1, ge=1, le=1000)):
-    if estado not in R.ESTADOS:
+def lista(request: Request, estado: str = "pendente", pagina: int = Query(1, ge=1, le=1000),
+          q: str = Query("", max_length=120), view: str = "list"):
+    from .app import url_with
+
+    if estado not in {*R.ESTADOS, "todas"}:
         raise HTTPException(422)
+    view = view if view in ("list", "kanban", "painel") else "list"
     ctx = contexto_admin(request)
-    env_of,_,render,_ = _web()
+    env_of, _, render, _ = _web()
+    q = q.strip()
     with env_of(ctx) as env:
-        rows = R.moderacao(env,_site(env),estado,pagina)
-    return render(request,"ecommerce_avaliacoes_admin.html",ctx,rows=rows[:30],estado=estado,
-                  pagina=pagina,mais=len(rows)>30)
+        site = _site(env)
+        filtro = """ FROM ecommerce_avaliacao a JOIN core_produto p ON p.id=a.produto_id AND p.company_id=a.company_id
+                    WHERE a.company_id=%s AND a.site_id=%s
+                    AND strpos(lower(p.nome || ' ' || coalesce(a.comentario,'')),lower(%s))>0 """
+        params = (env.company_id, site.id, q)
+        dados = dict(env.conn.execute("SELECT a.estado,count(*)" + filtro + " GROUP BY a.estado", params))
+        total = sum(dados.values()) if estado == "todas" else dados.get(estado, 0)
+        recorte = "" if estado == "todas" else " AND a.estado=%s"
+        args = params if estado == "todas" else (*params, estado)
+        rows = S._rows(env, "SELECT a.id,a.nota,a.comentario,a.estado,p.nome produto" + filtro + recorte
+                       + " ORDER BY a.criado_em DESC,a.id DESC LIMIT 30 OFFSET %s",
+                       (*args, (pagina-1)*30)) if view != "painel" else []
+    cards = [{"label": "Avaliações", "valor": sum(dados.values()),
+              "href": url_with(request, view="list", estado="todas", pagina=None)}]
+    cards += [{"label": l, "valor": dados.get(e, 0),
+               "href": url_with(request, view="list", estado=e, pagina=None)} for e, l in ROTULOS.items()]
+    return render(request, "ecommerce_avaliacoes_admin.html", ctx, rows=rows, estado=estado,
+                  pagina=pagina, mais=pagina*30 < total, q=q, view=view, cards=cards, rotulos=ROTULOS, base=BASE)
+
+
+@router.get("/{rid:uuid}")
+def ficha(request: Request, rid: uuid.UUID):
+    ctx = contexto_admin(request)
+    env_of, _, render, _ = _web()
+    with env_of(ctx) as env:
+        site = _site(env)
+        rows = S._rows(env, """SELECT a.id,a.nota,a.comentario,a.estado,a.criado_em,p.nome produto,
+                      (a.foto IS NOT NULL) tem_foto FROM ecommerce_avaliacao a
+                      JOIN core_produto p ON p.id=a.produto_id AND p.company_id=a.company_id
+                      WHERE a.company_id=%s AND a.site_id=%s AND a.id=%s""", (env.company_id, site.id, rid))
+        if not rows:
+            raise HTTPException(404)
+    return render(request, "ecommerce_avaliacao_ficha.html", ctx, item=rows[0], rotulos=ROTULOS, base=BASE)
 
 
 @router.get("/{rid:uuid}/foto")
@@ -103,4 +142,4 @@ def moderar(request: Request, rid: uuid.UUID, decisao: str=Form(...)):
         if not R.moderar(env,_site(env),rid,decisao):
             raise HTTPException(404)
     toast(request,"success","Moderação registrada.")
-    return RedirectResponse("/site/ecommerce/avaliacoes",status_code=303)
+    return RedirectResponse(f"{BASE}/{rid}", status_code=303)

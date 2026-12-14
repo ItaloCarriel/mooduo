@@ -24,7 +24,7 @@ def test_meta_tile_and_native_route(conn):
             W.atualizar_modulos_ativos(conn)
             assert 'data-app="whatsapp_meta"' in client.get("/").text
             pagina = client.get("/whatsapp-meta")
-            assert pagina.status_code == 200 and "/configuracoes#sec-whatsapp" in pagina.text
+            assert pagina.status_code == 303 and pagina.headers["location"].startswith("/whatsapp-meta/")
         with TestClient(W.app, follow_redirects=False) as usuario:
             assert usuario.post("/login", data={"login": "ana", "senha": DEMO_PASSWORD}).status_code == 303
             assert 'data-app="whatsapp_meta"' not in usuario.get("/").text

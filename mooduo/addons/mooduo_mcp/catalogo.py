@@ -50,6 +50,8 @@ def modulos_consulta_ativos(env):
     estado = segmentos.estado(env.conn, env.company_id)
     geraveis = modulos_geraveis(env)
     return {codigo for codigo, _, modo in geraveis if codigo in Q.TODAS_VISOES and modo in MODOS and
+              (codigo not in Q.ESTADOS_ENTREGA or (estado.get("mooduo_entregas", False) if estado is not None
+               else segmentos.ligado_sem_configuracao("mooduo_entregas", {"mooduo_entregas"}))) and
             (codigo not in segmentos.OPCIONAIS or (estado.get(codigo, False) if estado is not None
              else segmentos.ligado_sem_configuracao(codigo, {codigo})))}
 
@@ -57,7 +59,7 @@ def modulos_consulta_ativos(env):
 def gerar(env, modulo, modo):
     if modo not in MODOS or modulo not in {m[0] for m in modulos_geraveis(env)}:
         raise ValueError("Selecione um módulo disponível e um modo válido.")
-    if modulo in Q.TODAS_VISOES and modo != "leitura" and modulo != E.ETIQUETA.modulo:
+    if modulo in Q.TODAS_VISOES and modo != "leitura" and modulo not in {E.ETIQUETA.modulo, "mooduo_ecommerce"}:
         raise ValueError("Este módulo disponibiliza somente search e read no momento.")
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE

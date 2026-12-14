@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ titulo }} | E-commerce{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}-loja">{% endblock %}
 {% block content %}
-{% set caminho = root ~ '/' ~ secao %}
+{% set caminho = caminho_override or root ~ '/' ~ secao %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
     {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ caminho }}/novo">Novo</a>{% endif %}
@@ -9,22 +10,42 @@
   </div>
   {% if secao != 'tokens' %}
   <div class="o-cp-center">
-    {{ ui.searchview(caminho, q, facets, filter_options, filtros, hidden={'f': filtros}, placeholder='Buscar registros…') }}
+    {{ ui.searchview(caminho, q, facets, filter_options, filtros, hidden={'f': filtros, 'view': view}, placeholder='Buscar registros…') }}
   </div>
-  <div class="o-cp-right">{{ ui.pager(offset, limite, total) }}</div>
+  <div class="o-cp-right">
+    {% if view != 'painel' %}{{ ui.pager(offset, limite, total) }}{% endif %}
+    {{ ui.view_switcher(view, ('list','kanban','painel')) }}
+  </div>
   {% endif %}
 </div>
 
-<div class="o-content">
+<div class="o-content{% if view == 'painel' %} pm-pagina{% endif %}">
   {% if secao != 'tokens' %}
   <div class="o-alert o-alert-info" role="note">{{ ui.icon('info') }}<div>{{ ajuda }}</div></div>
   {% endif %}
-  {% if linhas %}
+  {% if view == 'painel' and secao != 'tokens' %}
+  <h1 class="pm-leitor">{{ titulo }}: Painel</h1>
+  {% include "_ecommerce_indicadores.html" %}
+  {% elif linhas and view == 'kanban' %}
+  <div class="o-kanban" aria-label="{{ titulo }}">
+    {% for linha in linhas %}<article class="o-kanban-record">
+      <a href="{{ caminho }}/{{ linha.id }}"><strong>{{ linha.nome or linha.valor or ('Registro ' ~ loop.index) }}</strong></a>
+      {% if secao == 'categorias' %}
+      <p>{{ linha.produtos }} {{ 'produto publicado' if linha.produtos == 1 else 'produtos publicados' }}</p>
+      {% else %}
+      {% for chave, rotulo, tipo in campos if chave != 'nome' %}
+      <p><small>{{ rotulo }}</small> {{ linha[chave ~ '_label'] or linha[chave] or '—' }}</p>
+      {% endfor %}
+      <span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span>
+      {% endif %}
+    </article>{% endfor %}
+  </div>
+  {% elif linhas %}
   <table class="o-list" aria-label="{{ titulo }}">
     <thead>
       <tr>
         {% for chave, rotulo, tipo in campos %}<th scope="col" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{{ rotulo }}</th>{% endfor %}
-        <th scope="col">Situação</th>
+        {% if secao != "categorias" %}<th scope="col">Situação</th>{% endif %}
       </tr>
     </thead>
     <tbody>
@@ -40,7 +61,7 @@
           {% else %}{% set valor = linha[chave] %}{% endif %}
           <td data-label="{{ rotulo }}" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{% if loop.first %}<a href="{{ href }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
         {% endfor %}
-        <td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>
+        {% if secao != "categorias" %}<td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>{% endif %}
       </tr>
     {% endfor %}
     </tbody>

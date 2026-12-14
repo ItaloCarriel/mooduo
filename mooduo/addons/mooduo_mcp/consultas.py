@@ -1,10 +1,11 @@
 """Explicit MCP views. Module authorization is not permission to browse its ORM."""
 from datetime import date
 from decimal import Decimal
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from psycopg import sql
 
+from ..mooduo_core import segmentos
 from ...orm import Filter
 from ...orm.env import AccessError
 
@@ -59,8 +60,19 @@ TECNICAS = {
     "mooduo_whatsapp_evolution": (("eventos_evolution", "metadados de webhooks Evolution", "evo_webhook_evento", "tipo",
                                   ("tipo", "origem", "recebido_em")),),
 }
+TRANSPORTADORAS = {
+    "mooduo_entrega_99": ("entrega_99", "99"),
+    "mooduo_entrega_correios": ("entrega_correios", "correios"),
+    "mooduo_entrega_uber": ("entrega_uber", "uber"),
+}
+ESTADOS_ENTREGA = {
+    modulo: ((slug, "situacao da transportadora", modulo, None, ("nome", "situacao")),)
+    for modulo, (slug, _) in TRANSPORTADORAS.items()
+}
+
 TECNICAS_POR_SLUG = {v[0]: v for vs in TECNICAS.values() for v in vs}
-TODAS_VISOES = VIEWS | TECNICAS
+TODAS_VISOES = VIEWS | TECNICAS | ESTADOS_ENTREGA
+VISOES_ADMIN = TECNICAS | ESTADOS_ENTREGA
 
 
 def _admin(env):
@@ -83,7 +95,7 @@ def visao_valida(env, v):
 def definidas(env):
     tecnicas = {mod for mod, vistas in TECNICAS.items()
                 if env.conn.execute("SELECT to_regclass(%s) IS NOT NULL", (vistas[0][2],)).fetchone()[0]}
-    return tecnicas | {mod for mod, views in VIEWS.items() if all(visao_valida(env, v) for v in views)}
+    return tecnicas | ESTADOS_ENTREGA.keys() | {mod for mod, views in VIEWS.items() if all(visao_valida(env, v) for v in views)}
 
 
 def liberadas(env, conexao):
@@ -97,9 +109,9 @@ def liberadas(env, conexao):
         return {}
     geradas = K.modulos_consulta_ativos(env)
     aceitos = set(row[0]) & geradas
-    admin = _admin(env) if aceitos & TECNICAS.keys() else False
+    admin = _admin(env) if aceitos & VISOES_ADMIN.keys() else False
     return {name: (op, view) for name, (mod, op, view) in TOOLS.items()
-            if mod in aceitos and (admin if mod in TECNICAS else env.acesso.pode(view[2], "read"))}
+            if mod in aceitos and (admin if mod in VISOES_ADMIN else env.acesso.pode(view[2], "read"))}
 
 
 def schema(nome, op, view):
@@ -150,6 +162,21 @@ def _tecnica(env, conexao, vista, ident, busca, limite):
     return [dict(zip(("id", *fields), map(_normal, row))) for row in rows]
 
 
+def _estado_entrega(env, conexao, modulo, ident):
+    from ..mooduo_entregas.cotacao import instalados, situacao_transportadoras
+
+    if not _admin(env) or not conexao:
+        raise AccessError("Diagnostico tecnico exige uma conexao administrativa.")
+    if modulo not in instalados(env) or "mooduo_entregas" in segmentos.desligados(env.conn, env.company_id):
+        return []
+    _, codigo = TRANSPORTADORAS[modulo]
+    registro_id = uuid5(NAMESPACE_URL, f"mooduo:mcp:{env.company_id}:{modulo}")
+    if ident and ident != registro_id:
+        return []
+    return [{"id": str(registro_id), "nome": item["nome"], "situacao": item["situacao"]}
+            for item in situacao_transportadoras(env, {modulo}) if item["codigo"] == codigo]
+
+
 def chamar(env, op, view, args, conexao=None):
     slug, _, model, search, fields = view
     ident = busca = None
@@ -182,6 +209,9 @@ def chamar(env, op, view, args, conexao=None):
                 raise ValueError("Busca inválida.")
             busca = q.strip()
             domain = Filter.and_(domain, Filter.ilike(search, busca))
+    if model in ESTADOS_ENTREGA:
+        dados = _estado_entrega(env, conexao, model, ident)
+        return {"registros": dados, "quantidade": len(dados)}
     if slug in TECNICAS_POR_SLUG:
         dados = _tecnica(env, conexao, TECNICAS_POR_SLUG[slug], ident, busca, limite)
         return {"registros": dados, "quantidade": len(dados)}

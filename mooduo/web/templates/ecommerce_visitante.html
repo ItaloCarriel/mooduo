@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Compra como visitante · E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce','/site/ecommerce'),('Compra como visitante',None)]) }}</div>
+</div>
+<div class="o-content o-form-view"><div class="o-form-renderer o-form-wide">
+  <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+    <button class="o-btn o-btn-primary" type="submit" form="ec-visitante-form">Salvar</button>
+    <a class="o-btn o-btn-secondary" href="/site/ecommerce">Voltar</a>
+  </div></div>
+  <div class="o-form-sheet">
+    <h1 class="o-title">Compra como visitante</h1>
+    <p>Permita pedidos sem criar conta neste site. O piloto oferece apenas retirada na loja e pagamento a combinar.</p>
+    <p>Entrega e pagamento online continuam disponíveis somente na compra com conta, conforme a configuração da loja.</p>
+    <p>Na confirmação, o visitante recebe um código privado para consultar a situação do pedido durante 90 dias. O sistema não envia esse código por e-mail.</p>
+    <form method="post" id="ec-visitante-form" class="o-group" data-dirty-track>{{ csrf_campo() }}
+      <label><input name="ativo" type="checkbox" value="true"{% if ativo %} checked{% endif %}> Permitir compra como visitante neste site</label>
+    </form>
+  </div>
+</div></div>
+{% endblock %}

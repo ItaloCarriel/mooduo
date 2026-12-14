@@ -603,7 +603,7 @@ def venda_recuperada(env, venda_id) -> bool:
 
 def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None, contingencia: bool = False,
                      venda_offline_em: dt.datetime | None = None, relogio_divergente: str | None = None,
-                     sem_contingencia: bool = False):
+                     sem_contingencia: bool = False, somente_contingencia: bool = False):
     """Emite a NFC-e da venda do PDV e liga o documento à venda. O número reservado é reaproveitado na rejeição.
 
     O ``dhEmi`` é sempre o momento da emissão (no fuso da empresa). ``contingencia=True`` emite direto offline
@@ -645,6 +645,14 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
         contingencia = True
 
     def montar(e):
+        if somente_contingencia:
+            if sem_contingencia or not servico._na_janela(e.company_id):
+                raise ErroFiscal("A janela de contingência encerrou ou não está disponível.")
+            tentativa = e["fiscal.emitido"].search(Filter.and_(
+                Filter.eq("documento", "nfce"), Filter.eq("origem_modelo", origem[0]),
+                Filter.eq("origem_id", origem[1])), limit=1)
+            if tentativa:
+                raise ErroFiscal("Já existe tentativa fiscal para esta venda. Confira a nota antes de tentar novamente.")
         da_venda = _SERIE_DO_PDV["da_venda"]
         serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
@@ -666,7 +674,8 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
                     e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia,
-                    permitir_contingencia=not sem_contingencia),
+                    permitir_contingencia=not sem_contingencia,
+                    **({"somente_contingencia": True} if somente_contingencia else {})),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:

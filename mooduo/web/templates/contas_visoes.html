@@ -2,7 +2,7 @@
 {% block title %}{{ tela.titulo }}{% endblock %}
 {% block content %}
 <style>
-  .o-contas-faixa { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; }
+  .o-contas-faixa { color: inherit; text-decoration: none; display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; }
   .o-contas-barra { height: 10px; border-radius: 5px; background: var(--mooduo-bg); overflow: hidden; }
   .o-contas-barra i { display: block; height: 100%; background: var(--mooduo-primary); border-radius: 5px; }
   .o-contas-faixa.vencido .o-contas-barra i { background: var(--mooduo-danger); }
@@ -57,37 +57,37 @@
   </div>
 {% else %}
   <div class="o-kanban">
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('wallet') }} Total em aberto</span>
+    <a class="o-kanban-record" data-contas-kpi="aberto" href="{{ detalhe_url('aberto') }}"><span class="o-k-title">{{ ui.icon('wallet') }} Total em aberto</span>
       <span class="o-k-price">{{ brl(d.total) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.quantidade }} {{ 'título' if d.quantidade == 1 else 'títulos' }}</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('alert') }} Vencido</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.quantidade }} {{ 'título' if d.quantidade == 1 else 'títulos' }}</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="vencido" href="{{ detalhe_url('vencido') }}"><span class="o-k-title">{{ ui.icon('alert') }} Vencido</span>
       <span class="o-k-price">{{ brl(d.vencido) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.vencido_qtd }} {{ 'título' if d.vencido_qtd == 1 else 'títulos' }}</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('clock') }} Vence hoje</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.vencido_qtd }} {{ 'título' if d.vencido_qtd == 1 else 'títulos' }}</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="vence_hoje" href="{{ detalhe_url('vence_hoje') }}"><span class="o-k-title">{{ ui.icon('clock') }} Vence hoje</span>
       <span class="o-k-price">{{ brl(d.vence_hoje) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.vence_hoje_qtd }} {{ 'título' if d.vence_hoje_qtd == 1 else 'títulos' }}</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('trend') }} Próximos 7 dias</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.vence_hoje_qtd }} {{ 'título' if d.vence_hoje_qtd == 1 else 'títulos' }}</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="proximos_7" href="{{ detalhe_url('proximos_7') }}"><span class="o-k-title">{{ ui.icon('trend') }} Próximos 7 dias</span>
       <span class="o-k-price">{{ brl(d.proximos_7) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.proximos_7_qtd }} {{ 'título' if d.proximos_7_qtd == 1 else 'títulos' }} (com hoje)</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('trend') }} Próximos 30 dias</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.proximos_7_qtd }} {{ 'título' if d.proximos_7_qtd == 1 else 'títulos' }} (com hoje)</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="proximos_30" href="{{ detalhe_url('proximos_30') }}"><span class="o-k-title">{{ ui.icon('trend') }} Próximos 30 dias</span>
       <span class="o-k-price">{{ brl(d.proximos_30) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.proximos_30_qtd }} {{ 'título' if d.proximos_30_qtd == 1 else 'títulos' }} (com hoje)</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('check') }} {{ tela.baixado }}</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.proximos_30_qtd }} {{ 'título' if d.proximos_30_qtd == 1 else 'títulos' }} (com hoje)</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="baixado_mes" href="{{ detalhe_url('baixado_mes') }}"><span class="o-k-title">{{ ui.icon('check') }} {{ tela.baixado }}</span>
       <span class="o-k-price">{{ brl(d.baixado_mes) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">baixas de {{ d.hoje.strftime('%m/%Y') }}</span></div></div>
-    <div class="o-kanban-record"><span class="o-k-title">{{ ui.icon('layers') }} Parciais em aberto</span>
+      <div class="o-k-foot"><span class="o-k-sub">baixas de {{ d.hoje.strftime('%m/%Y') }}</span></div></a>
+    <a class="o-kanban-record" data-contas-kpi="parcial" href="{{ detalhe_url('parcial') }}"><span class="o-k-title">{{ ui.icon('layers') }} Parciais em aberto</span>
       <span class="o-k-price">{{ brl(d.parcial) }}</span>
-      <div class="o-k-foot"><span class="o-k-sub">{{ d.parcial_qtd }} {{ 'título' if d.parcial_qtd == 1 else 'títulos' }} com baixa parcial</span></div></div>
+      <div class="o-k-foot"><span class="o-k-sub">{{ d.parcial_qtd }} {{ 'título' if d.parcial_qtd == 1 else 'títulos' }} com baixa parcial</span></div></a>
   </div>
 
   <h2 class="o-section-title">Vencimento dos títulos em aberto</h2>
   <div class="o-form-sheet" style="margin: 0 var(--o-gutter) 16px">
     {% for faixa in d.faixas %}
-    <div class="o-contas-faixa{% if faixa.rotulo == 'Vencido' %} vencido{% endif %}">
+    <a href="{{ detalhe_url(faixa.recorte) }}" class="o-contas-faixa{% if faixa.rotulo == 'Vencido' %} vencido{% endif %}">
       <span>{{ faixa.rotulo }}</span>
       <span class="o-contas-barra"><i style="width: {{ faixa.pct }}%"></i></span>
       <span><b>{{ brl(faixa.total) }}</b> <small class="o-muted">({{ faixa.quantidade }})</small></span>
-    </div>
+    </a>
     {% endfor %}
   </div>
 
@@ -96,7 +96,7 @@
     {% if d.maiores %}
     <div class="o-contas-maiores">
       {% for item in d.maiores %}
-      <a href="{% if item.parceiro_id %}/clientes/{{ item.parceiro_id }}{% else %}{{ request.url.path }}?f={{ tela.filtro }}&amp;pd=1&amp;view=list{% endif %}">
+      <a href="{{ detalhe_url('parceiro', item.parceiro_id) }}">
         <span>{{ item.nome }} <small class="o-muted">({{ item.quantidade }} {{ 'título' if item.quantidade == 1 else 'títulos' }})</small></span>
         <b>{{ brl(item.total) }}</b>
       </a>

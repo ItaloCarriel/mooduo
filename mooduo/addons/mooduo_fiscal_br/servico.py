@@ -256,7 +256,7 @@ class SefazIndisponivel(ErroTransporte):
 
 
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
-               contingencia: bool = False, permitir_contingencia: bool = True):
+               contingencia: bool = False, permitir_contingencia: bool = True, somente_contingencia: bool = False):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
 
     NFC-e com a SEFAZ fora do ar sai em contingência (tpEmis 9) na hora. ``contingencia=True`` é a venda
@@ -281,6 +281,10 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         extra = {"csc": csc, "id_token": token, "url_qr": url_qr, "url_chave": url_chave}
     repo = RepositorioBanco(env, documento, origem=origem)
     soap = ClienteSoap(ctx.sessao)
+    if somente_contingencia:
+        if nf.modelo != 65 or not permitir_contingencia or not _na_janela(env.company_id):
+            raise ErroFiscal("A janela de contingência encerrou ou não está disponível. Confira o cupom antes de tentar novamente.")
+        return _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
     if nf.modelo == 65 and not permitir_contingencia:
         contingencia = False                      # venda recuperada: nunca tpEmis 9 gerada pelo servidor
         # a janela de 180 s não vale aqui: a normal é tentada e, sem resposta, a venda fica pendente

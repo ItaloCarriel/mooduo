@@ -47,7 +47,7 @@ def _categorias(env, produto, where, param, total, link):
     if ocultos:
         itens.append(_item("Categoria indisponível", ocultos, total))
     return {"titulo": "Principais categorias", "tipo": "barra", "itens": itens,
-            "sub": "Percentual sobre todos os produtos do recorte. Até 8 grupos."}
+            "sub": "Percentual sobre todos os produtos do recorte. Até 8 categorias acessíveis."}
 
 
 def dados(env, model, recorte, link):

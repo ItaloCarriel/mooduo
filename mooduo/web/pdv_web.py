@@ -624,9 +624,10 @@ def cupom(request: Request, venda_id: str):
             from .pdv_nfce_web import dados_fiscais
 
             dados["nfce"] = dados_fiscais(env, venda)
-            from .pdv_nfce_web import escolha_do_caixa
+            from .pdv_nfce_web import contingencia_no_cupom, escolha_do_caixa
 
             dados["nfce_pelo_cupom"] = escolha_do_caixa(env, venda.caixa_id) == "nao"
+            dados["nfce_contingencia_manual"] = dados["nfce"].get("estado") == "nenhuma" and contingencia_no_cupom(env, venda)
         return render(request, "pdv_cupom.html", ctx, v=dados)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))

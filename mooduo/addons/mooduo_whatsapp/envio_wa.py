@@ -41,6 +41,17 @@ def _cfg(env, chave: str, padrao=None):
     return padrao if v in (None, "") else v
 
 
+def telefone_proprio(env) -> str:
+    """Vínculo operacional da empresa ativa; IDs de recebimento nunca são herdados."""
+    if not env.company_id:
+        return ""
+    row = env.conn.execute(
+        """SELECT value #>> '{}' FROM settings_value WHERE company_id=%s
+           AND key='servicos.wa_phone_number_id' AND deleted_at IS NULL""", (env.company_id,),
+    ).fetchone()
+    return (row[0] or "").strip() if row else ""
+
+
 def _token(env) -> str | None:
     """Token de acesso: da tabela própria wa_credencial (cifrado); settings só se a migração 0002 ainda não rodou."""
     from . import credenciais as CR

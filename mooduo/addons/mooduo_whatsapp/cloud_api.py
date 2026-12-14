@@ -143,6 +143,16 @@ def _erro_da_meta(status: int, corpo: bytes) -> WhatsAppErro:
     return WhatsAppErro(msg, permanente=not passageiro, codigo=codigo if isinstance(codigo, int) else sub)
 
 
+
+def simular_envio(phone_number_id: str, corpo: dict) -> dict:
+    """Simulação explícita do adaptador: não abre rede nem recebe token."""
+    if not re.fullmatch(r"[0-9]{1,40}", phone_number_id):
+        raise WhatsAppErro("ID do número inválido para simular.", permanente=True)
+    falso = "teste-" + uuid.uuid4().hex
+    log.info("whatsapp chat simulado: tipo=%s", corpo.get("type"))
+    return {"id": falso, "simulado": True}
+
+
 def chamar(phone_number_id: str, token: str, corpo: dict, *, versao: str | None = None,
            abrir=urllib.request.urlopen) -> dict:
     """Faz a chamada (ou simula, com a trava desligada). Devolve ``{"id": wamid, "simulado": bool}``."""

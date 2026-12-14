@@ -28,6 +28,7 @@
           <group name="ident_b" string="NFC-e">
             <field name="emitir_nfce"/>
             <field name="serie_nfce"/>
+            <field name="nfce_contingencia_manual"/>
           </group>
           <group name="ident_c" string="Computador do caixa">
             <field name="terminal_id" readonly="1"/>

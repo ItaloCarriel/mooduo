@@ -41,6 +41,13 @@ def criar_router(chave: str) -> APIRouter:
             papel, tecnico_id = papel_do_usuario(conn, ctx["user"]["id"], ctx["company_id"], bool(ctx["user"].get("is_admin")))
         with env_of(ctx) as env:
             d = PN.painel(env, periodo=periodo, papel=papel, tecnico_id=tecnico_id)
-        return render(request, "painel_ramo.html", ctx, d=d, app_chave=chave, app_nome=cfg["nome"], rotulos=cfg)
+        def os_url(**kw):
+            return PN.link(chave, de=kw.pop("de", d["de"]), ate=kw.pop("ate", d["ate"]), **kw)
+
+        def ag_url(estado=""):
+            return PN.link(chave, modelo="agenda", de=d["de"], ate=d["agenda_ate"], estado=estado)
+
+        return render(request, "painel_ramo.html", ctx, d=d, app_chave=chave, app_nome=cfg["nome"], rotulos=cfg,
+                      os_url=os_url, ag_url=ag_url)
 
     return router

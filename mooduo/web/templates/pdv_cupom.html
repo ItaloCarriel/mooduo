@@ -19,7 +19,7 @@
   </div>
 </div>
 {% if v.nfce and v.nfce.estado == 'rejeitada' %}
-<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="rejeitada" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="rejeitada" style="margin:8px 16px">{% if v.nfce.contingencia_impressa %}NFC-e rejeitada pela SEFAZ; corrigir e reenviar: {{ v.nfce.motivo }} O DANFE em contingência já foi impresso e a venda continua paga.{% else %}NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.{% endif %}</p>
 {% elif v.nfce and v.nfce.estado == 'pendente_documento' %}
 <p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="pendente_documento" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
 {% elif v.nfce and v.nfce.estado == 'autorizada' %}

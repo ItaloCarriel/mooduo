@@ -11,6 +11,9 @@
    Só quando a soma das parcelas mais o recebido é exatamente o total da fatura (prova da redução).
 3. **Desconto do débito de comissão**: a fatura de comissão descontava o débito do vendedor escrevendo ``pago`` sem
    baixa. Grava a baixa (pagamento = a fatura de comissão), no pago que não tem baixa. O ``pago`` não muda.
+   **Vale só para a fatura de comissão lançada.** A em rascunho não ganha baixa: só é listada em
+   ``descontos_de_comissao_para_conferir``, com a marcação da subida (``marcacao``: ``marcado`` ou ``conferir``, migração
+   0039) quando é anterior à regra nova. A baixa dela nasce no lançamento.
 4. **Parcela aberta em estorno (R1)**: a parcela aberta do documento de estorno e a do lançamento estornado (guia,
    ICMS-ST/IPI, débito de comissão) passam a ``cancelada``. Só a situação da parcela muda; nenhum lançamento.
 5. **Duplicata da Entrada**: liga ``entrada.parcela`` ao ``fin.parcela`` da fatura de fornecedor
@@ -158,8 +161,16 @@ def _crediario_pdv(env, aplicar, motivo, detalhes) -> dict:
     return {"recebimentos_pdv_examinados": len(movs), "crediario_pdv": feitas, "crediario_pdv_ignoradas": ignoradas}
 
 
+def _marcacoes_de_rascunho_antigo(env) -> dict:
+    rows = env.conn.execute(
+        "SELECT movimento_id, linha_id, valor, situacao FROM fin_comissao_rascunho_antigo "
+        "WHERE company_id = %s AND resolvido_em IS NULL", (env.company_id,)).fetchall()
+    return {(str(r[0]), str(r[1])): (_d(r[2]), r[3]) for r in rows}
+
+
 def _descontos_de_comissao(env, aplicar, motivo, detalhes) -> dict:
     feitas, conferir = [], []
+    marcas = _marcacoes_de_rascunho_antigo(env)
     faturas = [m for m in env["fin.movimento"].search(Filter.eq("origem", ORIGEM_COMISSAO), order="data, nome", limit=100000)
                if m.estado in ("rascunho", "lancado") and not m.estornado and not m.estorno_de]
     for fc in faturas:
@@ -178,9 +189,14 @@ def _descontos_de_comissao(env, aplicar, motivo, detalhes) -> dict:
             debito = env["fin.movimento"].browse([p.movimento_id])
             if fc.estado == "rascunho":
                 # G2: rascunho não sustenta baixa; o pago já descontado por rascunho antigo fica para conferência
+                marca = marcas.get((str(fc.id), str(ln.id)))
                 conferir.append({"fatura_comissao": fc.nome or str(fc.id), "fatura_comissao_id": str(fc.id),
                                  "debito": debito.nome, "parcela_id": str(p.id), "valor": str(uso),
-                                 "motivo": "fatura de comissão em rascunho com o débito já descontado no pago"})
+                                 "marcacao": marca[1] if marca else None,
+                                 "valor_marcado": str(marca[0]) if marca else None,
+                                 "motivo": ("rascunho anterior à regra nova, marcado na subida: o lançamento grava só a "
+                                            "baixa e o cancelamento devolve o pago" if marca and marca[1] == "marcado"
+                                            else "fatura de comissão em rascunho com o débito já descontado no pago")})
                 continue
             _criar_baixa(env, aplicar, p, fc.id, _linha_da_parcela(env, debito, p), uso, motivo, detalhes,
                          "desconto_de_comissao")

@@ -23,6 +23,9 @@ from .transmitter import _chamar, _q
 
 NS = builder.NS
 EVENTO_REGISTRADO = {135, 136, 155}      # registrado / registrado sem vinculação / cancelamento fora do prazo
+# Cancelamento: só 135 e 155 (fora do prazo). O 136 ("registrado, mas não vinculado") não conta como cancelamento:
+# sobe como rejeição e a nota continua autorizada até nova tentativa ou consulta (spec do Fiscal §8, [NC]).
+CANCELAMENTO_REGISTRADO = {135, 155}
 INUT_HOMOLOGADA = {102}
 
 
@@ -136,7 +139,17 @@ def _enviar_evento(soap, doc, uf, ambiente, env, ev, id_evento, assinador, papel
     motivo = _q(alvo, "xMotivo") or ""
     if cstat not in seq_aceitos:
         raise ErroRejeicao(cstat, motivo, etree.tostring(r.corpo, encoding="unicode"))
-    return cstat, motivo, _q(alvo, "nProt") or "", etree.tostring(env)
+    return cstat, motivo, _q(alvo, "nProt") or "", (montar_proc_evento(ev, ret[0]) if ret else etree.tostring(env))
+
+
+def montar_proc_evento(ev, ret) -> bytes:
+    """``procEventoNFe`` (evento assinado + ``retEvento``), o que vale como prova do evento: guarda o ``dhRegEvento``."""
+    import copy
+
+    proc = etree.Element(f"{{{NS}}}procEventoNFe", nsmap={None: NS}, versao="1.00")
+    proc.append(copy.deepcopy(ev))
+    proc.append(copy.deepcopy(ret))
+    return etree.tostring(proc)
 
 
 def cancelar(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, cnpj, chave, protocolo, justificativa,
@@ -146,7 +159,7 @@ def cancelar(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, cnpj, chave,
         raise ErroConfiguracao("cancelamento é irreversível: passe confirmado=True após a decisão do responsável.")
     env, ev, ident = montar_cancelamento(ambiente, cnpj, chave, protocolo, justificativa)
     return _enviar_evento(soap, _doc(modelo), uf, ambiente, env, ev, ident, assinador, "evento_cancelamento", em=em,
-                          autorizador=autorizador, chave=chave, seq_aceitos=EVENTO_REGISTRADO)
+                          autorizador=autorizador, chave=chave, seq_aceitos=CANCELAMENTO_REGISTRADO)
 
 
 def carta_correcao(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, cnpj, chave, correcao, seq=1, em=None,

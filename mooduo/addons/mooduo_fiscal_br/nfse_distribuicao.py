@@ -22,8 +22,9 @@ from lxml import etree
 
 from ...config import MENSAGEM_TRAVA_FISCAL, ambiente_fiscal_travado
 from ...orm import Filter
+from . import cancelamento
 from . import servico as fiscal
-from .repositorio import RepositorioBanco
+from .repositorio import InstanteSemFuso, RepositorioBanco, XmlIlegivel, instante_cancelamento
 
 log = logging.getLogger("mooduo.fiscal")
 
@@ -146,14 +147,25 @@ def _importar_nfse(env, repo, resumo: Resumo, item: dict, xml: bytes, cnpj_empre
 
 def _aplicar_evento(env, repo, resumo: Resumo, item: dict, xml: bytes) -> None:
     chave = item.get("ChaveAcesso") or ""
-    rec = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", DOC), Filter.eq("chave", chave)), limit=1)
+    if not chave:
+        resumo.ignorados += 1
+        return
+    # a nota trazida do ADN tem a chave de acesso em ``chave``; a emitida pelo Mooduo, em ``chave_acesso``
+    rec = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", DOC), Filter.or_(
+        Filter.eq("chave", chave), Filter.eq("chave_acesso", chave))), limit=1)
     if not rec:
         resumo.ignorados += 1
         return
     tipo = item.get("TipoEvento") or ""
     repo.registrar_evento(chave, tipo or "evento", motivo=f"NSU {item.get('NSU')}", xml=xml)
     if tipo == "CANCELAMENTO" and rec.situacao != "cancelada":
-        rec.write({"situacao": "cancelada", "motivo": "Cancelada (evento recebido do ADN)"})
+        try:
+            instante = instante_cancelamento(DOC, xml)
+            datas = cancelamento.campos(rec, instante, "retorno" if instante else "estimada")
+        except (InstanteSemFuso, XmlIlegivel, cancelamento.AntesDaEmissao) as exc:
+            log.warning("ADN: evento de cancelamento de %s sem data válida (%s); data estimada pelo registro", chave, exc)
+            datas = cancelamento.campos(rec, None, "estimada")
+        rec.write({"situacao": "cancelada", "motivo": "Cancelada (evento recebido do ADN)", **datas})
         resumo.canceladas += 1
 
 

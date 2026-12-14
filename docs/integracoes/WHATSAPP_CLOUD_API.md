@@ -96,18 +96,28 @@ não fica mais em `settings_value`:
 * **`wa_credencial`** (uma linha por empresa): `company_id NOT NULL`, `phone_number_id`, `waba_id` (cópias, não são
   segredos), `token_enc` (token cifrado), `kid`, `criado_em`, `atualizado_em`. RLS `FORCE` só pela empresa.
 * **`wa_credencial_arquivo`**: guarda, cifrada, a chave antiga da Evolution (`servicos.wa_chave`). Nada é apagado.
-* **Cifra**: a mesma do `mooduo_email/cripto.py` (Fernet, chave derivada de `MOODUO_SECRET_KEY`). Nenhuma cifra nova.
-  `kid` = `mooduo-email-smtp:sha256(MOODUO_SECRET_KEY)`. Se a chave do servidor mudar, o token precisa ser digitado de novo.
+* **Cifra**: o mecanismo do `mooduo_email/cripto.py` (Fernet, chave derivada de `MOODUO_SECRET_KEY`), com **rótulo
+  próprio do WhatsApp** na derivação (`mooduo-whatsapp-credencial`; o SMTP continua com `mooduo-email-smtp`). Nenhuma
+  cifra nova: o `cripto.py` só ganhou o parâmetro opcional `rotulo`, com o do SMTP como padrão.
+  `kid` = `mooduo-whatsapp-credencial:sha256(MOODUO_SECRET_KEY)`. Valores cifrados pela versão 0.1 (rótulo do SMTP)
+  continuam legíveis: a leitura tenta o rótulo novo, cai no antigo e regrava com o novo; o agendador também regrava o que
+  sobrar. Se a chave do servidor mudar, o token precisa ser digitado de novo.
 * **Fora da sincronização**: a sincronização só publica pelo ORM, para modelos com `_sync_publish`. Essas tabelas não têm
   modelo publicado (o manifesto declara `sync.publish: []`). Teste: `test_tabelas_novas_ficam_fora_da_sincronizacao`.
-* **Tela** (Configurações › WhatsApp): continua com o campo `servicos.wa_token`. `mooduo_whatsapp/credenciais.py`
-  embrulha `set_values` e `get_values_info` do `mooduo_settings` (sem mexer no `app.py` nem no template): gravar vai,
-  cifrado, para `wa_credencial`; ler devolve só o marcador "definido" ou nada. Em branco mantém; "Limpar" apaga o token
-  da `wa_credencial`.
+* **Tela** (Configurações › WhatsApp): continua com o campo `servicos.wa_token`. O `mooduo_settings` tem um ponto de
+  extensão para segredos guardados fora de `settings_value`: `registrar_guarda_segredo(chave, gravar=..., definido=...)`.
+  O `mooduo_whatsapp` registra `servicos.wa_token` e `servicos.wa_chave` ao carregar (`__init__.py`). `set_values`
+  entrega o valor ao guarda (cifrado em `wa_credencial`/`wa_credencial_arquivo`) e `get_values_info` devolve só o
+  marcador "definido" ou nada. Sem troca de função em tempo de execução, sem mexer no `app.py` nem no template. Em branco
+  mantém; "Limpar" apaga o token da `wa_credencial` (o arquivo da Evolution fica). Se a tabela do módulo ainda não
+  existir, o guarda recusa e o valor segue o caminho normal (a sincronização continua pulando essas chaves).
 * **Valores antigos**: `migrar_segredos_antigos` copia, cifrado, `servicos.wa_token` para `wa_credencial` e
   `servicos.wa_chave` para `wa_credencial_arquivo`, e só depois esvazia o valor em `settings_value` (`value = NULL`; a
-  linha fica). Roda na primeira volta do agendador (`tick_envio`, uma vez por processo, de novo na volta
-  seguinte se falhar) e também quando a tela de Configurações lê essas chaves (idempotente). O SQL não cifra com Fernet, por isso
+  linha fica). O repositório não tem gancho Python pós-migração, então roda na **primeira volta do agendador**
+  (`tick_envio` → `mooduo_service.envio.migrar_segredos_whatsapp`, uma vez por processo; de novo na volta seguinte se
+  falhar), sem depender de alguém abrir a tela. Idempotente: um token já guardado não é sobrescrito e o arquivo da
+  Evolution guarda o primeiro valor. Gravar pela tela também move antes o que houver de antigo daquela empresa (a leitura
+  da tela não migra nada). O SQL não cifra com Fernet, por isso
   a migração 0002 só cria as tabelas.
 * **Sincronização**: `mooduo_sync/models.py` não publica nenhuma configuração `type: secret` de qualquer settings.yaml
   (entre elas `servicos.wa_token`, `servicos.wa_chave` e o CSC da NFC-e). As demais configurações seguem iguais. Eventos antigos já gravados na

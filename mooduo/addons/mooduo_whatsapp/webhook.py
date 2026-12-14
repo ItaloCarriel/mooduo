@@ -25,10 +25,7 @@ from mooduo import clock
 from mooduo.uuid7 import uuid7
 
 from .cloud_api import normalizar_numero
-from .credenciais import instalar_ganchos
 from .envio_wa import modulo_instalado
-
-instalar_ganchos()  # tela de Configurações grava/lê o token em wa_credencial
 
 log = logging.getLogger("mooduo.whatsapp.webhook")
 

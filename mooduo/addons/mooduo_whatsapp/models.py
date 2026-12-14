@@ -64,7 +64,3 @@ class EventoEntrada(Model):
     processado_em = fields.Datetime("Processado em")
     resultado = fields.Char("Resultado")
 
-
-from .credenciais import instalar_ganchos  # noqa: E402
-
-instalar_ganchos()

@@ -13,4 +13,7 @@ App Secret e token de verificação do webhook são do app da Mooduo (um só): `
 e o token de acesso (Configurações › WhatsApp).
 """
 
-from . import models  # noqa: F401
+from . import credenciais, models  # noqa: F401
+
+# Tela de Configurações: token e chave antiga da Evolution vão para as tabelas daqui (ponto de extensão do mooduo_settings).
+credenciais.registrar()

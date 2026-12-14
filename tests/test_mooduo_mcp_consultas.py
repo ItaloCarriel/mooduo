@@ -16,6 +16,11 @@ from mooduo.web import mcp_oauth as O, mcp_web as M
 from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
 
 
+
+def _recusado(resposta):
+    """Ferramenta desconhecida é erro JSON-RPC; argumento ou regra recusada é result.isError (Integrações I3)."""
+    return "error" in resposta or resposta.get("result", {}).get("isError") is True
+
 def test_modulos_com_campos_revisados(make_env, monkeypatch):
     monkeypatch.setattr(segmentos, "_perfil_cache", [])
     with make_env("A") as env:
@@ -43,7 +48,7 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
             ON CONFLICT (company_id,module) DO UPDATE SET ativo=true""",(empresa,C.MODULO))
         antiga = C.emitir(a, "Chave anterior", uid, 7)
     try:
-        with TestClient(W.app, follow_redirects=False) as client:
+        with TestClient(W.app, base_url=O.ISSUER, follow_redirects=False) as client:
             client.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             client.post("/empresa", data={"company_id": str(empresa)})
             url = M.BASE + "/servidor"
@@ -83,7 +88,7 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
                 if total:
                     assert set(data["registros"][0]) == {"id","nome","ativo"}
             for chave,args in [(antiga,{"id":str(pid)}), (token,{"id":str(pid),"campos":["email"]})]:
-                assert "error" in _rpc(client,chave,"tools/call",{"name":"ler_clientes","arguments":args})
+                assert _recusado(_rpc(client,chave,"tools/call",{"name":"ler_clientes","arguments":args}))
 
         with TestClient(W.app, base_url=O.ISSUER, follow_redirects=False) as oauth:
             oauth.post("/login", data={"login":"admin","senha":ADMIN_PASSWORD})

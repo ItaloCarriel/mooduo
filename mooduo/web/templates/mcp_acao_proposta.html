@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Revisar proposta da IA{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Revisar proposta',None)]) }}
+  {% if dados.estado == 'pendente' and not dados.expirada and pode_decidir %}
+  <div class="o-form-buttons">
+    <button type="submit" form="mcp-acao" name="decisao" value="aprovar" class="o-btn o-btn-primary">Aprovar e executar</button>
+    <button type="submit" form="mcp-acao" name="decisao" value="rejeitar" class="o-btn o-btn-secondary">Rejeitar</button>
+  </div>
+  {% endif %}
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-acao" class="o-form-sheet" method="post" action="/integracoes/mcp/acoes/{{ dados.id }}">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-title"><h1>{{ dados.acao }}</h1></div>
+    <p>{{ active_company }} · conexão {{ dados.conexao }} · {{ 'expirada' if dados.expirada and dados.estado == 'pendente' else dados.estado }}</p>
+    {% if erro_mcp %}<div class="o-alert o-alert-danger">{{ erro_mcp }}</div>{% endif %}
+    {% if not pode_decidir and dados.estado == 'pendente' %}
+    <p class="o-muted">Quem responde pela conexão não aprova a própria proposta.</p>
+    {% endif %}
+    <div class="o-group">
+      <div class="o-field"><span class="o-label">Registro</span><div class="o-field-widget">{{ dados.modelo }} {{ dados.previa.get('numero') or dados.registro_id or '' }}</div></div>
+      {% if dados.previa.get('estado_atual') %}<div class="o-field"><span class="o-label">Situação atual</span><div class="o-field-widget">{{ dados.previa.estado_atual }}</div></div>{% endif %}
+      {% if dados.argumentos.get('justificativa') %}<div class="o-field"><span class="o-label">Justificativa da IA</span><div class="o-field-widget">{{ dados.argumentos.justificativa }}</div></div>{% endif %}
+      {% if dados.previa.get('quantidade') %}<div class="o-field"><span class="o-label">Registros a criar</span><div class="o-field-widget">{{ dados.previa.quantidade }}</div></div>{% endif %}
+      {% set d = dados.previa.get('diagnostico') or {} %}
+      {% if d %}
+      <div class="o-field"><span class="o-label">Faturas</span><div class="o-field-widget">{{ d.faturas|join(', ') or '—' }}</div></div>
+      <div class="o-field"><span class="o-label">Carrinhos</span><div class="o-field-widget">{{ d.carrinhos|join(', ') or '—' }}</div></div>
+      {% endif %}
+    </div>
+    <p>A aprovação roda pelo serviço do ERP, sem emitir nem cancelar documento fiscal.</p>
+  </form>
+</div></div>
+{% endblock %}

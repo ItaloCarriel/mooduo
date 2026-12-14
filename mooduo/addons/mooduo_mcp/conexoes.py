@@ -34,17 +34,31 @@ def membros(env):
         (env.company_id,)).fetchall()
 
 
-def emitir(env, nome, user_id, dias, operacoes=None, modulos_leitura=(), modulos_escrita=()):
+PERFIS = ("legado", "leitura", "operacional", "amplo")
+
+
+def emitir(env, nome, user_id, dias, operacoes=None, modulos_leitura=(), modulos_escrita=(), *,
+           perfil="legado", nivel_max="A", substitui=None):
+    """Emite a chave (mostrada uma vez; só o digest fica). O responsável é um humano ativo da empresa; quem emite
+    fica registrado em emitida_por. Perfil diferente de 'legado' liga a camada genérica controlada."""
     nome = " ".join(nome.split())
     if not 2 <= len(nome) <= 80 or dias not in {7, 30, 90}:
         raise ConexaoErro("Informe um nome de 2 a 80 caracteres e uma validade permitida.")
+    if perfil not in PERFIS or nivel_max not in ("A", "B"):
+        raise ConexaoErro("Perfil ou nível inválido.")
+    if perfil in ("legado", "leitura") and set(modulos_escrita) - {"mooduo_core"}:
+        raise ConexaoErro("Perfil de leitura não escreve.")
+    if perfil == "leitura":
+        modulos_escrita = ()
     if not habilitado(env) or not any(uid == user_id for uid, _ in membros(env)):
         raise ConexaoErro("Selecione um usuário ativo desta empresa.")
     segredo = f"mooduo_mcp.{UUID(str(env.company_id)).hex}.{secrets.token_hex(32)}"
     env.conn.execute("""INSERT INTO mcp_conexao
-      (id, company_id, user_id, nome, segredo_digest, escopo, expira_em, operacoes, modulos_leitura, modulos_escrita)
-      VALUES (%s,%s,%s,%s,%s,'produtos.ler',now()+%s*interval '1 day',%s,%s,%s)""",
-      (uuid4(),env.company_id,user_id,nome,_digest(segredo),dias,operacoes or ["search"],list(modulos_leitura),list(modulos_escrita)))
+      (id, company_id, user_id, nome, segredo_digest, escopo, expira_em, operacoes, modulos_leitura, modulos_escrita,
+       perfil, nivel_max, emitida_por, substitui_id)
+      VALUES (%s,%s,%s,%s,%s,'produtos.ler',now()+%s*interval '1 day',%s,%s,%s,%s,%s,%s,%s)""",
+      (uuid4(),env.company_id,user_id,nome,_digest(segredo),dias,operacoes or ["search"],list(modulos_leitura),
+       list(modulos_escrita),perfil,nivel_max,env.user_id,substitui))
     return segredo
 
 
@@ -87,24 +101,54 @@ def empresa_do_token(token):
     return UUID(hex=m[1]) if m else None
 
 
-def autenticar(env, token):
+def autenticar(env, token, recurso=None):
+    """Digest + conexão viva + responsável ativo na empresa. Token OAuth também confere o recurso (audiência,
+    RFC 8707) gravado na concessão contra o recurso deste servidor (Integrações I6)."""
     if empresa_do_token(token) != env.company_id or not habilitado(env):
+        return None
+    oauth = token.startswith("mooduo_oauth.")
+    if oauth and not recurso:
         return None
     return env.conn.execute("""SELECT k.id,k.user_id,k.escopo FROM mcp_conexao k
         JOIN core_user u ON u.id=k.user_id AND u.ativo
         JOIN core_company c ON c.id=k.company_id AND c.ativo
         JOIN core_user_company uc ON uc.user_id=u.id AND uc.company_id=c.id
         WHERE k.company_id=%s AND k.segredo_digest=%s AND k.revogado_em IS NULL AND k.expira_em>now()
-        FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token))).fetchone()
+          AND (NOT %s OR EXISTS (SELECT 1 FROM mcp_oauth_renovacao r
+                                  WHERE r.conexao_id=k.id AND r.company_id=k.company_id AND r.recurso=%s))
+        FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token),oauth,recurso)).fetchone()
 
 
-def registrar_uso(env, conexao, metodo, resultado):
-    """No audit body, arbitrary request string, IP or secret is retained."""
+_DETALHES = ("ferramenta", "modelo", "operacao", "nivel", "escrita", "simulado", "registro_ids", "campos",
+             "codigo_erro", "duracao_ms", "bytes_resposta", "hash_args", "cliente", "ip_prefixo", "proposta_id")
+
+
+def ip_prefixo(ip):
+    """Só o prefixo (/24 no IPv4, /48 no IPv6): basta para investigar abuso sem guardar o IP inteiro."""
+    import ipaddress
+
+    try:
+        end = ipaddress.ip_address(str(ip))
+    except ValueError:
+        return None
+    return str(ipaddress.ip_network(f"{end}/{24 if end.version == 4 else 48}", strict=False))
+
+
+def registrar_uso(env, conexao, metodo, resultado, detalhe=None):
+    """Nunca guarda corpo, valor de campo, chave ou IP inteiro: só nomes, ids, códigos e o HMAC dos argumentos."""
     metodo = metodo if metodo in ("initialize","ping","tools/list","tools/call") else "outro"
+    d = {k: v for k, v in (detalhe or {}).items() if k in _DETALHES and v is not None}
+    if "registro_ids" in d:
+        d["registro_ids"] = [str(x) for x in list(d["registro_ids"])[:100]]
+    if "campos" in d:
+        d["campos"] = [str(x)[:64] for x in list(d["campos"])[:200]]
+    if "ferramenta" in d:
+        d["ferramenta"] = str(d["ferramenta"])[:120]
     total = env.conn.execute("""UPDATE mcp_conexao SET ultimo_uso=now(),usos=usos+1
        WHERE company_id=%s AND id=%s RETURNING usos""", (env.company_id,conexao)).fetchone()[0]
-    env.conn.execute("""INSERT INTO mcp_requisicao(company_id,conexao_id,metodo,resultado)
-       VALUES (%s,%s,%s,%s)""", (env.company_id,conexao,metodo,resultado))
+    cols = ["company_id","conexao_id","metodo","resultado",*d]
+    env.conn.execute(f"INSERT INTO mcp_requisicao({','.join(cols)}) VALUES ({','.join(['%s']*len(cols))})",
+                     (env.company_id,conexao,metodo,resultado,*d.values()))
     if (total % 100) == 1:
         env.conn.execute("""DELETE FROM mcp_requisicao
           WHERE company_id=%s AND criado_em<now()-interval '30 days'""",(env.company_id,))

@@ -22,7 +22,8 @@ from ..addons.mooduo_mcp import propostas_lote as P
 from ..addons.mooduo_mcp import consultas as Q
 from ..config import settings
 
-ISSUER = "https://app.mooduo.com.br"
+# Emissor e recurso configuráveis (staging, outro domínio): PRM, iss, WWW-Authenticate e checagem de Host usam este.
+ISSUER = (os.getenv("MOODUO_MCP_ISSUER") or "https://app.mooduo.com.br").strip().rstrip("/")
 ESCOPO = "produtos.ler"
 ESCOPO_MODULOS = "modulos.ler"
 ESCOPOS_ADICIONAIS = frozenset(P.ESCOPO_OP.values())

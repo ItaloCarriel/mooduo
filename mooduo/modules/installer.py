@@ -61,6 +61,9 @@ def import_models(names: list[str]) -> None:
 def _instalar_um(conn: psycopg.Connection, m: Manifest) -> str:
     """Roda as migrações que faltam e marca o módulo como instalado. Devolve o estado em que estava."""
     name = m.name
+    if _cloud_only_fora(m):
+        raise PerfilError(f"{name} roda só na central em nuvem (runtime cloud_only); este nó é "
+                          f"{papel_instalacao()!r}.")
     with conn.transaction():
         row = conn.execute("SELECT version, state FROM mooduo_module_state WHERE name=%s", (name,)).fetchone()
         antes = "to install" if row is None or row[1] != "installed" else ("to upgrade" if row[0] != m.version else "installed")
@@ -82,6 +85,33 @@ def _instalar_um(conn: psycopg.Connection, m: Manifest) -> str:
         if antes != "installed":
             log.info("módulo %s: %s → installed", name, antes)
     return antes
+
+
+# ------------------------------------------------------------------ papel da instalação (cloud_only mínimo, D17)
+# Enquanto o papel formal (central, loja, caixa) não existe no plano de nuvem (AM-9/AM-12), a central é o nó que não
+# repassa para outra nuvem: MOODUO_PAPEL_INSTALACAO explícito ou, sem ele, relay desligado (intervalo 0).
+# A aplicação vale só para os módulos abaixo; a aplicação geral do runtime fica para o plano de nuvem.
+CLOUD_ONLY_APLICADO = frozenset({"mooduo_mcp"})
+PAPEIS = ("central", "loja", "caixa")
+
+
+def papel_instalacao() -> str:
+    papel = os.environ.get("MOODUO_PAPEL_INSTALACAO", "").strip().lower()
+    if papel in PAPEIS:
+        return papel
+    try:
+        relay = int(os.environ.get("MOODUO_RELAY_INTERVAL_SECONDS", "0") or 0)
+    except ValueError:
+        relay = 0
+    return "loja" if relay > 0 else "central"
+
+
+def e_central() -> bool:
+    return papel_instalacao() == "central"
+
+
+def _cloud_only_fora(m: Manifest) -> bool:
+    return m.runtime == "cloud_only" and m.name in CLOUD_ONLY_APLICADO and not e_central()
 
 
 def instalados(conn: psycopg.Connection) -> set[str]:
@@ -131,6 +161,9 @@ def a_instalar(conn: psycopg.Connection, addons_path: Path, name: str) -> list[s
         raise ValueError("Este módulo ainda não pode ser instalado.")
     ja = instalados(conn)
     novos = [n for n in resolve_order(manifests, [name]) if n not in ja]
+    fora_central = [manifests[n].display_name or n for n in novos if _cloud_only_fora(manifests[n])]
+    if fora_central:
+        raise ValueError("Não dá para instalar: " + ", ".join(fora_central) + " roda só na central em nuvem.")
     nome_perfil = perfil_gravado(conn)
     if nome_perfil:
         fora = [manifests[n].display_name or n for n in novos if n in _perfil(nome_perfil)["proibidos"]]
@@ -249,6 +282,10 @@ def install_all(conn: psycopg.Connection, addons_path: Path) -> list[str]:
         for extra in auto_install_candidates(manifests, set(order)):
             order = resolve_order(manifests, order + [extra])
     installed: set[str] = set()
+    pulados = [n for n in order if _cloud_only_fora(manifests[n])]
+    if pulados:
+        log.warning("cloud_only fora da central (%s): não instalado(s): %s", papel_instalacao(), ", ".join(pulados))
+        order = [n for n in order if n not in pulados]
     for name in order:
         m = manifests[name]
         if not m.installable:

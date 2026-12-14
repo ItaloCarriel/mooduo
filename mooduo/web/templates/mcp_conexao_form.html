@@ -73,6 +73,27 @@
       </div>
       <p class="o-muted">Marque também a leitura do módulo Núcleo. Nenhuma alteração é gravada sem aprovação no ERP.</p>
       {% endif %}
+    {% if genericos %}
+    <div class="o-group">
+      <h2>Camada controlada</h2>
+      <div class="o-field"><label for="mcp-perfil">Perfil</label><div class="o-field-widget"><select id="mcp-perfil" name="perfil">
+        <option value="legado" selected>Só as ferramentas acima</option>
+        <option value="leitura">Leitura dos módulos marcados</option>
+        <option value="operacional">Operacional: leitura e escrita por contrato</option>
+        <option value="amplo">Amplo: operacional + ações de negócio</option>
+      </select></div></div>
+      <div class="o-field"><label for="mcp-nivel">Propostas para aprovação</label><div class="o-field-widget"><select id="mcp-nivel" name="nivel_max">
+        <option value="A" selected>Não (só o que a IA pode fazer sozinha)</option><option value="B">Sim (nível B, um humano aprova)</option>
+      </select></div></div>
+      {% for codigo in genericos[0] %}
+      <div class="o-field"><label for="mcp-g-{{ codigo }}">{{ codigo }}</label><div class="o-field-widget">
+        <input id="mcp-g-{{ codigo }}" type="checkbox" name="genericos" value="{{ codigo }}"> ler
+        {% if codigo in genericos[1] %}<input id="mcp-e-{{ codigo }}" type="checkbox" name="escrita_generica" value="{{ codigo }}"> escrever{% endif %}
+      </div></div>
+      {% endfor %}
+      <p class="o-muted">Fiscal, DF-e, configurações, segredos e caixa nunca aparecem. Excluir não existe: cadastro é arquivado.</p>
+    </div>
+    {% endif %}
 
   </form>
   {% endif %}

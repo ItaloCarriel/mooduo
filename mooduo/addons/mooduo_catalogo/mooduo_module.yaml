@@ -67,3 +67,9 @@ sync:
     catalogo.linha: cloud_wins_audited
     catalogo.sublinha: cloud_wins_audited
     catalogo.tipo_produto: cloud_wins_audited
+# Contrato de escrita do MCP (camada controlada, P0). Preço continua pela proposta de produto (catalogo.py do MCP).
+mcp:
+  contrato:
+    core.produto:
+      operacoes: [criar, alterar, arquivar]
+      campos: [sku, nome, gtin, uom]

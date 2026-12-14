@@ -8,6 +8,7 @@ from mooduo.addons.mooduo_mcp import conexoes as C
 from mooduo.orm.acesso import Acesso
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
+from mooduo.web import mcp_oauth as O
 
 
 def _rpc(cliente, token, metodo, params=None, ident=1, **heads):
@@ -56,7 +57,7 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
         b_id = b["core.produto"].create({"nome":nome+" privado","sku":uuid4().hex}).id
         bcid = b.company_id
     try:
-        with TestClient(W.app) as cliente:
+        with TestClient(W.app, base_url=O.ISSUER) as cliente:   # Host conferido para todo token (I2)
             assert cliente.post("/mcp",json={}).status_code == 401
             assert _rpc(cliente,token,"ping",Origin="https://teste.example").status_code == 403
             for versao in ("2025-03-26","2025-06-18","2025-11-25"):
@@ -69,8 +70,9 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             conteudo = _rpc(cliente,token,"tools/call",args).json()["result"]["content"][0]["text"]
             assert "visível" in conteudo and "privado" not in conteudo
             assert _rpc(cliente,token,"tools/call",{"name":"executar"}).json()["error"]["code"] == -32602
+            # argumento inválido de ferramenta conhecida volta como isError (I3), não como -32602
             assert _rpc(cliente,token,"tools/call",{"name":"buscar_produtos",
-                        "arguments":{"busca":nome,"company_id":str(bcid)}}).json()["error"]["code"] == -32602
+                        "arguments":{"busca":nome,"company_id":str(bcid)}}).json()["result"]["isError"] is True
             assert _rpc(cliente,token,"ping",**{"MCP-Protocol-Version":"2099-01-01"}).status_code == 400
             assert cliente.get("/mcp").status_code == 405
             painel = TestClient(W.app)

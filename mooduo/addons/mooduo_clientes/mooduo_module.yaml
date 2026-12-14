@@ -53,3 +53,9 @@ sync:
     clientes.grupo: cloud_wins_audited
     clientes.classe: cloud_wins_audited
     clientes.avulso: cloud_wins_audited
+# Contrato de escrita do MCP (camada controlada, P0). Revisado em PR; o que não está aqui é só leitura.
+mcp:
+  contrato:
+    core.parceiro:
+      operacoes: [criar, alterar, arquivar]
+      campos: [nome, cpf_cnpj, email, telefone, municipio_ibge]

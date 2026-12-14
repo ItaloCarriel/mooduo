@@ -65,3 +65,21 @@ sync:
     - fin.parcela_boleto.alterado@v1
     - fin.parcela_baixa.criado@v1
     - fin.parcela_baixa.alterado@v1
+# Contrato de escrita do MCP (camada controlada, P0). Situação, número, total e contas são do serviço;
+# confirmar e cancelar são ações (mooduo_mcp/acoes.py), nunca escrita de "estado".
+mcp:
+  contrato:
+    venda.pedido:
+      operacoes: [criar, alterar]
+      campos: [parceiro_id, data, ref, vendedor_id, forma_pagamento_id, condicao_id, desconto_percentual, observacao, etiqueta_ids]
+      linhas: {item_ids: venda.item}
+    venda.item:
+      grade: true
+      campos: [produto_id, descricao, quantidade, preco_unitario, desconto, sequencia]
+    compra.pedido:
+      operacoes: [criar, alterar]
+      campos: [parceiro_id, data, ref, comprador_id, forma_pagamento_id, condicao_id, desconto_percentual, observacao, etiqueta_ids]
+      linhas: {item_ids: compra.item}
+    compra.item:
+      grade: true
+      campos: [produto_id, descricao, quantidade, preco_unitario, desconto, sequencia]

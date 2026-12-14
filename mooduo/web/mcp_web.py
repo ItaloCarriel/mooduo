@@ -5,7 +5,7 @@ import json
 from collections import deque
 from hmac import compare_digest
 from threading import Lock
-from time import monotonic
+from time import monotonic, perf_counter
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -17,8 +17,10 @@ from starlette.concurrency import run_in_threadpool
 from .. import db
 from ..addons.mooduo_core import segmentos
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
+from ..addons.mooduo_mcp import nucleo as N
 from ..addons.mooduo_mcp import propostas_lote as P
 from ..config import settings
+from ..modules import installer as INST
 from ..modules.manifest import load_manifests
 from ..orm import Filter
 from ..orm.env import AccessError, Environment
@@ -45,19 +47,21 @@ FERRAMENTA = {
 }
 HEADERS = {"Cache-Control":"no-store", "X-Content-Type-Options":"nosniff"}
 _LOCK = Lock()
-_JANELAS = {}
+_JANELAS: dict = {}
+MAX_JANELAS = 4096
 
 
 def _permitir(chave, limite):
+    """Janela deslizante de 60 s por chave. Cheio (4096 chaves), descarta a chave usada há mais tempo (LRU) em vez
+    de devolver 429 para todo mundo (Integrações I5; antes: mcp_web.py:58-59)."""
     agora = monotonic()
     with _LOCK:
-        if len(_JANELAS) >= 4096:
-            for antiga, q in tuple(_JANELAS.items()):
-                if not q or q[-1] <= agora - 60:
-                    _JANELAS.pop(antiga,None)
-        if chave not in _JANELAS and len(_JANELAS) >= 4096:
-            return False
-        q = _JANELAS.setdefault(chave,deque())
+        q = _JANELAS.pop(chave, None)       # reinserir no fim = mais recente (dict mantém a ordem)
+        while len(_JANELAS) >= MAX_JANELAS:
+            _JANELAS.pop(next(iter(_JANELAS)))
+        if q is None:
+            q = deque()
+        _JANELAS[chave] = q
         while q and q[0] <= agora - 60:
             q.popleft()
         if len(q) >= limite:
@@ -133,6 +137,9 @@ def _restringir_catalogo(env, conexao, ferramentas):
 def _catalogo(env, escopo, conexao=None):
     ops = K.permitidas(env,conexao)
     consulta = [Q.schema(nome, op, vista) for nome, (op, vista) in Q.liberadas(env, conexao).items()]
+    vistos = {t["name"] for t in consulta}
+    consulta += [t for t in N.ferramentas(env, conexao) if t["name"] not in vistos]
+    consulta = consulta[:256]
     consulta += [E.schema(nome, op) for nome, (_, op) in E.liberadas(env, conexao).items()]
     consulta += [P.definicao(nome, op) for nome, op in P.liberadas(env, conexao).items()]
     if not _disponivel(env,escopo):
@@ -159,12 +166,13 @@ def _chamar(env, parametros):
     return _texto({"produtos":[{"sku":p.sku,"nome":p.nome} for p in produtos],"quantidade":len(produtos)})
 
 
-def _processar(token, corpo, versao):
+def _processar(token, corpo, versao, ip=None):
     empresa = C.empresa_do_token(token)
     if not empresa:
         return _sem_chave()
+    inicio = perf_counter()
     with db.pooled_env(user_id=None,company_id=empresa,company_ids=[empresa]) as anonimo:
-        principal = C.autenticar(anonimo,token)
+        principal = C.autenticar(anonimo,token,oauth._recurso())
         if not principal:
             return _sem_chave()
         conexao, usuario, escopo = principal
@@ -173,12 +181,15 @@ def _processar(token, corpo, versao):
         env = Environment(anonimo.conn,user_id=usuario,company_id=empresa,company_ids=[empresa],
                           node_id=anonimo.node_id,node_tag=anonimo.node_tag)
         env.apply_db_context()
-        def audit(resposta, metodo=None, resultado="erro"):
-            C.registrar_uso(env,conexao,metodo,resultado)
+        def audit(resposta, metodo=None, resultado="erro", detalhe=None):
+            d = dict(detalhe or {})
+            d.setdefault("duracao_ms", int((perf_counter() - inicio) * 1000))
+            d.setdefault("ip_prefixo", C.ip_prefixo(ip) if ip else None)
+            corpo_resp = getattr(resposta, "body", None)
+            d.setdefault("bytes_resposta", len(corpo_resp) if corpo_resp is not None else None)
+            C.registrar_uso(env,conexao,metodo,resultado,d)
             return resposta
 
-        if versao and versao not in VERSOES:
-            return JSONResponse({"erro":"Versão MCP não suportada."},status_code=400,headers=HEADERS)
         try:
             req = json.loads(corpo)
         except (ValueError,RecursionError):
@@ -192,6 +203,9 @@ def _processar(token, corpo, versao):
             return audit(Response(status_code=202,headers=HEADERS),metodo,"notificacao")
         if not isinstance(params,dict):
             return audit(_erro(ident,-32602,"Parâmetros inválidos."),metodo)
+        # initialize nunca recusa versão (responde com a nossa); nos demais, cabeçalho desconhecido é 400.
+        if metodo != "initialize" and versao and versao not in VERSOES:
+            return audit(JSONResponse({"erro":"Versão MCP não suportada."},status_code=400,headers=HEADERS),metodo)
         if metodo == "initialize":
             pedido = params.get("protocolVersion")
             return audit(_resposta(ident,result={"protocolVersion":pedido if pedido in VERSOES else VERSOES[0],
@@ -206,6 +220,10 @@ def _processar(token, corpo, versao):
             legado = nomes is None and escopos_oauth is None
             if not legado and (not nomes or not escopos_oauth or not isinstance(nome, str) or nome not in nomes):
                 return audit(_erro(ident, -32602, "Ferramenta indisponivel."), metodo)
+            alvo = N.resolver(env, conexao, nome)
+            if alvo is not None:
+                resultado, detalhe = N.chamar(env, conexao, *alvo, nome, params.get("arguments", {}))
+                return audit(_resposta(ident, result=resultado), metodo, detalhe.pop("resultado"), detalhe)
             if isinstance(nome, str) and nome in P.TOOLS:
                 try:
                     with anonimo.conn.transaction():
@@ -214,27 +232,34 @@ def _processar(token, corpo, versao):
                     return audit(_resposta(ident, result=resposta), metodo, "ok")
                 except AccessError:
                     return audit(_erro(ident, -32602, "Ferramenta indisponivel."), metodo)
-                except ValueError as exc:
-                    return audit(_erro(ident, -32602, str(exc)), metodo)
+                except ValueError as exc:      # argumento inválido de ferramenta conhecida: isError, não -32602
+                    return audit(_resposta(ident, result=_texto({"erro": str(exc)}, falha=True)), metodo, "recusa",
+                                 {"ferramenta": nome, "codigo_erro": "argumentos"})
             if isinstance(nome, str) and nome in E.TOOLS:
                 try:
                     with anonimo.conn.transaction():
                         args = params.get("arguments", {})
                         resposta = _texto(E.propor(env, conexao, *E.TOOLS[nome], args))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
-                except (ValueError, AccessError):
-                    return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
+                except AccessError:          # ferramenta não liberada para esta conexão: desconhecida para ela
+                    return audit(_erro(ident,-32602,"Ferramenta indisponivel."),metodo)
+                except ValueError:
+                    return audit(_resposta(ident, result=_texto({"erro": "Parâmetros inválidos."}, falha=True)),
+                                 metodo, "recusa", {"ferramenta": nome, "codigo_erro": "argumentos"})
             if isinstance(nome, str) and nome in Q.TOOLS:
+                if Q.liberadas(env, conexao).get(nome) is None:
+                    return audit(_erro(ident,-32602,"Ferramenta indisponivel."),metodo)
                 try:
                     with anonimo.conn.transaction():
                         acesso = Q.liberadas(env, conexao).get(nome)
                         args = params.get("arguments", {})
-                        if acesso is None or not isinstance(args, dict):
+                        if not isinstance(args, dict):
                             raise ValueError()
                         resposta = _texto(Q.chamar(env, *acesso, args, conexao=conexao))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
                 except (ValueError, AccessError):
-                    return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
+                    return audit(_resposta(ident, result=_texto({"erro": "Parâmetros inválidos."}, falha=True)),
+                                 metodo, "recusa", {"ferramenta": nome, "codigo_erro": "argumentos"})
             if not _disponivel(env,escopo):
                 return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
             try:
@@ -243,7 +268,7 @@ def _processar(token, corpo, versao):
                     nome = params.get("name")
                     op = next((o for o,n in K.NOMES.items() if n==nome),None)
                     if not op or not K.disponivel(env,ops,op):
-                        raise ValueError()
+                        return audit(_erro(ident,-32602,"Ferramenta desconhecida."),metodo)
                     args = params.get("arguments",{})
                     if not isinstance(args,dict):
                         raise ValueError()
@@ -259,7 +284,8 @@ def _processar(token, corpo, versao):
                         resposta=_texto(dados)
                 return audit(_resposta(ident,result=resposta),metodo,"ok")
             except ValueError:
-                return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
+                return audit(_resposta(ident, result=_texto({"erro": "Parâmetros inválidos."}, falha=True)),
+                             metodo, "recusa", {"ferramenta": nome, "codigo_erro": "argumentos"})
             except AccessError:
                 return audit(_resposta(ident,result=_texto({"erro":"Ferramenta indisponível."},falha=True)),metodo)
         return audit(_erro(ident,-32601,"Método não encontrado."),metodo)
@@ -273,6 +299,9 @@ def _sem_chave():
 
 @router.post("/mcp")
 async def mcp(request: Request):
+    # cloud_only aplicado (D17): fora da central o servidor MCP não existe.
+    if not INST.e_central():
+        raise HTTPException(404)
     # Credenciais privadas não são destinadas a JavaScript de outras origens.
     if "origin" in request.headers:
         return Response(status_code=403,headers=HEADERS)
@@ -282,8 +311,7 @@ async def mcp(request: Request):
     tipo, sep, token = auth.partition(" ")
     if not sep or tipo.lower() != "bearer" or not C.empresa_do_token(token):
         return _sem_chave()
-    if token.startswith("mooduo_oauth."):
-        oauth._proteger_host(request)
+    oauth._proteger_host(request)      # todo token, inclusive a chave manual (Integrações I2)
     if request.headers.get("content-type","").split(";",1)[0].strip().lower() != "application/json":
         return Response(status_code=415,headers=HEADERS)
     corpo = bytearray()
@@ -291,11 +319,14 @@ async def mcp(request: Request):
         if len(corpo)+len(bloco)>LIMIT:
             return Response(status_code=413,headers=HEADERS)
         corpo.extend(bloco)
-    return await run_in_threadpool(_processar,token,corpo,request.headers.get("mcp-protocol-version"))
+    return await run_in_threadpool(_processar,token,corpo,request.headers.get("mcp-protocol-version"),
+                                   ip_do_cliente(request))
 
 
 @router.api_route("/mcp", methods=["GET","DELETE"], include_in_schema=False)
 def sem_stream():
+    if not INST.e_central():
+        raise HTTPException(404)
     return Response(status_code=405,headers={**HEADERS,"Allow":"POST"})
 
 
@@ -354,7 +385,17 @@ def novo(request: Request):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env))
+        return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),consultas=_consultas_chave(env),
+                       escrita_etiquetas=_escrita_etiquetas(env),genericos=_opcoes_genericas(env))
+
+
+def _opcoes_genericas(env):
+    """(módulos ativos para leitura genérica, módulos com contrato de escrita), já sem a denylist."""
+    from ..addons.mooduo_mcp import contratos as KC, generico as G
+
+    ativos = sorted(m for m in G.modulos_ativos(env) if KC.modelos_do_modulo(m))
+    com_contrato = sorted({c["modulo"] for c in KC.contratos().values()} & set(ativos))
+    return ativos, com_contrato
 
 
 @router.get(BASE+"/{conexao:uuid}")
@@ -400,7 +441,9 @@ def _escrita_etiquetas(env):
 @router.post("/integracoes/mcp")
 def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
            mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False),
-           consultas: list[str] | None=Form(None), escrita_etiquetas: bool=Form(False)):
+           consultas: list[str] | None=Form(None), escrita_etiquetas: bool=Form(False),
+           perfil: str=Form("legado"), nivel_max: str=Form("A"), genericos: list[str] | None=Form(None),
+           escrita_generica: list[str] | None=Form(None)):
     ctx = _contexto(request)
     _csrf_admin(request,mcp_csrf)
     with _admin_env(ctx) as env:
@@ -414,10 +457,19 @@ def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), valid
             if escrita_etiquetas and (not _escrita_etiquetas(env) or E.ETIQUETA.modulo not in set(consultas)):
                 raise C.ConexaoErro("Autorize a leitura de Etiquetas e gere as operações antes de liberar propostas.")
             escrita = [E.ETIQUETA.modulo] if escrita_etiquetas else []
-            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)),escrita)
+            leitura = set(consultas)
+            if perfil != "legado":
+                ativos, com_contrato = _opcoes_genericas(env)
+                genericos, escrita_generica = genericos or [], escrita_generica or []
+                if set(genericos) - set(ativos) or set(escrita_generica) - set(com_contrato):
+                    raise C.ConexaoErro("Selecione só módulos ativos nesta empresa.")
+                leitura |= set(genericos) | set(escrita_generica)
+                escrita = sorted(set(escrita) | (set(escrita_generica) if perfil != "leitura" else set()))
+            chave = C.emitir(env,nome,usuario,validade,ops,sorted(leitura),escrita,perfil=perfil,nivel_max=nivel_max)
         except C.ConexaoErro as exc:
             return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),
-                           consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env),erro_mcp=str(exc))
+                           consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env),erro_mcp=str(exc),
+                           genericos=_opcoes_genericas(env))
     return _pagina(request,ctx,"mcp_conexao_form.html",chave_mcp=chave)
 
 
@@ -612,3 +664,40 @@ def aprovar_lote(request: Request, proposta: UUID, decisao: str=Form(""), mcp_cs
     except AccessError as exc:
         raise HTTPException(403) from exc
     return RedirectResponse(f"{P.CAMINHO}/{proposta}", status_code=303, headers=HEADERS)
+
+
+# ------------------------------------------------------------------ propostas de ação (nível B) da camada controlada
+@router.get(N.CAMINHO_ACOES + "/{proposta:uuid}")
+def revisar_acao(request: Request, proposta: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        dados = N.proposta(env, proposta)
+        if not dados:
+            raise HTTPException(404)
+    return _pagina(request, ctx, "mcp_acao_proposta.html", dados=dados,
+                   pode_decidir=str(dados["responsavel_id"]) != str(ctx["user"].get("id")))
+
+
+@router.post(N.CAMINHO_ACOES + "/{proposta:uuid}")
+def decidir_acao(request: Request, proposta: UUID, decisao: str=Form(""), mcp_csrf: str=Form("")):
+    from ..addons.mooduo_mcp.generico import Recusa
+
+    ctx = _contexto(request)
+    _csrf_admin(request, mcp_csrf)
+    if decisao not in {"aprovar", "rejeitar"}:
+        raise HTTPException(400)
+    try:
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            N.decidir(env, proposta, decisao == "aprovar")
+    except Recusa as exc:
+        with _admin_env(ctx) as env:
+            dados = N.proposta(env, proposta)
+            if not dados:
+                raise HTTPException(404) from exc
+            return _pagina(request, ctx, "mcp_acao_proposta.html", dados=dados, erro_mcp=exc.mensagem,
+                           pode_decidir=str(dados["responsavel_id"]) != str(ctx["user"].get("id")))
+    except AccessError as exc:
+        raise HTTPException(403) from exc
+    return RedirectResponse(f"{N.CAMINHO_ACOES}/{proposta}", status_code=303, headers=HEADERS)

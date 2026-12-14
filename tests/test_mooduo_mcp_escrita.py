@@ -8,9 +8,15 @@ from fastapi.testclient import TestClient
 from mooduo.addons.mooduo_mcp import conexoes as C
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
+from mooduo.web import mcp_oauth as O
 from mooduo.web import mcp_web as M
 from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
 
+
+
+def _recusado(resposta):
+    """Ferramenta desconhecida é erro JSON-RPC; argumento ou regra recusada é result.isError (Integrações I3)."""
+    return "error" in resposta or resposta.get("result", {}).get("isError") is True
 
 def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch):
     monkeypatch.setattr(M, "_JANELAS", {})
@@ -30,7 +36,7 @@ def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch)
     nome = f"Tag teste {parte}"
     base = M.BASE
     try:
-        with TestClient(W.app, follow_redirects=False) as client:
+        with TestClient(W.app, base_url=O.ISSUER, follow_redirects=False) as client:
             client.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             client.post("/empresa", data={"company_id": str(empresa)})
             servidor = client.get(base + "/servidor")
@@ -52,8 +58,8 @@ def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch)
             def propor(chave, ferramenta, args):
                 return _rpc(client, chave, "tools/call", {"name": ferramenta, "arguments": args})
 
-            assert "error" in propor(antiga, criacao, {"nome": nome})
-            assert "error" in propor(key, criacao, {"nome": nome, "cor": 8})
+            assert _recusado(propor(antiga, criacao, {"nome": nome}))
+            assert propor(key, criacao, {"nome": nome, "cor": 8})["result"]["isError"] is True   # I3
             dados = json.loads(propor(key, criacao, {"nome": nome})["result"]["content"][0]["text"])
             replay = json.loads(propor(key, criacao, {"nome": nome})["result"]["content"][0]["text"])
             assert dados["id"] == replay["id"]
@@ -71,7 +77,7 @@ def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch)
             with make_env("A") as env:
                 tag = env.conn.execute("SELECT id FROM etiqueta_gerencial WHERE company_id=%s AND nome=%s",
                                        (empresa, nome)).fetchone()[0]
-            assert "error" in propor(key, edicao, {"id": str(outra), "nome": nome + " proibida"})
+            assert _recusado(propor(key, edicao, {"id": str(outra), "nome": nome + " proibida"}))
             nova = json.loads(propor(key, edicao, {"id": str(tag), "nome": nome + " renomeada"})
                               ["result"]["content"][0]["text"])
             caminho = base + "/propostas-cadastro/" + nova["id"]
@@ -91,7 +97,7 @@ def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch)
             }).status_code == 303
             tools = {x["name"] for x in _rpc(client, key, "tools/list")["result"]["tools"]}
             assert "buscar_etiquetas_gerenciais" in tools and edicao not in tools
-            assert "error" in propor(key, edicao, {"id": str(tag), "nome": nome + " bloqueada"})
+            assert _recusado(propor(key, edicao, {"id": str(tag), "nome": nome + " bloqueada"}))
     finally:
         with make_env("B", rollback=False) as b:
             b["etiqueta.gerencial"].browse(outra).write({"ativo": False})

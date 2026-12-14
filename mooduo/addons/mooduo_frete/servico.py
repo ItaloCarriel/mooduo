@@ -324,14 +324,23 @@ def encerrar_viagem(env, viagem_id, *, cod_municipio: str | None = None, data: d
 
 
 def cancelar_viagem(env, viagem_id, justificativa: str, *, em=None):
+    from mooduo.addons.mooduo_fiscal_br import cancelamento as Canc
     from mooduo.addons.mooduo_fiscal_br.emissor.mdfe import events as E
+    from mooduo.addons.mooduo_fiscal_br.repositorio import InstanteSemFuso, XmlIlegivel, instante_cancelamento
 
     v, ctx, soap, repo = _contexto_evento(env, viagem_id)
     cstat, motivo, nprot, xml = E.cancelar(soap, ctx.assinador, ambiente=ctx.ambiente, documento=_digitos(env.company.cnpj),
                                           chave=v["mdfe_chave"], protocolo=v["mdfe_protocolo"],
                                           justificativa=justificativa, confirmado=True, em=em)
+    doc = repo._achar(v["mdfe_chave"])
+    try:
+        instante = instante_cancelamento("mdfe", xml)
+        datas = Canc.campos(doc, instante, "retorno" if instante else "estimada") if doc else {}
+    except (InstanteSemFuso, XmlIlegivel, Canc.AntesDaEmissao) as exc:
+        raise FreteErro(f"Cancelamento registrado na SEFAZ, mas o retorno veio sem data válida ({exc}). "
+                        "Nada foi gravado: consulte a viagem e tente de novo.") from None
     repo.registrar_evento(v["mdfe_chave"], E.TP_CANCELAMENTO, cstat=cstat, motivo=motivo, protocolo=nprot, xml=xml)
-    repo.gravar(v["mdfe_chave"], situacao="cancelada", cstat=cstat, motivo=motivo)
+    repo.gravar(v["mdfe_chave"], situacao="cancelada", cstat=cstat, motivo=motivo, **datas)
     _atualizar(env, viagem_id, estado="cancelada", mdfe_situacao="cancelada", mdfe_motivo=f"{cstat}: {motivo}"[:500])
     return cstat, motivo
 
@@ -514,10 +523,11 @@ def emitir_conhecimento(env, conhecimento_id, *, permitir_producao: bool = False
 
 
 def cancelar_conhecimento(env, conhecimento_id, justificativa: str, *, em=None):
+    from mooduo.addons.mooduo_fiscal_br import cancelamento as Canc
     from mooduo.addons.mooduo_fiscal_br import servico as fiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.cte import transmitter as T
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import ClienteSoap
-    from mooduo.addons.mooduo_fiscal_br.repositorio import RepositorioBanco
+    from mooduo.addons.mooduo_fiscal_br.repositorio import InstanteSemFuso, RepositorioBanco, XmlIlegivel, instante_cancelamento
 
     f = _reg(env, "frete.conhecimento", conhecimento_id)
     if not f or f["estado"] != "emitido" or not f.get("cte_chave"):
@@ -527,8 +537,15 @@ def cancelar_conhecimento(env, conhecimento_id, justificativa: str, *, em=None):
     cstat, motivo, nprot, xml = T.cancelar(ClienteSoap(ctx.sessao), ctx.assinador, uf=env.company.uf, ambiente=ctx.ambiente,
                                            documento=_digitos(env.company.cnpj), chave=f["cte_chave"],
                                            protocolo=f["cte_protocolo"], justificativa=justificativa, confirmado=True, em=em)
+    doc = repo._achar(f["cte_chave"])
+    try:
+        instante = instante_cancelamento("cte", xml)
+        datas = Canc.campos(doc, instante, "retorno" if instante else "estimada") if doc else {}
+    except (InstanteSemFuso, XmlIlegivel, Canc.AntesDaEmissao) as exc:
+        raise FreteErro(f"Cancelamento registrado na SEFAZ, mas o retorno veio sem data válida ({exc}). "
+                        "Nada foi gravado: consulte o conhecimento e tente de novo.") from None
     repo.registrar_evento(f["cte_chave"], T.TP_CANCELAMENTO, cstat=cstat, motivo=motivo, protocolo=nprot, xml=xml)
-    repo.gravar(f["cte_chave"], situacao="cancelada", cstat=cstat, motivo=motivo)
+    repo.gravar(f["cte_chave"], situacao="cancelada", cstat=cstat, motivo=motivo, **datas)
     env["frete.conhecimento"].browse([conhecimento_id]).write(
         {"estado": "cancelado", "cte_situacao": "cancelada", "cte_motivo": f"{cstat}: {motivo}"[:500]})
     return cstat, motivo

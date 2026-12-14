@@ -480,10 +480,12 @@ def test_g2_rascunho_antigo_que_ja_descontou_o_pago_nao_desconta_de_novo_ao_lanc
         [fc] = F.gerar_fatura_comissao(env, [prov2.id])
         [p] = _parcelas(env, deb)
         p.write({"pago": D("6.00"), "situacao": "paga"})                          # como a regra antiga deixava o rascunho
+        assert _marcar_rascunhos_antigos(env) == 1                                 # a migração 0039 na subida
         sim = RT.corrigir(env, env.company_id, _args(aplicar=False))
         assert sim["descontos_de_comissao"] == []
         [c] = sim["descontos_de_comissao_para_conferir"]
         assert (c["parcela_id"], c["valor"], c["fatura_comissao_id"]) == (str(p.id), "6.00", str(fc.id))
+        assert (c["marcacao"], c["valor_marcado"]) == ("marcado", "6.00")
         F.lancar(env, fc)
         [p] = _parcelas(env, deb)
         [b] = _baixas_vivas(env, p.id)
@@ -504,3 +506,157 @@ def test_g2_segunda_fatura_de_comissao_em_rascunho_nao_desconta_o_mesmo_debito(m
             F.lancar(env, fc2)
         [p] = _parcelas(env, deb)
         assert p.pago == D("6.00") and len(_baixas_vivas(env, p.id)) == 1
+
+
+# --------------------------------------------------------------------------- E1/E2 (parecer do Contador, §11.2)
+def _marcar_rascunhos_antigos(env, corte="infinity"):
+    """O que a migração 0039 faz na subida, com o corte dado (no teste, tudo o que existe é anterior)."""
+    return env.conn.execute("SELECT fin_marcar_comissao_rascunhos_antigos(%s::timestamptz)", (corte,)).fetchone()[0]
+
+
+def _marcacao(env, fc):
+    return env.conn.execute("SELECT valor, situacao, resolucao FROM fin_comissao_rascunho_antigo WHERE movimento_id = %s",
+                            (fc.id,)).fetchall()
+
+
+def _debito_de_10_com_rascunho_antigo_de_4(env, *, regra_antiga=True):
+    """Venda de 250 com 10% de comissão faturada; devolução de 4 (débito do vendedor: 10,00). Comissão nova de 4,00
+    em rascunho: pela regra antiga (antes do #244), o rascunho já somava os 4 ao pago do débito, sem baixa."""
+    cli, vend, prod = _cliente(env), _vendedor(env), _produto(env, "E1E2-COM", valor_compra=D("4.00"))
+    env["estoque.movimento"].create({"ponto_id": _ponto(env).id, "produto_id": prod.id, "tipo": "entrada",
+                                     "quantidade": D("40"), "custo_unitario": D("4"), "origem": "teste",
+                                     "criado_em": clock.now()})
+    fat = _venda_de(env, cli, prod, 10, "25", vendedor=vend, comissao=10)
+    prov = next(ln for ln in _comissao_linhas(env, fat) if ln.credito > 0)
+    F.lancar(env, F.gerar_fatura_comissao(env, [prov.id])[0])
+    DV.devolver(env, fat.id, {_linha(env, fat): "4"}, "Produto com defeito")
+    [d] = F.debitos_de_comissao_abertos(env, vend.id)
+    deb = env["fin.movimento"].browse([d.movimento_id])
+    fat2 = _venda_de(env, cli, prod, 2, "20", vendedor=vend, comissao=10)
+    prov2 = next(ln for ln in _comissao_linhas(env, fat2) if ln.credito > 0)
+    [fc] = F.gerar_fatura_comissao(env, [prov2.id])
+    [p] = _parcelas(env, deb)
+    assert (p.valor, p.pago, p.situacao) == (D("10.00"), Z, "aberta")
+    [ln] = [x for x in F._linhas(env, fc) if x.parcela_id == p.id]
+    assert ln.credito == D("4.00")                                                # desconta 4 de 10: débito parcial
+    if regra_antiga:
+        p.write({"pago": D("4.00")})                                              # como a regra antiga deixava
+    return deb, fc, p
+
+
+def test_e1_rascunho_antigo_parcial_lanca_com_pago_4_e_baixa_4(make_env):
+    with make_env("A") as env:
+        deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        assert _marcar_rascunhos_antigos(env) == 1
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", None)]
+        F.lancar(env, fc)
+        p = env["fin.parcela"].browse([p.id])
+        [b] = _baixas_vivas(env, p.id)
+        assert (p.pago, p.saldo, p.situacao) == (D("4.00"), D("6.00"), "aberta")  # não 8
+        assert (b.valor, b.pagamento_id) == (D("4.00"), fc.id)
+        _soma_baixas_igual_pago(env, deb)
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", "lancado")]
+        F.estornar_movimento(env, fc)                                              # o estorno reabre uma vez só
+        p = env["fin.parcela"].browse([p.id])
+        assert (p.pago, p.saldo, p.situacao) == (Z, D("10.00"), "aberta") and not _baixas_vivas(env, p.id)
+
+
+def test_e2_rascunho_antigo_parcial_cancelado_devolve_o_pago_a_zero(make_env):
+    with make_env("A") as env:
+        deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        assert _marcar_rascunhos_antigos(env) == 1
+        F.cancelar(env, fc)
+        p = env["fin.parcela"].browse([p.id])
+        assert (p.pago, p.saldo, p.situacao) == (Z, D("10.00"), "aberta") and not _baixas_vivas(env, p.id)
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", "cancelado")]
+        assert [d.id for d in F.debitos_de_comissao_abertos(env, deb.parceiro_id)] == [p.id]
+
+
+def test_e2_rascunho_antigo_parcial_cancelado_pelo_estorno_devolve_o_pago(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        assert _marcar_rascunhos_antigos(env) == 1
+        F.estornar_movimento(env, fc)                                              # rascunho: o estorno cancela
+        p = env["fin.parcela"].browse([p.id])
+        assert (p.pago, p.saldo, p.situacao) == (Z, D("10.00"), "aberta")
+
+
+def test_e1e2_rascunho_novo_nao_e_marcado_e_segue_a_regra_nova(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        assert _marcar_rascunhos_antigos(env, "2000-01-01") == 0                  # criado depois do corte
+        F.lancar(env, fc)
+        p = env["fin.parcela"].browse([p.id])
+        [b] = _baixas_vivas(env, p.id)
+        assert (p.pago, b.valor) == (D("4.00"), D("4.00"))
+
+
+def test_e1e2_rascunho_antigo_sem_pago_que_o_sustente_e_recusado_ate_a_conferencia(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        assert _marcar_rascunhos_antigos(env) == 1                                 # anterior, mas o pago não mostra
+        assert _marcacao(env, fc) == [(D("4.00"), "conferir", None)]
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.lancar(env, fc)
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.cancelar(env, fc)
+        sim = RT.corrigir(env, env.company_id, _args(aplicar=False))
+        assert sim["descontos_de_comissao_para_conferir"] == []                     # pago sem baixa: nada a listar
+
+
+def test_e1e2_migracao_0039_nao_altera_lancamento_nem_parcela(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        antes = env.conn.execute("SELECT md5(string_agg(p::text, ',' ORDER BY id)) FROM fin_parcela p").fetchone()[0]
+        mov = env.conn.execute("SELECT md5(string_agg(m::text, ',' ORDER BY id)) FROM fin_movimento m").fetchone()[0]
+        lin = env.conn.execute("SELECT md5(string_agg(l::text, ',' ORDER BY id)) FROM fin_movimento_linha l").fetchone()[0]
+        _marcar_rascunhos_antigos(env)
+        assert _marcar_rascunhos_antigos(env) == 0                                 # idempotente
+        assert env.conn.execute("SELECT md5(string_agg(p::text, ',' ORDER BY id)) FROM fin_parcela p").fetchone()[0] == antes
+        assert env.conn.execute("SELECT md5(string_agg(m::text, ',' ORDER BY id)) FROM fin_movimento m").fetchone()[0] == mov
+        assert env.conn.execute("SELECT md5(string_agg(l::text, ',' ORDER BY id)) FROM fin_movimento_linha l").fetchone()[0] == lin
+
+
+def test_a1_estorno_de_rascunho_antigo_a_conferir_recusa_antes_de_cancelar_nota(make_env, monkeypatch):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        assert _marcar_rascunhos_antigos(env) == 1
+        assert _marcacao(env, fc) == [(D("4.00"), "conferir", None)]
+        chamadas = []
+        monkeypatch.setattr(F, "_cancelar_notas_fiscais", lambda *a, **k: chamadas.append(a))
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.estornar_movimento(env, fc)
+        assert chamadas == []                                                      # nenhuma escrita antes da recusa
+        assert env["fin.movimento"].browse([fc.id]).estado == "rascunho"
+        assert _marcacao(env, fc) == [(D("4.00"), "conferir", None)]
+
+
+def _foto(env, fc, p):
+    m = env["fin.movimento"].browse([fc.id])
+    q = env["fin.parcela"].browse([p.id])
+    return (m.estado, m.nome, q.pago, q.situacao, len(_baixas_vivas(env, p.id)),
+            len(list(env["fin.parcela"].search(Filter.eq("movimento_id", fc.id), limit=50))))
+
+
+def test_a2_debito_marcado_com_pago_consumido_recusa_e_nao_grava_nada(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        assert _marcar_rascunhos_antigos(env) == 1
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", None)]
+        p.write({"pago": Z})                                                       # alguém consumiu o pago sem baixa
+        antes = _foto(env, fc, p)
+        assert antes[0] == "rascunho"
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.lancar(env, fc)
+        assert _foto(env, fc, p) == antes                                          # estado, nome, pago e baixas iguais
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", None)]
+
+
+def test_a2_debito_sem_saldo_recusa_e_nao_grava_nada(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        p.write({"pago": D("10.00"), "situacao": "paga"})                          # o saldo do débito acabou
+        antes = _foto(env, fc, p)
+        with pytest.raises(F.FaturaErro, match="não tem mais saldo"):
+            F.lancar(env, fc)
+        assert _foto(env, fc, p) == antes

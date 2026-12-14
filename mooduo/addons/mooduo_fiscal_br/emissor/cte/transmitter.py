@@ -36,6 +36,7 @@ AUTORIZADO = {100}
 DENEGADO = {110, 301, 302}
 DUPLICIDADE = {539, 204}
 EVENTO_REGISTRADO = {135, 136}
+CANCELAMENTO_REGISTRADO = {135, 155}
 TP_CANCELAMENTO = "110111"
 
 
@@ -189,6 +190,18 @@ def cancelar(soap: ClienteSoap, assinador, *, uf, ambiente, documento, chave, pr
     alvo = alvo[0] if alvo else ret
     cstat = int(_q(alvo, "cStat") or 0)
     motivo = _q(alvo, "xMotivo") or ""
-    if cstat not in EVENTO_REGISTRADO:
+    if cstat not in CANCELAMENTO_REGISTRADO:
         raise ErroRejeicao(cstat, motivo, etree.tostring(ret, encoding="unicode"))
-    return cstat, motivo, _q(alvo, "nProt") or "", etree.tostring(ev)
+    return cstat, motivo, _q(alvo, "nProt") or "", montar_proc_evento(ev, ret)
+
+
+def montar_proc_evento(ev, ret) -> bytes:
+    """``procEventoCTe`` (evento + retorno): guarda o ``dhRegEvento``."""
+    import copy
+
+    proc = etree.Element(f"{{{NS}}}procEventoCTe", nsmap={None: NS}, versao=builder.VERSAO)
+    proc.append(copy.deepcopy(ev))
+    # o SOAP devolve o retEventoCTe; se vier o envelope, extrai o retEvento
+    ret_ev = ret.xpath(".//*[local-name()='retEventoCTe']") or ret.xpath(".//*[local-name()='retEvento']")
+    proc.append(copy.deepcopy(ret_ev[0] if ret_ev else ret))
+    return etree.tostring(proc)

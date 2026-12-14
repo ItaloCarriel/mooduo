@@ -13,4 +13,109 @@
       </filter>
     </data>
   </view>
+  <view id="mooduo_entregas.metodo_list" model="entrega.metodo" type="list" priority="10">
+    <list string="Métodos de entrega">
+      <field name="nome" widget="link"/>
+      <field name="padrao"/>
+      <field name="prazo"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_entregas.metodo_form" model="entrega.metodo" type="form" priority="10">
+    <form string="Método de entrega">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Método de entrega" placeholder="ex.: Entrega padrão" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="a">
+            <field name="padrao"/>
+            <field name="prazo" placeholder="ex.: hoje, em até 2 horas"/>
+            <field name="frete_gratis_acima" placeholder="ex.: 199,00"/>
+          </group>
+          <group name="b">
+            <field name="ativo"/>
+            <field name="permite_retirada"/>
+            <field name="endereco_retirada" placeholder="ex.: Av. Calama, 1000 — balcão da loja"/>
+          </group>
+        </group>
+        <group name="locais" string="Valores por cidade e bairro">
+          <p class="o-muted small">Quando o cliente informar o endereço no fechamento, o bairro cadastrado ganha do valor padrão da cidade. Deixe o bairro em branco para o valor padrão de qualquer bairro daquela cidade.</p>
+          <field name="local_ids" widget="grid" nolabel="1">
+            <list>
+              <field name="cidade"/>
+              <field name="uf"/>
+              <field name="bairro"/>
+              <field name="valor"/>
+              <field name="ativo"/>
+            </list>
+          </field>
+        </group>
+        <group name="janelas" string="Janelas de entrega">
+          <p class="o-muted small">Faixas de horário que o cliente escolhe no fechamento (ex.: 08:00 às 12:00). Sem janelas cadastradas, o cliente não escolhe horário.</p>
+          <field name="janela_ids" widget="grid" nolabel="1">
+            <list>
+              <field name="rotulo"/>
+              <field name="hora_inicio"/>
+              <field name="hora_fim"/>
+              <field name="sequencia"/>
+              <field name="ativo"/>
+            </list>
+          </field>
+        </group>
+        <group name="observacao" string="Observações">
+          <field name="observacao" nolabel="1"/>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_entregas.metodo_search" model="entrega.metodo" type="search" priority="10">
+    <search string="Buscar método de entrega…">
+      <field name="nome"/>
+      <filter name="padrao" string="Usado no fechamento" domain='[["padrao","=",true]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
+  <view id="mooduo_entregas.cupom_list" model="entrega.cupom" type="list" priority="10">
+    <list string="Cupons de desconto">
+      <field name="codigo" widget="link"/>
+      <field name="descricao"/>
+      <field name="tipo"/>
+      <field name="valor"/>
+      <field name="valor_minimo"/>
+      <field name="validade_fim"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_entregas.cupom_form" model="entrega.cupom" type="form" priority="10">
+    <form string="Cupom de desconto">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="codigo" string="Código do cupom" placeholder="ex.: BEMVINDO10" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="a">
+            <field name="descricao" placeholder="ex.: 10% na primeira compra"/>
+            <field name="tipo"/>
+            <field name="valor"/>
+            <field name="valor_minimo"/>
+          </group>
+          <group name="b">
+            <field name="validade_inicio"/>
+            <field name="validade_fim"/>
+            <field name="limite_usos"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+        <p class="o-muted small">O desconto vale sobre as mercadorias no fechamento da compra e fica gravado no pedido e na fatura. Limite de usos zero é sem limite.</p>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_entregas.cupom_search" model="entrega.cupom" type="search" priority="10">
+    <search string="Buscar cupom…">
+      <field name="codigo"/>
+      <field name="descricao"/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo","=",false]]'/>
+    </search>
+  </view>
 </mooduo>

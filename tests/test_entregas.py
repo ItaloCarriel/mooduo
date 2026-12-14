@@ -158,7 +158,8 @@ def test_modulo_opcional_com_app_e_rotas():
     assert MODULO in SEG.OPCIONAIS and SEG.validar_mapa() == []
     app = next(a for a in A.APPS if a["key"] == "entregas")
     assert app["module"] == MODULO and app["href"] == "/entregas"
-    assert [m[0] for m in app["menus"]] == ["Painel", "Entregas", "Recebimentos", "Todos", "Notas em conferência"]
+    assert [m[0] for m in app["menus"]] == ["Painel", "Entregas", "Recebimentos", "Todos", "Métodos de entrega",
+                                            "Simular frete", "Minha conta", "Notas em conferência"]
     assert "/carrinhos" not in app["prefixes"]            # sem o app, a lista continua de Vendas (guarda e menu)
     assert A.ROTAS_SOB_DEMANDA[MODULO] == ["entregas_web"]
     assert A.current_app("/carrinhos/1")["key"] == "vendas"

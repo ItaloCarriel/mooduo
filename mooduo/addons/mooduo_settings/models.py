@@ -154,6 +154,14 @@ class SettingDef:
                 raise ValueError(f"{self.label}: use um percentual como 2,5.") from None
             if not 0 <= v <= 100:
                 raise ValueError(f"{self.label}: use um percentual entre 0 e 100.")
+        if k == "acesso.google_empresa_id" and not re.fullmatch(
+                r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", s):
+            raise ValueError(f"{self.label}: informe o UUID da empresa (ex.: 123e4567-e89b-12d3-a456-426614174000) "
+                             "ou deixe em branco.")
+        if k == "acesso.google_dominios":
+            dominios = [d.strip().lower().lstrip("@") for d in s.split(",") if d.strip()]
+            if not dominios or any(not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", d) for d in dominios):
+                raise ValueError(f"{self.label}: use domínios separados por vírgula, como empresa.com.br.")
 
 
 @dataclass

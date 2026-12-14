@@ -17,6 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter, Model
 
+from ..mooduo_core.desconto import checar_limite_desconto
 from ..mooduo_financeiro import regras_contabeis as regras
 from ..mooduo_financeiro.custo import custo_medio
 from .models import CarrinhoItem, ItemCompra, ItemVenda, Linha, Movimento, Parcela, PedidoCompra, PedidoVenda
@@ -683,6 +684,9 @@ def pagar_ou_receber(env, linha_id, diario_id, data=None, valor=None, diferenca=
     else:
         conta_dif, aplicado = None, valor
     dif = valor - aplicado                                  # > 0 acréscimo (juros); < 0 desconto
+    if dif < 0 and acao_da_linha(mov.tipo, ln) == "receber" and residual > 0:
+        # Baixa a receber por menos é desconto concedido: respeita o limite do usuário.
+        checar_limite_desconto(env, -dif * Decimal("100") / residual)
     dia = env["fin.diario"].browse([diario_id]) if diario_id else None
     if not dia or dia.tipo not in ("banco", "caixa"):
         raise FaturaErro("Escolha o diário de banco ou caixa.")
@@ -792,12 +796,79 @@ def debitos_de_comissao_abertos(env, pessoa_id) -> list:
     return sorted(ps, key=lambda p: (str(p.vencimento), p.numero or 0, str(p.id)))
 
 
-def _aplicar_descontos_de_comissao(env, mov) -> None:
-    """G2 (parecer do Contador, §10.4): a fatura de comissão lançada desconta os débitos do vendedor: soma ao ``pago`` da
-    parcela do débito e grava a baixa (pagamento = a fatura de comissão). Rascunho gerado antes desta regra já tinha
-    descontado o ``pago``; para ele, só a parte que falta no ``pago`` é somada, e a baixa cobre o desconto inteiro."""
+MSG_RASCUNHO_ANTIGO = "Rascunho anterior à regra nova; aguarde a conferência."
+
+
+def _rascunho_antigo(env, mov) -> dict:
+    """E1/E2 (parecer do Contador, §11.2): linhas do rascunho de fatura de comissão gerado antes da regra nova (G2),
+    marcadas na subida pela migração 0039 em ``fin_comissao_rascunho_antigo``: ``{linha_id: (valor, situacao)}``.
+
+    ``marcado``: a regra antiga já somou o valor ao ``pago`` do débito, sem baixa. ``conferir``: anterior à regra
+    nova, mas o ``pago`` sem baixa do débito não sustenta o desconto; lançar e cancelar ficam recusados."""
+    if (mov.origem or "") != "Comissão":
+        return {}
+    rows = env.conn.execute(
+        "SELECT linha_id, valor, situacao FROM fin_comissao_rascunho_antigo "
+        "WHERE movimento_id = %s AND resolvido_em IS NULL", (mov.id,)).fetchall()
+    return {str(r[0]): (_d(r[1]), r[2]) for r in rows}
+
+
+def _recusar_rascunho_antigo_a_conferir(antigos: dict) -> None:
+    if any(situacao != "marcado" for _valor, situacao in antigos.values()):
+        raise FaturaErro(MSG_RASCUNHO_ANTIGO)
+
+
+def _resolver_rascunho_antigo(env, mov, resolucao: str) -> None:
+    env.conn.execute("UPDATE fin_comissao_rascunho_antigo SET resolvido_em = now(), resolucao = %s "
+                     "WHERE movimento_id = %s AND resolvido_em IS NULL", (resolucao, mov.id))
+
+
+def _validar_descontos_de_comissao(env, mov) -> None:
+    """A2 (parecer do Contador, §12.3): as recusas de ``_aplicar_descontos_de_comissao`` conferidas ANTES de ``lancar``
+    gravar estado, nome e parcelas: débito cancelado, rascunho antigo "a conferir", pago sem baixa que não sustenta mais
+    o desconto marcado e débito sem saldo. Soma por parcela, para fatura com mais de uma linha sobre o mesmo débito."""
     if (mov.origem or "") != "Comissão" or "fin.parcela_baixa" not in env:
         return
+    antigos = _rascunho_antigo(env, mov)
+    _recusar_rascunho_antigo_a_conferir(antigos)
+    usado: dict = {}
+    for ln in _linhas(env, mov):
+        if not ln.parcela_id or _d(ln.credito) <= 0 or (ln.tipo_linha or "") != "lancamento":
+            continue
+        p = env["fin.parcela"].browse([ln.parcela_id])
+        if not p:
+            continue
+        deb = env["fin.movimento"].browse([p.movimento_id])
+        if p.situacao == "cancelada":
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} desta fatura está cancelado ou estornado. "
+                             "Cancele este rascunho e gere a fatura de comissão de novo.")
+        ja = sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id), Filter.eq("estornada", False)),
+            limit=100)), ZERO)
+        falta = _d(ln.credito) - ja
+        if falta <= 0:
+            continue
+        antigo = antigos.get(str(ln.id))
+        ja_no_pago = min(antigo[0], falta) if antigo else ZERO
+        extra, sem_baixa = usado.get(p.id, (ZERO, ZERO))
+        if sem_baixa + ja_no_pago > max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO):
+            raise FaturaErro(MSG_RASCUNHO_ANTIGO)
+        if extra + falta - ja_no_pago > max(_d(p.valor) - _d(p.pago), ZERO):
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} não tem mais saldo para o desconto desta fatura "
+                             "(outra fatura de comissão já o descontou). Cancele este rascunho e gere de novo.")
+        usado[p.id] = (extra + falta - ja_no_pago, sem_baixa + ja_no_pago)
+
+
+def _aplicar_descontos_de_comissao(env, mov) -> None:
+    """G2 (parecer do Contador, §10.4): a fatura de comissão lançada desconta os débitos do vendedor: soma ao ``pago`` da
+    parcela do débito e grava a baixa (pagamento = a fatura de comissão).
+
+    E1 (§11.2): o rascunho gerado antes desta regra e marcado na subida (``_rascunho_antigo``) já somou o desconto ao
+    ``pago``: no lançamento grava só a baixa, sem somar de novo. Rascunho antigo "a conferir" é recusado."""
+    if (mov.origem or "") != "Comissão" or "fin.parcela_baixa" not in env:
+        return
+    antigos = _rascunho_antigo(env, mov)
+    _recusar_rascunho_antigo_a_conferir(antigos)
     for ln in _linhas(env, mov):
         if not ln.parcela_id or _d(ln.credito) <= 0 or (ln.tipo_linha or "") != "lancamento":
             continue
@@ -816,10 +887,12 @@ def _aplicar_descontos_de_comissao(env, mov) -> None:
         falta = _d(ln.credito) - ja
         if falta <= 0:
             continue
-        saldo = max(_d(p.valor) - _d(p.pago), ZERO)
-        aplicar_pago = min(falta, saldo)
-        sem_rastro = max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO)
-        if falta - aplicar_pago > sem_rastro:
+        antigo = antigos.get(str(ln.id))
+        ja_no_pago = min(antigo[0], falta) if antigo else ZERO      # E1: a regra antiga já somou ao pago no rascunho
+        if ja_no_pago > max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO):
+            raise FaturaErro(MSG_RASCUNHO_ANTIGO)                     # o pago sem baixa não sustenta mais o desconto
+        aplicar_pago = falta - ja_no_pago
+        if aplicar_pago > max(_d(p.valor) - _d(p.pago), ZERO):
             deb = env["fin.movimento"].browse([p.movimento_id])
             raise FaturaErro(f"O débito de comissão {deb.nome or ''} não tem mais saldo para o desconto desta fatura "
                              "(outra fatura de comissão já o descontou). Cancele este rascunho e gere de novo.")
@@ -827,6 +900,8 @@ def _aplicar_descontos_de_comissao(env, mov) -> None:
             novo_pago = _d(p.pago) + aplicar_pago
             p.write({"pago": novo_pago, "situacao": "paga"} if _d(p.valor) - novo_pago <= 0 else {"pago": novo_pago})
         _baixa_do_desconto_de_comissao(env, mov, p, falta)
+    if antigos:
+        _resolver_rascunho_antigo(env, mov, "lancado")
 
 
 def _baixado_vivo(env, parcela_id) -> Decimal:
@@ -848,9 +923,14 @@ def _reabrir_debitos_de_comissao(env, mov, rascunho: bool = False) -> None:
 
     O desconto com rastro (``fin.parcela_baixa``) que o estorno já reabriu (``_reabrir_baixas``) não reabre de novo;
     a baixa ainda viva (cancelamento do rascunho) reabre aqui e fica estornada; o desconto antigo, sem baixa, reabre
-    pela regra de antes."""
+    pela regra de antes.
+
+    E2 (§11.2): o rascunho antigo marcado na subida (``_rascunho_antigo``) não tem baixa, mas descontou o ``pago``: o
+    cancelamento devolve o ``pago`` pela regra antiga. Rascunho antigo "a conferir" é recusado."""
     if (mov.origem or "") != "Comissão":
         return
+    antigos = _rascunho_antigo(env, mov) if rascunho else {}
+    _recusar_rascunho_antigo_a_conferir(antigos)
     for ln in _linhas(env, mov):
         if ln.parcela_id and _d(ln.credito) > 0 and (ln.tipo_linha or "") == "lancamento":
             p = env["fin.parcela"].browse([ln.parcela_id])
@@ -860,13 +940,15 @@ def _reabrir_debitos_de_comissao(env, mov, rascunho: bool = False) -> None:
                 Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id)), limit=100))
             vivas = [b for b in baixas if not b.estornada]
             ja_reaberto = sum((_d(b.valor) for b in baixas if b.estornada), ZERO)
-            if rascunho and not baixas:
-                continue        # G2: rascunho gerado pela regra nova não descontou nada; rascunho antigo é "para conferir"
+            if rascunho and not baixas and str(ln.id) not in antigos:
+                continue        # G2: rascunho gerado pela regra nova não descontou nada
             tira = max(_d(ln.credito) - ja_reaberto, ZERO)
             for b in vivas:
                 b.write({"estornada": True})
             if tira > 0:
                 p.write({"pago": max(_d(p.pago) - tira, ZERO), "situacao": "aberta"})
+    if antigos:
+        _resolver_rascunho_antigo(env, mov, "cancelado")
 
 
 def gerar_fatura_comissao(env, ids) -> list:
@@ -987,6 +1069,7 @@ def lancar(env, mov):
     env = _na_empresa(env, mov.company_id)
     if mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser lançado.")
+    _validar_descontos_de_comissao(env, mov)      # E1/A2: recusa antes de qualquer mudança de estado
     if mov.tipo != "lancamento" and not mov.parceiro_id:
         raise FaturaErro("Informe o cliente ou o fornecedor.")
     linhas = _linhas(env, mov)
@@ -1170,6 +1253,7 @@ def cancelar(env, mov, justificativa: str | None = None):
     mov = env["fin.movimento"].browse([mov.id])
     if not mov or mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser cancelado. Lançamento confirmado se estorna.")
+    _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))     # E2: antes de cancelar notas ou mudar o estado
     texto = _texto_justificativa(env, justificativa)
     _cancelar_notas_fiscais(env, mov, texto)
     vals = {"estado": "cancelado"}
@@ -1210,6 +1294,8 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     texto = _texto_justificativa(env, justificativa)
     if mov.estado != "rascunho":
         _recusar_estorno_com_abatimento(env, mov)   # G1: antes de mexer em nota fiscal, pagamento ou parcela
+    else:
+        _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))   # A1: antes de cancelar nota ou mudar estado
     _cancelar_notas_fiscais(env, mov, texto)
     if mov.estado == "rascunho":
         vals = {"estado": "cancelado"}
@@ -1344,8 +1430,19 @@ def faturar_venda(env, pedido):
     aid = _analitica_do_pedido(env, pedido, itens)
     linhas = []
     total = ZERO
+    # Cupom do fechamento: entra como desconto efetivo adicional das linhas
+    # (percentual equivalente sobre a base já descontada), para o total da
+    # fatura bater com o total do pedido sem linha negativa.
+    cupom_valor = _d(getattr(pedido, "cupom_desconto_valor", None))
+    base_liquida = sum((_subtotal(it.quantidade, it.preco_unitario,
+                                   _desconto_efetivo(it.desconto, pedido.desconto_percentual))
+                        for it in itens), ZERO)
+    cupom_pct = (min(cupom_valor, base_liquida) / base_liquida * Decimal("100")
+                 if cupom_valor > 0 and base_liquida > 0 else ZERO)
     for it in itens:
         desc = _desconto_efetivo(it.desconto, pedido.desconto_percentual)
+        if cupom_pct > 0:
+            desc = _desconto_efetivo(desc, cupom_pct)
         sub = _subtotal(it.quantidade, it.preco_unitario, desc)
         total += sub
         linhas.append({
@@ -1354,6 +1451,18 @@ def faturar_venda(env, pedido):
             "preco_unitario": it.preco_unitario, "desconto": desc, "venda_item_id": it.id,
             "analitica_id": it.analitica_id or aid,
         })
+    frete = _d(getattr(pedido, "frete_valor", None))
+    if frete > 0:
+        # O frete escolhido compõe a compra: linha própria na fatura, para o total bater com o pedido.
+        rotulo = "Frete"
+        if getattr(pedido, "frete_servico", None):
+            rotulo = f"Frete — {pedido.frete_servico}"
+        linhas.append({
+            "sequencia": 900, "tipo_linha": "produto", "produto_id": None, "conta_id": None,
+            "nome": rotulo, "quantidade": 1, "preco_unitario": frete, "desconto": 0,
+            "venda_item_id": None, "analitica_id": aid,
+        })
+        total += frete
     mov = env["fin.movimento"].create({
         "tipo": "venda", "parceiro_id": pedido.parceiro_id, "data": pedido.data or _hoje(env),
         "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
@@ -1689,6 +1798,12 @@ def _linha_vals(model, vals, rec):
     desconto = _d(vals.get("desconto", rec.desconto if rec else 0))
     if desconto > 100:
         raise FaturaErro("O desconto fica entre 0 e 100%.")
+    # Limite de desconto do usuário: vale ao aplicar/aumentar na linha manual da fatura de venda.
+    # Linha copiada do pedido/devolução (desconto já existia) e fatura de compra (desconto recebido) não travam.
+    copia = any(vals.get(c) or (rec and getattr(rec, c, None))
+                for c in ("venda_item_id", "compra_item_id", "linha_origem_id"))
+    if "desconto" in vals and not copia and (not mov or mov.tipo != "compra"):
+        checar_limite_desconto(model.env, desconto, anterior=_d(rec.desconto) if rec else ZERO)
     # dados comerciais e saldo da linha (a tela mostra código, subtotal, desconto e total)
     prod_id = vals.get("produto_id") or (rec.produto_id if rec else None)
     if prod_id and (vals.get("produto_id") or not (rec and rec.codigo)):
@@ -1716,6 +1831,21 @@ def _pedido_vals(model, vals, rec):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
     if rec is None and not vals.get("data"):
         vals["data"] = _hoje(model.env)
+    # Limite de desconto do usuário no desconto do pedido de venda, já somado ao desconto
+    # dos itens (efetivo da linha). Só trava ao aplicar/aumentar; desconto antigo fica.
+    if model._name == "venda.pedido" and "desconto_percentual" in vals:
+        novo = _d(vals.get("desconto_percentual"))
+        antigo = _d(rec.desconto_percentual) if rec else ZERO
+        desc_itens = [ZERO]
+        if rec:
+            desc_itens += [_d(it.desconto) for it in
+                           model.env["venda.item"].search(Filter.eq("pedido_id", rec.id), limit=5000)]
+        for cmd in vals.get("item_ids") or []:
+            if isinstance(cmd, (list, tuple)) and len(cmd) >= 2 and isinstance(cmd[-1], dict):
+                desc_itens.append(_d(cmd[-1].get("desconto")))
+        checar_limite_desconto(
+            model.env, max(_desconto_efetivo(d, novo) for d in desc_itens),
+            anterior=max(_desconto_efetivo(d, antigo) for d in desc_itens))
     return vals
 
 
@@ -1737,6 +1867,12 @@ def _item_pedido_vals(model, vals, rec):
         raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
     if ped and _tem_fatura(model.env, ped):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
+    # Limite de desconto do usuário no item do pedido de venda (efetivo: item + pedido).
+    if model._name == "venda.item" and ped and "desconto" in vals:
+        cabecalho = _d(ped.desconto_percentual)
+        checar_limite_desconto(
+            model.env, _desconto_efetivo(vals.get("desconto"), cabecalho),
+            anterior=_desconto_efetivo(rec.desconto if rec else 0, cabecalho))
     return vals
 
 
@@ -1941,3 +2077,138 @@ def linhas_em_aberto(env, papel: str) -> list[str]:
         elif lado_da_partida(deb, cred, tipo) == papel:
             out.add(str(lid))
     return sorted(out)
+
+
+# --------------------------------------------------------------------------- kanban e painel das telas de contas
+SITUACOES_TITULO = [("vencido", "Vencidos"), ("vence_hoje", "Vence hoje"),
+                    ("parcial", "Parciais"), ("a_vencer", "A vencer")]
+
+
+def situacao_titulo(titulo: dict, hoje: dt.date) -> str:
+    """Coluna do kanban de contas: vencido manda; depois vence hoje; parcial é o que já teve baixa e ainda não
+    venceu; o resto está a vencer."""
+    venc = titulo.get("vencimento")
+    if venc and venc < hoje:
+        return "vencido"
+    if venc and venc == hoje:
+        return "vence_hoje"
+    if _d(titulo.get("pago")) > 0:
+        return "parcial"
+    return "a_vencer"
+
+
+def titulos_contas(env, papel: str) -> list[dict]:
+    """Títulos em aberto de um lado (``pagar``/``receber``) com o que o kanban e o painel mostram: documento,
+    parceiro, parcela, vencimento, valor, já baixado e saldo. Mesmo critério de lado de ``titulos_em_aberto``."""
+    if "fin.parcela" not in env:
+        return []
+    rows = env.conn.execute(
+        """SELECT p.id, p.movimento_id, p.numero, p.vencimento, p.valor, p.pago, p.saldo, m.tipo, m.nome,
+                  COALESCE(p.parceiro_id, m.parceiro_id) AS parceiro_id, par.nome AS parceiro_nome,
+                  lig.id AS linha_id, lig.debito AS lig_debito, lig.credito AS lig_credito,
+                  doc.debito AS doc_debito, doc.credito AS doc_credito
+             FROM fin_parcela p
+             JOIN fin_movimento m ON m.id = p.movimento_id
+             LEFT JOIN core_parceiro par ON par.id = COALESCE(p.parceiro_id, m.parceiro_id)
+             LEFT JOIN LATERAL (SELECT l.id, l.debito, l.credito FROM fin_movimento_linha l
+                                 WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                 ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+             LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                  FROM fin_movimento_linha l
+                                 WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+            WHERE p.company_id = %s AND p.situacao = 'aberta'
+              AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL
+            ORDER BY p.vencimento, m.nome, p.numero""",
+        (env.company_id,)).fetchall()
+    out = []
+    for (pid, mid, numero, venc, valor, pago, saldo, tipo, nome, parceiro_id, parceiro_nome,
+         linha_id, ld, lc, dd, dc) in rows:
+        lado = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) else lado_da_partida(dd, dc, tipo)
+        if lado != papel:
+            continue
+        out.append({"parcela_id": pid, "movimento_id": mid, "linha_id": linha_id, "numero": numero,
+                    "documento": nome or "Documento", "parceiro_id": parceiro_id,
+                    "parceiro_nome": parceiro_nome or "Sem parceiro", "vencimento": venc,
+                    "valor": _d(valor), "pago": _d(pago), "saldo": _d(saldo), "lado": lado})
+    return out
+
+
+def _baixado_no_mes(env, papel: str, hoje: dt.date) -> Decimal:
+    """Quanto foi baixado (recebido ou pago) no mês de ``hoje`` naquele lado, pelas baixas não estornadas."""
+    if "fin.parcela_baixa" not in env:
+        return ZERO
+    inicio = hoje.replace(day=1)
+    fim = (inicio + dt.timedelta(days=32)).replace(day=1)
+    rows = env.conn.execute(
+        """SELECT b.parcela_id, SUM(b.valor) FROM fin_parcela_baixa b
+             JOIN fin_movimento pag ON pag.id = b.pagamento_id
+            WHERE b.company_id = %s AND NOT COALESCE(b.estornada, false)
+              AND pag.data >= %s AND pag.data < %s
+            GROUP BY b.parcela_id""",
+        (env.company_id, inicio, fim)).fetchall()
+    if not rows:
+        return ZERO
+    # o lado de cada parcela baixada, pelo mesmo critério dos títulos em aberto (a parcela pode já estar paga)
+    pids = [r[0] for r in rows]
+    lados = {}
+    for pid, tipo, ld, lc, dd, dc in env.conn.execute(
+            """SELECT p.id, m.tipo, lig.debito, lig.credito, doc.debito, doc.credito
+                 FROM fin_parcela p JOIN fin_movimento m ON m.id = p.movimento_id
+                 LEFT JOIN LATERAL (SELECT l.debito, l.credito FROM fin_movimento_linha l
+                                     WHERE l.parcela_id = p.id AND l.tipo_linha = 'contrapartida'
+                                     ORDER BY l.sequencia, l.id LIMIT 1) lig ON true
+                 LEFT JOIN LATERAL (SELECT COALESCE(SUM(l.debito), 0) AS debito, COALESCE(SUM(l.credito), 0) AS credito
+                                      FROM fin_movimento_linha l
+                                     WHERE l.movimento_id = p.movimento_id AND l.tipo_linha = 'contrapartida') doc ON true
+                WHERE p.id = ANY(%s)""", (pids,)).fetchall():
+        lados[pid] = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) \
+            else lado_da_partida(dd, dc, tipo)
+    return sum((_d(v) for pid, v in rows if lados.get(pid) == papel), ZERO)
+
+
+def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
+    """Indicadores da tela de contas de um lado, calculados dos títulos em aberto e das baixas do mês."""
+    hoje = hoje or _hoje(env)
+    titulos = titulos_contas(env, papel)
+
+    def soma(pred) -> tuple[Decimal, int]:
+        sel = [t for t in titulos if pred(t)]
+        return sum((t["saldo"] for t in sel), ZERO), len(sel)
+
+    def faixa(rotulo, pred):
+        total, qtd = soma(pred)
+        return {"rotulo": rotulo, "total": total, "quantidade": qtd}
+
+    faixas = [
+        faixa("Vencido", lambda t: t["vencimento"] and t["vencimento"] < hoje),
+        faixa("Vence hoje", lambda t: t["vencimento"] == hoje),
+        faixa("Próximos 7 dias", lambda t: t["vencimento"] and hoje < t["vencimento"] <= hoje + dt.timedelta(days=7)),
+        faixa("8 a 30 dias", lambda t: t["vencimento"] and hoje + dt.timedelta(days=7) < t["vencimento"]
+              <= hoje + dt.timedelta(days=30)),
+        faixa("Depois de 30 dias", lambda t: not t["vencimento"] or t["vencimento"] > hoje + dt.timedelta(days=30)),
+    ]
+    maior = max((f["total"] for f in faixas), default=ZERO)
+    for f in faixas:
+        f["pct"] = int(f["total"] * 100 / maior) if maior > 0 else 0
+    por_parceiro: dict = {}
+    for t in titulos:
+        chave = str(t["parceiro_id"] or t["parceiro_nome"])
+        item = por_parceiro.setdefault(chave, {"parceiro_id": t["parceiro_id"], "nome": t["parceiro_nome"],
+                                               "total": ZERO, "quantidade": 0})
+        item["total"] += t["saldo"]
+        item["quantidade"] += 1
+    vencido, vencido_qtd = soma(lambda t: t["vencimento"] and t["vencimento"] < hoje)
+    hoje_total, hoje_qtd = soma(lambda t: t["vencimento"] == hoje)
+    sete, sete_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=7))
+    trinta, trinta_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=30))
+    parcial, parcial_qtd = soma(lambda t: t["pago"] > 0)
+    return {"hoje": hoje, "titulos": titulos,
+            "total": sum((t["saldo"] for t in titulos), ZERO), "quantidade": len(titulos),
+            "vencido": vencido, "vencido_qtd": vencido_qtd,
+            "vence_hoje": hoje_total, "vence_hoje_qtd": hoje_qtd,
+            "proximos_7": sete, "proximos_7_qtd": sete_qtd,
+            "proximos_30": trinta, "proximos_30_qtd": trinta_qtd,
+            "parcial": parcial, "parcial_qtd": parcial_qtd,
+            "baixado_mes": _baixado_no_mes(env, papel, hoje),
+            "faixas": faixas,
+            "maiores": sorted(por_parceiro.values(), key=lambda i: -i["total"])[:5]}

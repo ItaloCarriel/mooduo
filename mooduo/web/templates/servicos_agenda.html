@@ -54,10 +54,10 @@
           <span class="ag-pop" role="tooltip">
             <strong>{{ e.cliente or e.titulo }}</strong>
             <em class="ag-pop-est">{{ estados[e.estado] }}</em>
-            <span class="ag-pop-linha">🕒 {{ e.hora }}</span>
-            {% if e.servico %}<span class="ag-pop-linha">✂ {{ e.servico }}</span>{% endif %}
-            {% if e.tecnico %}<span class="ag-pop-linha">👤 {{ e.tecnico }}</span>{% endif %}
-            {% if e.recurso %}<span class="ag-pop-linha">🪑 {{ e.recurso }}</span>{% endif %}
+            <span class="ag-pop-linha">Horário: {{ e.hora }}</span>
+            {% if e.servico %}<span class="ag-pop-linha">Serviço: {{ e.servico }}</span>{% endif %}
+            {% if e.tecnico %}<span class="ag-pop-linha">Profissional: {{ e.tecnico }}</span>{% endif %}
+            {% if e.recurso %}<span class="ag-pop-linha">Recurso: {{ e.recurso }}</span>{% endif %}
             {% if e.observacao %}<span class="ag-pop-obs">{{ e.observacao }}</span>{% endif %}
           </span>
         </a>

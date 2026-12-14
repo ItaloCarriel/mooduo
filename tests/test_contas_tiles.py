@@ -255,7 +255,7 @@ def test_ids_da_tela_batem_com_a_consulta_do_financeiro(web):
         ids = _ids_lista(lista.text)
         assert ids == _ids_lista(fin_lista.text), papel          # mesma consulta, mesma ordem e mesma página
         kanban = _ids_kanban(web.get(f"{url}?{filtro}&view=kanban").text)
-        assert kanban == ids, papel                              # o kanban mostra as mesmas linhas da lista
+        assert set(kanban) == set(ids), papel                    # kanban agrupado: as mesmas linhas, outra ordem
         ids_por_papel[papel] = set(ids)
     assert ids_por_papel["pagar"].isdisjoint(ids_por_papel["receber"])   # uma linha é a pagar ou a receber, nunca as duas
 
@@ -308,13 +308,14 @@ def test_busca_paginacao_e_troca_para_kanban(web):
 
 
 def test_kanban_e_lista_usam_os_mesmos_campos(conn):
-    """O kanban de itens de diário mostra os mesmos campos da lista (Documento, Conta, Parceiro, Descrição, Débito,
+    """O kanban de itens de diário mostra os mesmos campos da lista (Documento, Conta, Parceiro, Descrição, Vencimento, Débito,
     Crédito e Saldo)."""
     lista, _p, _e = V.resolve(conn, "fin.movimento_linha", "list")
     kanban, _p2, _e2 = V.resolve(conn, "fin.movimento_linha", "kanban")
     campos_lista = {f.get("name") for f in lista.iter("field")}
     campos_kanban = {f.get("name") for f in kanban.iter("field")}
-    assert campos_kanban == campos_lista == {"movimento_id", "conta_id", "parceiro_id", "nome", "debito", "credito", "saldo"}
+    assert campos_kanban == campos_lista == {"movimento_id", "conta_id", "parceiro_id", "nome", "vencimento",
+                                             "debito", "credito", "saldo"}
 
 
 def test_financeiro_itens_de_diario_tem_o_kanban_da_tela_de_contas(web):

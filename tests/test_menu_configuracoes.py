@@ -47,7 +47,7 @@ def test_barra_tem_no_maximo_cinco_itens_e_operacao_junta_os_grupos():
     hrefs = [h for _l, h in operacao]
     assert hrefs == ["/configuracoes/formas-pagamento", "/configuracoes/condicoes-pagamento", "/configuracoes/balancas",
                      "/configuracoes/balancas/log", "/sincronizacao?ver=pendentes", "/sincronizacao?ver=todos"]
-    assert A.ADMIN_MENUS == {"Usuários e Empresas", "Comunicação"} and A.DEV_MENUS == {"Técnico"}
+    assert A.ADMIN_MENUS == {"Usuários e Empresas", "Comunicação", "Métodos de entrega"} and A.DEV_MENUS == {"Técnico"}
 
 
 def test_sem_operacao_a_vista_a_sincronizacao_cria_o_grupo_antes_de_comunicacao():

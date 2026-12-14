@@ -521,7 +521,17 @@ def lancar_impostos_venda(env, emitido) -> None:
     alíquota efetiva. ICMS-ST e IPI cobrados do cliente por fora do total da fatura viram título a receber."""
     if (emitido.ambiente or 0) != 1 or not emitido.chave:
         return
+    if getattr(emitido, "data_cancelamento_origem", None) == "local":
+        # baixa local (6a): a nota nunca teve efeito fiscal, então não há imposto a lançar nem a estornar. Lançamento
+        # que exista por engano fica para o Contador (diagnóstico, item 12), não é estornado em silêncio.
+        return
     if emitido.situacao == "cancelada":
+        if getattr(emitido, "data_cancelamento_origem", None) == "estimada":
+            # 6a (parecer do Contador 7.5): a data estimada não vem do instante oficial do autorizador. O estorno do
+            # imposto não sai sozinho; a nota fica listada no diagnóstico (item 11) para o Contador conferir a data.
+            # Regra futura do estorno contábil: retorno = data local de data_cancelamento; estimada = só depois da
+            # conferência do Contador; local = sem estorno de imposto.
+            return
         for codigo in REFS_VENDA:
             estornar(env, referencia(codigo, emitido.chave))
         return

@@ -1,6 +1,10 @@
 """Páginas de erro no estado vazio padrão: textos por status, código do erro e escape do motivo. Sem banco."""
 
+from pathlib import Path
+
 from mooduo.web.paginas_erro import error_page
+
+RAIZ = Path(__file__).resolve().parent.parent
 
 
 def test_404_tem_titulo_e_sem_codigo_quando_nao_ha_requisicao():
@@ -41,6 +45,32 @@ def test_502_503_504_429_tem_copy_proprio():
 def test_4xx_sem_copy_proprio_nao_fala_em_servidor():
     h = error_page("X1", 405)
     assert "Erro 405" in h and "tropeçou" not in h
+
+
+def test_502_503_504_recarregam_sozinhas_ate_o_sistema_voltar():
+    for status in (502, 503, 504):
+        h = error_page("-", status)
+        assert "Recarregando automaticamente" in h and "location.reload()" in h
+        assert "Tentar novamente" in h
+    # Erro que não se resolve esperando não fica recarregando a tela da pessoa.
+    for status in (400, 403, 404, 429, 500):
+        assert "Recarregando automaticamente" not in error_page("-", status)
+
+
+def test_pagina_estatica_do_proxy_e_a_mesma_do_app_sem_codigo():
+    # deploy/erro/*.html é o que o proxy serve com o app fora do ar: gerada daqui, sem deriva.
+    for status in (502, 503, 504):
+        estatica = (RAIZ / "deploy" / "erro" / f"{status}.html").read_text(encoding="utf-8")
+        assert estatica == error_page("-", status)
+        assert "http://" not in estatica and "https://" not in estatica  # autossuficiente, sem CDN
+
+
+def test_nginx_do_proxy_liga_a_pagina_de_falha_sem_interceptar_erro_do_app():
+    conf = (RAIZ / "deploy" / "erro" / "nginx.conf").read_text(encoding="utf-8")
+    for status in (502, 503, 504):
+        assert f"error_page {status} /erro/{status}.html;" in conf
+    assert "proxy_intercept_errors off;" in conf
+    assert "proxy_pass $mooduo_app;" in conf and "resolver 127.0.0.11" in conf
 
 
 def test_segue_o_tema_escolhido_pela_pessoa():

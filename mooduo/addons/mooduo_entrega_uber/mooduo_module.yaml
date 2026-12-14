@@ -1,0 +1,18 @@
+name: mooduo_entrega_uber
+display_name: "Uber Direct (entrega)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Logística"
+summary: "Cotação de entrega do Uber Direct no pedido de venda: simula o preço pelo endereço do cliente usando a conta Uber Direct da empresa. Precisa de conta aprovada em produção e das credenciais da aba Developer do painel do Uber Direct. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_entregas]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

@@ -11,7 +11,6 @@ import pytest
 
 from mooduo import db
 from mooduo.addons.mooduo_entregas import conta_cliente as CONTA
-from mooduo.addons.mooduo_entregas import cupom as CUP
 from mooduo.addons.mooduo_entregas import entrega_padrao as PAD
 from mooduo.addons.mooduo_entregas import fechamento as FEC
 from mooduo.orm import Environment, Filter

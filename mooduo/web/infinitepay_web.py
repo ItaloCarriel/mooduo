@@ -4,7 +4,6 @@ import uuid
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from mooduo import db
 from mooduo.addons.mooduo_infinitepay import credenciais as K
 from mooduo.addons.mooduo_infinitepay import servico as S
 from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro

@@ -18,8 +18,10 @@
     {% endif %}
   </div>
 </div>
-{% if v.nfce and v.nfce.estado in ('rejeitada', 'pendente_documento') %}
-<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="{{ v.nfce.estado }}" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+{% if v.nfce and v.nfce.estado == 'rejeitada' %}
+<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="rejeitada" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
+{% elif v.nfce and v.nfce.estado == 'pendente_documento' %}
+<p class="o-alert o-alert-danger o-strong o-no-print" role="alert" data-nfce-resultado="pendente_documento" style="margin:8px 16px">NFC-e não emitida: {{ v.nfce.motivo }} A venda continua paga.</p>
 {% elif v.nfce and v.nfce.estado == 'autorizada' %}
 <p class="o-alert o-alert-info o-strong o-no-print" role="status" data-nfce-resultado="autorizada" style="margin:8px 16px">NFC-e nº {{ v.nfce.numero }} autorizada pela SEFAZ{% if v.nfce.homologacao %} (homologação, sem valor fiscal){% endif %}.</p>
 {% elif v.nfce and v.nfce.estado == 'contingencia' %}

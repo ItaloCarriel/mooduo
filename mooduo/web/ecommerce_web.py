@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import hmac
 import re
+import secrets
 import uuid
 from decimal import InvalidOperation
 from urllib.parse import urlencode
+
+from psycopg.rows import dict_row
 
 from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -104,7 +107,7 @@ def carrinho_do_cabecalho(request, chave, env, site, *, sessao=None, linhas=None
     )
     prefixo = _base(request, chave)
     return {
-        "url": prefixo + "/carrinho", "acao_url": prefixo + "/acao",
+        "url": prefixo + "/carrinho", "acao_url": prefixo + "/acao", "catalogo_url": prefixo,
         "qtd": sum(quantidades.values()), "subtotal": brl(subtotal), "token": sessao.get("token"),
         "itens": [{
             "id": item["id"], "nome": item["nome"], "quantidade": item["quantidade"], "total": brl(item["total"]),
@@ -118,13 +121,25 @@ def _callback_google(request, chave):
     return str(request.url.replace(path=_base(request,chave) + "/conta/google/retorno", query="", fragment=""))
 
 
-def _login_ok(env, site, request, sessao, nova):
-    A.sair(env, site, sessao.get("cliente_token"))
-    sessao["cliente_token"] = nova
-    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
+def _novo_carrinho(sessao):
+    sessao.update(chave=str(uuid.uuid4()), codigo_visitante=secrets.token_urlsafe(32))
+
+
+def _logout_loja(env, site, request, sessao):
+    A.sair(env, site, sessao.pop("cliente_token", None))
+    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "ultimo_codigo_visitante", "sms_desafio"):
         sessao.pop(k, None)
-    sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
+    sessao["token"] = novo_token()
+    _novo_carrinho(sessao)
     request.session[SESSAO] = sessao
+
+
+def _login_ok(env, site, request, sessao, nova):
+    from .portal_web import revogar_sessao
+
+    revogar_sessao(request, env, site)
+    _logout_loja(env, site, request, sessao)
+    sessao["cliente_token"] = nova
 
 
 def _no_cache(response):
@@ -135,6 +150,7 @@ def _no_cache(response):
 
 
 def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dados=None):
+    from .site_portal_layout import atualizar_nav
     from .site_web import _contexto
 
     home = resolver_publico(env, site, "/")
@@ -239,6 +255,13 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                     relacionados=rel,outros=outros,variantes=variantes,pagamentos_produto=P.opcoes(env,S.moeda(produto["preco_base"] * minimo)),
                     favorito=pid in _favoritos(sessao), adicionado=request.query_params.get("adicionado") == "1")
         titulo = produto["nome"]
+        cep_produto = request.query_params.get("cep", "")[:15].strip()
+        cep_valido_produto = S.cep_valido(cep_produto)
+        loja.update(
+            cep_produto=cep_produto,
+            cep_produto_valido=bool(cep_valido_produto),
+            entregas_produto=C.entregas_disponiveis(env, cep_valido_produto) if cep_valido_produto else [],
+        )
         from ..addons.mooduo_ecommerce import avaliacoes as R
         comprador = A.cliente_atual(env,site,sessao.get("cliente_token"))
         nota = request.query_params.get("nota_av","0")[:1]
@@ -247,7 +270,15 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                                        nota=int(nota) if nota in "12345" and nota else 0,
                                        ordem=request.query_params.get("ordem_av","recentes")[:16],
                                        pagina=max(1,min(1000,int(pag))) if re.fullmatch("[0-9]+",pag) else 1)
+    elif caminho == raiz + "/rastrear":
+        rastreio = (dados or {}).get("rastreio")
+        loja.update(tela="rastrear", rastreio=rastreio)
+        titulo = "Acompanhar pedido"
     elif caminho == raiz + "/carrinho":
+        visitante_habilitado = not loja["cliente"] and not sessao.get("cliente_token") and S.compra_visitante_habilitada(env, site)
+        if visitante_habilitado and not sessao.get("codigo_visitante"):
+            sessao["codigo_visitante"] = secrets.token_urlsafe(32)
+            request.session[SESSAO] = sessao
         linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades)
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         dados = dados or {}
@@ -260,9 +291,15 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             fretes = F.opcoes(env.company_id, site.id, sessao, quantidades, endereco_cotado)
         entregas = [{**d,"total":S.moeda(subtotal+d["valor"])}
                     for d in [*C.entregas_disponiveis(env,cep), *fretes]]
+        if visitante_habilitado:
+            entregas = [d for d in entregas if d["tipo"] == "retirada"]
+            pagamentos = C.pagamentos_disponiveis(env)
+        else:
+            pagamentos = P.opcoes(env, max((d["total"] for d in entregas), default=subtotal))
         loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
-                    frete_online=bool(F.configuracao(env.company_id)), endereco_cotado=endereco_cotado,
-                    pagamentos=P.opcoes(env,max((d["total"] for d in entregas),default=subtotal)),indisponivel=len(itens)!=len(quantidades),
+                    visitante_habilitado=visitante_habilitado,
+                    frete_online=not visitante_habilitado and bool(F.configuracao(env.company_id)), endereco_cotado=endereco_cotado,
+                    pagamentos=pagamentos,indisponivel=len(itens)!=len(quantidades),
                     removidos=[p for p in quantidades if p not in {i["id"] for i in itens}])
         titulo = "Carrinho"
     elif caminho == raiz + "/conta/google/retorno":
@@ -301,8 +338,12 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         return _no_cache(RedirectResponse(prefixo + "/conta", status_code=303))
     elif caminho == raiz + "/pedido-recebido" and sessao.get("ultimo") and (
             not sessao.get("ultimo_cliente") or str((loja["cliente"] or {}).get("id")) == sessao["ultimo_cliente"]):
+        codigo_visitante = sessao.get("ultimo_codigo_visitante")
+        rastreio = S.acompanhar_visitante(env, site, codigo_visitante)
         loja.update(tela="sucesso", numero=sessao["ultimo"],
-                    checkout=P.visitante(env,site,sessao["ultimo"],sessao.get("ultimo_chave")))
+                    checkout=P.visitante(env,site,sessao["ultimo"],sessao.get("ultimo_chave")),
+                    codigo_visitante=codigo_visitante if rastreio else None,
+                    estado_visitante=rastreio["estado"] if rastreio else None)
         titulo = "Pedido recebido"
     else:
         raise HTTPException(404)
@@ -310,6 +351,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
                          titulo=titulo,descricao="",palavras="",indexar=loja["tela"]=="catalogo",preview=False)
     _,_,render,_ = _web()
     carrinho_header = carrinho_do_cabecalho(request, chave, env, site, sessao=sessao, linhas=linhas_carrinho)
+    atualizar_nav(request, env, site, contexto)
     resposta = render(request, "site_publico.html", None, **contexto, loja=loja, carrinho_header=carrinho_header)
     resposta.status_code = codigo
     return _no_cache(resposta)
@@ -347,6 +389,11 @@ async def acao_publica(request, chave):
         destino = _base(request,chave)+"/carrinho"
         try:
             acao,pid = form.get("acao"),_id(form.get("produto"))
+            if acao == "rastrear":
+                rastreio = S.acompanhar_visitante(env, site, form.get("codigo", "").strip())
+                return render_loja(request, chave, env, site, S.LOJA + "/rastrear",
+                                   dados={"rastreio": rastreio}, codigo=200 if rastreio else 404,
+                                   erro="" if rastreio else "Código inválido ou expirado.")
             if acao in {"google_iniciar", "sms_iniciar", "sms_confirmar"}:
                 try:
                     cfg_login = L.configuracao(env.company_id,site.id)
@@ -374,7 +421,10 @@ async def acao_publica(request, chave):
             if acao in {"entrar", "cadastrar", "sair"}:
                 try:
                     if acao == "sair":
-                        A.sair(env, site, sessao.pop("cliente_token", None))
+                        from .portal_web import revogar_sessao
+
+                        revogar_sessao(request, env, site)
+                        _logout_loja(env, site, request, sessao)
                     else:
                         ip = ip_do_cliente(request)
                         identidade = {"email": form.get("email", ""), "senha": form.get("senha", ""), "ip": ip}
@@ -384,15 +434,10 @@ async def acao_publica(request, chave):
                             nova = await run_in_threadpool(A.cadastrar, env, site, nome=form.get("nome", ""), **identidade)
                         else:
                             nova = await run_in_threadpool(A.entrar, env, site, **identidade)
-                        A.sair(env, site, sessao.get("cliente_token"))
-                        sessao["cliente_token"] = nova
+                        _login_ok(env, site, request, sessao, nova)
                 except A.ContaErro as exc:
                     return render_loja(request, chave, env, site, S.LOJA + "/conta", erro=str(exc), codigo=422,
                                        dados={"email":form.get("email", "")[:254],"nome":form.get("nome", "")[:120]})
-                for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "sms_desafio"):
-                    sessao.pop(k, None)
-                sessao.update(token=novo_token(), chave=str(uuid.uuid4()))
-                request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)
@@ -424,8 +469,10 @@ async def acao_publica(request, chave):
                 C.validar_quantidades(env,{pid:total})
                 quantidades[pid]=total
                 if acao == "comprar":
-                    destino = (destino + "#checkout" if A.cliente_atual(env,site,sessao.get("cliente_token"))
-                               else _base(request,chave)+"/conta")
+                    if A.cliente_atual(env, site, sessao.get("cliente_token")) or S.compra_visitante_habilitada(env, site):
+                        destino += "#checkout"
+                    else:
+                        destino = _base(request, chave) + "/conta"
                 elif acao == "guardar":
                     destino = _base(request,chave)+f"/produto/{pid}?adicionado=1"
             elif acao == "cotar_frete":
@@ -443,8 +490,11 @@ async def acao_publica(request, chave):
                 return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,dados=dados)
             elif acao == "fechar":
                 cliente = A.cliente_atual(env, site, sessao.get("cliente_token"))
-                if not cliente:
+                visitante = (not cliente and form.get("comprar_visitante") == "1"
+                             and not sessao.get("cliente_token") and S.compra_visitante_habilitada(env, site))
+                if not cliente and not visitante:
                     return _no_cache(RedirectResponse(_base(request, chave) + "/conta", status_code=303))
+                codigo_visitante = sessao.get("codigo_visitante") if visitante else None
                 entrega = _id(form.get("entrega"))
                 subtotal = S.moeda(form.get("subtotal",""))
                 frete = S.moeda(form.get(f"frete_{entrega}",""))
@@ -460,10 +510,12 @@ async def acao_publica(request, chave):
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),
                                   total_exibido=subtotal+frete, entrega_cotada=cotada,
-                                  cliente_token=sessao.get("cliente_token"))
+                                  cliente_token=sessao.get("cliente_token"), codigo_visitante=codigo_visitante)
                 sessao.pop("fretes",None)
-                sessao.update(itens={},ultimo=numero,ultimo_chave=sessao["chave"],chave=str(uuid.uuid4()),
-                              token=novo_token(),ultimo_cliente=str(cliente["id"]))
+                sessao.update(itens={}, ultimo=numero, ultimo_chave=sessao["chave"], token=novo_token(),
+                              ultimo_cliente=str(cliente["id"]) if cliente else None,
+                              ultimo_codigo_visitante=codigo_visitante)
+                _novo_carrinho(sessao)
                 request.session[SESSAO] = sessao
                 return _no_cache(RedirectResponse(_base(request,chave)+"/pedido-recebido",status_code=303))
             else:
@@ -474,7 +526,7 @@ async def acao_publica(request, chave):
             return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,codigo=422,dados=dados)
         sessao.pop("fretes",None)
         sessao["itens"] = {str(k):v for k,v in quantidades.items()}
-        sessao["chave"] = str(uuid.uuid4())
+        _novo_carrinho(sessao)
         request.session[SESSAO] = sessao
         if acao in {"atualizar", "remover"} and form.get("gaveta") == "1":
             destino = _base(request, chave) + "/carrinho?abrir_carrinho=1"
@@ -507,13 +559,32 @@ def _render_admin(request, modo, ctx, **kw):
 
 @router.get("")
 @router.get("/produtos")
-def produtos(request: Request, q: str = "", p: int = Query(0,ge=0,le=1000)):
-    env_of,_,_,_ = _web()
+def produtos(request: Request, q: str = Query("", max_length=120), p: int = Query(0, ge=0, le=1000),
+             view: str = "list", publicados: bool = False):
+    from .app import url_with
+
+    env_of, _, _, _ = _web()
     ctx = contexto_admin(request)
+    q = q.strip()
+    view = view if view in ("list", "kanban", "painel") else "list"
     with env_of(ctx) as env:
         site = _site(env)
-        rs = S.catalogo(env,site,q=q,offset=p*30)
-        return _render_admin(request,"produtos",ctx,rows=rs[:30],proxima=len(rs)>30,p=p,q=q,site=site.subdominio)
+        rs = S.catalogo(env, site, q=q, publicar=publicados, offset=p * 30) if view != "painel" else []
+        cards = []
+        if view == "painel":
+            total, publicados_n = env.conn.execute("""
+                SELECT count(*), count(*) FILTER (WHERE l.publicado AND p.ativo AND p.preco_base>0)
+                FROM core_produto p LEFT JOIN ecommerce_publicacao l
+                  ON l.produto_id=p.id AND l.company_id=p.company_id AND l.site_id=%s
+                WHERE p.company_id=%s AND p.deleted_at IS NULL
+                  AND strpos(lower(p.nome || ' ' || coalesce(p.sku,'')),lower(%s))>0
+            """, (site.id, env.company_id, q)).fetchone()
+            cards = [{"label": "Produtos", "valor": publicados_n if publicados else total,
+                      "href": url_with(request, view="list", p=None)},
+                     {"label": "Publicados", "valor": publicados_n,
+                      "href": url_with(request, view="list", publicados=1, p=None)}]
+        return _render_admin(request, "produtos", ctx, rows=rs[:30], proxima=len(rs)>30, p=p, q=q,
+                             site=site.subdominio, view=view, cards=cards, publicados=publicados)
 
 
 @router.get("/produtos/{pid:uuid}")
@@ -665,38 +736,157 @@ def ver_slot(request: Request, pid: uuid.UUID, posicao: int, poster: bool = Fals
 
 
 @router.get("/categorias")
-def categorias(request: Request):
-    env_of,_,_,_ = _web()
+def categorias(request: Request, q: str = Query("", max_length=100), offset: int = Query(0, ge=0, le=500000),
+               f: list[str] = Query(default=[]), view: str = "list"):
+    from .app import url_with
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    q = q.strip()
+    view = view if view in ("list", "kanban", "painel") else "list"
+    base = "/site/ecommerce/categorias"
+    opcoes = [("com", "publicacao", "Com produtos"), ("sem", "publicacao", "Sem produtos")]
+    filtros = [v for v, _, _ in opcoes if v in f]
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, offset=None)}] if q else [])
+    facets += [{"kind": "filter", "label": label, "remove": url_with(request, f=[x for x in filtros if x != v],
+                                                                  offset=None)}
+               for v, _, label in opcoes if v in filtros]
+    with env_of(ctx) as env:
+        site = _site(env)
+        with env.conn.cursor(row_factory=dict_row) as cur:
+            cur.execute("""
+                SELECT c.id,c.nome,count(p.id)::int AS produtos
+                FROM ecommerce_categoria c
+                LEFT JOIN ecommerce_publicacao l
+                  ON l.categoria_id=c.id AND l.site_id=c.site_id AND l.company_id=c.company_id AND l.publicado
+                LEFT JOIN core_produto p ON p.id=l.produto_id AND p.company_id=c.company_id
+                   AND p.deleted_at IS NULL AND p.ativo AND p.preco_base>0
+                WHERE c.company_id=%s AND c.site_id=%s AND strpos(lower(c.nome),lower(%s))>0
+                GROUP BY c.id,c.nome ORDER BY c.nome,c.id
+            """, (env.company_id, site.id, q))
+            linhas = cur.fetchall()
+    grupos = {v: [r for r in linhas if bool(r["produtos"]) == (v == "com")] for v, _, _ in opcoes}
+    linhas = grupos[filtros[0]] if len(filtros) == 1 else linhas
+    cards = [{"label": "Categorias", "valor": len(linhas), "href": url_with(request, view="list", offset=None)}]
+    cards += [{"label": label, "valor": len(grupos[v]),
+               "href": url_with(request, view="list", f=[v], offset=None)} for v, _, label in opcoes
+              if len(filtros) != 1 or v in filtros]
+    total, limite = len(linhas), 30
+    offset = min(offset // limite, max(0, total - 1) // limite) * limite
+    return render(request, "ecommerce_config_lista.html", ctx, titulo="Categorias do e-commerce",
+                  campos=(("nome", "Categoria", "texto"), ("produtos", "Produtos publicados", "inteiro")),
+                  linhas=linhas[offset:offset + limite], q=q, total=total, offset=offset, limite=limite,
+                  filtros=filtros, facets=facets, filter_options=opcoes, view=view, cards=cards,
+                  caminho_override=base, secao="categorias", pai=None, ajuda="Organize os produtos da loja por categoria.")
+
+
+def _categoria_ficha(request, rid=None):
+    env_of, _, render, _ = _web()
     ctx = contexto_admin(request)
     with env_of(ctx) as env:
-        return _render_admin(request,"categorias",ctx,rows=S.categorias(env,_site(env)))
+        site = _site(env)
+        if rid:
+            registro = next((r for r in S.categorias(env, site) if r["id"] == rid), None)
+            if not registro:
+                raise HTTPException(404)
+        else:
+            registro = {}
+    return render(request, "ecommerce_config_ficha.html", ctx, titulo="Categorias do e-commerce",
+                  campos=(("nome", "Nome da categoria", "categoria-nome"),), registro=registro, rid=rid,
+                  caminho_override="/site/ecommerce/categorias", secao="categorias", ajuda="Organize os produtos da loja por categoria.")
+
+
+@router.get("/categorias/novo")
+def categoria_nova(request: Request):
+    return _categoria_ficha(request)
+
+
+@router.get("/categorias/{rid:uuid}")
+def categoria_editar(request: Request, rid: uuid.UUID):
+    return _categoria_ficha(request, rid)
 
 
 @router.post("/categorias")
 def criar_categoria(request: Request, nome: str = Form(...)):
-    return _salvar(request,"/site/ecommerce/categorias",lambda env,site:S.criar_categoria(env,site,nome))
+    return _salvar(request, "/site/ecommerce/categorias", lambda env, site: S.criar_categoria(env, site, nome))
+
+
+@router.post("/categorias/{rid:uuid}")
+def salvar_categoria(request: Request, rid: uuid.UUID, nome: str = Form(...)):
+    def atualizar(env, site):
+        from psycopg.errors import UniqueViolation
+
+        valor = nome.strip()
+        if not 1 <= len(valor) <= 100:
+            raise S.LojaErro("Informe um nome de categoria de até 100 caracteres.")
+        try:
+            with env.conn.transaction():
+                alterado = env.conn.execute(
+                    "UPDATE ecommerce_categoria SET nome=%s WHERE company_id=%s AND site_id=%s AND id=%s RETURNING id",
+                    (valor, env.company_id, site.id, rid)).fetchone()
+        except UniqueViolation as exc:
+            raise S.LojaErro("Essa categoria já existe neste site.") from exc
+        if not alterado:
+            raise HTTPException(404)
+
+    return _salvar(request, f"/site/ecommerce/categorias/{rid}", atualizar)
+
+
+TONS_PEDIDOS = {"pendente": "o-badge-wait", "recebido": "o-badge-info",
+                "pago": "o-badge-ok", "cancelado": "o-badge-muted"}
 
 
 @router.get("/pedidos")
 @router.get("/pedidos-nao-pagos")
-def pedidos(request: Request, q: str = "", p: int = Query(0,ge=0,le=1000)):
-    env_of,_,_,_ = _web()
+def pedidos(request: Request, q: str = "", f: list[str] = Query(default=[]),
+            offset: int = Query(0, ge=0), p: int = Query(0, ge=0, le=1000), view: str = "list"):
+    from .app import url_with
+
+    env_of, _, render, _ = _web()
     ctx = contexto_admin(request)
+    view = view if view in ("list", "kanban", "painel") else "list"
     nao_pagos = request.url.path.endswith("/pedidos-nao-pagos")
+    estados = ("pendente", "recebido") if nao_pagos else tuple(ROTULOS)
+    f = [e for e in estados if e in f]
+    q = q[:120].strip()
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, p=None)}] if q else [])
+    facets += [{"kind": "filter", "label": ROTULOS[e],
+                "remove": url_with(request, f=[x for x in f if x != e], p=None)} for e in f]
+    limite = 30
+    if p and "offset" not in request.query_params:
+        return RedirectResponse(url_with(request, offset=p * limite, p=None), status_code=303)
     with env_of(ctx) as env:
-        rows = S.pedidos(env,_site(env),q=q,nao_pagos=nao_pagos,offset=p*30)
-        return _render_admin(request,"pedidos",ctx,rows=rows[:30],q=q,p=p,proxima=len(rows)>30,nao_pagos=nao_pagos)
+        site = _site(env)
+        filtros = {"q": q, "nao_pagos": nao_pagos, "estados": f}
+        total = S.contar_pedidos(env, site, **filtros)
+        offset = min(offset // limite, max(0, total - 1) // limite) * limite
+        rows = S.pedidos(env, site, offset=offset, **filtros)[:limite] if view != "painel" else []
+        cards = []
+        if view == "painel":
+            cards = [{"label": "Pedidos", "valor": total, "href": url_with(request, view="list", offset=None, p=None)}]
+            for estado in estados:
+                if f and estado not in f:
+                    continue
+                n = S.contar_pedidos(env, site, q=q, nao_pagos=nao_pagos, estados=[estado])
+                cards.append({"label": ROTULOS[estado], "valor": n,
+                              "href": url_with(request, view="list", f=[estado], offset=None, p=None)})
+    return render(request, "ecommerce_pedidos.html", ctx, rows=rows, q=q, f=f, facets=facets,
+                  base=request.url.path, offset=offset, limite=limite, total=total, nao_pagos=nao_pagos, view=view, cards=cards,
+                  titulo="Pedidos não pagos" if nao_pagos else "Pedidos",
+                  filtros=[(e, "situacao", ROTULOS[e]) for e in estados], rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.get("/pedidos/{pid:uuid}")
 def ficha(request: Request, pid: uuid.UUID):
-    env_of,_,_,_ = _web()
+    env_of, _, render, _ = _web()
     ctx = contexto_admin(request)
     with env_of(ctx) as env:
-        item = S.ficha(env,_site(env),pid)
+        item = S.ficha(env, _site(env), pid)
         if not item:
             raise HTTPException(404)
-        return _render_admin(request,"pedido",ctx,item=item,checkout=P.situacao(env,pid))
+        checkout = P.situacao(env, pid)
+    return render(request, "ecommerce_pedido_ficha.html", ctx, item=item, checkout=checkout,
+                  rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.post("/pedidos/{pid:uuid}/encaminhar")
@@ -712,6 +902,22 @@ def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
         S.situacao(env,site,pid,estado)
 
     return _salvar(request,f"/site/ecommerce/pedidos/{pid}",salvar)
+
+
+@router.get("/config/visitante")
+def config_visitante(request: Request):
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        ativo = S.compra_visitante_habilitada(env, site)
+    return render(request, "ecommerce_visitante.html", ctx, ativo=ativo)
+
+
+@router.post("/config/visitante")
+def salvar_config_visitante(request: Request, ativo: bool = Form(False)):
+    return _salvar(request, "/site/ecommerce/config/visitante",
+                   lambda env, site: S.configurar_compra_visitante(env, site, ativo))
 
 
 @router.get("/config/infinitepay")
@@ -732,8 +938,13 @@ def salvar_online(request: Request, ativo: bool = Form(False), pix: bool = Form(
 
 
 @router.get("/relatorios")
-def relatorios(request: Request):
+def relatorios(request: Request, view: str = "list"):
     env_of,_,_,_ = _web()
+    view = view if view in ("list", "kanban", "painel") else "list"
     ctx = contexto_admin(request)
     with env_of(ctx) as env:
-        return _render_admin(request,"relatorios",ctx,rows=S.relatorio(env,_site(env)))
+        rows = S.relatorio(env, _site(env))
+        cards = [{"label": "Pedidos", "valor": sum(r["quantidade"] for r in rows), "href": "/site/ecommerce/pedidos?view=list"}]
+        cards += [{"label": ROTULOS[r["estado"]], "valor": r["quantidade"],
+                   "href": "/site/ecommerce/pedidos?view=list&f=" + r["estado"]} for r in rows]
+        return _render_admin(request, "relatorios", ctx, rows=rows, view=view, cards=cards)

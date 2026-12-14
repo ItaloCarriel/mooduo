@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Portal do Cliente{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Contatos', '/clientes'), (contato.display_name, '/clientes/' ~ contato.id), ('Portal do Cliente', None)]) }}</div></div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        {% if (not portal_conta or not portal_conta[0] or not portal_conta[1]) and publicado and contato.email %}
+        <form method="post" action="/site/portal/{{ contato.id }}/convite">{{ csrf_campo() }}<button type="submit" class="o-btn o-btn-primary">{{ 'Enviar novo convite' if portal_conta else 'Conceder acesso ao portal' }}</button></form>
+        {% endif %}
+        {% if portal_conta and portal_conta[0] %}
+        <form method="post" action="/site/portal/{{ contato.id }}/revogar">{{ csrf_campo() }}<button type="submit" class="o-btn o-btn-secondary">Revogar acesso</button></form>
+        {% endif %}
+      </div>
+      {{ ui.statusbar([('pendente','Pendente'),('ativo','Ativo')], 'ativo' if portal_conta and portal_conta[0] and portal_conta[1] else 'pendente') }}
+    </div>
+    <div class="o-form-sheet">
+    <h1>Portal do Cliente</h1>
+    <p>{{ contato.display_name }}{% if contato.email %} · {{ contato.email }}{% endif %}</p>
+    {% if not publicado or not contato.email %}<p>Publique o site e informe um e-mail no contato para convidá-lo.</p>{% endif %}
+    <h2>Documentos compartilhados</h2>
+    {% if portal_documentos %}<table class="o-list"><thead><tr><th>Documento</th><th>Situação</th><th>Ação</th></tr></thead><tbody>{% endif %}
+    {% for doc in portal_documentos %}
+    <tr><td data-label="Documento">{{ doc.titulo }}</td><td data-label="Situação">{{ doc.estado }}</td><td data-label="Ação">
+      <form method="post" action="/site/portal/{{ contato.id }}/documentos/{{ doc.referencia }}/revogar">
+        {{ csrf_campo() }}<button type="submit" class="o-btn o-btn-secondary">Retirar do portal</button>
+      </form>
+    </td></tr>
+    {% else %}<p>Nenhum documento compartilhado.</p>{% endfor %}
+    {% if portal_documentos %}</tbody></table>{% endif %}
+    {% if portal_grupos %}
+    <form method="post" action="/site/portal/{{ contato.id }}/documentos">{{ csrf_campo() }}
+      <label>Documento <select class="o-input" name="escolha" required>
+        <option value="">Selecione</option>
+        {% for grupo in portal_grupos %}<optgroup label="{{ grupo.categoria }}">
+          {% for id, nome in grupo.documentos %}<option value="{{ grupo.tipo }}:{{ id }}">{{ nome }}</option>{% endfor %}
+        </optgroup>{% endfor %}
+      </select></label>
+      {% if contato.eh_fornecedor %}<label><input type="checkbox" name="fornecedor" value="true"> Autorizo compartilhar o pedido de compra com este fornecedor</label>{% endif %}
+      <button type="submit" class="o-btn o-btn-primary">Compartilhar documento</button>
+    </form>
+    {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -7,7 +7,7 @@
     {{ ui.breadcrumbs([('Itens de diário', '/financeiro/lancamentos'), (fatura_nome, fatura_url), ('Boleto', None)]) }}
     <div class="o-form-buttons">
       <button type="submit" form="boleto-form" class="o-btn o-btn-primary">Salvar</button>
-      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}">Descartar</a>
+      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}" data-descartar>Descartar</a>
     </div>
   </div>
 </div>

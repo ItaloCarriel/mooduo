@@ -7,7 +7,7 @@
     {{ ui.breadcrumbs([('Faturas e lançamentos', '/financeiro/movimentos'), (fatura_nome, fatura_url), (acao_titulo, None)]) }}
     <div class="o-form-buttons">
       <button type="submit" form="pagamento-form" class="o-btn o-btn-primary">{{ ui.icon('credit-card' if receber else 'banknote') }} {{ acao_titulo }}</button>
-      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}">Descartar</a>
+      <a class="o-btn o-btn-secondary" href="{{ fatura_url }}" data-descartar>Descartar</a>
     </div>
   </div>
 </div>

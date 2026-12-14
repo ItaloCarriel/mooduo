@@ -85,7 +85,7 @@
   <footer>
     <button type="submit" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
     {% if fragment %}<button type="button" class="o-btn o-btn-secondary" data-dialog-close>Descartar</button>
-    {% else %}<a class="o-btn o-btn-secondary" href="{{ BASE }}/modelos/{{ info.model }}">Descartar</a>{% endif %}
+    {% else %}<a class="o-btn o-btn-secondary" href="{{ BASE }}/modelos/{{ info.model }}" data-descartar>Descartar</a>{% endif %}
   </footer>
 </form>
 {% if not fragment %}</div></div></div>{% endif %}

@@ -4,9 +4,15 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Conciliações', None)]) }}</div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/financeiro/conciliacoes', q, facets, [], [], [], '', {}, 'Buscar por descrição, parceiro, pagamento ou regra…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}</div>
 </div>
 <div class="o-content">
-  {% if not itens %}
+  {% if not itens and q %}
+  {{ vz.vazio('Nenhuma conciliação encontrada.', 'Tente outra palavra.', app='financeiro') }}
+  {% elif not itens %}
   {{ vz.vazio('Nenhuma conciliação confirmada.', 'Elas aparecem aqui depois que uma linha do extrato baixa uma parcela.', app='financeiro') }}
   {% else %}
   <table class="o-list">

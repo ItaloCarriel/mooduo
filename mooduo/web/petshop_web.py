@@ -146,19 +146,24 @@ def _volta_do_documento(d) -> tuple[str, str]:
 
 
 @router.get("/petshop/documentos", response_class=HTMLResponse)
-def documentos_pagina(request: Request):
+def documentos_pagina(request: Request, q: str = "", offset: int = 0):
     """Consulta geral dos documentos emitidos. A emissão e o envio ficam na ficha do pet e no atendimento."""
     env_of, load_context, render = _web()
     ctx = load_context(request)
     from ..addons.mooduo_petshop import documentos as DC
+    from . import lista_busca as LB
 
+    dom = Filter.ilike("nome", q.strip()) if q.strip() else Filter.TRUE
     with env_of(ctx) as env:
-        docs = list(env["petshop.documento"].search(Filter.TRUE, order="criado_em desc", limit=300))
+        total = env["petshop.documento"].search_count(dom)
+        offset = LB.limite_offset(offset, total)
+        docs = list(env["petshop.documento"].search(dom, order="criado_em desc", limit=LB.PAGINA, offset=offset))
         linhas = [{"id": d.id, "nome": d.nome, "estado": d.estado, "criado": d.criado_em, "assinado": d.assinado_em,
                    "tutor": d.parceiro_id and env["core.parceiro"].browse([d.parceiro_id]).nome or "",
                    "pet": d.ativo_id and env["svc.ativo"].browse([d.ativo_id]).nome or "",
                    "integro": DC.conferir(d)} for d in docs]
-    return render(request, "petshop_documentos.html", ctx, linhas=linhas)
+    return render(request, "petshop_documentos.html", ctx, linhas=linhas, q=q, offset=offset, limit=LB.PAGINA, total=total,
+                  facets=LB.facetas(request, q))
 
 
 def _contexto_emissao(env, form_or_query) -> dict:

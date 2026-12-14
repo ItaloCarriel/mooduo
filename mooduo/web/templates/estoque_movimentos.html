@@ -3,6 +3,10 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Estoque', '/estoque'), ('Movimentos', None)]) }}</div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/estoque/movimentos', q, facets, filter_options, f, [], '', {'item': item}, 'Buscar por item, pessoa ou motivo…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}</div>
 </div>
 
 <div class="o-content">
@@ -25,8 +29,9 @@
   </table>
 {% else %}
   <div class="o-nocontent">
-    <p class="o-nocontent-title">Nenhum movimento ainda.</p>
-    <p>As entradas e saídas aparecem aqui, com quem lançou e para quem foi.</p>
+    {% if q or f %}<p class="o-nocontent-title">Nenhum movimento encontrado.</p>
+    <p>Tente outra palavra ou remova os filtros.</p>{% else %}<p class="o-nocontent-title">Nenhum movimento ainda.</p>
+    <p>As entradas e saídas aparecem aqui, com quem lançou e para quem foi.</p>{% endif %}
   </div>
 {% endif %}
 </div>

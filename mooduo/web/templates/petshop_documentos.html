@@ -4,8 +4,10 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Pet shop', '/petshop/pets'), ('Documentos emitidos', None)]) }}</div>
-  <div class="o-cp-center"></div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/petshop/termos">Modelos de termo</a></div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/petshop/documentos', q, facets, [], [], [], '', {}, 'Buscar documento pelo nome…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}<a class="o-btn o-btn-secondary" href="/petshop/termos">Modelos de termo</a></div>
 </div>
 <div class="o-content">
   <p class="o-muted">Consulta geral. Para emitir um termo e enviar ao tutor, abra o pet ou o atendimento (consulta, banho e tosa) e use <b>Emitir termo</b>.</p>
@@ -22,7 +24,7 @@
         <td class="mono">{{ d.assinado|dt if d.assinado else '—' }}</td>
       </tr>
     {% else %}
-      {{ vz.linha(6, 'Nenhum documento emitido.') }}
+      {{ vz.linha(6, 'Nenhum documento encontrado.' if q else 'Nenhum documento emitido.') }}
     {% endfor %}
     </tbody>
   </table>

@@ -20,6 +20,7 @@ from ..addons.mooduo_loja_roupas import relatorios as REL
 from ..addons.mooduo_loja_roupas import servico as LOJA
 from ..addons.mooduo_loja_roupas.acesso import exigir_vendas
 from ..orm import Filter
+from . import lista_busca as LB
 from .records import CONFIG, _aux, bulk_archive, form_create, form_new, form_open, form_save, list_page
 
 router = APIRouter()
@@ -163,9 +164,10 @@ _rotas("loja.variacao", VARIACOES, cria=False)
 
 # --------------------------------------------------------------------------- painel de estoque
 @router.get(ESTOQUE, response_class=HTMLResponse)
-def estoque(request: Request, q: str = "", f: str = ""):
+def estoque(request: Request, q: str = "", f: list[str] = Query(default=[]), offset: int = 0):
     env_of, load_context, render, _toast, _fe = _web()
     ctx = load_context(request)
+    f = [x for x in f if x == "baixo"]
     itens, alertas = [], []
     with env_of(ctx) as env:
         if env.company_id:
@@ -182,16 +184,19 @@ def estoque(request: Request, q: str = "", f: str = ""):
                 texto = " ".join(str(item[k]) for k in ("sku", "modelo", "cor", "tamanho")).lower()
                 if termos and not all(t in texto for t in termos):
                     continue
-                if f == "baixo" and not item["baixo"]:
+                if f and not item["baixo"]:
                     continue
                 itens.append(item)
+    itens, offset, limit, total = LB.fatiar(itens, offset)
+    rotulo = f"Abaixo do mínimo ({len(alertas)})" if alertas else "Abaixo do mínimo"
     return render(request, "loja_estoque.html", ctx, itens=itens, alertas=alertas, q=q, f=f, base=ESTOQUE,
-                  variacoes_url=VARIACOES)
+                  variacoes_url=VARIACOES, offset=offset, limit=limit, total=total,
+                  facets=LB.facetas(request, q, {"baixo": "Abaixo do mínimo"}, f), filter_options=[("baixo", "situacao", rotulo)])
 
 
 # --------------------------------------------------------------------------- clientes e histórico de compras (Fase C)
 @router.get(CLIENTES, response_class=HTMLResponse)
-def clientes(request: Request, q: str = ""):
+def clientes(request: Request, q: str = "", offset: int = 0):
     env_of, load_context, render, _toast, _fe = _web()
     ctx = load_context(request)
     itens, empresa = [], ""
@@ -202,7 +207,9 @@ def clientes(request: Request, q: str = ""):
             for c in itens:
                 c["cpf_cnpj"] = _doc(c.get("cpf_cnpj"))
             empresa = REL.nome_da_empresa(env)
-    return render(request, "loja_clientes.html", ctx, itens=itens, q=q, base=CLIENTES, empresa=empresa)
+    itens, offset, limit, total = LB.fatiar(itens, offset)
+    return render(request, "loja_clientes.html", ctx, itens=itens, q=q, base=CLIENTES, empresa=empresa, offset=offset,
+                  limit=limit, total=total, facets=LB.facetas(request, q))
 
 
 @router.get(CLIENTES + "/{pid:uuid}/compras", response_class=HTMLResponse)

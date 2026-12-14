@@ -323,7 +323,7 @@ def item_lancamento_de_cancelada_local(env, cid) -> dict:
              FROM fiscal_emitido e
              JOIN fin_movimento m ON m.company_id = e.company_id AND m.id::text = e.origem_id::text
             WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'fin.movimento'
-              AND m.estado = 'lancado'
+              AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL
             ORDER BY m.data, m.nome""", (cid,)).fetchall()
     if _venda_pdv_tem_fatura(env):
         # NFC-e do PDV (a contingência baixada é o caso típico): a origem é a venda, e a fatura é pos_venda.movimento_id.
@@ -338,7 +338,7 @@ def item_lancamento_de_cancelada_local(env, cid) -> dict:
                                           AND NOT COALESCE(r.estornado, false) AND r.estorno_de IS NULL
                                           AND r.ref = 'auto:pdv_recebimento:' || v.id::text
                 WHERE e.company_id = %s AND e.data_cancelamento_origem = 'local' AND e.origem_modelo = 'pos.venda'
-                  AND m.estado = 'lancado'
+                  AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL
                 ORDER BY m.data, m.nome""", (cid,)).fetchall()
     return {**_lista([{"movimento_id": str(r[0]), "nome": r[1], "ref": r[2], "data": str(r[3]), "documento": r[4],
                        "chave": r[5]} for r in impostos]),

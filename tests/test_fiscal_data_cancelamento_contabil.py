@@ -136,3 +136,29 @@ def test_data_estimada_nunca_gera_estorno_de_imposto_sozinha(make_env):
         doc3.write({"situacao": "cancelada", "data_cancelamento": AGORA, "data_cancelamento_origem": "local"})
         imp3 = env["fin.movimento"].browse([imp3.id])
         assert not imp3.estornado and _estornos(env, imp3) == 0
+
+
+def test_item12_ignora_a_fatura_estornada(make_env):
+    """Parecer do Contador 9.2: fatura estornada (estado 'lancado' + estornado) não é 'origem confirmada'."""
+    import pytest
+
+    from mooduo.addons.mooduo_pos_retail import servico as S
+    from tests.test_pdv_fluxo import _forma, _loja, _venda_com_itens
+    from tests.test_pdv_fluxo import _produto as _produto_pdv
+
+    with make_env("A") as env:
+        if "movimento_id" not in env["pos.venda"]._fields:
+            pytest.skip("venda do PDV ainda não vira fatura nesta versão")
+        pix = _forma(env, "pix", "PIX")
+        caixa, _s, _p = _loja(env)
+        venda = _venda_com_itens(env, caixa, (_produto_pdv(env), 2))
+        S.finalizar(env, venda.id, [{"forma_id": pix.id, "valor": "20.00"}], ignorar_bloqueio=True)
+        fatura = env["fin.movimento"].browse([env["pos.venda"].browse([venda.id]).movimento_id])
+        _nfe(env, documento="nfce", situacao="cancelada", data_cancelamento=AGORA, data_cancelamento_origem="local",
+             origem_modelo="pos.venda", origem_id=str(venda.id))
+        _nfe(env, situacao="cancelada", chave=CHAVE[:-1] + "7", data_cancelamento=AGORA,
+             data_cancelamento_origem="local", origem_modelo="fin.movimento", origem_id=str(fatura.id))
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["origem_confirmada"]["total"] == 2
+        F.estornar_movimento(env, fatura, "Venda desfeita pelo cliente (EXEMPLO)")
+        assert env["fin.movimento"].browse([fatura.id]).estornado
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["origem_confirmada"]["total"] == 0

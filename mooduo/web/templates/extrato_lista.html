@@ -4,10 +4,15 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Financeiro', '/financeiro/painel'), ('Extrato bancário', None)]) }}</div>
-  <div class="o-cp-right"><a class="o-btn o-btn-primary" href="/financeiro/extratos-bancarios/novo">Importar extrato</a></div>
+  <div class="o-cp-center">
+    {{ ui.searchview('/financeiro/extratos-bancarios', q, facets, filter_options, f, [], '', {}, 'Buscar extrato pelo nome do arquivo…') }}
+  </div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}<a class="o-btn o-btn-primary" href="/financeiro/extratos-bancarios/novo">Importar extrato</a></div>
 </div>
 <div class="o-content">
-  {% if not linhas %}
+  {% if not linhas and (q or f) %}
+  {{ vz.vazio('Nenhum extrato encontrado.', 'Tente outro nome ou remova os filtros.', app='financeiro') }}
+  {% elif not linhas %}
   {{ vz.vazio('Nenhum extrato importado.', 'O arquivo pode ser OFX, QFX ou CSV.', app='financeiro') }}
   {% else %}
   <table class="o-list">

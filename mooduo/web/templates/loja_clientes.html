@@ -5,14 +5,9 @@
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">{{ ui.breadcrumbs([('Loja de roupas', '/loja-roupas/modelos'), ('Clientes', None)]) }}</div>
   <div class="o-cp-center">
-    <div class="o-searchview">
-      <form class="o-search-input" method="get" action="{{ base }}" role="search">
-        {{ ui.icon('search', 'o-search-ico') }}
-        <input type="search" name="q" value="{{ q }}" placeholder="Buscar cliente por nome ou CPF/CNPJ…" aria-label="Buscar cliente" autocomplete="off">
-      </form>
-    </div>
+    {{ ui.searchview(base, q, facets, [], [], [], '', {}, 'Buscar cliente por nome ou CPF/CNPJ…') }}
   </div>
-  <div class="o-cp-right"></div>
+  <div class="o-cp-right">{{ ui.pager(offset, limit, total) }}</div>
 </div>
 
 <div class="o-content">

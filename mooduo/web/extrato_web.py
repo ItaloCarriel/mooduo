@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 
 from ..addons.mooduo_fatura.conciliacao import ExtratoErro, conciliar_linha, conciliar_sugestoes, ficha, importar
 from ..orm import Filter
+from . import lista_busca as LB
 from .app import env_of, load_context, render, toast
 
 router = APIRouter()
@@ -44,11 +45,22 @@ def _conta_diverge(conta, numero_arquivo: str) -> bool:
     return cadastro not in arquivo and arquivo not in cadastro
 
 
+FILTROS_EXTRATO = {"aberto": "Abertos", "conciliado": "Conciliados"}
+
+
 @router.get("/financeiro/extratos-bancarios")
-def lista(request: Request):
+def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), offset: int = 0):
     ctx = load_context(request)
+    f = [x for x in f if x in FILTROS_EXTRATO]
+    dom = Filter.TRUE
+    if q.strip():
+        dom = Filter.and_(dom, Filter.ilike("nome", q.strip()))
+    if len(f) == 1:
+        dom = Filter.and_(dom, Filter.eq("estado", "conciliado") if f[0] == "conciliado" else Filter.ne("estado", "conciliado"))
     with env_of(ctx) as env:
-        extratos = list(env["fin.extrato"].search(Filter.TRUE, limit=200))
+        total = env["fin.extrato"].search_count(dom)
+        offset = LB.limite_offset(offset, total)
+        extratos = list(env["fin.extrato"].search(dom, limit=LB.PAGINA, offset=offset))
         ids = list({e.conta_bancaria_id for e in extratos})
         contas = {c.id: c for c in env["fin.conta_bancaria"].search(Filter.in_("id", ids))} if ids else {}
         linhas = []
@@ -57,7 +69,9 @@ def lista(request: Request):
             feitas = env["fin.extrato_bancario"].search_count(Filter.and_(
                 Filter.eq("extrato_id", e.id), Filter.eq("conciliado", True)))
             linhas.append({"e": e, "conta": contas.get(e.conta_bancaria_id), "total": total, "feitas": feitas})
-    return render(request, "extrato_lista.html", ctx, linhas=linhas)
+    return render(request, "extrato_lista.html", ctx, linhas=linhas, q=q, f=f, offset=offset, limit=LB.PAGINA, total=total,
+                  facets=LB.facetas(request, q, FILTROS_EXTRATO, f),
+                  filter_options=[(k, "situacao", v) for k, v in FILTROS_EXTRATO.items()])
 
 
 @router.get("/financeiro/extratos-bancarios/novo")
@@ -142,10 +156,10 @@ async def conciliar(request: Request, eid: str):
 
 
 @router.get("/financeiro/conciliacoes")
-def conciliacoes(request: Request):
+def conciliacoes(request: Request, q: str = "", offset: int = 0):
     ctx = load_context(request)
     with env_of(ctx) as env:
-        ligacoes = list(env["fin.conciliacao_bancaria"].search(Filter.eq("estado", "confirmada"), limit=200))
+        ligacoes = list(env["fin.conciliacao_bancaria"].search(Filter.eq("estado", "confirmada"), limit=5000))
         linhas_id = list({c.extrato_id for c in ligacoes})
         movs_id = list({c.movimento_id for c in ligacoes})
         linhas = {ln.id: ln for ln in env["fin.extrato_bancario"].search(Filter.in_("id", linhas_id))} if linhas_id else {}
@@ -158,4 +172,12 @@ def conciliacoes(request: Request):
             pag = movs.get(c.movimento_id)
             parceiro = pessoas.get(ln.parceiro_id) if ln and ln.parceiro_id else None
             itens.append({"c": c, "linha": ln, "pagamento": pag, "parceiro": parceiro})
-    return render(request, "extrato_conciliacoes.html", ctx, itens=itens)
+    termos = q.lower().split()
+    if termos:
+        def _texto(i):
+            return " ".join([(i["linha"].descricao or "") if i["linha"] else "", i["parceiro"].nome if i["parceiro"] else "",
+                             i["pagamento"].nome if i["pagamento"] else "", i["c"].regra or ""]).lower()
+        itens = [i for i in itens if all(t in _texto(i) for t in termos)]
+    itens, offset, limit, total = LB.fatiar(itens, offset)
+    return render(request, "extrato_conciliacoes.html", ctx, itens=itens, q=q, offset=offset, limit=limit, total=total,
+                  facets=LB.facetas(request, q))

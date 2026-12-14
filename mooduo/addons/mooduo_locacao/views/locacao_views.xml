@@ -216,10 +216,11 @@
         </group>
         <notebook>
           <page name="bens" string="Bens e datas">
-            <field name="item_ids" widget="grid" nolabel="1">
+            <field name="item_ids" widget="grid" nolabel="1" readonly="estado and estado != 'rascunho'">
               <list>
                 <field name="bem_id"/>
                 <field name="quantidade"/>
+                <field name="periodicidade"/>
                 <field name="valor_unitario"/>
                 <field name="total" readonly="1"/>
                 <field name="estado" readonly="1"/>

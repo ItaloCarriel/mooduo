@@ -266,6 +266,10 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
     hora da venda): o servidor NUNCA gera tpEmis 9 para ela (Fiscal, revisão do PR #205, B1). Sem SEFAZ (rede,
     108/109 ou janela de 180 s) levanta :class:`SefazIndisponivel` e a venda fica pendente de documento fiscal.
     """
+    # Ajuste SINIEF 32/25 cl. 3ª §9º: NF-e de saída sobre NFC-e e CFOP 5929/6929 param aqui, antes de qualquer
+    # contato com a SEFAZ (vale para todo fluxo: fatura, pedido, devolução, contingência)
+    from .sinief_32_25 import exigir_permitida
+    exigir_permitida(nf, em)
     documento = "nfce" if nf.modelo == 65 else "nfe"
     ctx = contexto_emissao(env, documento)
     # pacote XSD = o do momento da transmissão no fuso da empresa (não o dhEmi nem o fuso do processo)

@@ -26,6 +26,7 @@ Regras desta versão (levantam erro explícito quando não cobertas, em vez de a
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo import clock
@@ -36,6 +37,8 @@ from mooduo.orm import Filter
 from .emissor.nfe import builder as B
 from .emissor.nucleo.erros import ErroConfiguracao, ErroFiscal
 from .emissor.nucleo.matriz import NIVEL_RTC_IBSCBS, inicio_ibscbs, pacote_vigente
+
+log = logging.getLogger(__name__)
 
 ZERO = Decimal("0")
 CEM = Decimal("100")
@@ -552,12 +555,14 @@ def _linhas_do_pdv(env, venda: dict) -> list[dict]:
 
 
 def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = None,
-                       emissao: dt.datetime | None = None) -> B.NotaFiscal:
-    """NFC-e a partir da venda paga no PDV: itens com o desconto rateado, as formas de pagamento e o troco."""
+                       emissao: dt.datetime | None = None, regerar_cancelada: bool = False) -> B.NotaFiscal:
+    """NFC-e a partir da venda paga no PDV: itens com o desconto rateado, as formas de pagamento e o troco.
+
+    ``regerar_cancelada``: só para regerar a contingência impressa e rejeitada de uma venda já cancelada (CA1)."""
     venda = _reg(env, "pos.venda", venda_id)
     if not venda:
         raise DadoFiscalAusente("A venda não existe nesta loja.")
-    if venda.get("estado") != "paga":
+    if venda.get("estado") != "paga" and not (regerar_cancelada and venda.get("estado") == "cancelada"):
         raise DadoFiscalAusente("A NFC-e sai de uma venda paga. Finalize a venda no caixa primeiro.")
     linhas = _linhas_do_pdv(env, venda)
     pags = [dict(p._records[0]) for p in env["pos.pagamento"].search(Filter.eq("venda_id", venda["id"]), order="criado_em", limit=50)]
@@ -624,11 +629,14 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     from . import servico
 
     venda_atual = env["pos.venda"].browse([venda_id])
-    if venda_atual and venda_atual.estado == "cancelada":
-        # N4 (Fiscal, #205): venda cancelada não emite NFC-e nem "corrige e transmite" uma contingência rejeitada
+    origem = ("pos.venda", str(venda_id))
+    venda_cancelada = bool(venda_atual and venda_atual.estado == "cancelada")
+    if venda_cancelada and (sem_contingencia or _contingencia_rejeitada(env, origem) is None):
+        # N4 (Fiscal, #205): venda cancelada não emite NFC-e nova. A exceção (CA1, plano do Arquiteto rev 1.1) é a
+        # contingência IMPRESSA e rejeitada de venda cancelada antes desta trava: ela é corrigida e transmitida (mesmo
+        # número, série e dhEmi) e o cancelamento por evento fica pedido logo em seguida.
         raise ErroFiscal("A venda está cancelada: a NFC-e não é emitida nem transmitida de novo. Conciliação do "
                          "gerente.")
-    origem = ("pos.venda", str(venda_id))
     emissao: dt.datetime | None = None
     contingencia_desde: dt.datetime | None = None
     if not sem_contingencia and venda_recuperada(env, venda_id):
@@ -639,8 +647,10 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     if em:
         emissao = dt.datetime.combine(em, dt.time(12), tzinfo=clock.fuso(env))
     codigo_numerico = None
+    xml_original = None
     anterior = _contingencia_rejeitada(env, origem)
     if anterior is not None and not sem_contingencia:
+        xml_original = anterior.xml_assinado or None
         emissao = _data_do_xml(anterior.xml_assinado, "dhEmi") or emissao
         contingencia_desde = _data_do_xml(anterior.xml_assinado, "dhCont") or contingencia_desde
         chave = anterior.chave or ""
@@ -651,7 +661,8 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
         da_venda = _SERIE_DO_PDV["da_venda"]
         serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
-        nf = montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao)
+        nf = montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao,
+                                **({"regerar_cancelada": True} if venda_cancelada else {}))
         if nf.emissao is None:                    # o mesmo instante vira o dhEmi (servico._fixar_data_e_responsavel)
             nf.fuso = nf.fuso or clock.fuso(e)
             nf.emissao = clock.now().astimezone(nf.fuso).replace(microsecond=0)
@@ -669,12 +680,37 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
                     e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia,
-                    permitir_contingencia=not sem_contingencia),
+                    permitir_contingencia=not sem_contingencia, xml_original=xml_original),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:
         env["pos.venda"].browse([venda_id]).write({"documento_fiscal_id": doc.id})
+        if venda_cancelada:
+            _cancelar_regerada_de_venda_cancelada(env, doc, venda_atual, permitir_producao=permitir_producao)
     return r
+
+
+_MOTIVO_VENDA_CANCELADA = "Venda cancelada no PDV antes da autorizacao da NFC-e emitida em contingencia"
+
+
+def _cancelar_regerada_de_venda_cancelada(env, doc, venda, *, permitir_producao: bool) -> None:
+    """A contingência impressa de uma venda já cancelada foi regerada: depois de transmitida ela é cancelada por evento
+    (110111). Em contingência, o pedido fica na fila (``fila.pedir_cancelamento``); já autorizada, o evento vai agora.
+    Recusa da SEFAZ fica para a conciliação do gerente, sem desfazer a regeração."""
+    from . import fila, servico
+
+    texto = " ".join(str(getattr(venda, "justificativa", "") or "").split())
+    if not 15 <= len(texto) <= 255:
+        texto = _MOTIVO_VENDA_CANCELADA
+    doc = env["fiscal.emitido"].browse([doc.id])
+    try:
+        if doc.situacao == "contingencia":
+            fila.pedir_cancelamento(env, doc, texto)
+        elif doc.situacao == "autorizada":
+            servico.cancelar_documento(env, doc, texto, permitir_producao=permitir_producao)
+    except ErroFiscal as exc:
+        log.error("NFC-e %s da venda cancelada %s não foi cancelada: %s (conciliação do gerente)", doc.chave,
+                  getattr(venda, "id", ""), exc)
 
 
 def texto_venda_offline(env, vendida_em: dt.datetime, relogio_divergente: str | None = None,

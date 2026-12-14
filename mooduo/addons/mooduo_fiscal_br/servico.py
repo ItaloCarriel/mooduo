@@ -176,11 +176,52 @@ def _fixar_data_e_responsavel(env, nf: nfe_builder.NotaFiscal) -> None:
         nf.responsavel_tecnico = responsavel_tecnico(env)
 
 
-def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, extra: dict):
-    """Monta, assina e GRAVA a NFC-e de contingência e a põe na fila de transmissão (antes de qualquer impressão)."""
+_CAMPOS_REGERACAO = (
+    ("infNFe", "@Id"), ("ide", "cNF"), ("ide", "serie"), ("ide", "nNF"), ("ide", "dhEmi"), ("ide", "tpEmis"),
+    ("ide", "dhCont"), ("emit", "CNPJ"), ("dest", "CNPJ"), ("dest", "CPF"), ("dest", "idEstrangeiro"),
+    ("ICMSTot", "vBC"), ("ICMSTot", "vICMS"), ("ICMSTot", "vBCST"), ("ICMSTot", "vST"), ("ICMSTot", "vFCP"),
+    ("ICMSTot", "vFCPST"), ("ICMSTot", "vProd"), ("ICMSTot", "vDesc"), ("ICMSTot", "vIPI"), ("ICMSTot", "vPIS"),
+    ("ICMSTot", "vCOFINS"), ("ICMSTot", "vOutro"), ("ICMSTot", "vNF"))
+
+
+def conferir_regeracao(nf, xml_original: str) -> None:
+    """CA6 / etapa C2 do plano de contingência: a contingência rejeitada é regerada com o mesmo número, série, cNF,
+    dhEmi, dhCont, tpEmis, emitente, consumidor, valores e impostos (AS 19/16 cl. 11ª §1º III; AM art. 9º).
+
+    Monta o XML novo (sem assinar) e compara com o original. Qualquer divergência levanta :class:`ErroFiscal` ANTES da
+    assinatura e da transmissão."""
+    import copy
+
+    from lxml import etree
+
+    novo, _chave = nfe_builder.montar(copy.deepcopy(nf))
+    try:
+        original = etree.fromstring(xml_original.encode() if isinstance(xml_original, str) else xml_original)
+    except (etree.XMLSyntaxError, ValueError, AttributeError):
+        raise ErroFiscal("O XML original da NFC-e de contingência rejeitada não pôde ser lido: a regeração não é "
+                         "conferida nem transmitida. Conciliação do gerente.") from None
+
+    def valor(arvore, grupo, campo):
+        caminho = f"//*[local-name()='{grupo}']/{campo}" if campo.startswith("@") else             f"//*[local-name()='{grupo}']/*[local-name()='{campo}']"
+        return str(arvore.xpath(f"string({caminho})")).strip()
+
+    divergentes = [f"{g}/{c}" for g, c in _CAMPOS_REGERACAO if valor(novo, g, c) != valor(original, g, c)]
+    if divergentes:
+        raise ErroFiscal("A regeração da NFC-e de contingência rejeitada mudaria " + ", ".join(divergentes)
+                         + ": o número, a data, os valores, os impostos e as partes têm de ser os mesmos do DANFE "
+                           "impresso. Nada foi assinado nem transmitido. Conciliação do gerente.")
+
+
+def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, extra: dict,
+                         xml_original: str | None = None):
+    """Monta, assina e GRAVA a NFC-e de contingência e a põe na fila de transmissão (antes de qualquer impressão).
+
+    ``xml_original``: regeração de uma contingência rejeitada; é conferida com o XML impresso antes de assinar."""
     from . import fila
 
     _preparar_contingencia(env, nf)
+    if xml_original:
+        conferir_regeracao(nf, xml_original)
     r = nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc and doc.situacao == "contingencia":
@@ -259,7 +300,7 @@ class SefazIndisponivel(ErroTransporte):
 
 
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
-               contingencia: bool = False, permitir_contingencia: bool = True):
+               contingencia: bool = False, permitir_contingencia: bool = True, xml_original: str | None = None):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
 
     NFC-e com a SEFAZ fora do ar sai em contingência (tpEmis 9) na hora. ``contingencia=True`` é a venda
@@ -288,7 +329,8 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         contingencia = False                      # venda recuperada: nunca tpEmis 9 gerada pelo servidor
         # a janela de 180 s não vale aqui: a normal é tentada e, sem resposta, a venda fica pendente
     elif nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
-        r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
+        r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra,
+                                 xml_original=xml_original)
         if contingencia:
             return _autorizar_esta(env, r, permitir_producao=permitir_producao, em=em)
         return r
@@ -370,6 +412,47 @@ def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=No
 MOTIVOS_CANCELAMENTO_NFSE = {"1": "Erro na emissão", "2": "Serviço não prestado", "9": "Outros"}   # TSCodJustCanc
 
 
+_SEM_AUTORIZACAO_CONTINGENCIA = ("rejeitada", "retorno_desconhecido", "assinada")
+
+
+def _recusar_baixa_local(doc) -> None:
+    """CA1 (plano de contingência do Arquiteto, 5.2 e 5.10 item 3; divergência 2): quem chama
+    :func:``cancelar_documento`` (``pos_retail.cancelar``) estorna fatura, caixa e estoque quando ele devolve ``None``.
+    Isso só pode acontecer quando não existe documento fiscal a preservar. A NFC-e de contingência (tpEmis 9) é emitida
+    na impressão do DANFE (AS 19/16 cl. 11ª §1º IV "a"): rejeitada ou sem retorno, ela precisa ser corrigida e
+    transmitida (mesmo número, série e dhEmi; CA6) e só depois cancelada por evento. A normal transmitida sem retorno
+    também não é baixada: primeiro a consulta. Levanta :class:`ErroFiscal`; a venda continua paga."""
+    if int(doc.tp_emis or 1) == 9 and doc.situacao in _SEM_AUTORIZACAO_CONTINGENCIA:
+        raise ErroFiscal(
+            f"A NFC-e de contingência {doc.serie}/{doc.numero} foi impressa e ainda não está autorizada "
+            f"({doc.situacao}): ela precisa ser corrigida e transmitida antes de qualquer cancelamento. A venda não "
+            f"foi cancelada nem estornada. Conciliação do gerente.")
+    if doc.situacao == "retorno_desconhecido":
+        raise ErroFiscal(
+            f"A NFC-e {doc.serie}/{doc.numero} foi transmitida e a SEFAZ não respondeu: confira a situação dela antes "
+            f"de cancelar a venda. A venda não foi cancelada nem estornada.")
+
+
+def exigir_numero_inutilizavel(env, documento: str, serie: int, numero: int, *, nao_consta_id=None) -> None:
+    """CA5 (plano de contingência do Arquiteto, 5.5): guarda de todo pedido de inutilização de número.
+
+    Recusa (:class:`ErroFiscal`) o número que tenha documento de contingência (tpEmis 9, impressa = emitida; AS 19/16
+    cl. 11ª §2º II) ou documento em ``contingencia``, ``autorizada``, ``denegada``, ``cancelada`` ou
+    ``retorno_desconhecido``. ``nao_consta_id`` é a normal sem retorno (tpEmis 1) que a consulta acabou de confirmar
+    que não consta na SEFAZ: só ela passa. O prazo (dia 10 do mês seguinte) fica com quem chama."""
+    docs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", documento), Filter.eq("serie", int(serie)), Filter.eq("numero", int(numero))), limit=20)
+    for d in docs:
+        tp = int(d.tp_emis or 1)
+        if nao_consta_id is not None and d.id == nao_consta_id and tp == 1 and                 d.situacao in ("assinada", "retorno_desconhecido"):
+            continue
+        if tp == 9:
+            raise ErroFiscal(f"O número {serie}/{numero} é de uma NFC-e emitida em contingência (DANFE impresso): "
+                             f"não pode ser inutilizado. Ela precisa ser transmitida.")
+        if d.situacao in ("contingencia", "autorizada", "denegada", "cancelada", "retorno_desconhecido"):
+            raise ErroFiscal(f"O número {serie}/{numero} já foi usado ({d.situacao}): não pode ser inutilizado.")
+
+
 def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False, cod_motivo: str | None = None):
     """Cancela a NF-e/NFC-e na SEFAZ, ou a NFS-e Nacional na Sefin (evento 101101, pela chave de acesso).
 
@@ -390,6 +473,7 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
         fila.pedir_cancelamento(env, doc, texto)
         return None
     if doc.situacao != "autorizada":
+        _recusar_baixa_local(doc)
         return None
     if doc.ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("cancelamento em PRODUÇÃO bloqueado: passe permitir_producao=True só após confirmação "

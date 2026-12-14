@@ -471,6 +471,12 @@ def _inutilizar_normal(env, normal, soap, repo, *, uf, em, agora, assinador, per
                                                          "inutilização do número passou."})
         return "conciliacao", ("O número da NFC-e normal sem retorno não foi inutilizado no prazo (dia 10 do mês "
                                "seguinte): conciliação do gerente.")
+    from . import servico
+
+    try:
+        servico.exigir_numero_inutilizavel(env, "nfce", int(normal.serie), int(normal.numero), nao_consta_id=normal.id)
+    except ErroFiscal as exc:                    # CA5: número de contingência impressa nunca é inutilizado
+        return "conciliacao", f"Inutilização recusada: {exc} Conciliação do gerente."[:255]
     cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
     try:
         cstat, motivo, _nprot = events.inutilizar(

@@ -176,52 +176,11 @@ def _fixar_data_e_responsavel(env, nf: nfe_builder.NotaFiscal) -> None:
         nf.responsavel_tecnico = responsavel_tecnico(env)
 
 
-_CAMPOS_REGERACAO = (
-    ("infNFe", "@Id"), ("ide", "cNF"), ("ide", "serie"), ("ide", "nNF"), ("ide", "dhEmi"), ("ide", "tpEmis"),
-    ("ide", "dhCont"), ("emit", "CNPJ"), ("dest", "CNPJ"), ("dest", "CPF"), ("dest", "idEstrangeiro"),
-    ("ICMSTot", "vBC"), ("ICMSTot", "vICMS"), ("ICMSTot", "vBCST"), ("ICMSTot", "vST"), ("ICMSTot", "vFCP"),
-    ("ICMSTot", "vFCPST"), ("ICMSTot", "vProd"), ("ICMSTot", "vDesc"), ("ICMSTot", "vIPI"), ("ICMSTot", "vPIS"),
-    ("ICMSTot", "vCOFINS"), ("ICMSTot", "vOutro"), ("ICMSTot", "vNF"))
-
-
-def conferir_regeracao(nf, xml_original: str) -> None:
-    """CA6 / etapa C2 do plano de contingência: a contingência rejeitada é regerada com o mesmo número, série, cNF,
-    dhEmi, dhCont, tpEmis, emitente, consumidor, valores e impostos (AS 19/16 cl. 11ª §1º III; AM art. 9º).
-
-    Monta o XML novo (sem assinar) e compara com o original. Qualquer divergência levanta :class:`ErroFiscal` ANTES da
-    assinatura e da transmissão."""
-    import copy
-
-    from lxml import etree
-
-    novo, _chave = nfe_builder.montar(copy.deepcopy(nf))
-    try:
-        original = etree.fromstring(xml_original.encode() if isinstance(xml_original, str) else xml_original)
-    except (etree.XMLSyntaxError, ValueError, AttributeError):
-        raise ErroFiscal("O XML original da NFC-e de contingência rejeitada não pôde ser lido: a regeração não é "
-                         "conferida nem transmitida. Conciliação do gerente.") from None
-
-    def valor(arvore, grupo, campo):
-        caminho = f"//*[local-name()='{grupo}']/{campo}" if campo.startswith("@") else             f"//*[local-name()='{grupo}']/*[local-name()='{campo}']"
-        return str(arvore.xpath(f"string({caminho})")).strip()
-
-    divergentes = [f"{g}/{c}" for g, c in _CAMPOS_REGERACAO if valor(novo, g, c) != valor(original, g, c)]
-    if divergentes:
-        raise ErroFiscal("A regeração da NFC-e de contingência rejeitada mudaria " + ", ".join(divergentes)
-                         + ": o número, a data, os valores, os impostos e as partes têm de ser os mesmos do DANFE "
-                           "impresso. Nada foi assinado nem transmitido. Conciliação do gerente.")
-
-
-def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, extra: dict,
-                         xml_original: str | None = None):
-    """Monta, assina e GRAVA a NFC-e de contingência e a põe na fila de transmissão (antes de qualquer impressão).
-
-    ``xml_original``: regeração de uma contingência rejeitada; é conferida com o XML impresso antes de assinar."""
+def _emitir_contingencia(env, nf, ctx, repo, *, permitir_producao: bool, em, extra: dict):
+    """Monta, assina e GRAVA a NFC-e de contingência e a põe na fila de transmissão (antes de qualquer impressão)."""
     from . import fila
 
     _preparar_contingencia(env, nf)
-    if xml_original:
-        conferir_regeracao(nf, xml_original)
     r = nfe_transmitter.emitir_contingencia(nf, ctx.assinador, repo, permitir_producao=permitir_producao, em=em, **extra)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc and doc.situacao == "contingencia":
@@ -300,7 +259,7 @@ class SefazIndisponivel(ErroTransporte):
 
 
 def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = False, em=None, origem=None,
-               contingencia: bool = False, permitir_contingencia: bool = True, xml_original: str | None = None):
+               contingencia: bool = False, permitir_contingencia: bool = True):
     """NF-e/NFC-e: trava de habilitação + certificado, ambiente da configuração, gravação no banco.
 
     NFC-e com a SEFAZ fora do ar sai em contingência (tpEmis 9) na hora. ``contingencia=True`` é a venda
@@ -329,8 +288,7 @@ def emitir_nfe(env, nf: nfe_builder.NotaFiscal, *, permitir_producao: bool = Fal
         contingencia = False                      # venda recuperada: nunca tpEmis 9 gerada pelo servidor
         # a janela de 180 s não vale aqui: a normal é tentada e, sem resposta, a venda fica pendente
     elif nf.modelo == 65 and (contingencia or _na_janela(env.company_id)):
-        r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra,
-                                 xml_original=xml_original)
+        r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
         if contingencia:
             return _autorizar_esta(env, r, permitir_producao=permitir_producao, em=em)
         return r

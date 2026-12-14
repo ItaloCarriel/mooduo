@@ -647,10 +647,8 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     if em:
         emissao = dt.datetime.combine(em, dt.time(12), tzinfo=clock.fuso(env))
     codigo_numerico = None
-    xml_original = None
     anterior = _contingencia_rejeitada(env, origem)
     if anterior is not None and not sem_contingencia:
-        xml_original = anterior.xml_assinado or None
         emissao = _data_do_xml(anterior.xml_assinado, "dhEmi") or emissao
         contingencia_desde = _data_do_xml(anterior.xml_assinado, "dhCont") or contingencia_desde
         chave = anterior.chave or ""
@@ -680,7 +678,7 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
     r = _emitir(env, "nfce", origem, montar,
                 lambda e, nf, origem, permitir_producao: servico.emitir_nfe(
                     e, nf, permitir_producao=permitir_producao, em=em, origem=origem, contingencia=contingencia,
-                    permitir_contingencia=not sem_contingencia, xml_original=xml_original),
+                    permitir_contingencia=not sem_contingencia),
                 permitir_producao=permitir_producao)
     doc = env["fiscal.emitido"].search(Filter.and_(Filter.eq("documento", "nfce"), Filter.eq("chave", r.chave)), limit=1)
     if doc:

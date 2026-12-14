@@ -1,4 +1,4 @@
-"""Guardas CA1, CA4, CA5 e CA6 do plano de contingência da NFC-e (Arquiteto, rev 1.1) junto da R3-d do #205."""
+"""Guardas da C1 (CA1, CA4 provisória e CA5) do plano de contingência da NFC-e (Arquiteto, rev 1.1) junto da R3-d do #205."""
 
 from __future__ import annotations
 
@@ -82,32 +82,6 @@ def test_ca1_contingencia_impressa_rejeitada_de_venda_ja_cancelada_e_transmitida
         assert sefaz_sim.enviadas() == [doc.chave]                          # a contingência impressa vai à SEFAZ
         assert enviados and enviados[0]["chave"] == doc.chave
         assert env["fiscal.emitido"].browse([doc.id]).situacao == "cancelada"
-
-
-# ------------------------------------------------------------------ CA6 / C2
-def test_ca6_regeracao_que_mudaria_a_nota_e_recusada_antes_de_assinar(make_env, monkeypatch, sefaz_sim):
-    with make_env("A") as env:
-        _habilitar(env)
-        _ped, prod = preparar(env)
-        caixa, _s, _p = _loja(env)
-        (doc,) = _em_contingencia(env, prod, caixa, sefaz_sim)
-        venda = env["pos.venda"].search(Filter.eq("documento_fiscal_id", doc.id), limit=1)
-        _rejeitada(env, sefaz_sim, doc)
-        xml_antes = env["fiscal.emitido"].browse([doc.id]).xml_assinado
-        original = FT.montar_nota_do_pdv
-
-        def outra_nota(*a, **k):
-            nf = original(*a, **k)
-            nf.numero = nf.numero + 1                    # qualquer mudança de identificação ou valor
-            return nf
-
-        monkeypatch.setattr(FT, "montar_nota_do_pdv", outra_nota)
-        sefaz_sim.chamadas.clear()
-        with pytest.raises(ErroFiscal, match="mudaria"):
-            FT.emitir_venda_pdv(env, venda.id)
-        assert sefaz_sim.enviadas() == []
-        novo = env["fiscal.emitido"].browse([doc.id])
-        assert novo.situacao == "rejeitada" and novo.xml_assinado == xml_antes
 
 
 # ------------------------------------------------------------------ CA5

@@ -35,6 +35,36 @@ não acontece**: não suba o app (o container antigo segue no ar) e chame o Fisc
 
 Detalhes: `docs/fiscal/ETAPA1_PL010I.md`, seções "Rodada 2" e "Rodada 3".
 
+## Tag da imagem (produção x testes)
+O `docker-compose.yml` usa `image: ${MOODUO_IMAGEM:-mooduo:dev}` nos serviços `app` e `cloud`. Como todo worktree roda
+o compose no mesmo projeto (`mooduo`), um `docker compose run --build` de teste com a tag padrão reescrevia
+`mooduo:dev`, a mesma tag da produção local. Em 14/12/2026 um build de teste trocou `mooduo:dev` por uma imagem com
+código que não estava em produção. A partir de agora:
+
+- **Testes:** sempre com uma tag `mooduo:teste-<tema>`. `scripts/test.ps1`, `scripts/test.sh`, `scripts/test_docker.sh`
+  e `make test` já definem `MOODUO_IMAGEM=mooduo:teste-<pasta>` e recusam qualquer outra tag. Rodando o compose à mão:
+  ```
+  $env:MOODUO_IMAGEM = "mooduo:teste-<tema>"
+  docker compose --env-file C:\PROJETOS\mooduo\.env run -T --rm --no-deps --build -e MOODUO_TEST_DB_NAME=mooduo_test_<tema> -e MOODUO_TEST_DB_USER -e MOODUO_TEST_DB_PASSWORD app python -m pytest -q <testes>
+  ```
+  Sem `MOODUO_IMAGEM`, não use `--build` nem `build`.
+- **Produção (instalação local):** roda sempre com uma tag de release fixa, `mooduo:prod-AAAAMMDD` (com sufixo `-2`, `-3`
+  se houver mais de um deploy no dia). `mooduo:dev` deixa de ser a tag da produção. Roteiro:
+  ```
+  cd C:\PROJETOS\mooduo-wt\sistema-deploy-main          # worktree em main, atualizado
+  $env:MOODUO_IMAGEM = "mooduo:candidato-<tema>"
+  $env:MOODUO_INSTALL_DEV = "0"
+  docker compose --env-file C:\PROJETOS\mooduo\.env build app
+  powershell -ExecutionPolicy Bypass -File scripts\checar_fiscal_antes_do_deploy.ps1   # usa a mesma MOODUO_IMAGEM
+  if ($LASTEXITCODE -ne 0) { throw "deploy cancelado" }
+  docker tag mooduo:candidato-<tema> mooduo:prod-AAAAMMDD
+  $env:MOODUO_IMAGEM = "mooduo:prod-AAAAMMDD"
+  docker compose --env-file C:\PROJETOS\mooduo\.env up -d --no-deps app
+  ```
+  Para o rollback, use a tag `prod-` anterior com o mesmo `up -d --no-deps app`, sem build. A variável do shell
+  tem prioridade sobre o `.env`. Para um `up` sem a variável não voltar a `mooduo:dev`, grave a tag atual no `.env` de
+  produção (`MOODUO_IMAGEM=mooduo:prod-AAAAMMDD`) a cada deploy. Essa mudança no `.env` é decisão do responsável pela produção.
+
 ## Uso (no servidor, depois de criado)
 ```
 cp deploy/env.cloud.example .env.cloud      # preencher só no servidor

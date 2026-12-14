@@ -149,7 +149,7 @@ def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None
         if n.canal == "whatsapp":
             enviar_whatsapp(env, n, texto, abrir=abrir)
         elif not _cfg(env, "smtp_host") and smtp_cls is None and "email.mensagem" in env:
-            # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › E-mail)
+            # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › Comunicação)
             from ..mooduo_email import servico as EM
 
             try:

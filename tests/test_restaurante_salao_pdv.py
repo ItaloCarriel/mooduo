@@ -90,7 +90,23 @@ def test_painel_da_mesa_ocupada_e_da_livre(web):
     assert "não encontrada" in erro
 
 
-def test_modal_fechar_tem_formas_taxa_conferencia_e_so_finaliza_quitado(web):
+@pytest.fixture()
+def formas_modal(web):
+    """O modal usa o catálogo ativo quando há formas cadastradas; não dependa de outros testes."""
+    cid = _empresa_admin()
+    formas = (("dinheiro", "Dinheiro"), ("cartao_credito", "Crédito"), ("cartao_debito", "Débito"))
+    sufixo = dt.datetime.now().strftime("%H%M%S%f")
+    with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+        ids = [env["pgto.forma"].create({"nome": f"{nome} salão {sufixo}", "tipo": tipo, "ativo": True}).id
+               for tipo, nome in formas]
+    try:
+        yield
+    finally:
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            env["pgto.forma"].browse(ids).write({"ativo": False})
+
+
+def test_modal_fechar_tem_formas_taxa_conferencia_e_so_finaliza_quitado(web, formas_modal):
     cid = _empresa_admin()
     _mid, rid, _l, _p, _n = _mesa_com_comanda(cid)
     m = web.get(f"/restaurante/mapa/comanda/{rid}/fechar").text

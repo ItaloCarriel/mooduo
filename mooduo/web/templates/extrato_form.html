@@ -7,7 +7,7 @@
     {% if extrato.estado != 'conciliado' %}
     <form method="post" action="/financeiro/extratos-bancarios/{{ extrato.id }}/conciliar">
       <input type="hidden" name="modo" value="automatico">
-      <button class="o-btn o-btn-primary" type="submit">Conciliar o que já bate</button>
+      <button class="o-btn o-btn-primary" type="submit">{{ ui.icon('layers') }} Conciliar o que já bate</button>
     </form>
     {% endif %}
   </div>
@@ -49,7 +49,7 @@
                 <option value="{{ s.parcela.id }}">{{ s.movimento.nome or 'Fatura' }} · {{ s.parceiro.nome if s.parceiro else 'Sem parceiro' }} · {{ s.parcela.saldo|brl }}{% if item.automatica and loop.first %} · bate{% endif %}</option>
                 {% endfor %}
               </select>
-              <button class="o-btn o-btn-secondary" type="submit">Conciliar</button>
+              <button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('layers') }} Conciliar</button>
             </form>
           {% else %}
             <span class="o-muted">Sem parcela em aberto com esse valor</span>

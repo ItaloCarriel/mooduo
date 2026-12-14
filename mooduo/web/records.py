@@ -69,6 +69,22 @@ def _clean_parceiro(env, vals: dict, rec=None) -> dict:
     return preparar_pessoa(env, vals, rec)
 
 
+def _clean_usuario(env, vals: dict, rec=None) -> dict:
+    """Login é o e-mail da pessoa; só o admin (e login antigo inalterado) fica sem e-mail."""
+    import re
+
+    if "login" not in vals:
+        return vals
+    login = (vals.get("login") or "").strip().lower()
+    if login == "admin" or (rec and login == (rec.login or "")):
+        return vals
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", login):
+        raise ValueError("Usuário: use um e-mail válido para entrar (ex.: viviane@loja.com.br). "
+                         "Só o admin fica sem e-mail.")
+    vals["login"] = login
+    return vals
+
+
 CONFIG = {
     "core.produto": {
         "base": "/produtos", "title": "Produtos", "one": "produto", "plural": "produtos", "app": "catalogo",
@@ -85,7 +101,7 @@ CONFIG = {
         "empty_title": "Nenhum cliente ainda nesta empresa.", "empty_text": "Cadastre o primeiro cliente.",
         "archive_one": "some das listas, mas o histórico continua salvo.",
         "archive_many": "Os clientes selecionados somem das listas, mas o histórico continua salvo.",
-        "default_view": "kanban", "view_key": "clientes", "clean": _clean_parceiro,
+        "default_view": "list", "view_key": "clientes", "clean": _clean_parceiro,
         "share_setting": "contatos.compartilhar_padrao",
     },
 }
@@ -173,7 +189,7 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
-                         no_archive=True, select=True, app="vendas",
+                         no_archive=True, select=True, app="vendas", lista_no_celular=True,
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
                           "Novo pedido", empty_text="Ao confirmar, nasce a fatura de fornecedor ligada a este pedido.",
@@ -376,7 +392,7 @@ CONFIG.update({
         archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
         archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
     "core.user": _admin_cfg(
-        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário",
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=_clean_usuario,
         archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
         archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
 })
@@ -516,8 +532,10 @@ def _dominio_do_recorte(r: dict):
 
 def _extra_linhas(env, recs, groups) -> dict:
     """Itens de diário: só a linha a pagar/a receber tem parceiro, residual e botão Pagar/Receber (None nas demais)."""
-    from ..addons.mooduo_fatura.servico import acao_da_linha, boleto_da_parcela, residual_da_linha
+    from ..addons.mooduo_fatura.servico import _hoje, acao_da_linha, boleto_da_parcela, residual_da_linha
     from .app import brl
+
+    hoje = _hoje(env)
 
     todos = list(recs or [])
     for _rot, rs in (groups.items() if isinstance(groups, dict) else (groups or [])):
@@ -532,8 +550,21 @@ def _extra_linhas(env, recs, groups) -> dict:
             mov = movs[ln.movimento_id] = env["fin.movimento"].browse([ln.movimento_id])
         res = residual_da_linha(env, ln, mov)
         bol = boleto_da_parcela(env, ln.parcela_id) if ln.parcela_id else None
+        parcela = env["fin.parcela"].browse([ln.parcela_id]) if ln.parcela_id else None
+        venc = (parcela.vencimento if parcela else None) or ln.vencimento
+        if venc and not ln._records[0].get("vencimento"):
+            ln._records[0]["vencimento"] = venc          # a coluna Vencimento mostra o da parcela do título
+        situacao = ""
+        if res > 0 and venc:
+            if venc < hoje:
+                situacao = f"vencido há {(hoje - venc).days} dia(s)"
+            elif venc == hoje:
+                situacao = "vence hoje"
+            elif parcela and (parcela.pago or 0) > 0:
+                situacao = "parcial"
         out[str(ln.id)] = {"acao": "Receber" if acao_da_linha(mov.tipo, ln) == "receber" else "Pagar",
-                           "residual": brl(res), "aberto": res > 0 and mov.estado == "lancado",
+                           "residual": brl(res), "situacao": situacao,
+                           "aberto": res > 0 and mov.estado == "lancado",
                            "pagamento_id": ln.pagamento_id, "parcela": bool(ln.parcela_id),
                            "boleto": bool(bol and (bol["codigo"] or bol["tem_pdf"]))}
     return out
@@ -897,7 +928,11 @@ def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
     return dom, _spec
 
 
-def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int):
+def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int, *,
+              base_lista: str | None = None, cfg_extra: dict | None = None):
+    """Lista do modelo. ``base_lista`` é o endereço da própria tela quando ela não é a do modelo (ex.: Contas a pagar
+    mostra os itens de diário): a busca, a troca lista/kanban e as voltas ficam nela. Linha, Boleto e Pagar seguem o
+    cadastro do modelo (o Financeiro)."""
     ctx = load_context(request)
     cfg = config_for(model)
     app_lista = request.query_params.get("app") or ""
@@ -912,18 +947,21 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         cfg = cfg_do_ramo(env, config_for(model), model)
         if ajuste:
             cfg = {**cfg, **ajuste["cfg"]}
+        if cfg_extra:
+            cfg = {**cfg, **cfg_extra}
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
+        destino = base_lista or cfg["base"]
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
             padrao = BUSCA.favorito_padrao(env, ctx["user"]["id"], model)
             if padrao:
-                return RedirectResponse(f"{cfg['base']}?{padrao}&pd=1", status_code=303)
+                return RedirectResponse(f"{destino}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
             raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
-                return RedirectResponse(f"{cfg['base']}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
+                return RedirectResponse(f"{destino}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
         dom, spec = _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste)
         M = env[model]
         total = M.search_count(dom)
@@ -932,7 +970,19 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L.base = cfg["base"]
         groups = None
         kanban_root, _p, _e = _visao(env, model, "kanban")
-        vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        if cfg.get("lista_no_celular"):
+            # Vendas abre sempre em tabela (desktop e celular): a visão lembrada da sessão não manda aqui;
+            # kanban só quando pedido explicitamente (?view=kanban, botão de troca de visão).
+            vista = view if view in ("list", "kanban") and kanban_root is not None else "list"
+        else:
+            vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        if model == "fin.movimento":
+            # Lista já filtrada por um tipo só: o título é o do menu e a coluna "tipo" não repete o filtro.
+            titulos = {"vendas": "Faturas de cliente", "compras": "Faturas de fornecedor"}
+            escolhidos = [k for k in titulos if k in f]
+            if len(escolhidos) == 1:
+                cfg = {**cfg, "title": titulos[escolhidos[0]]}
+                L.ocultar = {"tipo"}
         # Kanban com default_group_by (ex.: estado) abre agrupado no computador; o celular segue com cartões paginados.
         ga = g
         if not ga and vista == "kanban" and kanban_root is not None and not eh_celular(request):
@@ -1044,7 +1094,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
@@ -1163,6 +1213,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
+        from .conversa_web import aba_do_formulario     # aba "Conversa e atividades" do painel (só com acesso ao registro)
+        data.update(aba_do_formulario(env, model, rec.id) or {})
     return data
 
 
@@ -1255,7 +1307,8 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
     with env_of(ctx) as env:
         rec = env[model].browse([rid])
         if not rec:
-            toast(request, "error", f"Esse {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
+            artigo = "Essa" if cfg.get("female") else "Esse"
+            toast(request, "error", f"{artigo} {cfg['one']} não está disponível nesta empresa. Troque a empresa no topo.")
             return RedirectResponse(cfg["base"], status_code=303)
         if cfg.get("antes_form"):
             cfg["antes_form"](env)
@@ -1799,7 +1852,8 @@ if "svc.checklist" in CONFIG:
 
 
 # --------------------------------------------------------------------------- imagem do registro
-IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem")}
+IMAGE_FIELDS = {("core.produto", "imagem"), ("core.parceiro", "foto"), ("catalogo.categoria", "imagem"),
+                ("core.user", "foto"), ("core.user", "assinatura_imagem")}
 
 
 @router.get("/imagem/{model}/{rid}/{field}")
@@ -1809,6 +1863,9 @@ def imagem(request: Request, model: str, rid: str, field: str):
     if (model, field) not in IMAGE_FIELDS:
         return Response(status_code=404)
     ctx = load_context(request)
+    if (model, field) == ("core.user", "assinatura_imagem") and not (
+            ctx["user"]["is_admin"] or str(ctx["user"]["id"]) == rid):
+        return Response(status_code=404)   # rubrica: só o próprio usuário ou um administrador
     try:
         rid_u = uuid.UUID(rid)
     except ValueError:

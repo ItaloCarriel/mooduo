@@ -13,7 +13,9 @@ mexido; o que já existe é migrado aos poucos (sem renomear tabelas nem quebrar
   é o que mais gera conflito e perda de código.
 - **Um assunto por PR.** Correção de bug, refatoração e mudança visual em PRs separados.
 - **CI verde antes do merge.** O workflow `.github/workflows/ci.yml` roda `ruff check` (lint) e `pytest`
-  com Postgres. Se o CI quebrar por algo fora do PR, registre no PR e abra uma issue.
+  com Postgres, em 4 grupos paralelos. Na PR roda só os testes afetados pelo diff
+  (`scripts/ci_testes_afetados.py`; base comum como conftest, db, orm, seed ou migrações roda tudo); o push
+  para o `main` roda a suíte inteira. Se o CI quebrar por algo fora do PR, registre no PR e abra uma issue.
 - **Quando o CI passa a bloquear (decisão de 24/11/2026):** por enquanto o CI é só informativo, porque o
   `main` ainda tem falhas herdadas do WIP. Assim que o `main` passar inteiro (lint e testes), liga-se a
   proteção do branch `main` no GitHub exigindo os checks `lint` e `testes`. Não configurar antes disso.

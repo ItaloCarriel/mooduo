@@ -142,3 +142,76 @@ def test_leva2_observacao_e_gerencial_em_outras_informacoes(conn):
     linha = _resolver_estrito(conn, "fin.movimento_linha", "mooduo_fatura.linha_form", "")
     assert linha.find(".//page[@name='outros']//field[@name='etiqueta_ids']") is not None
     assert linha.find(".//group[@name='b']").get("collapsed") == "1"      # produto recolhido: abre se tiver valor
+
+
+# Lote design 11/12/2026: vendas com valor na lista e no cartão, totais titulados e linha sem modal
+def test_vendas_lista_e_kanban_mostram_valor(conn):
+    lista = _resolver_estrito(conn, "venda.pedido", "mooduo_fatura.venda_list", "")
+    colunas = [f.get("name") for f in lista if f.tag == "field"]
+    assert colunas[0] == "nome" and lista[0].get("widget") == "link"
+    assert len(colunas) <= 8
+    valor = lista.find("./field[@name='total']")
+    assert valor is not None and valor.get("sum") == "1"      # coluna de valor com rodapé de total
+    kanban = _resolver_estrito(conn, "venda.pedido", "mooduo_fatura.venda_kanban", "")
+    rodape = kanban.find(".//footer")
+    assert rodape.find("./field[@name='total']") is not None   # cartão mostra o valor
+    assert rodape.find("./field[@name='company_id']") is None  # sem etiqueta de empresa no cartão
+
+
+def test_vendas_totais_com_titulo_e_linha_sem_modal(conn):
+    form = _resolver_estrito(conn, "venda.pedido", "mooduo_fatura.venda_form", "")
+    totais = form.find(".//group[@name='totais']")
+    assert totais is not None and totais.get("string") == "Totais"
+    itens = form.find(".//field[@name='item_ids']")
+    assert itens.get("row_modal") is None                      # edição na grade, como na fatura
+
+
+def test_lista_soma_rodape_e_oculta_coluna():
+    import xml.etree.ElementTree as ET
+    from decimal import Decimal
+
+    from mooduo.orm import fields as F
+    from mooduo.web.renderer import ListHelper
+
+    class _Cls:
+        _fields = {"nome": F.Char("Nome"), "tipo": F.Char("Tipo"), "total": F.Monetary("Valor")}
+        _company_shareable = False
+
+    lista = ET.fromstring('<list><field name="nome"/><field name="tipo"/><field name="total" sum="1"/></list>')
+    ajudante = ListHelper(None, _Cls, names={"a": "Empresa A"}, active_company="a")
+    ajudante.ocultar = {"tipo"}
+    assert [c.get("name") for c in ajudante.columns(lista)] == ["nome", "total"]
+
+    class _Rec:
+        def __init__(self, total):
+            self._records = [{"total": total}]
+
+    coluna = lista.find("./field[@name='total']")
+    assert ajudante.soma(coluna, [_Rec(Decimal("10.50")), _Rec(Decimal("2.25")), _Rec(None)]) == "R$ 12,75"
+
+
+def test_cadastro_sem_estetica_cloud(conn):
+    """Produto/Parceiro: sem aba Sincronização, sem coluna Nuvem, sem agrupar por nuvem.
+    O filtro na_nuvem continua (âncora da extensão do catálogo), só muda o rótulo."""
+    for model, form, lista, busca in (
+            ("core.produto", "mooduo_core.produto_form", "mooduo_core.produto_list", "mooduo_core.produto_search"),
+            ("core.parceiro", "mooduo_core.parceiro_form", "mooduo_core.parceiro_list", "mooduo_core.parceiro_search")):
+        root = _resolver_estrito(conn, model, form, "")
+        assert root.find(".//page[@name='nuvem']") is None, form
+        root = _resolver_estrito(conn, model, lista, "")
+        assert root.find(".//field[@name='sync_status']") is None, lista
+        root = _resolver_estrito(conn, model, busca, "")
+        assert root.find(".//filter[@group_by='nuvem']") is None, busca
+        assert root.find(".//filter[@name='na_nuvem']").get("string") == "Sincronizados"
+
+
+# Lote design mobile 11/12/2026: empresas do usuário em etiquetas (many2many_tags, como
+# vendas/faturas) e acessos agrupados por aplicativo (como os direitos do Odoo)
+def test_usuario_empresas_em_etiquetas_e_acessos_agrupados(conn):
+    form = _resolver_estrito(conn, "core.user", "mooduo_settings.usuario_form", "")
+    empresas = form.find(".//field[@name='company_ids']")
+    assert empresas.get("widget") == "many2many_tags"
+    assert empresas.get("required") == "1"
+    grupos = form.find(".//field[@name='grupo_ids']")
+    assert grupos.get("widget") == "many2many_checkboxes"
+    assert grupos.get("group_by") == "categoria"

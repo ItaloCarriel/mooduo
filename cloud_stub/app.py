@@ -7,6 +7,9 @@ Implementa só o essencial do contrato ``POST /sync/v1/events:batch`` (seção C
 * ``payload_sha256`` conferido;
 * versão por agregado monotônica (``skipped_stale`` não sobrescreve).
 
+Segredo (CSC da NFC-e, senhas, tokens) no payload é recusado (``segredo_no_payload``); o que já tinha chegado de
+versões antigas do nó é limpo ao subir (``limpar_segredos``).
+
 Ainda NÃO implementa: mTLS, assinatura Ed25519, assinatura de empresas por nó,
 descida de eventos (nuvem → nó).
 """
@@ -26,6 +29,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from mooduo import segredos
 from mooduo.applog import setup_logging
 from mooduo.web.errors import ErrorMiddleware
 
@@ -94,6 +98,26 @@ def bootstrap() -> None:
                 sql.Identifier(DB_NAME), sql.Identifier(DB_USER)))
     with psycopg.connect(dsn(), autocommit=True) as c:
         c.execute(DDL)
+        try:
+            limpar_segredos(c)
+        except Exception as exc:  # noqa: BLE001 — a limpeza não pode impedir a central de subir
+            log.error("limpeza de segredos da central não terminou (%s)", type(exc).__name__)
+
+
+def limpar_segredos(c: psycopg.Connection) -> int:
+    """Tira segredos que chegaram em claro de versões antigas do nó (só contagem no log)."""
+    n = 0
+    for tabela, chave in (("cloud_inbox", "event_id"), ("cloud_aggregate_state", "aggregate_id")):
+        for k, tipo, payload in c.execute(
+                f"SELECT {chave}, aggregate_type, payload FROM {tabela} WHERE aggregate_type = ANY(%s)",
+                (["settings.value", *segredos.CAMPOS_SEGREDO, *segredos.TIPOS_COM_EMBUTIDO],)).fetchall():
+            novo, qtd = segredos.limpar_payload(tipo, payload)
+            if qtd:
+                c.execute(f"UPDATE {tabela} SET payload = %s WHERE {chave} = %s", (Jsonb(novo), k))
+                n += 1
+    if n:
+        log.warning("%s registro(s) da central tinham segredo e foram limpos (contagem)", n)
+    return n
 
 
 def pool() -> ConnectionPool:
@@ -135,6 +159,8 @@ def ingest_one(conn: psycopg.Connection, batch_company: str | None, node_id: str
             return {"event_id": eid, "status": "rejected", "reason": "company_mismatch (envelope × payload)"}
         if hashlib.sha256(canonical(payload).encode()).hexdigest() != ev.get("payload_sha256"):
             return {"event_id": eid, "status": "rejected", "reason": "payload_sha256 inválido"}
+        if segredos.payload_tem_segredo((ev.get("aggregate") or {}).get("type", ""), payload):
+            return {"event_id": eid, "status": "rejected", "reason": "segredo_no_payload (o nó não pode enviar segredos)"}
         agg = ev["aggregate"]
         with conn.transaction():
             st = conn.execute(

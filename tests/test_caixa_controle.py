@@ -7,11 +7,11 @@ import uuid
 from decimal import Decimal as D
 
 import pytest
-from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_financeiro import lancamentos_auto as L
 from mooduo.addons.mooduo_pos_base import caixa as C
 from mooduo.orm import Filter
+from tests.qa_helpers import empresa_isolada, web_qa  # noqa: F401  (fixtures)
 
 
 def _caixa(env, tipo="pdv", nome=None):
@@ -239,62 +239,41 @@ def test_pagamento_da_comanda_entra_no_caixa_de_comandas_e_baixa_a_fatura(make_e
 
 
 # ------------------------------------------------------------------ telas
-def _entrar(c):
-    from mooduo.seed import ADMIN_PASSWORD
+def test_telas_do_controle_de_caixa(web_qa):
+    # Empresa isolada (apagada no fim): antes rodava na empresa do admin com commit e deixava na Empresa A a fatura,
+    # o recebimento e os lançamentos do caixa (R$ 119 no Balancete), o que quebrava test_contabil_e1_compensacao.
+    from mooduo.web import pdv_web
+    from tests.qa_helpers import _admin, env_commit
 
-    for senha in ("mooduo", ADMIN_PASSWORD):
-        c.post("/login", data={"login": "admin", "senha": senha})
-        if c.get("/produtos", follow_redirects=False).status_code == 200:
-            break
-    return c
-
-
-def test_telas_do_controle_de_caixa(make_env, conn, companies):
-    from mooduo.web.app import app
-
-    row = conn.execute("SELECT company_id FROM core_user WHERE login = 'admin'").fetchone()
-    chave = next(k for k, v in companies.items() if v == row[0])
-    cid = None
-    try:
-        with TestClient(app) as c:                                # a aplicação sobe antes (ela prepara o plano de contas)
-            _entrar(c)
-            with make_env(chave, rollback=False) as env:
-                din = _forma(env, "dinheiro", "Dinheiro")
-                cx = _caixa(env, "recebimento", "Caixa Recebe Web")
-                _fat, parcela, cli = _titulo(env, "33")
-                cid, pid = cx.id, parcela.id
-            r = c.get("/pdv/controle")
-            assert r.status_code == 200 and "Caixa Recebe Web" in r.text and "Recebimento de títulos" in r.text
-            r = c.post(f"/pdv/controle/{cid}/abrir", data={"fundo": "10,00"}, follow_redirects=False)
-            assert r.status_code == 303 and "/pdv/controle/sessao/" in r.headers["location"]
-            sid = r.headers["location"].split("/sessao/")[1].split("?")[0]
-            r = c.get(f"/pdv/controle/sessao/{sid}?q={cli.nome}")
-            assert r.status_code == 200 and "Receber título" in r.text and cli.nome in r.text
-            r = c.post(f"/pdv/controle/sessao/{sid}/receber",
-                       data={"parcela_id": str(pid), "forma_id": str(din.id), "valor": "33,00", "chave": "web-1"},
-                       follow_redirects=True)
-            assert r.status_code == 200 and "Recebimento de título" in r.text
-            r = c.post(f"/pdv/controle/sessao/{sid}/sangria", data={"valor": "5,00", "motivo": "cofre"},
-                       follow_redirects=True)
-            assert r.status_code == 200
-            r = c.get(f"/pdv/controle/sessao/{sid}/fechar")
-            assert r.status_code == 200 and "Contado" in r.text
-            r = c.post(f"/pdv/controle/sessao/{sid}/fechar", data={f"contado_{din.id}": "38,00"},
-                       follow_redirects=False)
-            assert r.status_code == 303 and "/relatorio" in r.headers["location"]
-            r = c.get(f"/pdv/controle/sessao/{sid}/relatorio")
-            assert r.status_code == 200 and "Conferência por forma" in r.text and "Diferença total" in r.text
-            # o caixa de recebimento não aparece na lista de caixas de venda do PDV
-            from mooduo.web import pdv_web
-
-            with make_env(chave) as env:
-                assert str(cid) not in {x["id"] for x in pdv_web._caixas(env)}
-    finally:
-        if cid is None:
-            return
-        with make_env(chave, rollback=False) as env:
-            env.conn.execute("DELETE FROM pos_log WHERE sessao_id IN (SELECT id FROM fin_sessao_caixa WHERE caixa_id = %s)", (cid,))
-            env.conn.execute("DELETE FROM fin_sessao_forma WHERE sessao_id IN (SELECT id FROM fin_sessao_caixa WHERE caixa_id = %s)", (cid,))
-            env.conn.execute("DELETE FROM fin_movimento_caixa WHERE sessao_id IN (SELECT id FROM fin_sessao_caixa WHERE caixa_id = %s)", (cid,))
-            env.conn.execute("DELETE FROM fin_sessao_caixa WHERE caixa_id = %s", (cid,))
-            env.conn.execute("DELETE FROM fin_caixa WHERE id = %s", (cid,))
+    c, cid_emp = web_qa, web_qa.empresa.id
+    with _admin() as adm:                                 # abrir, receber e fechar caixa é do administrador
+        adm.execute("UPDATE core_user SET is_admin = true WHERE id = %s", (web_qa.empresa.user_id,))
+    with env_commit(cid_emp) as env:
+        din = _forma(env, "dinheiro", "Dinheiro")
+        cx = _caixa(env, "recebimento", "Caixa Recebe Web")
+        _fat, parcela, cli = _titulo(env, "33")
+        cid, pid = cx.id, parcela.id
+    r = c.get("/pdv/controle")
+    assert r.status_code == 200 and "Caixa Recebe Web" in r.text and "Recebimento de títulos" in r.text
+    r = c.post(f"/pdv/controle/{cid}/abrir", data={"fundo": "10,00"}, follow_redirects=False)
+    assert r.status_code == 303 and "/pdv/controle/sessao/" in r.headers["location"]
+    sid = r.headers["location"].split("/sessao/")[1].split("?")[0]
+    r = c.get(f"/pdv/controle/sessao/{sid}?q={cli.nome}")
+    assert r.status_code == 200 and "Receber título" in r.text and cli.nome in r.text
+    r = c.post(f"/pdv/controle/sessao/{sid}/receber",
+               data={"parcela_id": str(pid), "forma_id": str(din.id), "valor": "33,00", "chave": "web-1"},
+               follow_redirects=True)
+    assert r.status_code == 200 and "Recebimento de título" in r.text
+    r = c.post(f"/pdv/controle/sessao/{sid}/sangria", data={"valor": "5,00", "motivo": "cofre"},
+               follow_redirects=True)
+    assert r.status_code == 200
+    r = c.get(f"/pdv/controle/sessao/{sid}/fechar")
+    assert r.status_code == 200 and "Contado" in r.text
+    r = c.post(f"/pdv/controle/sessao/{sid}/fechar", data={f"contado_{din.id}": "38,00"},
+               follow_redirects=False)
+    assert r.status_code == 303 and "/relatorio" in r.headers["location"]
+    r = c.get(f"/pdv/controle/sessao/{sid}/relatorio")
+    assert r.status_code == 200 and "Conferência por forma" in r.text and "Diferença total" in r.text
+    # o caixa de recebimento não aparece na lista de caixas de venda do PDV
+    with env_commit(cid_emp) as env:
+        assert str(cid) not in {x["id"] for x in pdv_web._caixas(env)}

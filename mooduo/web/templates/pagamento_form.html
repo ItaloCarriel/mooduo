@@ -6,7 +6,7 @@
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Faturas e lançamentos', '/financeiro/movimentos'), (fatura_nome, fatura_url), (acao_titulo, None)]) }}
     <div class="o-form-buttons">
-      <button type="submit" form="pagamento-form" class="o-btn o-btn-primary">{{ acao_titulo }}</button>
+      <button type="submit" form="pagamento-form" class="o-btn o-btn-primary">{{ ui.icon('credit-card' if receber else 'banknote') }} {{ acao_titulo }}</button>
       <a class="o-btn o-btn-secondary" href="{{ fatura_url }}">Descartar</a>
     </div>
   </div>
@@ -64,7 +64,7 @@
       </div>
       {% if fragment %}
       <footer>
-        <button type="submit" class="o-btn o-btn-primary" data-loading-text="Gravando…">{{ acao_titulo }}</button>
+        <button type="submit" class="o-btn o-btn-primary" data-loading-text="Gravando…">{{ ui.icon('credit-card' if receber else 'banknote') }} {{ acao_titulo }}</button>
         <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Descartar</button>
       </footer>
       {% endif %}

@@ -326,6 +326,19 @@ class PedidoVenda(_Empresa):
     forma_pagamento_id = fields.Many2one("pgto.forma", "Forma de pagamento", check_company=True)
     condicao_id = fields.Many2one("pgto.condicao", "Condição de pagamento", check_company=True)
     desconto_percentual = fields.Numeric("Desconto do pedido (%)", digits=(8, 4), default=0)
+    # Frete escolhido na simulação por CEP (pedido do portal ou tela Entregas › Simular frete): o valor
+    # compõe o total da compra e vira linha própria na fatura. Vazio = frete a combinar.
+    frete_valor = fields.Numeric("Valor do frete", digits=(16, 2))
+    frete_transportadora = fields.Char("Transportadora do frete")
+    frete_servico = fields.Char("Serviço de entrega")
+    frete_prazo = fields.Char("Prazo de entrega")
+    frete_cep_destino = fields.Char("CEP de destino do frete")
+    frete_referencia = fields.Char("Referência da cotação de frete")
+    # Cupom do fechamento da compra (portal): snapshot do desconto concedido.
+    # Compõe o total e entra na fatura como desconto efetivo das linhas.
+    cupom_codigo = fields.Char("Cupom aplicado")
+    cupom_desconto_valor = fields.Numeric("Desconto do cupom", digits=(16, 2))
+    entrega_janela = fields.Char("Janela de entrega escolhida")
     observacao = fields.Text("Notas")
     analitica_id = fields.Many2one("fin.analitica", "Conta analítica", check_company=True,
                                    help="Criada sozinha na confirmação; os itens e a fatura herdam.")
@@ -342,9 +355,9 @@ class PedidoVenda(_Empresa):
                                depends=("item_ids", "desconto_percentual"))
     desconto_valor = fields.Monetary("Desconto total", readonly=True,
                                      compute=lambda rec: totais_do_pedido(rec, "venda.item")["desconto_valor"],
-                                     depends=("item_ids", "desconto_percentual"))
+                                     depends=("item_ids", "desconto_percentual", "cupom_desconto_valor"))
     total = fields.Monetary("Valor final", readonly=True, compute=lambda rec: totais_do_pedido(rec, "venda.item")["total"],
-                            depends=("item_ids", "desconto_percentual"))
+                            depends=("item_ids", "desconto_percentual", "frete_valor", "cupom_desconto_valor"))
 
     @computed("nome", "ref")
     def _compute_display_name(self):
@@ -364,8 +377,14 @@ def totais_do_pedido(rec, modelo: str) -> dict:
         desc_itens += b * Decimal(str(it.desconto or 0)) / Decimal("100")
     base = bruto - desc_itens
     desc_ped = base * Decimal(str(rec.desconto_percentual or 0)) / Decimal("100")
+    frete = Decimal(str(getattr(rec, "frete_valor", None) or 0))   # só venda tem frete; compra não
+    # Cupom do fechamento: desconto em reais sobre as mercadorias, nunca abaixo de zero.
+    cupom = min(max(Decimal(str(getattr(rec, "cupom_desconto_valor", None) or 0)), Decimal("0")),
+                max(base - desc_ped, Decimal("0")))
     q = lambda v: v.quantize(cent, ROUND_HALF_UP)  # noqa: E731
-    return {"subtotal": q(bruto), "desconto_valor": q(desc_itens + desc_ped), "total": q(base - desc_ped)}
+    mercadorias = q(base - desc_ped - cupom)
+    return {"subtotal": q(bruto), "desconto_valor": q(desc_itens + desc_ped + cupom), "frete": q(frete),
+            "cupom": q(cupom), "total_mercadorias": mercadorias, "total": q(mercadorias + frete)}
 
 
 def _soma_itens(rec, campo: str):
@@ -392,7 +411,7 @@ def _qtd_faturas(rec, campo: str) -> int:
 def _comissao(rec):
     from decimal import ROUND_HALF_UP, Decimal
 
-    total = totais_do_pedido(rec, "venda.item")["total"]
+    total = totais_do_pedido(rec, "venda.item")["total_mercadorias"]   # comissão não incide sobre o frete
     return (total * Decimal(str(rec.comissao_percentual or 0)) / Decimal("100")).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Contratos', '/locacao/contratos'), (contrato, voltar), (titulo, None)]) }}
+    <div class="o-form-buttons">
+      <button type="submit" form="locacao-operacao-form" class="o-btn o-btn-primary" data-loading-text="Registrando…">
+        {{ 'Registrar retirada' if modo == 'retirada' else 'Registrar devolução' }}
+      </button>
+      <a class="o-btn o-btn-secondary" href="{{ voltar }}">Voltar</a>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi registrado.</b> {{ erro }}</div></div>{% endif %}
+    <form id="locacao-operacao-form" class="o-form-sheet" method="post" action="{{ action }}" enctype="multipart/form-data">
+      <div class="o-title"><h1>{{ titulo }}</h1></div>
+      <p class="o-muted">{{ bem }}{% if tipo %} · {{ tipo }}{% endif %}<br>{{ contrato }} · {{ periodo }}</p>
+
+      {% if impressora %}
+      <div class="o-inner-group">
+        <label>{{ leitura_label }}
+          <input class="o-input" name="leitura" inputmode="numeric" autocomplete="off" value="{{ leitura }}">
+        </label>
+        <p class="o-muted">{{ hint }}</p>
+      </div>
+      {% endif %}
+
+      <fieldset class="o-inner-group">
+        <legend>Checklist</legend>
+        {% for c in checklist %}
+        <label><input type="checkbox" name="ck" value="{{ c.pos }}"{% if c.marcado %} checked{% endif %}> {{ c.texto }}</label><br>
+        {% endfor %}
+      </fieldset>
+
+      <div class="o-inner-group">
+        <label>Fotos (JPG, PNG, WEBP ou GIF, até 5 MB cada)
+          <input type="file" name="fotos" accept="image/*" multiple>
+        </label>
+        {% if fotos_existentes %}
+        <p class="o-muted">Já anexadas neste bem:
+          {% for f in fotos_existentes %}<a href="/locacao/fotos/{{ f.id }}" target="_blank" rel="noopener">{{ f.tipo }} {{ loop.index }}</a>{% if not loop.last %}, {% endif %}{% endfor %}
+        </p>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -159,6 +159,24 @@ def test_item12_ignora_a_fatura_estornada(make_env):
         _nfe(env, situacao="cancelada", chave=CHAVE[:-1] + "7", data_cancelamento=AGORA,
              data_cancelamento_origem="local", origem_modelo="fin.movimento", origem_id=str(fatura.id))
         assert G.item_lancamento_de_cancelada_local(env, env.company_id)["origem_confirmada"]["total"] == 2
-        F.estornar_movimento(env, fatura, "Venda desfeita pelo cliente (EXEMPLO)")
+        F.estornar_movimento(env, fatura, "Cancelamento real: mercadoria não saiu (EXEMPLO)")
         assert env["fin.movimento"].browse([fatura.id]).estornado
         assert G.item_lancamento_de_cancelada_local(env, env.company_id)["origem_confirmada"]["total"] == 0
+        # nota local apontando para o próprio movimento de estorno: a cláusula estorno_de IS NULL também a exclui
+        est_id = env.conn.execute("SELECT id FROM fin_movimento WHERE estorno_de = %s", (fatura.id,)).fetchone()[0]
+        _nfe(env, situacao="cancelada", chave=CHAVE[:-1] + "6", data_cancelamento=AGORA,
+             data_cancelamento_origem="local", origem_modelo="fin.movimento", origem_id=str(est_id))
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["origem_confirmada"]["total"] == 0
+
+
+def test_item12_ignora_o_imposto_ja_estornado_de_nota_local(make_env):
+    """Parecer do Contador 11.2: a lista de impostos do item 12 também ignora lançamento já estornado."""
+    with make_env("A") as env:
+        plano_padrao.aplicar(env)
+        doc = _nfe(env, situacao="autorizada", ambiente=1)
+        imp = _imposto_lancado(env, CHAVE)
+        doc.write({"situacao": "cancelada", "data_cancelamento": AGORA, "data_cancelamento_origem": "local"})
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["total"] == 1
+        F.estornar_movimento(env, imp, "Cancelamento real: mercadoria não saiu (EXEMPLO)")
+        assert env["fin.movimento"].browse([imp.id]).estornado
+        assert G.item_lancamento_de_cancelada_local(env, env.company_id)["total"] == 0

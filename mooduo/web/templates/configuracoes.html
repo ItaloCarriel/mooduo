@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Configurações{% endblock %}
+{% block title %}{{ settings_title or "Configurações" }}{% endblock %}
 {% macro control(d, val, enabled) -%}
   {% set name = d.key %}
   {% if d.type == 'bool' %}
@@ -32,11 +32,11 @@
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Configurações', None)]) }}
+    {{ ui.breadcrumbs([(settings_title or 'Configurações', None)]) }}
     {% if can_edit %}
     <div class="o-form-buttons" data-form-buttons>
       <button type="submit" form="settings-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
-      <a class="o-btn o-btn-secondary" href="/configuracoes">Descartar</a>
+      <a class="o-btn o-btn-secondary" href="{{ settings_action or '/configuracoes' }}">Descartar</a>
     </div>
     {% endif %}
   </div>
@@ -59,7 +59,7 @@
     {% endfor %}
   </nav>
 
-  <form id="settings-form" class="o-settings-pages" method="post" action="/configuracoes" data-loading data-dirty-track>
+  <form id="settings-form" class="o-settings-pages" method="post" action="{{ settings_action or '/configuracoes' }}" data-loading data-dirty-track>
     {% if not can_edit %}
     <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div><b>Somente leitura.</b> Você pode ver as configurações; para alterar, peça a um administrador.</div></div>
     {% endif %}
@@ -160,6 +160,18 @@
           <a class="o-btn o-btn-secondary" href="/configuracoes/empresas">{{ ui.icon('building') }} Gerenciar empresas</a>
           <a class="o-btn o-btn-link" href="/configuracoes/usuarios/novo">{{ ui.icon('plus') }} Cadastrar usuário</a>
           {% else %}<span class="o-muted small">Para cadastrar usuários ou empresas, peça a um administrador.</span>{% endif %}
+        </div>
+      </div>
+      <div class="o-setting-group" data-settings-group>
+        <h3>Minha conta</h3>
+        <div class="o-settings-grid">
+          <div class="o-setting-box" data-search="minha conta segurança senha verificação duas etapas 2fa códigos recuperação">
+            <div class="o-setting-right">
+              <div class="o-setting-label">Minha segurança</div>
+              <div class="o-setting-help">Verificação em duas etapas e códigos de recuperação da sua conta.</div>
+              <div class="o-setting-control"><a class="o-btn o-btn-secondary" href="/conta/seguranca">{{ ui.icon('shield') }} Abrir Minha segurança</a></div>
+            </div>
+          </div>
         </div>
       </div>
       {% endif %}

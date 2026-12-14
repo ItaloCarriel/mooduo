@@ -32,9 +32,10 @@ def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
     assert len(mapa) == 23
     for chave, arq in mapa.items():
         assert (ICONES / "apps" / f"{arq}.svg").is_file(), chave
+    linha = dict(re.findall(r"'([a-z_]+)':\s*\('([a-z_-]+)',", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
     for a in _A().APPS:
-        if not a.get("custom"):
-            assert a["key"] in mapa, a["key"]
+        if not a.get("custom"):        # sem desenho no pacote (Entregas): pictograma de linha no bloco do Sistema
+            assert a["key"] in mapa or a["key"] in linha, a["key"]
     # reservados para A Pagar / A Receber: arquivo guardado, sem app nem chave no mapa
     for r in ("contas_pagar", "contas_receber"):
         assert (ICONES / "apps" / f"{r}.svg").is_file()
@@ -65,7 +66,7 @@ def test_app_icon_inline_e_fallback():
 def test_studio_sem_brilho():
     ui = _ui_module()
     s = str(ui.custom_icon("box", "#123456"))
-    assert 'opacity=".12"' not in s and "#123456" in s
+    assert 'opacity=".12"' not in s and 'fill="#123456"' in s and 'stroke="#fff"' in s  # fundo na cor escolhida, desenho branco
 
 
 def test_css_sem_sombra_e_em_breve_45():
@@ -79,12 +80,21 @@ def test_css_sem_sombra_e_em_breve_45():
             assert "grayscale" not in l, l
     apple = (WEB / "static" / "apple.css").read_text(encoding="utf-8")
     assert ':root:not([data-theme="light"]) .o-app .o-app-icon' not in apple
-    assert ".o-app:focus-visible .o-app-icon { filter: drop-shadow" in apple   # anel de foco fica
+    assert ".o-app:focus-visible { outline: 2px solid var(--mooduo-focus); outline-offset: 2px; }" in apple  # foco sem sombra
 
 
 def test_oficina_sem_custom():
     of = next(a for a in _A().APPS if a["key"] == "oficina")
     assert not of.get("custom") and "icon" not in of and "color" not in of
+
+
+def test_locacao_tem_icone_proprio_existente_em_icons():
+    loc = next(a for a in _A().APPS if a["key"] == "locacao")
+    assert loc.get("custom") is True and loc["color"] == "#B45309"
+    assert loc["icon"] == "file-text"
+    assert loc["icon"] in _ui_module().ICONS
+    s = str(_ui_module().custom_icon(loc["icon"], loc["color"], 72))
+    assert 'fill="#B45309"' in s and 'stroke="#fff"' in s  # fundo colorido, desenho branco
 
 
 def test_frete_usa_icone_de_frete():
@@ -96,7 +106,7 @@ def test_frete_usa_icone_de_frete():
 def test_email_usa_envelope_de_linha():
     ui = _ui_module()
     s = str(ui.app_icon("email", 28))
-    assert 'fill="#3F4A5A"' in s and "<rect width=\"20\" height=\"16\" x=\"2\" y=\"4\"" in s   # 'mail' do ICONS
+    assert 'fill="#3F4A5A"' in s and 'stroke="#fff"' in s and "<rect width=\"20\" height=\"16\" x=\"2\" y=\"4\"" in s   # 'mail' do ICONS no bloco do Sistema
     assert s != str(ui.app_icon("configuracoes", 28))
     root = WEB.parent
     cfg = yaml.safe_load((root / "addons" / "mooduo_email" / "settings.yaml").read_text(encoding="utf-8"))
@@ -119,3 +129,9 @@ def test_sem_id_repetido_na_home_e_em_configuracoes():
             repetidos = {i: n for i, n in Counter(re.findall(r'\bid="([^"]+)"', r.text)).items() if n > 1}
             assert not repetidos, (url, repetidos)
             assert "linearGradient" not in r.text, url
+
+
+def test_entregas_usa_caixa_de_linha():
+    ui = _ui_module()
+    s = str(ui.app_icon("entregas", 28))
+    assert 'fill="#D6336C"' in s and 'stroke="#fff"' in s and '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/>' in s  # 'box' no bloco da Operação

@@ -1,8 +1,11 @@
 """Conciliação do extrato no mesmo critério do Odoo.
 
 Cada linha do arquivo vira um lançamento. A sugestão casa o valor com o saldo
-de uma parcela em aberto, no sentido certo (crédito com fatura de cliente,
-débito com fatura de fornecedor). A baixa automática só acontece quando sobra
+de um título em aberto, no sentido certo: entrada no banco com título a receber,
+saída com título a pagar. O lado é o critério único do card e da baixa
+(``lado_do_titulo``/``titulos_em_aberto``), não o tipo do documento; por isso
+entram os títulos em lançamento (guias, ICMS-ST/IPI do cliente, débito de
+comissão) e ficam fora o documento estornado e o documento de estorno. A baixa automática só acontece quando sobra
 um único candidato e o nome do parceiro ou o número da fatura aparece no texto.
 Confirmar grava o recebimento ou o pagamento no diário da conta, como a baixa
 manual da fatura.
@@ -16,12 +19,10 @@ from decimal import Decimal
 
 from ...orm import Filter
 from .extrato_arquivo import ExtratoArquivoErro, ler
-from .servico import FaturaErro, pagar_ou_receber
+from .servico import FaturaErro, acao_da_linha, pagar_ou_receber, titulos_em_aberto
 
 ZERO = Decimal("0")
 CENTAVOS = Decimal("0.02")
-ENTRADA = {"venda", "devolucao_compra"}
-SAIDA = {"compra", "devolucao_venda"}
 
 
 class ExtratoErro(Exception):
@@ -114,16 +115,20 @@ def conciliar_linha(env, extrato, linha_id, parcela_id) -> None:
         raise ExtratoErro("Esta linha já está conciliada.")
     candidata = next((s for s in _sugerir(linha, _indice(env)) if s["parcela"].id == parcela_id), None)
     if candidata is None:
-        parcela = env["fin.parcela"].browse([parcela_id])
-        if not parcela or parcela.situacao != "aberta":
+        titulo = next((t for t in titulos_em_aberto(env) if str(t["parcela_id"]) == str(parcela_id)), None)
+        if titulo is None:
             raise ExtratoErro("A parcela não está em aberto.")
+        parcela = env["fin.parcela"].browse([titulo["parcela_id"]])
         mov = env["fin.movimento"].browse([parcela.movimento_id])
-        if not _sentido_certo(linha.tipo, mov.tipo) or mov.estado != "lancado":
-            raise ExtratoErro("Essa parcela não é do mesmo sentido do lançamento (entrada com cliente, saída com fornecedor).")
+        if not _sentido_certo(linha.tipo, titulo["lado"]):
+            raise ExtratoErro("Essa parcela não é do mesmo sentido do lançamento (entrada com título a receber, saída "
+                              "com título a pagar).")
         if abs(Decimal(str(linha.valor)) - Decimal(str(parcela.saldo))) > CENTAVOS and Decimal(str(linha.valor)) > Decimal(str(parcela.saldo)):
             raise ExtratoErro("O valor do extrato é maior que o saldo da parcela. Ajuste a fatura antes de conciliar.")
-        parceiro = env["core.parceiro"].browse([parcela.parceiro_id]) if parcela.parceiro_id else None
-        candidata = {"parcela": parcela, "movimento": mov, "parceiro": parceiro, "pontos": 40, "regra": "escolha manual"}
+        pid = parcela.parceiro_id or mov.parceiro_id
+        parceiro = env["core.parceiro"].browse([pid]) if pid else None
+        candidata = {"parcela": parcela, "movimento": mov, "parceiro": parceiro, "lado": titulo["lado"], "pontos": 40,
+                     "regra": "escolha manual"}
     _baixar(env, linha, candidata, _diario(env, extrato.conta_bancaria_id))
     _fechar_se_completo(env, extrato)
 
@@ -133,10 +138,16 @@ def _baixar(env, linha, candidata, diario) -> None:
     valor = Decimal(str(linha.valor))
     if valor - saldo > CENTAVOS:
         raise ExtratoErro("O valor do extrato é maior que o saldo da parcela. Ajuste a fatura antes de conciliar.")
-    contra = env["fin.movimento_linha"].search(Filter.and_(
-        Filter.eq("parcela_id", candidata["parcela"].id), Filter.eq("tipo_linha", "contrapartida")), limit=1)
+    contra = list(env["fin.movimento_linha"].search(Filter.and_(
+        Filter.eq("parcela_id", candidata["parcela"].id), Filter.eq("tipo_linha", "contrapartida")), limit=1))
+    if not contra:                       # parcela sem linha ligada: a contrapartida do documento do mesmo lado
+        mov = candidata["movimento"]
+        contra = [ln for ln in env["fin.movimento_linha"].search(Filter.and_(
+            Filter.eq("movimento_id", mov.id), Filter.eq("tipo_linha", "contrapartida")), order="sequencia", limit=100)
+            if acao_da_linha(mov.tipo, ln) == candidata.get("lado")][:1]
     if not contra:
         raise ExtratoErro("A parcela não tem linha a pagar ou a receber para baixar.")
+    contra = contra[0]
     try:
         pag = pagar_ou_receber(env, contra.id, diario.id, data=linha.data, valor=valor)
     except FaturaErro as exc:
@@ -173,19 +184,23 @@ def _diario(env, conta_id):
 
 
 def _indice(env) -> list[dict]:
-    parcelas = list(env["fin.parcela"].search(Filter.and_(
-        Filter.eq("situacao", "aberta"), Filter.gt("saldo", 0)), limit=3000))
-    if not parcelas:
+    """Títulos em aberto com saldo, a mesma lista do card (só documento lançado e em vigor), cada um com o seu lado."""
+    titulos = [t for t in titulos_em_aberto(env) if t["saldo"] > 0][:3000]
+    if not titulos:
         return []
-    movs = {m.id: m for m in env["fin.movimento"].search(Filter.in_("id", list({p.movimento_id for p in parcelas})))}
-    pids = list({p.parceiro_id for p in parcelas if p.parceiro_id})
-    pessoas = {p.id: p for p in env["core.parceiro"].search(Filter.in_("id", pids))} if pids else {}
+    parcelas = {p.id: p for p in env["fin.parcela"].search(Filter.in_("id", [t["parcela_id"] for t in titulos]),
+                                                           limit=len(titulos))}
+    mids = list({t["movimento_id"] for t in titulos})
+    movs = {m.id: m for m in env["fin.movimento"].search(Filter.in_("id", mids), limit=len(mids))}
+    pids = list({p.parceiro_id or getattr(movs.get(p.movimento_id), "parceiro_id", None) for p in parcelas.values()} - {None})
+    pessoas = {p.id: p for p in env["core.parceiro"].search(Filter.in_("id", pids), limit=len(pids))} if pids else {}
     saida = []
-    for parcela in parcelas:
-        mov = movs.get(parcela.movimento_id)
-        if not mov or mov.estado != "lancado" or mov.tipo not in ENTRADA | SAIDA:
+    for t in titulos:
+        parcela, mov = parcelas.get(t["parcela_id"]), movs.get(t["movimento_id"])
+        if not parcela or not mov:
             continue
-        saida.append({"parcela": parcela, "movimento": mov, "parceiro": pessoas.get(parcela.parceiro_id)})
+        saida.append({"parcela": parcela, "movimento": mov, "parceiro": pessoas.get(parcela.parceiro_id or mov.parceiro_id),
+                      "lado": t["lado"]})
     return saida
 
 
@@ -195,7 +210,7 @@ def _sugerir(linha, indice: list[dict]) -> list[dict]:
     doc = _norm(linha.documento or "")
     saida = []
     for item in indice:
-        if not _sentido_certo(linha.tipo, item["movimento"].tipo):
+        if not _sentido_certo(linha.tipo, item["lado"]):
             continue
         saldo = Decimal(str(item["parcela"].saldo or 0))
         exato = abs(saldo - valor) <= CENTAVOS
@@ -228,8 +243,9 @@ def _unica_forte(sugestoes: list[dict]) -> bool:
     return len(fortes) == 1 and fortes[0] is sugestoes[0]
 
 
-def _sentido_certo(tipo_linha: str, tipo_movimento: str) -> bool:
-    return tipo_movimento in (ENTRADA if tipo_linha == "credito" else SAIDA)
+def _sentido_certo(tipo_linha: str, lado: str) -> bool:
+    """Entrada no banco (crédito no extrato) casa com título a receber; saída (débito) com título a pagar."""
+    return lado == ("receber" if tipo_linha == "credito" else "pagar")
 
 
 def _norm(texto: str) -> str:

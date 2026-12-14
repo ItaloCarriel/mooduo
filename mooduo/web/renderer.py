@@ -8,6 +8,8 @@ metadados dos campos, valores formatados, opções de many2one e as expressões
 
 from __future__ import annotations
 
+import base64
+import binascii
 import datetime as dt
 import json
 import logging
@@ -35,6 +37,9 @@ _BADGE_TONE = {
     "validando": "wait", "gerado": "ok", "invalido": "err",
     "emitido": "ok", "emitida": "ok", "encerrada": "muted",
     "fechada": "ok", "agendado": "info", "chegou": "wait", "faltou": "err",
+    # bens e contratos de locação
+    "disponivel": "ok", "locado": "info", "manutencao": "wait",
+    "assinado": "info", "em_andamento": "info", "encerrado": "muted",
     # fila de e-mails
     "fila": "wait", "enviando": "info", "enviado": "ok",
 }
@@ -341,6 +346,22 @@ def image_type(data: bytes) -> str | None:
     return None
 
 
+def _rubrica_do_canvas(rotulo: str, data_uri: str) -> bytes:
+    """Desenho da rubrica vindo do canvas: só PNG em data URI, até 2 MB."""
+    prefixo = "data:image/png;base64,"
+    if not data_uri.startswith(prefixo):
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.")
+    try:
+        dados = base64.b64decode(data_uri[len(prefixo):], validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.") from None
+    if image_type(dados) != "image/png":
+        raise ValueError(f"{rotulo}: desenho inválido. Desenhe de novo no quadro.")
+    if len(dados) > 2 * 1024 * 1024:
+        raise ValueError(f"{rotulo}: desenho grande demais (máximo 2 MB).")
+    return dados
+
+
 class ViewHelper:
     """Base comum de form/list/kanban."""
 
@@ -392,6 +413,26 @@ class ViewHelper:
                     opts.append((rid, self.ref_label(f.comodel, rid) + " (arquivado)"))
             self._opts[name] = opts
         return self._opts[name]
+
+    def options_grouped(self, name: str, group_field: str) -> list[tuple[str, list[tuple]]]:
+        """Opções do many2many_checkboxes agrupadas por um campo texto do cadastro
+        (ex.: grupos de acesso por aplicativo, como a aba de direitos do Odoo).
+        Devolve [(título do grupo, [(id, rótulo), ...]), ...] ordenado por grupo e,
+        dentro dele, por ``nivel`` quando o cadastro tem esse campo."""
+        opts = self.options(name)
+        f = self.cls._fields[name]
+        if f.comodel not in self.env or group_field not in self.env[f.comodel]._fields:
+            return [("", opts)] if opts else []
+        recs = {r.id: r for r in self.env[f.comodel].browse([rid for rid, _ in opts])}
+        grupos: dict[str, list[tuple]] = {}
+        for rid, lbl in opts:
+            rec = recs.get(rid)
+            chave = (getattr(rec, group_field, None) or "").strip() if rec else ""
+            titulo = chave.replace("_", " ").strip().capitalize() or "Outros"
+            nivel = getattr(rec, "nivel", 0) if rec else 0
+            grupos.setdefault(titulo, []).append((nivel if isinstance(nivel, int) else 0, lbl, rid))
+        return [(titulo, [(rid, lbl) for _, lbl, rid in sorted(itens, key=lambda x: (x[0], x[1].lower()))])
+                for titulo, itens in sorted(grupos.items(), key=lambda kv: kv[0].lower())]
 
     def ref_label(self, comodel: str, rid) -> str:
         if not _id_ok(rid):
@@ -669,7 +710,21 @@ class FormHelper(ViewHelper):
                 vals[name] = [uuid.UUID(x) for x in form.getlist(name) if x]
             elif isinstance(f, F.Binary):
                 up = (files or {}).get(name)
-                if up:
+                if widget == "assinatura_rubrica":
+                    # rubrica: desenho do canvas (data URI PNG) ganha do arquivo importado;
+                    # sem desenho nem arquivo, a caixa "remover" apaga a rubrica atual
+                    desenho = (form.get(name + "_desenho") or "").strip()
+                    if desenho:
+                        vals[name] = _rubrica_do_canvas(f.string, desenho)
+                    elif up:
+                        if image_type(up) not in ("image/png", "image/jpeg", "image/webp"):
+                            raise ValueError(f"{f.string}: importe uma imagem PNG, JPG ou WEBP.")
+                        if len(up) > 2 * 1024 * 1024:
+                            raise ValueError(f"{f.string}: imagem grande demais (máximo 2 MB).")
+                        vals[name] = up
+                    elif form.get(name + "_remover"):
+                        vals[name] = None
+                elif up:
                     if widget == "image":
                         if not image_type(up):
                             raise ValueError(f"{f.string}: envie uma imagem PNG, JPG, WEBP ou GIF.")
@@ -937,6 +992,7 @@ def registry_get(model: str):
 class ListHelper(ViewHelper):
     parents: set = set()
     depth: dict = {}  # nível de cada registro na árvore (empresas: matriz › filiais)
+    ocultar: set = set()  # colunas escondidas nesta abertura (ex.: "tipo" na lista já filtrada por um tipo só)
 
     def uma_empresa(self) -> bool:
         """A pessoa só tem acesso a uma empresa e o modelo não é compartilhável entre empresas: "Empresa" na lista
@@ -946,7 +1002,15 @@ class ListHelper(ViewHelper):
     def columns(self, root: ET.Element) -> list[ET.Element]:
         mono = self.uma_empresa()
         return [c for c in root if c.tag == "field" and c.get("invisible") not in ("1", "True")
+                and c.get("name") not in self.ocultar
                 and not (mono and c.get("widget") in WIDGETS_EMPRESA)]
+
+    def soma(self, el, recs) -> str:
+        """Rodapé da lista: soma da coluna marcada com sum="1" sobre as linhas mostradas."""
+        nome = el.get("name")
+        total = sum((Decimal(str(r._records[0].get(nome) or 0)) for r in recs), Decimal("0"))
+        f = self.cls._fields.get(nome)
+        return brl(total) if isinstance(f, F.Monetary) else fmt_input(f, total)
 
     def label(self, el) -> str:
         return el.get("string") or self.f(el.get("name")).string

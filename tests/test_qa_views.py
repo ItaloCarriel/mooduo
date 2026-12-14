@@ -110,7 +110,6 @@ def test_locate_sem_atributos_ou_inexistente_ou_xpath_invalido():
         V._locate(root, ET.fromstring('<xpath expr="//group[@]"/>'))
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-VIEWS-01 (docs/qa/BUGS_frete_fiscal_web.md)")
 @pytest.mark.parametrize("expr", ["//group[", "//group[[", "//group[@name='a'", "//group[@name='a']]"])
 def test_locate_xpath_malformado_deve_virar_view_error_e_nao_type_error(expr):
     # o ElementTree levanta TypeError/KeyError (não SyntaxError) para predicado sem fechar; a tela do Studio deveria avisar

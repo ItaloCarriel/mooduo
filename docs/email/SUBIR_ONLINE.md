@@ -98,9 +98,9 @@ Depois, `MOODUO_SMTP_VERIFICAR_TLS=1` no `.env` se o Mooduo falar com o servidor
 1. Faça os passos acima e confira em https://www.mail-tester.com (nota 9/10 ou mais) mandando um e-mail de teste
    para o endereço que o site mostra, ainda com o relay/entrega configurado.
 2. No `.env`: `MOODUO_EMAIL_ENVIO_REAL=1` e `MOODUO_URL_PUBLICA=https://erp.minhaempresa.com.br`.
-3. `docker compose up -d mail app` e, em Configurações › E-mail, **Enviar e-mail de teste** para você mesmo.
+3. `docker compose up -d mail app` e, em Configurações › Comunicação, **Enviar e-mail de teste** para você mesmo.
 4. Cada empresa pode continuar no servidor próprio ou cadastrar o dela (Gmail/Workspace com senha de app,
-   Outlook/M365, SES, Brevo, Locaweb) em Configurações › E-mail › Servidor de e-mail.
+   Outlook/M365, SES, Brevo, Locaweb) em Configurações › Comunicação › Servidor de e-mail.
 
 ## Voltar para o modo de teste
 

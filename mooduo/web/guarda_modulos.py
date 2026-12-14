@@ -72,6 +72,23 @@ class ModulosDaEmpresaMiddleware:
         from ..addons.mooduo_core import segmentos
         from . import app as A
 
+        # Usuário do portal (cliente externo): só o chat (e sair). Qualquer outro endereço volta para /chat —
+        # a cerca de dados fica no ORM (orm/acesso.py) e no serviço do chat (canais.py).
+        if not (path == "/chat" or path.startswith("/chat/") or path in ("/login", "/logout")
+                or path.startswith("/s/")):
+            try:
+                with A.db.init_pool().connection() as conn:
+                    linha = conn.execute("SELECT portal AND NOT is_admin FROM core_user WHERE id = %s AND ativo",
+                                         (scope["session"]["uid"],)).fetchone()
+                portal = bool(linha and linha[0])
+            except Exception:  # noqa: BLE001 — sem a coluna portal ou banco indisponível: segue o fluxo normal
+                log.debug("guarda do portal indisponível", exc_info=True)
+                portal = False
+            if portal:
+                from fastapi.responses import RedirectResponse
+
+                return await RedirectResponse("/chat", status_code=303)(scope, receive, send)
+
         if _oculto_pelo_perfil(path, A):
             from fastapi.responses import HTMLResponse
 

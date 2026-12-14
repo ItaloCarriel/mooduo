@@ -93,7 +93,7 @@ sections:
         settings:
           - key: financeiro.exercicio_inicio
             label: Início do exercício social
-            help: No balancete, as contas de receita e despesa começam zeradas neste dia. Vale o da matriz para todo o grupo.
+            help: No balancete e no Balanço, as contas de receita e despesa começam neste dia. Grave na matriz; as filiais herdam o da matriz mais próxima.
             type: select
             scope: company
             default: "01-01"

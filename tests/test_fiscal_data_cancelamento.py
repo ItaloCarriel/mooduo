@@ -151,13 +151,15 @@ def test_duplicidade_grava_estimada_e_preserva_protocolo(make_env, monkeypatch, 
 
 
 # ------------------------------------------------------------------ 8. contingência baixada
-def test_contingencia_baixada_tem_origem_local(make_env, monkeypatch):
+def test_contingencia_nao_e_baixada_so_no_sistema(make_env, monkeypatch):
+    """#205 prevalece: a contingência vai para a fila de cancelamento e nada é baixado só localmente (a origem
+    local fica para o legado e o backfill)."""
     monkeypatch.setattr(FS, "contexto_emissao", lambda env, doc: (_ for _ in ()).throw(AssertionError("sem rede")))
     with make_env("A") as env:
         doc = _nfe(env, situacao="contingencia", documento="nfce", protocolo=None, xml_autorizado=None)
         FS.cancelar_documento(env, doc, JUST)
         d = _doc(env, doc)
-        assert (d.situacao, d.data_cancelamento_origem, d.data_cancelamento) == ("cancelada", "local", AGORA)
+        assert d.situacao == "contingencia" and not d.data_cancelamento and d.data_cancelamento_origem != "local"
 
 
 # ------------------------------------------------------------------ 9. rejeição não grava

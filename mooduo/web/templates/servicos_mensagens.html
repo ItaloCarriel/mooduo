@@ -15,7 +15,7 @@
     {% for m in mensagens %}
     <article class="msg msg-{{ m.estado }}">
       <header>
-        <b>{{ 'WhatsApp' if m.canal == 'whatsapp' else 'E-mail' }}</b>
+        <b>{{ ui.icon('message-circle' if m.canal == 'whatsapp' else 'mail') }} {{ 'WhatsApp' if m.canal == 'whatsapp' else 'E-mail' }}</b>
         <span>{{ m.destino or 'sem telefone ou e-mail do cliente' }}</span>
         <span class="o-badge o-badge-{{ {'pendente': 'warn', 'enviada': 'ok', 'descartada': 'muted'}[m.estado] }}">{{ {'pendente': 'Para enviar', 'enviada': 'Enviada', 'descartada': 'Descartada'}[m.estado] }}</span>
         <small class="o-muted">{{ m.quando|dt }}{% if m.enviada %} · enviada {{ m.enviada|dt }}{% endif %}</small>
@@ -24,13 +24,13 @@
       <textarea readonly rows="3" data-msg-texto>{{ m.texto }}</textarea>
       {% if m.erro %}<p class="o-field-error">Último erro de envio: {{ m.erro }}</p>{% endif %}
       <footer>
-        {% if m.url %}<a class="o-btn o-btn-primary" href="{{ m.url }}" target="_blank" rel="noopener">{{ 'Abrir no WhatsApp' if m.canal == 'whatsapp' else 'Abrir no e-mail' }}</a>{% endif %}
+        {% if m.url %}<a class="o-btn o-btn-primary" href="{{ m.url }}" target="_blank" rel="noopener">{{ ui.icon('message-circle' if m.canal == 'whatsapp' else 'mail') }} {{ 'Abrir no WhatsApp' if m.canal == 'whatsapp' else 'Abrir no e-mail' }}</a>{% endif %}
         <button type="button" class="o-btn o-btn-secondary" data-msg-copiar>Copiar texto</button>
         {% if m.estado == 'pendente' and m.automatico %}
-        <form method="post" action="/servicos/mensagens/{{ m.id }}/enviar"><button class="o-btn o-btn-secondary" type="submit">Enviar agora</button></form>
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/enviar"><button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('send') }} Enviar agora</button></form>
         {% endif %}
         {% if m.estado == 'pendente' %}
-        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/enviada"><button class="o-btn o-btn-secondary" type="submit">Marcar como enviada</button></form>
+        <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/enviada"><button class="o-btn o-btn-secondary" type="submit">{{ ui.icon('check') }} Marcar como enviada</button></form>
         <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/descartada"><button class="o-btn o-btn-link" type="submit">Descartar</button></form>
         {% else %}
         <form method="post" action="/servicos/mensagens/{{ m.id }}/estado/pendente"><button class="o-btn o-btn-link" type="submit">Voltar para enviar</button></form>

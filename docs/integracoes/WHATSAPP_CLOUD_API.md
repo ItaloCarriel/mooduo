@@ -109,8 +109,8 @@ não fica mais em `settings_value`:
   linha fica). Roda na primeira volta do agendador (`tick_envio`, uma vez por processo, de novo na volta
   seguinte se falhar) e também quando a tela de Configurações lê essas chaves (idempotente). O SQL não cifra com Fernet, por isso
   a migração 0002 só cria as tabelas.
-* **Sincronização**: `mooduo_sync/models.py` pula só as chaves `servicos.wa_token` e `servicos.wa_chave` ao publicar
-  `settings.value` (`SETTINGS_LOCAIS`). As demais configurações seguem iguais. Eventos antigos já gravados na
+* **Sincronização**: `mooduo_sync/models.py` não publica nenhuma configuração `type: secret` de qualquer settings.yaml
+  (entre elas `servicos.wa_token`, `servicos.wa_chave` e o CSC da NFC-e). As demais configurações seguem iguais. Eventos antigos já gravados na
   `sync_outbox` com esses segredos não foram alterados.
 * Linhas globais (`company_id` nulo) dessas chaves não cabem nas tabelas por empresa: ficam em `settings_value`, não
   sincronizam e a tela não mostra o conteúdo.

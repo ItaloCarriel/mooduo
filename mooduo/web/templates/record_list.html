@@ -2,7 +2,7 @@
 {% import "_arch.html" as arch %}
 {% block title %}{{ cfg.title }}{% endblock %}
 {% block content %}
-<div class="o-control-panel" data-control-panel>
+<div class="o-control-panel" data-control-panel{% if cfg.lista_no_celular %} data-lista-celular="1"{% endif %}>
   <div class="o-cp-left">
     {% if cfg.create_choices %}
       {% for label, href in cfg.create_choices %}
@@ -24,7 +24,7 @@
     {{ ui.breadcrumbs([(cfg.title, None)]) }}
   </div>
   <div class="o-cp-center">
-    {{ ui.searchview(cfg.base, q, facets, filter_options, f, group_options, g, search_hidden, search_placeholder, period=({'qual': qual, 'de': de, 'ate': ate} if cfg.periodo else none), links=(cfg.list_links or none)) }}
+    {{ ui.searchview(lista_base or cfg.base, q, facets, filter_options, f, group_options, g, search_hidden, search_placeholder, period=({'qual': qual, 'de': de, 'ate': ate} if cfg.periodo else none), links=(cfg.list_links or none)) }}
     <div class="o-cp-selection" hidden data-selection-bar>
       <span class="o-selection-count"><b data-selection-count>0</b> selecionado(s)</span>
       <button type="button" class="o-btn o-btn-link" data-selection-clear>Limpar seleção</button>
@@ -50,7 +50,7 @@
   </div>
   <div class="o-cp-right">
     {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
-    {{ ui.view_switcher(view) }}
+    {{ ui.view_switcher(view, cfg.visoes or ('list', 'kanban')) }}
   </div>
 </div>
 
@@ -85,8 +85,8 @@
           {% for c in cols %}<td class="{% if L.is_num(c) %}num{% endif %}" data-label="{{ L.label(c) }}"{% if extra is not none and L.is_num(c) %} style="white-space: nowrap"{% endif %}>{% if extra is not none and c.get('name') == 'parceiro_id' and not x %}{% else %}{{ arch.cell(c, d, L) }}{% endif %}</td>{% endfor %}
           {% if model == 'fin.banco' %}{% set integ = integracoes_bancos.get(r.id|string, {}) %}<td data-label="Integração no sistema"><span class="o-badge o-badge-{{ integ.sistema_tone or 'muted' }}" title="Desenvolvimento do adapter bancário no Mooduo">{{ integ.sistema or 'Não implementada' }}</span></td><td data-label="Conexão da empresa"><span class="o-badge o-badge-{{ integ.tone or 'muted' }}" title="{{ integ.provedores or 'Nenhuma conexão bancária cadastrada' }}">{{ integ.status or 'Não configurada' }}</span>{% if integ.provedores %}<small class="o-muted"> {{ integ.provedores }}</small>{% endif %}</td>{% endif %}
           {% if extra is not none %}
-          <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% endif %}</td>
-          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
+          <td class="num" style="white-space: nowrap">{% if x %}{{ x.residual }}{% if x.situacao %}<br><small class="o-muted">{{ x.situacao }}</small>{% endif %}{% endif %}</td>
+          <td class="o-grid-act" style="white-space: nowrap">{% if x and x.parcela %}<a class="o-boleto-link{% if x.boleto %} tem{% endif %}" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/boleto" title="Boleto: código de barras e PDF">Boleto</a> {% endif %}{% if x %}{% if x.aberto %}<a class="o-btn o-btn-primary o-btn-sm o-pay-btn" data-pay-modal href="{{ cfg.base }}/{{ r.id }}/pagamento">{{ ui.icon('credit-card' if x.acao == 'Receber' else 'banknote') }} {{ x.acao }}</a>{% elif x.pagamento_id %}<a class="o-badge o-badge-ok" href="/financeiro/movimentos/{{ x.pagamento_id }}">{{ 'Recebido' if x.acao == 'Receber' else 'Pago' }}</a>{% endif %}{% endif %}</td>
           {% endif %}
         </tr>
       {% endmacro %}
@@ -99,6 +99,19 @@
         {% endfor %}
       {% else %}
         <tbody>{% for r in records %}{{ row(r) }}{% endfor %}</tbody>
+      {% endif %}
+      {% if cols|selectattr('attrib.sum')|list %}
+      <tfoot><tr class="o-list-total">
+        {% if not cfg.no_archive or cfg.select %}<td></td>{% endif %}
+        {% set ns = namespace(rotulo=false) %}
+        {% for c in cols %}
+          {% if c.attrib.sum %}<td class="num">{{ L.soma(c, records) }}</td>
+          {% elif not ns.rotulo %}{% set ns.rotulo = true %}<td>{{ 'Total da página' if total > records|length else 'Total' }}</td>
+          {% else %}<td></td>{% endif %}
+        {% endfor %}
+        {% if model == 'fin.banco' %}<td></td><td></td>{% endif %}
+        {% if extra is not none %}<td></td><td></td>{% endif %}
+      </tr></tfoot>
       {% endif %}
     </table>
   </form>

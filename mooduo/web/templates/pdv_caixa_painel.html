@@ -28,6 +28,10 @@
         <span class="pc-rotulo">Aviso</span>
         <span id="pdv-msg" role="status" aria-live="polite"></span>
       </div>
+      {% if d.alerta_fila and d.alerta_fila.nivel != 'info' %}
+      <p class="o-alert {{ 'o-alert-danger' if d.alerta_fila.nivel in ('vencida', 'parada') else 'o-alert-warning' }} o-strong"
+         role="alert" data-alerta-fila="{{ d.alerta_fila.nivel }}">{{ d.alerta_fila.texto }}</p>
+      {% endif %}
     </section>
 
     {# ---------------------------------------------- campos de entrada e cupom #}

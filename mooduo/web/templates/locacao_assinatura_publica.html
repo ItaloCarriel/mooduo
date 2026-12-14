@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assinatura de contrato de locação</title>
+  <link rel="stylesheet" href="/static/locacao_assinatura.css">
+  <script defer src="/static/locacao_assinatura.js"></script>
+</head>
+<body>
+<main data-abrir="/locacao/assinar-cliente/{{ cid }}/abrir" data-aceitar="/locacao/assinar-cliente/{{ cid }}/aceitar">
+  <h1>Contrato de locação</h1>
+  <p role="status" id="assinatura-status">Carregando o contrato…</p>
+  <noscript><p>Ative o JavaScript e reabra o link recebido para ler e assinar.</p></noscript>
+  <section hidden id="assinatura-documento" aria-label="Texto do contrato"></section>
+  <form id="assinatura-form" hidden>
+    <p>Use seu CPF. O comprovante guarda apenas os quatro últimos dígitos.</p>
+    <label>Nome completo <input type="text" name="nome" maxlength="160" autocomplete="name" required></label>
+    <label>CPF <input type="text" name="cpf" maxlength="14" inputmode="numeric" required></label>
+    <label><input type="checkbox" name="aceito" required> {{ ciencia }}</label>
+    <button type="submit">Assinar contrato</button>
+  </form>
+  <p id="assinatura-prova" hidden></p>
+</main>
+</body>
+</html>

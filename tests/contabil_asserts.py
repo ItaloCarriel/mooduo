@@ -100,3 +100,18 @@ def assert_reversivel(conn, migracao: str | Path, reverso: str | Path, tabelas: 
         if t in ignorar:
             continue
         assert depois[t] == antes[t], f"{t} não voltou igual depois do reverso"
+
+
+def cancelar_com_retorno(doc, instante=None) -> None:
+    """Cancela a nota fiscal como o autorizador faz: situação cancelada com o instante e a origem retorno.
+
+    Desde a 0012 do Fiscal o CHECK exige a data junto da situação (cancelada <=> data)."""
+    import datetime as dt
+
+    doc.write({"situacao": "cancelada", "data_cancelamento": instante or dt.datetime.now(dt.timezone.utc),
+               "data_cancelamento_origem": "retorno"})
+
+
+def sem_check_cancelada(env) -> None:
+    """Simula o legado, anterior à 0012 do Fiscal: cancelada sem data. Desfeito com a transação do teste."""
+    env.conn.execute("ALTER TABLE fiscal_emitido DROP CONSTRAINT IF EXISTS fiscal_emitido_cancelada_data_check")

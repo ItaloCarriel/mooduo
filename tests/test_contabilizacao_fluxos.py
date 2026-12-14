@@ -12,6 +12,7 @@ from mooduo.addons.mooduo_financeiro import plano_padrao
 from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 from mooduo.addons.mooduo_pos_retail import servico as S
 from mooduo.orm import Filter
+from tests.contabil_asserts import cancelar_com_retorno
 from tests.test_fatura import _partidas
 from tests.test_lancamentos_auto import _por_conta
 from tests.test_pdv_fluxo import _estoque, _forma, _liberar, _loja, _venda_com_itens
@@ -148,7 +149,7 @@ def test_nfse_lanca_iss_e_pis_cofins_do_regime_e_o_simples_deixa_para_o_das(make
         _regime(env, "simples")
         simples = _documento(env, "nfse_nacional", "DPS3", NFSE.format(base="1000.00", iss="<vISSQN>50.00</vISSQN>"))
         assert not _auto(env, "impostos_venda", simples.chave)
-        em.write({"situacao": "cancelada"})                                                            # cancelamento estorna
+        cancelar_com_retorno(em)                                                            # cancelamento estorna
         assert env["fin.movimento"].browse([mov.id]).estornado
 
 

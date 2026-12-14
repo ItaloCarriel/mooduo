@@ -11,7 +11,7 @@ from pathlib import Path
 from mooduo.addons.mooduo_fiscal_br import relatorio_cancelamento as RC
 from mooduo.addons.mooduo_fiscal_br import servico as FS
 
-from .contabil_asserts import rodar_sql
+from .contabil_asserts import rodar_sql, sem_check_cancelada
 
 PASTA = Path(FS.__file__).parent
 MIG = PASTA / "migrations" / "0009_data_cancelamento_backfill.sql"
@@ -57,6 +57,7 @@ T_NOV = dt.datetime(2026, 11, 30, 15, 0, tzinfo=UTC)
 
 def test_backfill_cinco_registros_e_segunda_execucao(make_env):
     with make_env("A") as env:
+        sem_check_cancelada(env)
         # (a) NFS-e com dhProc no evento: retorno
         a = _emitido(env, "nfse_nacional", "A" * 50, "cancelada")
         _evento(env, "nfse_nacional", "A" * 50, "101101", _nfse_xml("A", "2026-12-02T10:00:05-04:00"), T_NOV)
@@ -103,6 +104,7 @@ def test_backfill_cinco_registros_e_segunda_execucao(make_env):
 
 def test_backfill_mdfe_110112_nao_preenche(make_env):
     with make_env("A") as env:
+        sem_check_cancelada(env)
         m = _emitido(env, "mdfe", "M" * 44, "cancelada")
         _evento(env, "mdfe", "M" * 44, "110112", _mdfe_encerramento("2026-12-01T00:10:00-03:00"), T_NOV)
         rodar_sql(env.conn, MIG)
@@ -112,6 +114,7 @@ def test_backfill_mdfe_110112_nao_preenche(make_env):
 
 def test_backfill_antes_da_emissao_e_xml_ilegivel(make_env):
     with make_env("A") as env:
+        sem_check_cancelada(env)
         aut = f'<nfeProc xmlns="{NS}"><NFe><infNFe><ide><dhEmi>2026-12-05T10:00:00-04:00</dhEmi></ide></infNFe></NFe></nfeProc>'
         x = _emitido(env, "nfe", "X" * 44, "cancelada", xml_autorizado=aut)
         proc = (f'<procEventoNFe xmlns="{NS}" versao="1.00"><evento versao="1.00"/><retEvento versao="1.00"><infEvento>'

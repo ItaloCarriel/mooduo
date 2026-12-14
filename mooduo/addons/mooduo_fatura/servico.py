@@ -1202,11 +1202,13 @@ def _sinalizar_pagamentos_sem_baixa(env, mov) -> str:
     return "\n" + aviso_pagamentos_sem_baixa(pags)
 
 
-def estornar_movimento(env, mov, justificativa: str | None = None):
+def estornar_movimento(env, mov, justificativa: str | None = None, data: dt.date | None = None):
     """Rascunho é cancelado. Lançado ganha um documento invertido e fica marcado como estornado.
 
     Estornar um pagamento devolve o valor à parcela (a fatura volta a ficar em aberto).
     Estornar uma fatura já paga estorna antes cada pagamento que a baixou.
+    ``data``: data contábil do documento de estorno (padrão: hoje). O estorno de imposto por cancelamento com retorno
+    do autorizador passa a data local de ``data_cancelamento``.
     """
     mov = env["fin.movimento"].browse([mov.id])
     if not mov or mov.estado == "cancelado" or mov.estornado:
@@ -1225,7 +1227,7 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
         _anotar_justificativa(env, mov, "cancelar", texto)
         return None
     for pag in _pagamentos_da_fatura(env, mov):
-        estornar_movimento(env, pag, justificativa=texto or None)
+        estornar_movimento(env, pag, justificativa=texto or None, data=data)
     _reabrir_baixas(env, mov)
     linhas = []
     for ln in _linhas(env, mov):
@@ -1244,7 +1246,7 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "") + _sinalizar_pagamentos_sem_baixa(env, mov)
     rev = env["fin.movimento"].create({
         "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
-        "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,
+        "diario_id": mov.diario_id, "data": data or _hoje(env), "ref": mov.nome, "origem": mov.nome,
         "venda_id": mov.venda_id, "compra_id": mov.compra_id, "estorno_de": mov.id,
         "narracao": nota,
     })

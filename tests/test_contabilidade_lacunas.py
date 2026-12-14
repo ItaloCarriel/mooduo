@@ -14,6 +14,7 @@ from mooduo.addons.mooduo_financeiro import plano_padrao
 from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 from mooduo.addons.mooduo_financeiro import tesouraria as T
 from mooduo.orm import Filter
+from tests.contabil_asserts import cancelar_com_retorno
 from tests.test_fatura import _partidas
 
 NFE = """<NFe><infNFe><ide><tpNF>1</tpNF><finNFe>1</finNFe></ide><total><ICMSTot><vBC>1000.00</vBC>
@@ -55,7 +56,7 @@ def test_st_e_ipi_da_venda_viram_titulo_do_cliente_e_estornam_no_cancelamento(ma
         assert s["2.1.01.005.003"] == D("-50.00") and s["2.1.01.005.015"] == D("-30.00")
         em.write({"motivo": "regravado"})
         assert len(_auto(env, "st_ipi_venda", em.chave)) == 1
-        em.write({"situacao": "cancelada"})
+        cancelar_com_retorno(em)
         assert env["fin.movimento"].browse([mov.id]).estornado
 
 
@@ -90,7 +91,7 @@ def test_das_estimado_na_venda_do_simples_e_estornado_no_cancelamento(make_env):
         s = _saldo(env, mov)
         assert s["3.2.03.001.007"] == D("40.00") and s["2.1.01.005.017"] == D("-40.00")      # 1ª faixa: 4%
         assert not _auto(env, "impostos_venda", em.chave)                                      # sem ICMS/PIS/COFINS
-        em.write({"situacao": "cancelada"})
+        cancelar_com_retorno(em)
         assert env["fin.movimento"].browse([mov.id]).estornado
 
 

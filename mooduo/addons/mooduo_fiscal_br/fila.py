@@ -29,6 +29,7 @@ from .emissor.nfe import transmitter as nfe_transmitter
 from mooduo import clock
 from mooduo.orm import Filter
 
+from . import cancelamento
 from .emissor.nucleo.erros import ErroFiscal, ErroRejeicao, ErroSchema, ErroTransporte
 from .emissor.nucleo.matriz import momento_transmissao
 
@@ -488,7 +489,8 @@ def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.da
             if normal_ok:
                 normal.write({"situacao": "autorizada" if s_normal == "autorizada" else "denegada"})
             elif s_normal == "cancelada":
-                normal.write({"situacao": "cancelada"})
+                # CHECK cancelada <=> data (0012): a consulta não traz o instante do evento, então a data é estimada
+                normal.write({"situacao": "cancelada", **cancelamento.campos(normal, None, "estimada")})
             elif vals.get("normal_conferencia") in ("so_contingencia", "nenhuma"):
                 normal.write({"situacao": "rejeitada",
                               "motivo": "Envio normal interrompido; a consulta confirmou que a SEFAZ não a autorizou."})

@@ -295,13 +295,18 @@ def item_cancelamento_estimado(env, cid) -> dict:
     rows = env.conn.execute(
         """SELECT id, documento, chave, ambiente, data_documento, data_cancelamento
              FROM fiscal_emitido
-            WHERE company_id = %s AND situacao = 'cancelada' AND data_cancelamento_origem = 'estimada'
-            ORDER BY data_cancelamento, chave""", (cid,)).fetchall()
+            WHERE company_id = %s AND situacao = 'cancelada'
+              AND (data_cancelamento_origem = 'estimada' OR data_cancelamento_origem IS NULL)
+            ORDER BY data_cancelamento NULLS FIRST, chave""", (cid,)).fetchall()
     return {**_lista([{"emitido_id": str(r[0]), "documento": r[1], "chave": r[2], "ambiente": r[3],
-                       "data_documento": str(r[4]) if r[4] else None, "data_cancelamento": r[5].isoformat(),
-                       "data_local": clock.local(r[5], env).date().isoformat(), "origem": "estimada",
-                       "situacao_da_data": "a conferir pelo Contador"} for r in rows]),
-            "nota": "Data estimada pelo momento local do evento: a conferir pelo Contador antes do estorno."}
+                       "data_documento": str(r[4]) if r[4] else None,
+                       "data_cancelamento": r[5].isoformat() if r[5] else None,
+                       "data_local": clock.local(r[5], env).date().isoformat() if r[5] else None,
+                       "origem": "estimada" if r[5] else "nula",
+                       "situacao_da_data": "a conferir pelo Contador" if r[5]
+                       else "origem nula (sem data): a conferir pelo Contador"} for r in rows]),
+            "nota": "Data estimada pelo momento local do evento, ou origem nula (legado sem data): a conferir pelo "
+                    "Contador antes do estorno. O imposto dessas notas não é estornado sozinho."}
 
 
 def _venda_pdv_tem_fatura(env) -> bool:

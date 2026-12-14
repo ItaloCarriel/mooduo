@@ -12,6 +12,7 @@ from mooduo.addons.mooduo_financeiro import lancamentos_auto as LA
 from mooduo.addons.mooduo_financeiro import plano_padrao
 from mooduo.addons.mooduo_financeiro import regras_contabeis as R
 
+from .contabil_asserts import sem_check_cancelada
 from .test_fiscal_data_cancelamento import AGORA, CHAVE, XML_AUT, _nfe
 
 
@@ -34,6 +35,7 @@ def test_nota_baixada_localmente_nao_gera_lancamento_de_imposto(make_env, monkey
         raise AssertionError("nota com baixa local não pode chegar ao lançamento de imposto")
 
     with make_env("A") as env:
+        sem_check_cancelada(env)
         plano_padrao.aplicar(env)
         doc = _nfe(env, situacao="cancelada", ambiente=1, data_cancelamento=AGORA, data_cancelamento_origem="local")
         monkeypatch.setattr(LA, "valores_do_xml", nao_le)

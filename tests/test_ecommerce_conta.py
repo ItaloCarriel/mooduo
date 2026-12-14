@@ -4,7 +4,7 @@ import uuid
 import pytest
 
 from mooduo.addons.mooduo_ecommerce import conta as A
-from mooduo.addons.mooduo_website.servico import criar_site, site_da_empresa
+from mooduo.addons.mooduo_website.servico import criar_site, remover_site, site_da_empresa
 
 
 def test_conta_sessao_valida_revogacao_e_escopo(make_env):
@@ -34,7 +34,10 @@ def test_sessao_do_cliente_de_uma_loja_nao_entra_em_outra(make_env):
     email = f"cliente-{uuid.uuid4().hex}@example.invalid"
     senha = "senha-sintetica-123"
     with make_env("A", rollback=False) as env:
-        site = site_da_empresa(env) or criar_site(env)
+        site = site_da_empresa(env)
+        criado = not site
+        if criado:
+            site = criar_site(env)
         token = A.cadastrar(env, site, nome="Teste de isolamento", email=email, senha=senha, ip="192.0.2.10")
     try:
         with make_env("B", allowed="AB") as env:
@@ -45,3 +48,5 @@ def test_sessao_do_cliente_de_uma_loja_nao_entra_em_outra(make_env):
     finally:
         with make_env("A", rollback=False) as env:
             env.conn.execute("DELETE FROM ecommerce_cliente WHERE company_id=%s AND email=%s", (env.company_id,email))
+            if criado:
+                remover_site(env)

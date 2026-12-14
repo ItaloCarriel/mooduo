@@ -237,3 +237,42 @@
   .site-editor { grid-template-columns: 1fr; }
   .site-bib { order: 2; }
 }
+
+/* Carrinho compartilhado entre as páginas públicas e o catálogo. */
+.site-carrinho-topo { display:inline-flex; align-items:center; justify-content:center; gap:.35rem;
+  min-width:44px; min-height:44px; box-sizing:border-box; flex:none; padding:0 .55rem;
+  border:1px solid var(--site-linha); border-radius:var(--site-raio);
+  color:var(--site-texto) !important; text-decoration:none; }
+.site-carrinho-topo:hover { border-color:currentColor; }
+.site-carrinho-topo:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.site-carrinho-qtd { min-width:1.25em; text-align:center; font-weight:750; font-variant-numeric:tabular-nums; }
+@media (max-width:720px) {
+  .site-topo-miolo:has(.site-carrinho-topo) { flex-wrap:wrap; gap:.6rem; padding-block:.4rem; }
+  .site-topo-miolo:has(.site-carrinho-topo) .site-marca {
+    flex:1 1 auto; min-width:0; white-space:normal; overflow-wrap:anywhere; }
+  .site-topo-miolo:has(.site-carrinho-topo) .site-marca img { max-width:min(100%,135px); object-fit:contain; }
+}
+
+.site-carrinho-subtotal { white-space:nowrap; font-size:.88rem; }
+.site-carrinho-gaveta { position:fixed; inset:0 0 0 auto; margin:0; padding:0; width:min(100%,420px);
+  height:100%; max-height:100%; max-width:100%; box-sizing:border-box; border:0;
+  border-inline-start:1px solid var(--site-linha); color:var(--site-texto); background:var(--site-fundo); }
+.site-carrinho-gaveta[open] { display:grid; grid-template-rows:auto 1fr auto; }
+.site-carrinho-gaveta::backdrop { background:#0007; }
+html:has(.site-carrinho-gaveta[open]) { overflow:hidden; }
+.site-carrinho-gaveta-topo,.site-carrinho-gaveta-rodape { padding:1rem; border-bottom:1px solid var(--site-linha); }
+.site-carrinho-gaveta-topo { display:flex; align-items:center; justify-content:space-between; }
+.site-carrinho-gaveta-topo h2,.site-carrinho-gaveta-rodape p { margin:0; }
+.site-carrinho-gaveta-rodape { border-top:1px solid var(--site-linha); border-bottom:0; }
+.site-carrinho-gaveta-rodape p { display:flex; justify-content:space-between; margin-bottom:.8rem; }
+.site-carrinho-gaveta-corpo { overflow:auto; padding:0 1rem; }
+.site-carrinho-gaveta-corpo ul { margin:0; padding:0; list-style:none; }
+.site-carrinho-gaveta-corpo li { display:grid; gap:.4rem; padding:.85rem 0; border-bottom:1px solid var(--site-linha); }
+.site-carrinho-gaveta-corpo form { display:flex; flex-wrap:wrap; gap:.35rem; align-items:center; }
+.site-carrinho-gaveta input { width:4.5rem; }
+.site-carrinho-gaveta button,.site-carrinho-gaveta input {
+  background:var(--site-fundo); color:var(--site-texto); border:1px solid currentColor;
+  border-radius:var(--site-raio); min-height:44px; box-sizing:border-box; padding:.3rem .45rem; font:inherit; }
+.site-carrinho-gaveta button { cursor:pointer; }
+.site-carrinho-gaveta :is(a,button,input):focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+@media (max-width:460px) { .site-carrinho-subtotal { display:none; } }

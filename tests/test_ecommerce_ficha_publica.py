@@ -30,37 +30,38 @@ def test_ficha_publica_galeria_variantes_favorito_e_compra_requer_conta(make_env
     monkeypatch.setenv("MOODUO_SITE_MEDIA_DIR",str(tmp_path))
     sufixo = uuid.uuid4().hex[:8]
     criou = []
-    with make_env("A",rollback=False) as env:
-        site = site_da_empresa(env)
-        if not site:
-            site = criar_site(env)
-            criou.append("A")
-        publicar_site(env)
-        sid = site.id
-        loja = f"/s/{site.subdominio}{S.LOJA}"
-        S.criar_categoria(env,site,"Categoria "+sufixo)
-        cat = next(c["id"] for c in S.categorias(env,site) if c["nome"]=="Categoria "+sufixo)
-        nome = "Modelo "+sufixo
-        p = _produto(env,nome,40).id
-        v = _produto(env,"Modelo alternativo "+sufixo,47).id
-        oculto = _produto(env,"Modelo não publicado "+sufixo,48).id
-        for pid,ativo in ((p,True),(v,True),(oculto,False)):
-            S.publicar_produto(env,site,pid,ativo=ativo,categoria=cat,descricao="Descrição de teste")
-        D.salvar_detalhes(env,site,p,"https://vimeo.com/123456","6 meses declarados",sufixo,"Verde")
-        D.salvar_detalhes(env,site,v,"","",sufixo,"Azul")
-        D.salvar_detalhes(env,site,oculto,"","",sufixo,"Oculta")
-        arquivo = BytesIO()
-        Image.new("RGB",(32,32),"green").save(arquivo,format="PNG")
-        foto = guardar(env,site,"teste.png",arquivo.getvalue()).id
-        D.acrescentar_foto(env,site,p,foto,D.posicao_livre(env,site,p))
-    with make_env("B",rollback=False) as env:
-        outro = site_da_empresa(env)
-        if not outro:
-            outro = criar_site(env)
-            criou.append("B")
-        publicar_site(env)
-        loja_b = f"/s/{outro.subdominio}{S.LOJA}"
+    sid = cat = p = v = oculto = None
     try:
+        with make_env("A",rollback=False) as env:
+            site = site_da_empresa(env)
+            if not site:
+                site = criar_site(env)
+                criou.append("A")
+            publicar_site(env)
+            sid = site.id
+            loja = f"/s/{site.subdominio}{S.LOJA}"
+            S.criar_categoria(env,site,"Categoria "+sufixo)
+            cat = next(c["id"] for c in S.categorias(env,site) if c["nome"]=="Categoria "+sufixo)
+            nome = "Modelo "+sufixo
+            p = _produto(env,nome,40).id
+            v = _produto(env,"Modelo alternativo "+sufixo,47).id
+            oculto = _produto(env,"Modelo não publicado "+sufixo,48).id
+            for pid,ativo in ((p,True),(v,True),(oculto,False)):
+                S.publicar_produto(env,site,pid,ativo=ativo,categoria=cat,descricao="Descrição de teste")
+            D.salvar_detalhes(env,site,p,"https://vimeo.com/123456","6 meses declarados",sufixo,"Verde")
+            D.salvar_detalhes(env,site,v,"","",sufixo,"Azul")
+            D.salvar_detalhes(env,site,oculto,"","",sufixo,"Oculta")
+            arquivo = BytesIO()
+            Image.new("RGB",(32,32),"green").save(arquivo,format="PNG")
+            foto = guardar(env,site,"teste.png",arquivo.getvalue()).id
+            D.acrescentar_foto(env,site,p,foto,D.posicao_livre(env,site,p))
+        with make_env("B",rollback=False) as env:
+            outro = site_da_empresa(env)
+            if not outro:
+                outro = criar_site(env)
+                criou.append("B")
+            publicar_site(env)
+            loja_b = f"/s/{outro.subdominio}{S.LOJA}"
         navegador = TestClient(W.app)
         ficha = navegador.get(f"{loja}/produto/{p}")
         assert ficha.status_code == 200 and "Modelo alternativo" in ficha.text
@@ -83,9 +84,15 @@ def test_ficha_publica_galeria_variantes_favorito_e_compra_requer_conta(make_env
             assert not env.conn.execute("SELECT 1 FROM ecommerce_pedido WHERE site_id=%s AND itens @> %s::jsonb",
                                         (sid,'[{"id":"'+str(p)+'"}]')).fetchone()
     finally:
-        with make_env("A",rollback=False) as env:
-            env.conn.execute("DELETE FROM ecommerce_publicacao WHERE site_id=%s AND produto_id=ANY(%s)",(sid,[p,v,oculto]))
-            env.conn.execute("DELETE FROM ecommerce_categoria WHERE id=%s",(cat,))
-        for sigla in criou:
-            with make_env(sigla,rollback=False) as env:
-                remover_site(env)
+        try:
+            if sid and cat:
+                with make_env("A", rollback=False) as env:
+                    produtos = [pid for pid in (p, v, oculto) if pid]
+                    env.conn.execute("DELETE FROM ecommerce_publicacao WHERE site_id=%s AND produto_id=ANY(%s)",
+                                     (sid, produtos))
+                    env.conn.execute("DELETE FROM ecommerce_categoria WHERE id=%s", (cat,))
+        finally:
+            for sigla in criou:
+                with make_env(sigla, rollback=False) as env:
+                    if site_da_empresa(env):
+                        remover_site(env)

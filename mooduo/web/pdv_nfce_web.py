@@ -185,13 +185,18 @@ def dados_fiscais(env, venda) -> dict:
             Filter.eq("documento", "nfce"), Filter.eq("origem_modelo", "pos.venda"), Filter.eq("origem_id", str(venda.id))),
             order="criado_em desc", limit=1)
         if ultima and ultima.situacao == "rejeitada":
-            return {"estado": "rejeitada", "motivo": ultima.motivo or "Rejeitada pela SEFAZ."}
+            return {"estado": "rejeitada", "motivo": ultima.motivo or "Rejeitada pela SEFAZ.",
+                    "contingencia_impressa": int(ultima.tp_emis or 1) == 9}
         pendencia = getattr(venda, "pendencia_fiscal", None) if "pendencia_fiscal" in venda._fields else None
         if pendencia:
-            return {"estado": "rejeitada", "motivo": "Pendente de documento fiscal: " + pendencia}
+            # R3-c (Fiscal, rodada 3): nada foi à SEFAZ e não há documento; não é rejeição. O cupom mantém o texto
+            # "NFC-e não emitida: …" e o botão de nova tentativa.
+            return {"estado": "pendente_documento", "motivo": "Pendente de documento fiscal: " + pendencia}
         return {"estado": "nenhuma", "motivo": ""}
     if doc.situacao == "rejeitada":
-        return {"estado": "rejeitada", "motivo": doc.motivo or "Rejeitada pela SEFAZ."}
+        # R4-c (Fiscal): a contingência (tpEmis 9) rejeitada já teve o DANFE impresso; o número existe e é reenviado
+        return {"estado": "rejeitada", "motivo": doc.motivo or "Rejeitada pela SEFAZ.",
+                "contingencia_impressa": int(doc.tp_emis or 1) == 9}
     xml = doc.xml_autorizado or (doc.xml_assinado if doc.situacao == "contingencia" else "")
     if doc.situacao not in ("autorizada", "cancelada", "contingencia") or not xml:
         return {"estado": "pendente", "motivo": doc.motivo or ""}

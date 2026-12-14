@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from '_vazio.html' import vazio as estado_vazio %}
 {% block title %}Servidor MCP{% endblock %}
 {% block content %}
 <style>
@@ -68,7 +69,7 @@
             {% for codigo,nome,modo in modulos if modo %}
             <div class="o-field"><span class="o-label">{{ nome }}</span><div class="o-field-widget">{{ 'Somente leitura' if modo == 'leitura' else 'Todas' }}</div></div>
             {% else %}
-            <p class="o-muted">Nenhuma ferramenta gerada nesta empresa. Use “Gerar ferramenta” para começar.</p>
+            {{ estado_vazio('Nenhuma ferramenta gerada', 'Use “Gerar ferramenta” para começar.', compacto=True) }}
             {% endfor %}
           </div>
           <div class="o-mcp-orientacoes"><a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a></div>

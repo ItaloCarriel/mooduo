@@ -218,17 +218,9 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             item.write({"estado": "ocorrencia", "ultimo_erro": "Documento sem XML assinado: confira com o Fiscal.",
                         "atualizado_em": agora})
             continue
-        if _tem_coluna_normal(env) and item.normal_conferencia == "pendente":
-            # R2-1 (Fiscal, rodada 2 do #205; AS 19/16 cl. 11 §2º I e II e §3º): a NFC-e normal desta venda ficou sem
-            # retorno. Ela é consultada ANTES de transmitir a contingência: se já estiver autorizada, a contingência não
-            # vai à SEFAZ (voltaria 539) e o item vai para a conciliação do gerente; sem rede, nada sai nesta passagem.
-            try:
-                if _normal_impede_envio(env, item, doc, soap, repo, uf=uf, em=em, agora=agora):
-                    continue
-            except ErroTransporte as exc:
-                _voltar_para_contingencia(item, f"Sem conexão com a SEFAZ para conferir a NFC-e normal: {exc}", agora)
-                servico._abrir_janela(env.company_id)
-                break
+        # R3-d (Fiscal): a contingência impressa SEMPRE é transmitida (AS 19/16 cl. 11ª §1º IV "a" e §2º II). Ela tem
+        # número próprio, diferente do da normal sem retorno, então não há 539. A normal só é conferida depois do
+        # envio (``conferir_normais_desconhecidas``): autorizada = cancelada por substituição; não consta = inutilizada.
         ambiente = int(doc.ambiente)
         item.write({"estado": "transmitindo", "tentativas": (item.tentativas or 0) + 1, "transmitindo_desde": agora,
                     "atualizado_em": agora})
@@ -290,7 +282,8 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
             _cancelar_depois_da_autorizacao(env, env["fiscal.fila_nfce"].browse([item.id]),
                                             permitir_producao=permitir_producao, agora=agora)
     _cancelamentos_pendentes(env, permitir_producao=permitir_producao, agora=agora)
-    conferir_normais_desconhecidas(env, soap, repo, uf=uf, em=em, agora=agora)
+    conferir_normais_desconhecidas(env, soap, repo, uf=uf, em=em, agora=agora, assinador=ctx.assinador,
+                                   permitir_producao=permitir_producao)
     return feitos
 
 
@@ -380,7 +373,9 @@ def _tem_coluna_normal(env) -> bool:
 
 
 def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
-    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` para a chave do XML (consulta, sem enviar)."""
+    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` | ``indefinida`` para a chave do XML (consulta,
+    sem enviar). R4-a (Fiscal): ``nao_consta`` só com cStat 217; qualquer outro retorno sem protocolo de autorização ou
+    denegação (108, 109, 999...) é ``indefinida`` e nada é decidido."""
     from types import SimpleNamespace
 
     if isinstance(xml, str):
@@ -396,50 +391,136 @@ def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
         return "cancelada"
     pc = c.corpo.xpath(".//*[local-name()='protNFe']")
     if not pc:
-        return "nao_consta"
+        return "nao_consta" if cstat == NAO_CONSTA else "indefinida"
     pcst, _m, _p = nfe_transmitter._interpretar_protocolo(pc[0], chave)
     if pcst in nfe_transmitter.AUTORIZADA:
         return "autorizada"
     if pcst in nfe_transmitter.DENEGADA:
         return "denegada"
-    return "nao_consta"
+    return "indefinida"
 
 
-def _normal_impede_envio(env, item, cont, soap, repo, *, uf, em, agora: dt.datetime) -> bool:
-    """R2-1: confere a NFC-e normal sem retorno antes de transmitir a contingência da mesma venda.
-
-    ``True`` quando a normal já está autorizada, denegada ou cancelada na SEFAZ: o número já foi usado, a contingência
-    NÃO é transmitida e o item vai para ``ocorrencia`` (``normal_conferencia = so_normal``), para a conciliação do
-    gerente. ``False`` quando a normal não consta: a contingência segue para a SEFAZ e a conferência das duas chaves
-    termina em :func:`conferir_normais_desconhecidas`. Sem rede, ``ErroTransporte`` sobe: nada é transmitido."""
-    normal = env["fiscal.emitido"].browse([item.normal_emitido_id]) if item.normal_emitido_id else None
-    if not normal or not normal.xml_assinado:
-        return False
-    s_normal = _situacao_na_sefaz(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2), em=em)
-    if s_normal not in ("autorizada", "denegada", "cancelada"):
-        return False
-    if normal.situacao == "retorno_desconhecido":
-        normal.write({"situacao": s_normal})
-    # a tpEmis 9 só nasce na venda presencial, com o DANFE em contingência impresso no caixa (B1: a venda recuperada
-    # nunca vira contingência). Não há registro de impressão por documento: o DANFE impresso é presumido.
-    impressa = "o DANFE em contingência foi impresso na venda" if cont.situacao == "contingencia" else \
-        f"contingência em '{cont.situacao}'"
-    item.write({"estado": "ocorrencia", "normal_conferencia": "so_normal", "normal_conferida_em": agora,
-                "transmitindo_desde": None, "atualizado_em": agora,
-                "ultimo_erro": (f"A NFC-e normal {normal.serie}/{normal.numero} desta venda está {s_normal} na SEFAZ: a "
-                                f"contingência {cont.serie}/{cont.numero} não foi transmitida ({impressa}). "
-                                f"Conciliação do gerente.")[:255]})
-    log.error("NFC-e %s não transmitida: a normal %s já está %s na SEFAZ (conciliação do gerente)", item.chave,
-              normal.chave, s_normal)
-    return True
+NAO_CONSTA = 217                                     # "NF-e não consta na base de dados da SEFAZ"
+PRAZO_SUBSTITUICAO = dt.timedelta(hours=168)        # AS 19/16 cl. 15ª-A; AM Dec. 34.459 art. 10 §1º
+# Ato Conjunto RFB/CGIBS 12, art. 22: a normal sem resposta coberta por contingência da mesma operação pode ser
+# cancelada em até 168 h, com a chave da contingência no pedido (110112, chNFeRef). Parâmetro por UF, 168 por padrão.
+PRAZO_SUBSTITUICAO_HORAS_POR_UF: dict[str, int] = {}
 
 
-def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.datetime | None = None) -> None:
-    """B2 (Fiscal, revisão do PR #205): contingência gerada sem saber se a tentativa normal foi autorizada.
+def prazo_substituicao(env) -> dt.timedelta:
+    """Prazo do cancelamento por substituição (110112) da normal, pela UF da empresa (padrão 168 h)."""
+    uf = (getattr(env.company, "uf", "") or "").upper()
+    horas = PRAZO_SUBSTITUICAO_HORAS_POR_UF.get(uf)
+    return dt.timedelta(hours=int(horas)) if horas else PRAZO_SUBSTITUICAO
 
-    Quando a rede volta, consulta as duas chaves (a normal e a de contingência). Se as duas estiverem autorizadas,
-    ``normal_conferencia = conciliacao``: a conciliação do gerente (substituição 110112 em até 168 h). Se só a normal
-    estiver autorizada, a contingência não é mais transmitida (ocorrência). Sem rede, continua pendente."""
+
+_MOTIVO_SUBSTITUICAO = "Cancelamento por substituicao: NFC-e emitida em contingencia offline com novo numero"
+_MOTIVO_INUTILIZACAO = "Numero da NFC-e normal sem retorno, substituida por NFC-e emitida em contingencia offline"
+
+
+def _consultar_normal(normal, soap, repo, *, uf, em) -> str:
+    """``autorizada`` | ``denegada`` | ``cancelada`` | ``nao_consta`` | ``indefinida`` para a NFC-e normal sem retorno.
+    Autorizada ou denegada: o protocolo é adotado (grava o procNFe e o ``nProt`` para o evento). R4-a: ``nao_consta``
+    (que leva à inutilização) só com cStat 217; 108, 109, 999 ou qualquer outro retorno sem protocolo = ``indefinida``."""
+    retorno: dict = {}
+    try:
+        r = nfe_transmitter.adotar_da_consulta(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2),
+                                               em=em, retorno=retorno)
+    except ErroRejeicao:
+        return "cancelada"
+    if r is not None:
+        return r.situacao
+    return "nao_consta" if retorno.get("cstat") == NAO_CONSTA else "indefinida"
+
+
+def _com_fuso(valor: dt.datetime | None, ref: dt.datetime) -> dt.datetime | None:
+    if valor is not None and valor.tzinfo is None:
+        return valor.replace(tzinfo=ref.tzinfo)
+    return valor
+
+
+def _substituir_normal(env, item, normal, cont, soap, repo, *, uf, em, agora, assinador, permitir_producao):
+    """Normal autorizada e contingência autorizada: evento 110112 na normal, em até 168 h da autorização dela.
+
+    Devolve ``(normal_conferencia, mensagem)`` ou ``None`` quando fica para a próxima passagem (produção sem
+    autorização). Fora do prazo ou recusado pela SEFAZ: conciliação do gerente. Sem rede: ``ErroTransporte``."""
+    from . import servico
+    from .emissor.nfe import events
+
+    if assinador is None or (int(normal.ambiente or 2) == 1 and not permitir_producao):
+        return None
+    recebida = _com_fuso(dh_recbto_do_protocolo(normal), agora) or _com_fuso(normal.criado_em, agora)
+    prazo = prazo_substituicao(env)
+    if recebida is not None and agora - recebida > prazo:
+        horas = int(prazo.total_seconds() // 3600)
+        return "conciliacao", (f"A NFC-e normal desta venda foi autorizada há mais de {horas} h e a de contingência também: "
+                               "conciliação do gerente (cancelamento extemporâneo, conforme a UF).")[:255]
+    cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
+    try:
+        cstat, motivo, nprot, xml = events.cancelar_por_substituicao(
+            soap, assinador, uf=uf, ambiente=int(normal.ambiente or 2), cnpj=cnpj, chave=normal.chave,
+            protocolo=normal.protocolo, chave_substituta=cont.chave, justificativa=_MOTIVO_SUBSTITUICAO,
+            confirmado=True, em=em)
+    except ErroRejeicao as exc:
+        if int(getattr(exc, "cstat", 0) or 0) not in servico._EVENTO_JA_REGISTRADO:
+            return "conciliacao", (f"A SEFAZ recusou o cancelamento por substituição (110112) da NFC-e normal: "
+                                   f"{getattr(exc, 'cstat', '')} {getattr(exc, 'motivo', exc)}. Conciliação do "
+                                   f"gerente.")[:255]
+        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, normal.protocolo, ""
+    normal.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or _MOTIVO_SUBSTITUICAO)[:255]})
+    repo.registrar_evento(normal.chave, "110112", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
+    log.warning("NFC-e normal %s cancelada por substituição (110112) pela contingência %s", normal.chave, cont.chave)
+    return "so_contingencia", None
+
+
+def _limite_inutilizacao(emitida: dt.datetime) -> dt.datetime:
+    """Até o dia 10 do mês seguinte ao da emissão (AM Dec. 34.459 art. 10 §2º)."""
+    mes = emitida.month % 12 + 1
+    ano = emitida.year + (1 if emitida.month == 12 else 0)
+    return dt.datetime(ano, mes, 10, 23, 59, 59, tzinfo=emitida.tzinfo)
+
+
+def _inutilizar_normal(env, normal, soap, repo, *, uf, em, agora, assinador, permitir_producao):
+    """A SEFAZ não tem a normal: o número dela é inutilizado, dentro do prazo. Mesmo retorno de ``_substituir_normal``."""
+    from . import servico
+
+    if assinador is None or (int(normal.ambiente or 2) == 1 and not permitir_producao):
+        return None
+    emitida = _com_fuso(_dh_emi_do_xml(normal) or normal.criado_em or agora, agora)
+    if agora > _limite_inutilizacao(emitida):
+        # R4-e (Fiscal): prazo vencido é rótulo de conciliação; a situação fiscal da normal não muda
+        return "conciliacao", ("O número da NFC-e normal sem retorno não foi inutilizado no prazo (dia 10 do mês "
+                               "seguinte): conciliação do gerente. A situação da normal não foi alterada.")
+    try:
+        cstat, motivo, _nprot = servico.inutilizar_numero(
+            env, soap, assinador, documento="nfce", uf=uf, ambiente=int(normal.ambiente or 2), ano=emitida.year,
+            serie=int(normal.serie), numero=int(normal.numero), justificativa=_MOTIVO_INUTILIZACAO, em=em,
+            nao_consta_id=normal.id)
+    except ErroTransporte:
+        raise
+    except ErroRejeicao as exc:
+        # R4-a (Fiscal): recusa da SEFAZ (ex.: 241, número já usado) não reescreve a situação da normal
+        return "conciliacao", (f"A SEFAZ recusou a inutilização do número da NFC-e normal: "
+                               f"{getattr(exc, 'cstat', '')} {getattr(exc, 'motivo', exc)}. A situação da normal não "
+                               f"foi alterada. Conciliação do gerente.")[:255]
+    except ErroFiscal as exc:                    # CA5 (dentro do serviço): número usado nunca é inutilizado
+        return "conciliacao", f"Inutilização recusada: {exc} Conciliação do gerente."[:255]
+    normal.write({"situacao": "inutilizada", "cstat": cstat, "motivo": (motivo or _MOTIVO_INUTILIZACAO)[:255]})
+    repo.registrar_tentativa(normal.chave, "inutilizacao", cstat=cstat, motivo=motivo, http=1)
+    log.warning("Número %s/%s da NFC-e normal sem retorno inutilizado", normal.serie, normal.numero)
+    return "so_contingencia", None
+
+
+def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.datetime | None = None, assinador=None,
+                                   permitir_producao: bool = False) -> None:
+    """R3-d (Fiscal): a contingência gerada depois de uma normal sem retorno tem número próprio (a normal fica
+    ``retorno_desconhecido``/``assinada``). Quando a rede volta e a contingência já saiu da fila, consulta a normal:
+
+    * autorizada (e a contingência autorizada): cancela a normal por substituição, evento 110112, em até 168 h da
+      autorização dela; passado o prazo ou recusado, ``normal_conferencia = conciliacao`` (gerente);
+    * não consta na SEFAZ: inutiliza o número dela, até o dia 10 do mês seguinte;
+    * autorizada e a contingência não (rejeitada/ocorrência): ``so_normal``, a normal é o documento válido, gerente;
+    * contingência ainda na fila: nada a decidir; sem rede, continua pendente."""
     if not _tem_coluna_normal(env):
         return
     agora = agora or clock.now()
@@ -451,45 +532,49 @@ def conferir_normais_desconhecidas(env, soap, repo, *, uf, em=None, agora: dt.da
             item.write({"normal_conferencia": "nenhuma", "normal_conferida_em": agora, "atualizado_em": agora})
             continue
         try:
-            s_normal = _situacao_na_sefaz(normal.xml_assinado, soap, repo, uf=uf, ambiente=int(normal.ambiente or 2),
-                                         em=em)
+            s_normal = _consultar_normal(normal, soap, repo, uf=uf, em=em)
+            normal = env["fiscal.emitido"].browse([normal.id])
             if cont.situacao in ("autorizada", "denegada"):
                 s_cont = cont.situacao
             elif cont.situacao == "contingencia" or item.estado in PENDENTES:
-                s_cont = _situacao_na_sefaz(cont.xml_assinado, soap, repo, uf=uf, ambiente=int(cont.ambiente or 2),
-                                            em=em)
+                s_cont = _situacao_na_sefaz(cont.xml_assinado, soap, repo, uf=uf, ambiente=int(cont.ambiente or 2), em=em)
             else:
                 s_cont = "nao_consta"
         except ErroTransporte:
             return                                   # ainda sem rede: tenta na próxima passagem
-        normal_ok = s_normal in ("autorizada", "denegada")
         cont_ok = s_cont in ("autorizada", "denegada")
         vals = {"normal_conferida_em": agora, "atualizado_em": agora}
-        if normal_ok and cont_ok:
-            vals["normal_conferencia"] = "conciliacao"
-            vals["ultimo_erro"] = ("A NFC-e normal e a de contingência desta venda estão autorizadas na SEFAZ: "
-                                   "conciliação do gerente (substituição 110112 em até 168 h).")[:255]
-            log.error("NFC-e %s e a normal %s autorizadas: conciliação do gerente (110112)", item.chave, normal.chave)
-        elif normal_ok:
-            vals["normal_conferencia"] = "so_normal"
-            if item.estado in PENDENTES:
-                vals.update({"estado": "ocorrencia",
-                             "ultimo_erro": "A tentativa normal desta venda já está autorizada na SEFAZ: a "
-                                            "contingência não é transmitida. Conferir com o Fiscal."})
-        elif cont_ok:
-            vals["normal_conferencia"] = "so_contingencia"
-        else:
-            # nenhuma autorizada ainda: se a contingência já foi transmitida e rejeitada, ou ainda está na fila,
-            # continua conferindo enquanto houver algo pendente; sem nada pendente, encerra.
-            if item.estado in PENDENTES:
-                continue
-            vals["normal_conferencia"] = "nenhuma"
-        if normal.situacao == "retorno_desconhecido":
-            if normal_ok:
-                normal.write({"situacao": "autorizada" if s_normal == "autorizada" else "denegada"})
-            elif s_normal == "cancelada":
-                normal.write({"situacao": "cancelada"})
-            elif vals.get("normal_conferencia") in ("so_contingencia", "nenhuma"):
-                normal.write({"situacao": "rejeitada",
-                              "motivo": "Envio normal interrompido; a consulta confirmou que a SEFAZ não a autorizou."})
+        if item.estado in PENDENTES and not cont_ok:
+            item.write(vals)                         # a contingência ainda vai ser transmitida
+            continue
+        try:
+            if s_normal == "cancelada":
+                if normal.situacao != "cancelada":
+                    normal.write({"situacao": "cancelada"})
+                acao = ("so_contingencia" if cont_ok else "nenhuma", None)
+            elif s_normal == "indefinida":
+                acao = None                      # R4-a: só o 217 leva à inutilização; o resto continua pendente
+            elif s_normal in ("autorizada", "denegada"):
+                if s_normal == "autorizada" and s_cont == "autorizada":
+                    acao = _substituir_normal(env, item, normal, cont, soap, repo, uf=uf, em=em, agora=agora,
+                                              assinador=assinador, permitir_producao=permitir_producao)
+                elif cont_ok:
+                    acao = "conciliacao", ("A NFC-e normal e a de contingência desta venda estão autorizadas/denegadas "
+                                           "na SEFAZ: conciliação do gerente.")
+                else:
+                    acao = "so_normal", ("A NFC-e normal desta venda está autorizada e a contingência não foi "
+                                         "autorizada: a normal é o documento válido. Conciliação do gerente.")
+            else:
+                acao = _inutilizar_normal(env, normal, soap, repo, uf=uf, em=em, agora=agora, assinador=assinador,
+                                          permitir_producao=permitir_producao)
+        except ErroTransporte:
+            return
+        if acao is None:
+            item.write(vals)
+            continue
+        vals["normal_conferencia"], mensagem = acao
+        if mensagem:
+            vals["ultimo_erro"] = mensagem[:255]
+        elif item.estado == "autorizada":
+            vals["ultimo_erro"] = None
         item.write(vals)

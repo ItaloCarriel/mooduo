@@ -516,17 +516,54 @@ def valores_do_xml(xml: str, documento: str) -> dict:
 REFS_VENDA = ("impostos_venda", "st_ipi_venda", "das_venda")
 
 
+def _outras_da_origem(env, emitido) -> list:
+    """As outras notas do mesmo documento e da mesma origem (a normal e a contingência da mesma venda do PDV)."""
+    modelo = getattr(emitido, "origem_modelo", None)
+    origem_id = getattr(emitido, "origem_id", None)
+    if not modelo or not origem_id:
+        return []
+    docs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("origem_modelo", modelo), Filter.eq("origem_id", str(origem_id)),
+        Filter.eq("documento", emitido.documento)), limit=20)
+    return [d for d in docs if d.chave and d.chave != emitido.chave]
+
+
+def _imposto_ja_lancado_na_origem(env, emitido) -> bool:
+    """CA4 (plano de contingência do Arquiteto 5.10 item 2; provisório até a E23, que prende o imposto à venda):
+    a normal e a contingência da mesma venda autorizadas não lançam o imposto duas vezes."""
+    for outra in _outras_da_origem(env, emitido):
+        for codigo in REFS_VENDA:
+            mov = _existente(env, referencia(codigo, outra.chave))
+            if mov is not None and not mov.estornado:
+                return True
+    return False
+
+
 def lancar_impostos_venda(env, emitido) -> None:
     """ICMS, PIS/COFINS, ISS e DIFAL da venda autorizada (só produção). Simples Nacional: DIFAL e o DAS estimado pela
     alíquota efetiva. ICMS-ST e IPI cobrados do cliente por fora do total da fatura viram título a receber."""
     if (emitido.ambiente or 0) != 1 or not emitido.chave:
         return
+    if getattr(emitido, "data_cancelamento_origem", None) == "local":
+        # baixa local (6a): a nota nunca teve efeito fiscal, então não há imposto a lançar nem a estornar. Lançamento
+        # que exista por engano fica para o Contador (diagnóstico, item 12), não é estornado em silêncio.
+        return
     if emitido.situacao == "cancelada":
+        if any(d.situacao == "autorizada" for d in _outras_da_origem(env, emitido)):
+            return                               # CA4: 110112 / outra nota autorizada da mesma venda; nada se estorna
+        if getattr(emitido, "data_cancelamento_origem", None) == "estimada":
+            # 6a (parecer do Contador 7.5): a data estimada não vem do instante oficial do autorizador. O estorno do
+            # imposto não sai sozinho; a nota fica listada no diagnóstico (item 11) para o Contador conferir a data.
+            # Regra futura do estorno contábil: retorno = data local de data_cancelamento; estimada = só depois da
+            # conferência do Contador; local = sem estorno de imposto.
+            return
         for codigo in REFS_VENDA:
             estornar(env, referencia(codigo, emitido.chave))
         return
     if emitido.situacao != "autorizada" or not emitido.xml_autorizado:
         return
+    if _imposto_ja_lancado_na_origem(env, emitido):
+        return                                   # CA4: um lançamento de imposto só por venda
     v = valores_do_xml(emitido.xml_autorizado, emitido.documento)
     if not v["saida"]:
         return

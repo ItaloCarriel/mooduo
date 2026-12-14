@@ -34,8 +34,9 @@ from .emissor.nucleo.matriz import momento_transmissao
 from .emissor.nfse_nacional import builder as nfse_builder
 from .emissor.nfse_nacional import transmitter as nfse_transmitter
 from .emissor.nucleo.transporte import ClienteSoap
+from . import cancelamento
 from .models import HABILITACOES
-from .repositorio import RepositorioBanco
+from .repositorio import InstanteSemFuso, RepositorioBanco, XmlIlegivel, instante_cancelamento
 
 CAMPO = {doc: campo for doc, campo, _ in HABILITACOES}
 ROTULO = {doc: rotulo for doc, _, rotulo in HABILITACOES}
@@ -236,7 +237,10 @@ def _consultar_antes_da_contingencia(env, origem, soap, repo, *, uf, ambiente, e
 
 
 def _ligar_normal_desconhecida(env, resultado_contingencia, normais) -> None:
-    """A contingência gerada sem saber o retorno da normal: a fila guarda a normal para conferir as duas chaves."""
+    """A contingência gerada depois de um envio normal sem retorno: a fila guarda a normal (``normal_emitido_id``).
+
+    Quando a rede voltar, a normal é consultada: autorizada = cancelada por substituição (110112, até 168 h); não
+    consta = o número dela é inutilizado (``fila.conferir_normais_desconhecidas``)."""
     from . import fila
 
     if not normais or getattr(resultado_contingencia, "situacao", "") != "contingencia":
@@ -326,8 +330,16 @@ def _apos_envio_normal_interrompido(env, nf, ctx, repo, soap, origem, *, permiti
         return adotada
     if not permitir_contingencia:
         raise SefazIndisponivel(causa)
+    # R3-d (Fiscal, errata da rodada 3; AS 19/16 cl. 11ª §2º I e Dec. AM 34.459 art. 8º §1º): o número da normal que foi
+    # TRANSMITIDA sem retorno não volta em contingência. A tpEmis 9 pega o próximo número da série e a normal fica
+    # "retorno desconhecido" (ou "assinada" se a consulta disse que não consta) até ser cancelada ou inutilizada.
+    interrompidas = _normais_interrompidas(env, origem)
+    if interrompidas:
+        from .faturamento import proximo_numero
+
+        nf.numero = proximo_numero(env, "nfce", int(nf.serie))
     r = _emitir_contingencia(env, nf, ctx, repo, permitir_producao=permitir_producao, em=em, extra=extra)
-    _ligar_normal_desconhecida(env, r, desconhecidas)
+    _ligar_normal_desconhecida(env, r, interrompidas)
     return r
 
 
@@ -363,6 +375,63 @@ def autorizar_contingencias(env, *, permitir_producao: bool | None = None, em=No
 MOTIVOS_CANCELAMENTO_NFSE = {"1": "Erro na emissão", "2": "Serviço não prestado", "9": "Outros"}   # TSCodJustCanc
 
 
+_SEM_AUTORIZACAO_CONTINGENCIA = ("rejeitada", "retorno_desconhecido", "assinada")
+
+
+def _recusar_baixa_local(doc) -> None:
+    """CA1 (plano de contingência do Arquiteto, 5.2 e 5.10 item 3; divergência 2): quem chama
+    :func:``cancelar_documento`` (``pos_retail.cancelar``) estorna fatura, caixa e estoque quando ele devolve ``None``.
+    Isso só pode acontecer quando não existe documento fiscal a preservar. A NFC-e de contingência (tpEmis 9) é emitida
+    na impressão do DANFE (AS 19/16 cl. 11ª §1º IV "a"): rejeitada ou sem retorno, ela precisa ser corrigida e
+    transmitida (mesmo número, série e dhEmi; CA6) e só depois cancelada por evento. A normal transmitida sem retorno
+    também não é baixada: primeiro a consulta. Levanta :class:`ErroFiscal`; a venda continua paga."""
+    if int(doc.tp_emis or 1) == 9 and doc.situacao in _SEM_AUTORIZACAO_CONTINGENCIA:
+        raise ErroFiscal(
+            f"A NFC-e de contingência {doc.serie}/{doc.numero} foi impressa e ainda não está autorizada "
+            f"({doc.situacao}): ela precisa ser corrigida e transmitida antes de qualquer cancelamento. A venda não "
+            f"foi cancelada nem estornada. Conciliação do gerente.")
+    if doc.situacao == "retorno_desconhecido":
+        raise ErroFiscal(
+            f"A NFC-e {doc.serie}/{doc.numero} foi transmitida e a SEFAZ não respondeu: confira a situação dela antes "
+            f"de cancelar a venda. A venda não foi cancelada nem estornada.")
+
+
+def exigir_numero_inutilizavel(env, documento: str, serie: int, numero: int, *, nao_consta_id=None) -> None:
+    """CA5 (plano de contingência do Arquiteto, 5.5): guarda de todo pedido de inutilização de número.
+
+    Recusa (:class:`ErroFiscal`) o número que tenha documento de contingência (tpEmis 9, impressa = emitida; AS 19/16
+    cl. 11ª §2º II) ou documento em ``contingencia``, ``autorizada``, ``denegada``, ``cancelada`` ou
+    ``retorno_desconhecido``. ``nao_consta_id`` é a normal sem retorno (tpEmis 1) que a consulta acabou de confirmar
+    que não consta na SEFAZ: só ela passa. O prazo (dia 10 do mês seguinte) fica com quem chama."""
+    docs = env["fiscal.emitido"].search(Filter.and_(
+        Filter.eq("documento", documento), Filter.eq("serie", int(serie)), Filter.eq("numero", int(numero))), limit=20)
+    for d in docs:
+        tp = int(d.tp_emis or 1)
+        if nao_consta_id is not None and d.id == nao_consta_id and tp == 1 and                 d.situacao in ("assinada", "retorno_desconhecido"):
+            continue
+        if tp == 9:
+            raise ErroFiscal(f"O número {serie}/{numero} é de uma NFC-e emitida em contingência (DANFE impresso): "
+                             f"não pode ser inutilizado. Ela precisa ser transmitida.")
+        if d.situacao in ("contingencia", "autorizada", "denegada", "cancelada", "retorno_desconhecido"):
+            raise ErroFiscal(f"O número {serie}/{numero} já foi usado ({d.situacao}): não pode ser inutilizado.")
+
+
+def inutilizar_numero(env, soap, assinador, *, documento: str = "nfce", uf: str, ambiente: int, ano: int, serie: int,
+                      numero: int, justificativa: str, em=None, nao_consta_id=None):
+    """R4-b (Fiscal): o ÚNICO caminho para inutilizar um número de NF-e/NFC-e. Passa sempre pela guarda CA5
+    (:func:`exigir_numero_inutilizavel`) antes de montar, assinar e enviar o pedido (``events.inutilizar``).
+
+    Devolve ``(cstat, motivo, nProt)``. Guarda: ``ErroFiscal`` sem nada enviado; recusa da SEFAZ: ``ErroRejeicao``;
+    rede: ``ErroTransporte``. Quem chama não muda a situação do documento em caso de erro."""
+    from .emissor.nfe import events
+
+    exigir_numero_inutilizavel(env, documento, int(serie), int(numero), nao_consta_id=nao_consta_id)
+    cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
+    return events.inutilizar(
+        soap, assinador, modelo=65 if documento == "nfce" else 55, uf=uf, ambiente=int(ambiente), ano=int(ano),
+        cnpj=cnpj, serie=int(serie), ini=int(numero), fim=int(numero), justificativa=justificativa, em=em)
+
+
 def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False, cod_motivo: str | None = None):
     """Cancela a NF-e/NFC-e na SEFAZ, ou a NFS-e Nacional na Sefin (evento 101101, pela chave de acesso).
 
@@ -383,6 +452,7 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
         fila.pedir_cancelamento(env, doc, texto)
         return None
     if doc.situacao != "autorizada":
+        _recusar_baixa_local(doc)
         return None
     if doc.ambiente == 1 and not permitir_producao:
         raise ErroConfiguracao("cancelamento em PRODUÇÃO bloqueado: passe permitir_producao=True só após confirmação "
@@ -405,11 +475,19 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
     except ErroRejeicao as exc:
         if int(getattr(exc, "cstat", 0) or 0) not in _EVENTO_JA_REGISTRADO:
             raise
-        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, doc.protocolo, ""
-    doc.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or texto)[:255],
-               "protocolo": nprot or doc.protocolo})
-    RepositorioBanco(env, documento).registrar_evento(
-        doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
+        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, "", ""
+    repo = RepositorioBanco(env, documento)
+    try:
+        instante = instante_cancelamento(documento, xml)
+        # 573/580 (já registrado) ou retorno sem dhRegEvento: o evento existe, a data é estimada pelo relógio
+        datas = cancelamento.campos(doc, instante, "retorno" if instante else "estimada")
+    except (InstanteSemFuso, XmlIlegivel, cancelamento.AntesDaEmissao) as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", cstat=cstat, motivo=str(exc)[:500], http=1)
+        raise ErroFiscal(f"Cancelamento registrado na SEFAZ, mas o retorno veio sem data válida ({exc}). "
+                         "Nada foi gravado: consulte a nota e tente de novo.") from None
+    # o protocolo continua o da AUTORIZAÇÃO; o nProt do evento fica no fiscal_evento
+    doc.write({"situacao": "cancelada", "cstat": cstat, "motivo": (motivo or texto)[:255], **datas})
+    repo.registrar_evento(doc.chave, "110111", cstat=cstat, motivo=motivo, protocolo=nprot or "", xml=xml)
     return cstat
 
 
@@ -451,7 +529,14 @@ def _cancelar_nfse(env, doc, texto: str, *, cod_motivo: str | None, permitir_pro
         repo.registrar_tentativa(doc.chave, "cancelamento", motivo=f"HTTP {exc.status or '?'}: {str(exc)[:300]}", http=1)
         raise
     motivo = f"Cancelada ({MOTIVOS_CANCELAMENTO_NFSE[cod]}): {texto}"[:255]
-    doc.write({"situacao": "cancelada", "motivo": motivo})
+    try:
+        instante = instante_cancelamento("nfse_nacional", xml)          # evento/infEvento/dhProc da Sefin
+        datas = cancelamento.campos(doc, instante, "retorno" if instante else "estimada")
+    except (InstanteSemFuso, XmlIlegivel, cancelamento.AntesDaEmissao) as exc:
+        repo.registrar_tentativa(doc.chave, "cancelamento", motivo=str(exc)[:500], http=1)
+        raise ErroFiscal(f"Cancelamento registrado na Sefin, mas o retorno veio sem data válida ({exc}). "
+                         "Nada foi gravado: consulte a nota e tente de novo.") from None
+    doc.write({"situacao": "cancelada", "motivo": motivo, **datas})
     repo.registrar_tentativa(doc.chave, "cancelamento", motivo="NFS-e cancelada", http=1)
     repo.registrar_evento(doc.chave, "101101", motivo=motivo, xml=xml)
     return "101101"

@@ -89,3 +89,19 @@ def test_cupom_mostra_rejeicao(web_admin, cenario, monkeypatch, motivo):  # noqa
     monkeypatch.setattr(pdv_nfce_web, "dados_fiscais", lambda env, venda: {"estado": "rejeitada", "motivo": motivo})
     cupom = web_admin.get(res["url"])
     assert 'data-nfce-resultado="rejeitada"' in cupom.text and motivo in cupom.text
+
+
+def test_r4_c_cupom_da_contingencia_impressa_rejeitada_pede_corrigir_e_reenviar(web_admin, cenario, monkeypatch):  # noqa: F811
+    from mooduo.web import pdv_nfce_web
+
+    caixa = cenario["caixa_id"]
+    web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"},
+                   headers=AJAX)
+    res = web_admin.post(f"/pdv/caixa/{caixa}/finalizar", headers=AJAX,
+                         data={"forma_1": cenario["dinheiro_id"], "valor_1": "10,00", "recebido_1": "10,00"}).json()
+    monkeypatch.setattr(pdv_nfce_web, "emitir_da_venda", lambda *a, **k: (None, ""))
+    monkeypatch.setattr(pdv_nfce_web, "dados_fiscais", lambda env, venda: {
+        "estado": "rejeitada", "motivo": "Rejeicao 778: teste", "contingencia_impressa": True})
+    cupom = web_admin.get(res["url"])
+    assert 'data-nfce-resultado="rejeitada"' in cupom.text
+    assert "NFC-e rejeitada pela SEFAZ; corrigir e reenviar" in cupom.text and "NFC-e não emitida" not in cupom.text

@@ -35,7 +35,7 @@ class Config(Model):
             raise AccessError('Somente administradores podem configurar a conta InfinitePay.')
 
     def _uma_ativa_por_empresa(self, company_ids, excluir=()):
-        """O banco aceita uma conta ativa por empresa (índice ''infinitepay_config_ativa''): avisa antes, com o que
+        """O banco aceita uma conta ativa por empresa (índice ``infinitepay_config_ativa``): avisa antes, com o que
         fazer, em vez do genérico "Esse registro já existe"."""
         for cid in {c for c in company_ids if c}:
             row = self.env.conn.execute(
@@ -55,7 +55,7 @@ class Config(Model):
         chaves = [r.pop("chave_api", None) or None for r in vals]
         chave = chaves[0] if chaves else None
         if chave:
-            credenciais.conferir_cifra(chave)  # valida antes de gravar a conta
+            credenciais.conferir_cifra(chave)          # recusa antes de criar a conta sem chave-mestra
         ativas = [r.get("company_id") or self.env.company_id for r in vals if r.get("ativo", True)]
         if len(ativas) != len(set(ativas)):
             raise ValueError("Só uma conta InfinitePay pode ficar ativa por empresa.")

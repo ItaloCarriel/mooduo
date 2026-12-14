@@ -1033,6 +1033,7 @@ def lancar(env, mov):
     env = _na_empresa(env, mov.company_id)
     if mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser lançado.")
+    _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))     # E1: antes de qualquer mudança de estado
     if mov.tipo != "lancamento" and not mov.parceiro_id:
         raise FaturaErro("Informe o cliente ou o fornecedor.")
     linhas = _linhas(env, mov)
@@ -1216,6 +1217,7 @@ def cancelar(env, mov, justificativa: str | None = None):
     mov = env["fin.movimento"].browse([mov.id])
     if not mov or mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser cancelado. Lançamento confirmado se estorna.")
+    _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))     # E2: antes de cancelar notas ou mudar o estado
     texto = _texto_justificativa(env, justificativa)
     _cancelar_notas_fiscais(env, mov, texto)
     vals = {"estado": "cancelado"}

@@ -35,7 +35,8 @@ def test_ordem_da_barra_com_e_sem_chat_e_foto(monkeypatch, celular, chat, foto):
         ]
         idx = [topo.index(x) for x in esperado]
         assert idx == sorted(idx)
-        assert ('href="/chat" title="Chat"' in topo) is chat
+        # produção: o Chat no topo é o menu de mensagens recentes (o-topbar-chat), não um link direto
+        assert ('class="o-topbar-icon o-topbar-chat"' in topo) is chat
         assert ('src="/conta/foto"' in topo) is foto
         if not foto:
             assert 'class="o-avatar" aria-hidden="true"' in topo

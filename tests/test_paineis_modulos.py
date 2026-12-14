@@ -56,7 +56,8 @@ def test_checkout_paineis_carregam_e_abrem_lista_filtrada(monkeypatch):
         assert '<h1 class="pm-leitor">' in painel and 'class="pm-titulo"' not in painel
         hrefs = [unescape(x) for x in re.findall(r'href="([^"]+)"', resposta.text)]
         links = [x for x in hrefs if x.startswith(c.base + "?") and "dp=1" in x]
-        assert links and any("dp_estado=" in x for x in links)
+        # cada painel abre a lista com um recorte próprio além do período (estado, método, camada...)
+        assert links and any(re.search(r"dp_(?!periodo=)[a-z_]+=", x) for x in links)
         for l in links[:6]:
             rr = browser.get(l)
             assert rr.status_code == 200 and "Painel" in rr.text, (l, rr.status_code)

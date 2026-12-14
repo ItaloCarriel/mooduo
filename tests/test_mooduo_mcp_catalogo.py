@@ -68,23 +68,35 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             ]
             assert navegador.post(gerador,data={**config,"mcp_csrf":"incorreto"}).status_code==403
             assert navegador.post(gerador,data=config).status_code==303
-            verifier="f"*55
-            params={"client_id":cl,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
-                    "scope":O.ESCOPO+" "+K.SCOPE,"resource":O.ISSUER+"/mcp","state":"synthetic-catalogo",
-                    "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
-            tela=navegador.get(O.PREFIXO+"/authorize",params=params)
-            assert tela.status_code==200 and 'name="create"' in tela.text
-            rid=re.search(r'name="rid" value="([^"]+)"',tela.text)[1]
-            consent=navegador.post(O.PREFIXO+"/consent",data={"mcp_csrf":_formulario(tela.text),
-                "rid":rid,"decisao":"aceitar","read":"1","create":"1","write":"1"})
-            code=parse_qs(urlsplit(consent.headers["location"]).query)["code"][0]
-            tok=app.post(O.PREFIXO+"/token",data={"grant_type":"authorization_code","code":code,"client_id":cl,
-                    "code_verifier":verifier,"redirect_uri":O.RETORNO_CHATGPT,"resource":O.ISSUER+"/mcp"}).json()
+            # Consentimento de produção: a tela mostra Leitura e "Permitir propostas" (campo escrita); as ferramentas
+            # ficam fixadas no consentimento, e outro conjunto exige consentimento novo.
+            def autorizar(letra, escrita, estado):
+                verifier=letra*55
+                params={"client_id":cl,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
+                        "scope":O.ESCOPO+" "+K.SCOPE,"resource":O.ISSUER+"/mcp","state":estado,
+                        "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
+                tela=navegador.get(O.PREFIXO+"/authorize",params=params)
+                assert tela.status_code==200 and 'name="escrita"' in tela.text
+                rid=re.search(r'name="rid" value="([^"]+)"',tela.text)[1]
+                dados={"mcp_csrf":_formulario(tela.text),"rid":rid,"decisao":"aceitar"}
+                if escrita:
+                    dados["escrita"]="1"
+                consent=navegador.post(O.PREFIXO+"/consent",data=dados)
+                code=parse_qs(urlsplit(consent.headers["location"]).query)["code"][0]
+                return app.post(O.PREFIXO+"/token",data={"grant_type":"authorization_code","code":code,"client_id":cl,
+                        "code_verifier":verifier,"redirect_uri":O.RETORNO_CHATGPT,"resource":O.ISSUER+"/mcp"}).json()
+
+            tok=autorizar("f", False, "synthetic-catalogo")
             assert K.SCOPE in tok["scope"]
-            token=tok["access_token"]
-            bloqueadas = _rpc(app,token,"tools/list")["result"]["tools"]
+            leitura=tok["access_token"]
+            bloqueadas = _rpc(app,leitura,"tools/list")["result"]["tools"]
             assert {x["name"] for x in bloqueadas} == {K.NOMES["search"],K.NOMES["read"]}
             assert navegador.post(gerador,data={**config,"modo":"todas"}).status_code==303
+            # o token já emitido continua com o conjunto consentido
+            assert {x["name"] for x in _rpc(app,leitura,"tools/list")["result"]["tools"]}=={K.NOMES["search"],K.NOMES["read"]}
+            tok=autorizar("e", True, "synthetic-catalogo-escrita")
+            assert K.SCOPE in tok["scope"]
+            token=tok["access_token"]
             assert {x["name"] for x in _rpc(app,token,"tools/list")["result"]["tools"]}==set(K.NOMES.values())
             assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[K.NOMES["search"]]
 

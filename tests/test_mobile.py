@@ -45,7 +45,8 @@ def test_celular_sem_kanban_cai_na_lista_em_cartoes(web):
         assert web.get("/entrada").status_code == 200          # sem kanban: a lista é a tela, e o CSS a desenha em cartões
         assert web.get("/clientes").status_code == 200
         js = web.get("/static/mooduo.js").text
-        assert 'setAttribute("data-label"' in js               # o rótulo de cada célula vem do título da coluna
+        # o rótulo de cada célula vem do título da coluna (produção usa td.dataset.label, equivalente ao setAttribute)
+        assert 'setAttribute("data-label"' in js or "td.dataset.label = " in js
     finally:
         web.cookies.set("o_cel", "0")
 

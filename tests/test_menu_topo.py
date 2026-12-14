@@ -29,7 +29,7 @@ def test_base_carrega_css_depois_do_apple_e_js_com_defer():
     html = BASE.read_text(encoding="utf-8")
     assert html.count("/static/menu_topo.css") == 1 and html.count("/static/menu_topo.js") == 1
     assert html.index("/static/apple.css") < html.index("/static/menu_topo.css") < html.index("</head>")
-    assert re.search(r'<script src="/static/menu_topo\.js\?v=\{\{ version \}\}" defer></script>', html)
+    assert re.search(r'<script src="/static/menu_topo\.js\?v=\{\{ version \}\}[\w-]*" defer></script>', html)
     assert html.index("/static/mooduo.js") < html.index("/static/menu_topo.js")
 
 

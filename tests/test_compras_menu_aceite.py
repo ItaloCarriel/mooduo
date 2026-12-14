@@ -27,7 +27,7 @@ def test_ordem_final_do_menu_de_compras():
     compras = next(a for a in novos if a["key"] == "compras")
     assert compras["href"] == "/compras"
     assert [m[0] for m in compras["menus"]] == ["Pedidos de compra", "Recebimentos", "Notas recebidas",
-                                                "Entrada de mercadoria", "Devoluções de compra", "Configuração"]
+                                                "Entrada de mercadoria", "Devoluções de compra", "Configurações"]
 
 
 @pytest.fixture()

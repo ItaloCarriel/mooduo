@@ -19,6 +19,13 @@ from mooduo import views as V
 from mooduo.addons.mooduo_core import segmentos as SEG
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
+
+def _ativo(rotulo, html):
+    """Botão da visão marcado: com o painel no seletor (três modos, PRs #302/#323) o ativo usa aria-current="page";
+    sem o painel, aria-pressed="true" (produção)."""
+    return any(f'aria-label="Ver como {rotulo}" {a}' in html for a in ('aria-pressed="true"', 'aria-current="page"'))
+
+
 TILES = {"a_pagar": "/contas/pagar", "a_receber": "/contas/receber"}
 TELAS = {"pagar": "/contas/pagar", "receber": "/contas/receber"}
 FILTRO = {"pagar": "contas_pagar", "receber": "contas_receber"}
@@ -235,10 +242,10 @@ def test_lista_e_kanban_carregam_com_o_filtro_padrao_e_a_propria_rota(web):
         assert lista.status_code == 200
         assert TITULO[papel] in lista.text
         assert f'action="{url}"' in lista.text                   # a busca volta para a própria tela, não para o Financeiro
-        assert 'aria-label="Ver como lista" aria-pressed="true"' in lista.text
+        assert _ativo("lista", lista.text)
         kanban = web.get(f"{url}?f={FILTRO[papel]}&pd=1&view=kanban")
         assert kanban.status_code == 200
-        assert 'aria-label="Ver como kanban" aria-pressed="true"' in kanban.text   # a troca marca o kanban
+        assert _ativo("kanban", kanban.text)   # a troca marca o kanban
         assert f'action="{url}"' in kanban.text
         assert "<tr data-href=" not in kanban.text                # kanban: cartões, não tabela
 

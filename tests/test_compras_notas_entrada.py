@@ -35,12 +35,14 @@ def test_notas_e_entrada_saem_da_grade_e_viram_menus_de_compras():
     assert menus["Entrada de mercadoria"] == [("Notas de entrada", "/entrada"),
                                               ("Conferências", "/entrada/conferencias/lista"),
                                               ("Contas a pagar", "/entrada/parcelas/lista")]
-    # as Tabelas da Entrada sobem para a Configuração de Compras: a navbar desenha um nível de submenu, não dois
-    assert menus["Configuração"] == [("CFOP", "/entrada/tabelas/cfops"), ("CFOP de entrada", "/entrada/tabelas/cfop")]
+    # as Tabelas da Entrada sobem para Compras › Configurações (junto da Configuração de etiqueta, como em produção):
+    # a navbar desenha um nível de submenu, não dois
+    assert menus["Configurações"] == [("Configuração de etiqueta", "/cadastros/etiquetas"),
+                                      ("CFOP", "/entrada/tabelas/cfops"), ("CFOP de entrada", "/entrada/tabelas/cfop")]
     for _l, href in _compras(novos)["menus"]:
         assert isinstance(href, str) or all(isinstance(sh, str) for _sl, sh in href)
     assert [m[0] for m in _compras(novos)["menus"]] == ["Pedidos de compra", "Recebimentos", "Notas recebidas",
-                                                        "Entrada de mercadoria", "Devoluções de compra", "Configuração"]
+                                                        "Entrada de mercadoria", "Devoluções de compra", "Configurações"]
 
 
 def test_menu_ativo_funciona_nas_telas_de_compras():
@@ -121,7 +123,7 @@ def test_rotas_antigas_respondem_dentro_de_compras(admin, rota):
     r = admin.get(rota, follow_redirects=False)
     assert r.status_code == 200, r.status_code
     assert 'data-app="compras"' in r.text, re.findall(r"<body[^>]*>|o-menu-brand[^<]*", r.text)
-    for submenu in ("Notas recebidas", "Entrada de mercadoria", "Configuração"):
+    for submenu in ("Notas recebidas", "Entrada de mercadoria", "Configurações"):
         assert f"<summary>{submenu} " in r.text, submenu
 
 

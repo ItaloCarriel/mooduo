@@ -29,10 +29,11 @@ def _ui_module():
 
 def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
     mapa = _app_svg()
-    assert len(mapa) == 23
+    assert len(mapa) == 24          # inclui whatsapp_meta (ícone próprio em produção)
     for chave, arq in mapa.items():
         assert (ICONES / "apps" / f"{arq}.svg").is_file(), chave
-    linha = dict(re.findall(r"'([a-z_]+)':\s*'([a-z_]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
+    linha = dict(re.findall(r"'([a-z_]+)':\s*'([a-z_-]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
+    assert linha["whatsapp_meta"] == "message-circle"
     for a in _A().APPS:
         if not a.get("custom"):        # sem desenho no pacote (Entregas): pictograma de linha no bloco do Sistema
             assert a["key"] in mapa or a["key"] in linha, a["key"]
@@ -45,7 +46,7 @@ def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
 def test_arquivos_limpos_sem_metadata():
     arquivos = list(ICONES.rglob("*"))
     svgs = [f for f in arquivos if f.is_file()]
-    assert len(svgs) == 96 and all(f.suffix == ".svg" for f in svgs)
+    assert len(svgs) == 97 and all(f.suffix == ".svg" for f in svgs)
     proibidos = ("c2pa", "anthropic", "claude", "<metadata", "<script", "{", "lineargradient", "id=")
     for f in svgs:
         txt = f.read_text(encoding="utf-8").lower()
@@ -80,7 +81,7 @@ def test_css_sem_sombra_e_em_breve_45():
             assert "grayscale" not in l, l
     apple = (WEB / "static" / "apple.css").read_text(encoding="utf-8")
     assert ':root:not([data-theme="light"]) .o-app .o-app-icon' not in apple
-    assert ".o-app:focus-visible .o-app-icon { filter: drop-shadow" in apple   # anel de foco fica
+    assert ".o-app:focus-visible { outline:" in apple   # anel de foco fica (produção: contorno no tile, sem sombra)
 
 
 def test_oficina_sem_custom():

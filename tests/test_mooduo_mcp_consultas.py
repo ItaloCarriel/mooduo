@@ -94,9 +94,10 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
                       "scope":O.ESCOPO+" "+O.ESCOPO_MODULOS,"resource":O.ISSUER+"/mcp","state":"mods-sinteticos",
                       "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
             checkout = oauth.get(O.PREFIXO+"/authorize", params=params)
-            assert 'name="consulta_mooduo_clientes"' in checkout.text
+            # consentimento de produção: as consultas geradas na empresa entram pela leitura (sem caixa por módulo)
+            assert checkout.status_code == 200 and "Autorizar leitura" in checkout.text
             consent = {"mcp_csrf":_formulario(checkout.text),"rid":re.search(r'name="rid" value="([^"]+)"',checkout.text)[1],
-                       "decisao":"aceitar","consulta_mooduo_clientes":"1"}
+                       "decisao":"aceitar"}
             redirect = oauth.post(O.PREFIXO+"/consent", data=consent)
             code = parse_qs(urlsplit(redirect.headers["location"]).query)["code"][0]
             autenticado = oauth.post(O.PREFIXO+"/token",data={"grant_type":"authorization_code","code":code,"client_id":cid,

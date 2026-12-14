@@ -4,9 +4,6 @@
 {% block head_extra %}<link rel="stylesheet" href="/static/painel_ramo.css?v=1">{% endblock %}
 {# Os números abrem as listas do Serviços já filtradas, dentro do aplicativo do ramo (?app=). #}
 {% set mes = d.periodo == 'mes' %}
-{% set meus = '&f=meus' if d.tecnico else '' %}
-{% set ag_url = '/servicos/agendamentos?app=' ~ app_chave ~ '&f=' ~ ('este_mes' if mes else 'hoje') ~ meus %}
-{% set os_url = '/servicos?app=' ~ app_chave ~ '&f=fechada&f=' ~ ('entrada_mes' if mes else 'entrada_hoje') ~ meus %}
 {% set quando = 'neste mês' if mes else 'hoje' %}
 {% macro card(titulo, valor, sub, href, tom='') -%}
 <a data-spa="off" class="pr-card {{ tom }}" href="{{ href }}"><span>{{ titulo }}</span><b>{{ valor }}</b><small>{{ sub }}</small></a>

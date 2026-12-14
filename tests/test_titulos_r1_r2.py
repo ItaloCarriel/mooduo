@@ -55,8 +55,19 @@ def _abertas(env, mov):
     return [p for p in _parcelas(env, mov) if p.situacao == "aberta"]
 
 
+def _diario_banco(env):
+    """Diário de banco com conta bancária, criado se faltar. ``diarios_de_pagamento`` só cria o Banco quando a empresa não
+    tem nenhum diário de banco/caixa; na suíte inteira a Empresa A já tem outros (de caixa, ou banco sem conta), então o
+    primeiro da lista não servia para baixar nem para o extrato (falha só no CI, com banco de teste compartilhado)."""
+    achado = next((d for d in F.diarios_de_pagamento(env) if d.tipo == "banco" and d.conta_bancaria_id), None)
+    if achado:
+        return achado
+    cb = env["fin.conta_bancaria"].create({"nome": "Banco R2", "tipo_conta": "corrente", "conta_id": F.conta(env, "banco").id})
+    return env["fin.diario"].create({"tipo": "banco", "codigo": "BNKR2", "nome": "Banco R2", "conta_bancaria_id": cb.id})
+
+
 def _pagar_tudo(env, mov):
-    dia = F.diarios_de_pagamento(env)[0]
+    dia = _diario_banco(env)
     for ln in _contra(env, mov):
         if F.residual_da_linha(env, ln, mov) > 0:
             F.pagar_ou_receber(env, ln.id, dia.id)
@@ -66,8 +77,7 @@ def _extrato(env, *linhas):
     """Extrato com linhas (valor, "credito"|"debito", descrição) na conta do diário de banco."""
     if "fin.extrato_bancario" not in env:
         pytest.skip("extrato bancário não instalado nesta versão")
-    dia = next((d for d in F.diarios_de_pagamento(env) if d.tipo == "banco" and d.conta_bancaria_id), None)
-    assert dia is not None
+    dia = _diario_banco(env)
     ext = env["fin.extrato"].create({"conta_bancaria_id": dia.conta_bancaria_id, "nome": "Extrato", "formato": "ofx"})
     out = []
     for i, (valor, tipo, texto) in enumerate(linhas):
@@ -96,7 +106,7 @@ def test_r1_estorno_de_fatura_paga_nao_deixa_parcela_aberta_nem_sugestao_na_conc
         assert not ({fat.id, rev.id} & (_sugeridas(env, ext, saida) | _sugeridas(env, ext, entrada)))
         for ln in [*_contra(env, fat), *_contra(env, rev)]:
             with pytest.raises(F.FaturaErro):
-                F.pagar_ou_receber(env, ln.id, F.diarios_de_pagamento(env)[0].id)
+                F.pagar_ou_receber(env, ln.id, _diario_banco(env).id)
 
 
 def test_r1_lancamento_estornado_cancela_o_titulo_e_nao_aceita_baixa(make_env):                        # T5
@@ -113,7 +123,7 @@ def test_r1_lancamento_estornado_cancela_o_titulo_e_nao_aceita_baixa(make_env): 
         mov = env["fin.movimento"].browse([mov.id])
         assert mov.estornado and [p.situacao for p in _parcelas(env, mov)] == ["cancelada"]
         with pytest.raises(F.FaturaErro, match="estornado"):
-            F.pagar_ou_receber(env, _contra(env, mov)[0].id, F.diarios_de_pagamento(env)[0].id)
+            F.pagar_ou_receber(env, _contra(env, mov)[0].id, _diario_banco(env).id)
 
 
 def test_r1_baixa_recusa_documento_estornado_mesmo_com_parcela_aberta(make_env):
@@ -124,7 +134,7 @@ def test_r1_baixa_recusa_documento_estornado_mesmo_com_parcela_aberta(make_env):
         assert p.situacao == "cancelada"
         p.write({"situacao": "aberta"})                                         # como a regra antiga deixava
         with pytest.raises(F.FaturaErro, match="estornado"):
-            F.pagar_ou_receber(env, _contra(env, guia)[0].id, F.diarios_de_pagamento(env)[0].id)
+            F.pagar_ou_receber(env, _contra(env, guia)[0].id, _diario_banco(env).id)
 
 
 def test_r1_correcao_cancela_parcela_aberta_de_estorno_e_reverte(make_env):
@@ -185,7 +195,7 @@ def test_t1_baixa_parcial_mantem_o_lado_e_o_card_soma_so_o_saldo(make_env):
     with make_env("A") as env:
         fat, _p, _c = _venda(env)
         antes = F.contas_em_aberto(env)["receber"]["total"]
-        F.pagar_ou_receber(env, _contra(env, fat)[0].id, F.diarios_de_pagamento(env)[0].id, valor=D("40"))
+        F.pagar_ou_receber(env, _contra(env, fat)[0].id, _diario_banco(env).id, valor=D("40"))
         assert all(p.situacao == "aberta" for p in _parcelas(env, fat))
         assert sum((p.saldo for p in _parcelas(env, fat)), Z) == fat.valor_total - D("40")
         _confere_card_filtro_botao(env, fat, "receber")
@@ -299,7 +309,7 @@ def test_t4_documento_com_titulos_dos_dois_lados_com_vinculo_lanca_parcela_a_par
 def test_t6_devolucao_de_venda_nao_paga_abate_a_original_e_so_a_sobra_fica_a_pagar(make_env):
     with make_env("A") as env:
         fat, _p, _c = _venda(env)                                                # 100 em aberto
-        F.pagar_ou_receber(env, _contra(env, fat)[0].id, F.diarios_de_pagamento(env)[0].id, valor=D("80"))
+        F.pagar_ou_receber(env, _contra(env, fat)[0].id, _diario_banco(env).id, valor=D("80"))
         dev = DV.devolver(env, fat.id, {_linha(env, fat): "3"}, "Produto com defeito")   # 30: abate 20, sobram 10
         assert all(p.situacao == "paga" for p in _parcelas(env, fat))
         assert not _lado_no_card(env, fat)
@@ -313,7 +323,7 @@ def test_t6_devolucao_de_venda_nao_paga_abate_a_original_e_so_a_sobra_fica_a_pag
 def test_t7_total_do_card_bate_com_o_razao_de_clientes_e_fornecedores(make_env):
     with make_env("A") as env:
         fat, _p, cli = _venda(env)                                               # 100 a receber
-        F.pagar_ou_receber(env, _contra(env, fat)[0].id, F.diarios_de_pagamento(env)[0].id, valor=D("40"))
+        F.pagar_ou_receber(env, _contra(env, fat)[0].id, _diario_banco(env).id, valor=D("40"))
         fat2, _p2, _c2 = _venda(env, qtd=5, preco="12", cliente=cli)
         _pagar_tudo(env, fat2)
         DV.devolver(env, fat2.id, {_linha(env, fat2): "1"}, "Produto errado")   # 12 a pagar ao cliente

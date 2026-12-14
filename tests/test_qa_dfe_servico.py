@@ -251,6 +251,7 @@ def test_deve_registrar_erro_e_seguir_quando_a_ciencia_automatica_falha_em_uma_n
         S.gravar_documento(env, "nfe", resposta.Documento("000000000000002", "resNFe_v1.01.xsd", res_nfe(2)))
         from mooduo.addons.mooduo_settings.models import set_values
         set_values(env, {"dfe.ciencia_automatica": True})
+        docs(env).write({"data_documento": S._agora()})
         chamadas = []
 
         def manifestar(abrir, sessao, certificado, did, tipo="ciencia", justificativa=None):

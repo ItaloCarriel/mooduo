@@ -258,6 +258,8 @@ async def lifespan(app: FastAPI):
     db.init_pool()
     ativos = atualizar_modulos_ativos()
     import_models(sorted(m for m in ROTAS_SOB_DEMANDA if ativos is None or m in ativos))     # só o que foi instalado
+    if ativos:
+        import_models(sorted(ativos))
     carregar_rotas_instaladas()
     try:
         from ..addons.mooduo_studio.models import load as studio_load
@@ -2249,6 +2251,7 @@ from .email_web import router as _email_router  # noqa: E402
 from .doisfatores import router as _2fa_router  # noqa: E402
 from .login_google import router as _google_router  # noqa: E402
 from .balancas_web import router as _balancas_router  # noqa: E402
+from .mcp_web import router as _mcp_router  # noqa: E402
 
 app.include_router(_clientes_router)
 app.include_router(_2fa_router)
@@ -2279,6 +2282,7 @@ app.include_router(_busca_router)
 app.include_router(_email_router)
 app.include_router(_pdv_router)
 app.include_router(_balancas_router)
+app.include_router(_mcp_router)
 
 
 # ---------------------------------------------------------------------------

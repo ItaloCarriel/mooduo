@@ -411,6 +411,22 @@ def exigir_numero_inutilizavel(env, documento: str, serie: int, numero: int, *, 
             raise ErroFiscal(f"O número {serie}/{numero} já foi usado ({d.situacao}): não pode ser inutilizado.")
 
 
+def inutilizar_numero(env, soap, assinador, *, documento: str = "nfce", uf: str, ambiente: int, ano: int, serie: int,
+                      numero: int, justificativa: str, em=None, nao_consta_id=None):
+    """R4-b (Fiscal): o ÚNICO caminho para inutilizar um número de NF-e/NFC-e. Passa sempre pela guarda CA5
+    (:func:`exigir_numero_inutilizavel`) antes de montar, assinar e enviar o pedido (``events.inutilizar``).
+
+    Devolve ``(cstat, motivo, nProt)``. Guarda: ``ErroFiscal`` sem nada enviado; recusa da SEFAZ: ``ErroRejeicao``;
+    rede: ``ErroTransporte``. Quem chama não muda a situação do documento em caso de erro."""
+    from .emissor.nfe import events
+
+    exigir_numero_inutilizavel(env, documento, int(serie), int(numero), nao_consta_id=nao_consta_id)
+    cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
+    return events.inutilizar(
+        soap, assinador, modelo=65 if documento == "nfce" else 55, uf=uf, ambiente=int(ambiente), ano=int(ano),
+        cnpj=cnpj, serie=int(serie), ini=int(numero), fim=int(numero), justificativa=justificativa, em=em)
+
+
 def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool = False, cod_motivo: str | None = None):
     """Cancela a NF-e/NFC-e na SEFAZ, ou a NFS-e Nacional na Sefin (evento 101101, pela chave de acesso).
 

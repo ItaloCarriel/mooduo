@@ -53,7 +53,8 @@ def import_models(names: list[str]) -> None:
         try:
             importlib.import_module(f"mooduo.addons.{n}.models")
         except ModuleNotFoundError as e:
-            if e.name != f"mooduo.addons.{n}.models":
+            # módulo sem models.py, ou módulo do Studio (mooduo_x_*: vive no banco, sem pacote Python)
+            if e.name not in (f"mooduo.addons.{n}.models", f"mooduo.addons.{n}"):
                 raise
 
 

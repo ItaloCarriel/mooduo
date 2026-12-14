@@ -92,14 +92,35 @@ def eh_membro(env, canal, usuario_id=None) -> bool:
         (canal.company_id, MODELO, canal.id, uid)).fetchone())
 
 
-def usuarios_da_empresa(env, company_id=None) -> list[dict]:
+def eh_portal(env, usuario_id=None) -> bool:
+    """Usuário do portal (cliente externo): entra só no chat, fala com a equipe por mensagem direta."""
+    uid = usuario_id or env.user_id
+    if not uid:
+        return False
+    try:
+        linha = env.conn.execute("SELECT portal FROM core_user WHERE id = %s", (uid,)).fetchone()
+    except Exception:  # noqa: BLE001 — banco sem a migração 0008: ninguém é do portal
+        return False
+    return bool(linha and linha[0])
+
+
+def usuarios_da_empresa(env, company_id=None, *, incluir_portal: bool = True) -> list[dict]:
     """Usuários ativos com acesso à empresa (quem pode ser membro ou mencionado)."""
     cid = company_id or env.company_id
-    return [{"id": r[0], "nome": r[1], "login": r[2]} for r in env.conn.execute(
-        """SELECT u.id, COALESCE(NULLIF(btrim(u.nome), ''), u.login), u.login FROM core_user u
-            WHERE u.ativo AND (u.is_admin OR EXISTS (SELECT 1 FROM core_user_company c
-                                                     WHERE c.user_id = u.id AND c.company_id = %s))
-            ORDER BY 2""", (cid,)).fetchall()]
+    try:
+        linhas = env.conn.execute(
+            """SELECT u.id, COALESCE(NULLIF(btrim(u.nome), ''), u.login), u.login, u.portal FROM core_user u
+                WHERE u.ativo AND (u.is_admin OR EXISTS (SELECT 1 FROM core_user_company c
+                                                         WHERE c.user_id = u.id AND c.company_id = %s))
+                ORDER BY 2""", (cid,)).fetchall()
+    except Exception:  # noqa: BLE001 — banco sem a migração 0008
+        linhas = [(r[0], r[1], r[2], False) for r in env.conn.execute(
+            """SELECT u.id, COALESCE(NULLIF(btrim(u.nome), ''), u.login), u.login FROM core_user u
+                WHERE u.ativo AND (u.is_admin OR EXISTS (SELECT 1 FROM core_user_company c
+                                                         WHERE c.user_id = u.id AND c.company_id = %s))
+                ORDER BY 2""", (cid,)).fetchall()]
+    return [{"id": r[0], "nome": r[1], "login": r[2], "portal": bool(r[3])} for r in linhas
+            if incluir_portal or not r[3]]
 
 
 def _membros_ids(env, fio_id) -> list[uuid.UUID]:
@@ -133,6 +154,8 @@ def _verificar_canal(env, rec, perm: str):
         return "Este canal é de outra empresa. Troque a empresa ativa para vê-lo."
     if env.user_id is None:                                # sistema (semente, testes de serviço)
         return None
+    if eh_portal(env) and (rec.tipo != "direto" or not eh_membro(env, rec)):
+        return "Registro não encontrado ou sem acesso."     # portal: só as próprias mensagens diretas com a equipe
     if rec.privado and not eh_membro(env, rec):            # a regra do modelo já esconde; aqui é a segunda barreira
         return "Registro não encontrado ou sem acesso."
     if perm == "write" and rec.tipo == "direto":           # mensagem direta não tem nome, membros nem arquivo para mudar
@@ -169,7 +192,7 @@ def _nome_livre(env, company_id, nome: str, exceto=None) -> None:
 
 def _validar_membros(env, company_id, ids) -> list[uuid.UUID]:
     pedidos = {u for u in (_uuid(x) for x in ids or ()) if u}
-    validos = {u["id"] for u in usuarios_da_empresa(env, company_id)}
+    validos = {u["id"] for u in usuarios_da_empresa(env, company_id, incluir_portal=False)}
     if pedidos - validos:
         raise MensagensErro("Algum membro escolhido não tem acesso a esta empresa.")
     return sorted(pedidos, key=str)
@@ -178,6 +201,8 @@ def _validar_membros(env, company_id, ids) -> list[uuid.UUID]:
 def criar_canal(env, nome: str, *, descricao: str = "", privado: bool = False, membros=()):
     """Cria o canal na empresa ativa. Quem cria entra como membro (e é quem altera o canal depois)."""
     exigir_chat(env)
+    if eh_portal(env):
+        raise AccessError("Usuário do portal fala com a equipe por mensagem direta, sem canais.")
     nome, descricao = _validar(nome, descricao)
     cid = env.company_id
     _nome_livre(env, cid, nome)
@@ -296,6 +321,8 @@ def arquivar(env, canal_id):
 def arquivados(env) -> list[dict]:
     """Canais arquivados que a pessoa pode reabrir (criou ou é administrador; privado só se ainda é membro)."""
     exigir_chat(env)
+    if eh_portal(env):
+        return []
     canais = env[MODELO].search(Filter.and_(Filter.eq("ativo", False), Filter.eq("company_id", env.company_id),
                                             Filter.eq("tipo", "canal")), order="nome", limit=500)
     pode = env.acesso.e_super()
@@ -332,23 +359,33 @@ def marcar_lido(env, canal, ate=None) -> None:
 
 
 def _info(env, ids) -> dict:
-    """Por canal: membro, quantidade, última mensagem, não lidas e silenciado. Não lidas = mensagens dos outros depois
-    do ``lido_ate`` (quem nunca abriu conta a partir de quando entrou); silenciado não conta."""
+    """Por canal: membro, quantidade, última mensagem (hora e prévia para a lista de conversas), não lidas e
+    silenciado. Não lidas = mensagens dos outros depois do ``lido_ate`` (quem nunca abriu conta a partir de quando
+    entrou); silenciado não conta. Prévia de mensagem apagada vem vazia, com ``ultima_apagada``."""
     out: dict = {}
     if not ids or not env.user_id:
         return out
-    for rid, membro, qtd, ultima, silenciado, nao_lidas in env.conn.execute(
+    for (rid, membro, qtd, ultima, silenciado, nao_lidas,
+         u_autor_id, u_autor, u_corpo, u_apagada, u_anexos) in env.conn.execute(
         """SELECT f.registro_id, s.id IS NOT NULL, f.qtd, f.ultima_mensagem_em, COALESCE(s.silenciado, false),
                   CASE WHEN s.id IS NULL OR s.silenciado THEN 0 ELSE (
                       SELECT count(*) FROM msg_mensagem m
                        WHERE m.fio_id = f.id AND m.tipo = 'chat' AND m.apagada_em IS NULL
                          AND m.autor_usuario_id IS DISTINCT FROM s.usuario_id
-                         AND m.criada_em > COALESCE(s.lido_ate, s.criado_em)) END
+                         AND m.criada_em > COALESCE(s.lido_ate, s.criado_em)) END,
+                  u.autor_usuario_id, COALESCE(u.autor_nome, ''),
+                  CASE WHEN u.apagada_em IS NULL THEN COALESCE(u.corpo, '') ELSE '' END,
+                  u.apagada_em IS NOT NULL,
+                  COALESCE((SELECT count(*) FROM msg_anexo a WHERE a.mensagem_id = u.id), 0)
              FROM msg_fio f LEFT JOIN msg_seguidor s ON s.fio_id = f.id AND s.usuario_id = %s
+             LEFT JOIN LATERAL (SELECT * FROM msg_mensagem m WHERE m.fio_id = f.id AND m.tipo = 'chat'
+                                 ORDER BY m.criada_em DESC, m.id DESC LIMIT 1) u ON true
             WHERE f.company_id = %s AND f.modelo = %s AND f.registro_id = ANY(%s)""",
         (env.user_id, env.company_id, MODELO, list(ids))).fetchall():
         out[rid] = {"membro": bool(membro), "qtd": int(qtd or 0), "ultima": ultima, "silenciado": bool(silenciado),
-                    "nao_lidas": int(nao_lidas or 0)}
+                    "nao_lidas": int(nao_lidas or 0), "ultima_autor_id": u_autor_id, "ultima_autor": u_autor or "",
+                    "ultima_texto": _resumo(u_corpo or ""), "ultima_apagada": bool(u_apagada),
+                    "ultima_anexos": int(u_anexos or 0)}
     return out
 
 
@@ -374,6 +411,8 @@ def listar(env, q: str = "") -> list[dict]:
     """Canais que a pessoa vê (os públicos da empresa e os privados de que é membro), com ``membro`` e números.
     ``q``: busca pelo nome. As mensagens diretas ficam em ``diretos``."""
     exigir_chat(env)
+    if eh_portal(env):
+        return []                                          # portal não vê canais, nem os públicos
     cond = [Filter.eq("ativo", True), Filter.eq("company_id", env.company_id), Filter.eq("tipo", "canal")]
     q = " ".join(str(q or "").split())[:MAX_NOME]
     if q:
@@ -388,7 +427,10 @@ def listar(env, q: str = "") -> list[dict]:
         out.append({"id": c.id, "nome": c.nome, "descricao": c.descricao or "", "privado": bool(c.privado),
                     "membro": i.get("membro", False), "qtd": i.get("qtd", 0), "ultima": i.get("ultima"),
                     "criado_por": c.criado_por, "nao_lidas": i.get("nao_lidas", 0),
-                    "silenciado": i.get("silenciado", False)})
+                    "silenciado": i.get("silenciado", False),
+                    "ultima_autor_id": i.get("ultima_autor_id"), "ultima_autor": i.get("ultima_autor", ""),
+                    "ultima_texto": i.get("ultima_texto", ""), "ultima_apagada": i.get("ultima_apagada", False),
+                    "ultima_anexos": i.get("ultima_anexos", 0)})
     return out
 
 
@@ -411,9 +453,25 @@ def diretos(env) -> list[dict]:
             continue
         uid, nome = outros.get(d.id, (None, "Sem nome"))
         out.append({"id": d.id, "outro_id": uid, "nome": nome, "online": uid in vistos,
-                    "nao_lidas": i.get("nao_lidas", 0), "silenciado": i.get("silenciado", False)})
-    out.sort(key=lambda x: x["nome"].casefold())
+                    "nao_lidas": i.get("nao_lidas", 0), "silenciado": i.get("silenciado", False),
+                    "ultima": i.get("ultima"), "ultima_autor_id": i.get("ultima_autor_id"),
+                    "ultima_autor": i.get("ultima_autor", ""), "ultima_texto": i.get("ultima_texto", ""),
+                    "ultima_apagada": i.get("ultima_apagada", False), "ultima_anexos": i.get("ultima_anexos", 0)})
+    # como num mensageiro: conversa com mensagem mais nova primeiro; sem mensagem, pelo nome
+    out.sort(key=lambda x: (x["ultima"] is not None, x["ultima"].timestamp() if x["ultima"] else 0), reverse=True)
     return out
+
+
+def leituras(env, canal_id) -> dict:
+    """Até quando cada membro leu o canal (``{usuario_id: lido_ate}``): a tela usa para o visto de lida (✓✓)
+    nas mensagens próprias. Quem nunca abriu não aparece."""
+    rec = AC.registro(env, MODELO, canal_id, "read")
+    fid = _fio_id(env, rec)
+    if not fid:
+        return {}
+    return {uid: ate for uid, ate in env.conn.execute(
+        "SELECT usuario_id, lido_ate FROM msg_seguidor WHERE fio_id = %s AND lido_ate IS NOT NULL",
+        (fid,)).fetchall()}
 
 
 def abrir_direto(env, usuario_id):
@@ -425,8 +483,11 @@ def abrir_direto(env, usuario_id):
     alvo = _uuid(usuario_id)
     if not alvo or alvo == env.user_id:
         raise MensagensErro("Escolha outra pessoa da equipe para a mensagem direta.")
-    if alvo not in {u["id"] for u in usuarios_da_empresa(env)}:
+    pessoas = {u["id"]: u for u in usuarios_da_empresa(env)}
+    if alvo not in pessoas:
         raise MensagensErro("Esta pessoa não tem acesso a esta empresa.")
+    if eh_portal(env) and pessoas[alvo]["portal"]:
+        raise MensagensErro("Escolha uma pessoa da equipe para conversar.")
     cid = env.company_id
     achado = env.conn.execute(
         """SELECT c.id FROM msg_canal c JOIN msg_fio f ON f.registro_id = c.id AND f.modelo = %s AND f.company_id = c.company_id

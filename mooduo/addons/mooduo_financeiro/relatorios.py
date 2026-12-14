@@ -337,7 +337,7 @@ def nota_reclassificacao(env, ate: dt.date | None = None, contas: list[dict] | N
     valores = _valores_reclassificados(contas or [])
     return NOTA_RECLASSIFICACAO.format(
         data_balanco=f"{(ate or data):%d/%m/%Y}", data_migracao=f"{data:%d/%m/%Y}",
-        imob=_moeda(valores["imob"]), dep=_moeda(valores["dep"]), intang=_moeda(valores["intang"]))
+        imob=_moeda(valores["imob"]), dep=_moeda(abs(valores["dep"])), intang=_moeda(valores["intang"]))
 
 
 def montar_balanco(env, de: dt.date, ate: dt.date, diarios=None, rascunho: bool = False) -> dict:

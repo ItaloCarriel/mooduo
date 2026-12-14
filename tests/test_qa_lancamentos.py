@@ -375,7 +375,8 @@ def test_totais_do_pedido_somam_itens_com_desconto_de_item_e_de_pedido(make_env)
         # Act
         t = totais_do_pedido(env["venda.pedido"].browse([ped.id]), "venda.item")
         # Assert: bruto 130 − 10 (item) = 120; − 5% (6) = 114
-        assert t == {"subtotal": D("130.00"), "desconto_valor": D("16.00"), "total": D("114.00")}
+        assert t == {"subtotal": D("130.00"), "desconto_valor": D("16.00"), "cupom": D("0.00"), "frete": D("0.00"),
+                     "total_mercadorias": D("114.00"), "total": D("114.00")}
 
 
 def test_pedido_sem_itens_deve_ter_totais_zerados(make_env):

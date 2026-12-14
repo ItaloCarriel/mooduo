@@ -31,6 +31,8 @@ def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch)
     nome = f"Tag teste {parte}"
     base = M.BASE
     try:
+        from mooduo.addons.mooduo_core import segmentos
+        segmentos.limpar_cache()      # o estado dos módulos da empresa vem em cache: o MCP acabou de ser ligado
         with TestClient(W.app, follow_redirects=False) as client:
             client.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
             client.post("/empresa", data={"company_id": str(empresa)})

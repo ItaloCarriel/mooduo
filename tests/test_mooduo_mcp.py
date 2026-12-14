@@ -58,6 +58,8 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
         b_id = b["core.produto"].create({"nome":nome+" privado","sku":uuid4().hex}).id
         bcid = b.company_id
     try:
+        from mooduo.addons.mooduo_core import segmentos
+        segmentos.limpar_cache()      # o estado dos módulos da empresa vem em cache: a linha acima acabou de ligar o MCP
         with TestClient(W.app) as cliente:
             assert cliente.post("/mcp",json={}).status_code == 401
             assert _rpc(cliente,token,"ping",Origin="https://teste.example").status_code == 403

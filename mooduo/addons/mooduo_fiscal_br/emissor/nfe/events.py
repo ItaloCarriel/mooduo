@@ -86,6 +86,29 @@ def montar_cancelamento(ambiente, cnpj, chave, protocolo, justificativa, *, id_l
     return env, ev, inf.get("Id")
 
 
+def montar_cancelamento_substituicao(ambiente, cnpj, chave, protocolo, justificativa, chave_substituta, *, id_lote="1"):
+    """Evento 110112 (cancelamento por substituição da NFC-e): cancela ``chave`` (a normal sem retorno que foi autorizada)
+    em favor da NFC-e de contingência ``chave_substituta`` (``chNFeRef``). XSD oficial ``evento_substituicao/``."""
+    just = justificativa.strip()
+    if not 15 <= len(just) <= 255:
+        raise ValueError("a justificativa do cancelamento por substituição precisa ter de 15 a 255 caracteres")
+    env = etree.Element(f"{{{NS}}}envEvento", nsmap={None: NS}, versao="1.00")
+    _el(env, "idLote", id_lote)
+    ev = _el(env, "evento", versao="1.00")
+
+    def det(d):
+        _el(d, "descEvento", "Cancelamento por substituicao")
+        _el(d, "cOrgaoAutor", chave[:2])
+        _el(d, "tpAutor", "1")
+        _el(d, "verAplic", "Mooduo")
+        _el(d, "nProt", protocolo)
+        _el(d, "xJust", just)
+        _el(d, "chNFeRef", chave_substituta)
+
+    inf = _infevento(ev, ambiente, cnpj, chave, "110112", 1, det, chave[:2])
+    return env, ev, inf.get("Id")
+
+
 def montar_cce(ambiente, cnpj, chave, correcao, seq, *, modelo=55, id_lote="1", em=None):
     corr = correcao.strip()
     if not 15 <= len(corr) <= 1000:
@@ -160,6 +183,16 @@ def cancelar(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, cnpj, chave,
     env, ev, ident = montar_cancelamento(ambiente, cnpj, chave, protocolo, justificativa)
     return _enviar_evento(soap, _doc(modelo), uf, ambiente, env, ev, ident, assinador, "evento_cancelamento", em=em,
                           autorizador=autorizador, chave=chave, seq_aceitos=CANCELAMENTO_REGISTRADO)
+
+
+def cancelar_por_substituicao(soap: ClienteSoap, assinador, *, uf, ambiente, cnpj, chave, protocolo, chave_substituta,
+                              justificativa, confirmado: bool = False, em=None, autorizador=None):
+    """Cancela a NFC-e normal ``chave`` por substituição pela NFC-e de contingência ``chave_substituta`` (110112)."""
+    if not confirmado:
+        raise ErroConfiguracao("cancelamento é irreversível: passe confirmado=True após a decisão do responsável.")
+    env, ev, ident = montar_cancelamento_substituicao(ambiente, cnpj, chave, protocolo, justificativa, chave_substituta)
+    return _enviar_evento(soap, "nfce", uf, ambiente, env, ev, ident, assinador, "evento_substituicao", em=em,
+                          autorizador=autorizador, chave=chave, seq_aceitos=EVENTO_REGISTRADO)
 
 
 def carta_correcao(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, cnpj, chave, correcao, seq=1, em=None,

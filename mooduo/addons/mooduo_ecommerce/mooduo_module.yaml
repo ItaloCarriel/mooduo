@@ -1,0 +1,13 @@
+name: mooduo_ecommerce
+display_name: "E-commerce"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Site"
+summary: "Catálogo publicado, carrinho e pedidos na loja do Site."
+application: true
+runtime: both
+depends: [mooduo_website, mooduo_fatura, mooduo_catalogo]
+auto_install: false
+on_demand: true

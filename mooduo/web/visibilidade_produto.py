@@ -64,8 +64,11 @@ def loja_do_produto(env, ctx, rec):
     itens = loja.catalogo(env, site, produtos=[rec.id], limite=1)
     if not itens:
         return None
+    from ..addons.mooduo_ecommerce import midias_produto
+
     item = itens[0]
-    return {"url": f"/site/ecommerce/produtos/{rec.id}", "url_salvar": f"/produtos/{rec.id}/publicacao-loja",
+    slots = midias_produto.slots(env, site, rec.id)
+    return {"slots": [slots.get(i) for i in range(midias_produto.SLOTS)], "produto_id": rec.id, "url": f"/site/ecommerce/produtos/{rec.id}", "url_salvar": f"/produtos/{rec.id}/publicacao-loja",
             "categorias": loja.categorias(env, site), "categoria_id": item["categoria_id"],
             "descricao": item["descricao"],
             "publicado": bool(item["publicado"] and item["ativo"] and (item["preco_base"] or 0) > 0 and site.no_ar),

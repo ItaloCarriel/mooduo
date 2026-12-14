@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}InfinitePay · E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce','/site/ecommerce'),('InfinitePay',None)]) }}</div></div>
+<div class="o-form-sheet">
+  <h1>InfinitePay na loja</h1>
+  <p>Usa a conta e o diário da InfinitePay que já pertencem à empresa ativa. O cliente paga na página hospedada da InfinitePay, sem informar cartão no Mooduo.</p>
+  {% if not dados.pronta %}<p role="status">Instale e configure a conta InfinitePay no Financeiro antes de ativar pagamentos no site.</p>
+  {% else %}<p>Conta e diário encontrados. Confirme que a URL pública configurada é alcançável pela InfinitePay.</p>{% endif %}
+  <form method="post" class="o-group">{{ csrf_campo() }}
+    <div><label><input name="ativo" type="checkbox" value="true" {% if dados.ativo %}checked{% endif %}> Oferecer InfinitePay no checkout</label></div>
+    <div><label><input name="pix" type="checkbox" value="true" {% if dados.pix %}checked{% endif %}> Oferecer também Pix (além de cartão)</label></div>
+    <div><label><input name="baixa" type="checkbox" value="true" {% if dados.baixa_automatica %}checked{% endif %}> Baixar automaticamente quando a fatura correta for lançada</label></div>
+    <p>A baixa exige fatura lançada com o diário InfinitePay e saldo exatamente igual ao pedido pago. Não confirma pedido, reserva estoque ou emite fatura por conta própria.</p>
+    <button class="o-btn o-btn-primary">Salvar</button>
+  </form>
+</div>
+{% endblock %}

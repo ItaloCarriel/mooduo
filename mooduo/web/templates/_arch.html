@@ -1,6 +1,7 @@
 {# Renderizador genérico: percorre a arquitetura (XML) já resolvida com herança. #}
 {% import "_ui.html" as ui %}
 {% import "_dfe_parts.html" as dfe %}
+{% from "_produto_loja_galeria.html" import galeria_produto_loja %}
 
 {% macro m2m_tags(pairs, extra=0) -%}
 {%- for par in pairs %}{% set cor = par[2] if par|length > 2 else none %}<span class="o-tag o-m2m-tag{% if cor is not none %} o-cor-{{ cor }}{% endif %}">{{ par[1] }}</span>{% endfor -%}
@@ -76,8 +77,8 @@
 {% elif el.tag == 'div' and el.get('widget') == 'produto_ecommerce' %}
   {% set loja = R.extra.get('produto_ecommerce') %}
   {% if loja and loja.url %}
-    <div class="o-inner-group">
-      <div class="o-group">
+    <section class="produto-loja" data-produto-loja>
+      <div class="o-group produto-loja__dados">
         <div class="o-group-title">Publicação na loja</div>
         <p>Situação: <strong>{{ 'Publicado' if loja.publicado else ('Marcado para publicação' if loja.marcado else 'Fora da loja') }}</strong></p>
         <div class="o-field">
@@ -93,14 +94,16 @@
         </div>
         <div class="o-field">
           <label for="produto-descricao-loja">Descrição na loja</label>
-          <textarea id="produto-descricao-loja" class="o-input" name="descricao" rows="4" maxlength="2000" form="produto-publicacao-inline">{{ loja.descricao }}</textarea>
+          <textarea id="produto-descricao-loja" class="o-input" name="descricao" rows="2" maxlength="2000" form="produto-publicacao-inline" data-produto-loja-descricao>{{ loja.descricao }}</textarea>
         </div>
-        <p>Foto principal: {{ 'Cadastrada' if loja.com_foto else 'Não cadastrada' }}</p>
-        <button class="o-btn o-btn-primary" type="submit" form="produto-publicacao-inline">Salvar publicação</button>
-        <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Editar fotos e detalhes da loja</a>
-        <p class="o-muted">O botão Salvar no topo é para os dados do cadastro. Salve essas alterações antes de editar a publicação.</p>
+        <div class="produto-loja__acoes">
+          <button class="o-btn o-btn-primary" type="submit" form="produto-publicacao-inline">Salvar publicação</button>
+          <a class="o-btn o-btn-secondary" href="{{ loja.url }}">Editar fotos e detalhes da loja</a>
+        </div>
+        <p class="o-muted">O botão Salvar no topo é para os dados do cadastro.</p>
       </div>
-    </div>
+      {% if loja.slots is defined %}{{ galeria_produto_loja(loja) }}{% endif %}
+    </section>
   {% elif loja %}<p class="o-muted">{{ loja.orientacao }}</p>{% endif %}
 {% elif el.tag in ('div', 'p', 'span', 'b', 'small', 'h2', 'label') %}<{{ el.tag }}{% if cls %} class="{{ cls }}"{% endif %}>{{ el.text or '' }}{{ form_children(el, R) }}</{{ el.tag }}>{{ el.tail or '' }}
 {% endif %}

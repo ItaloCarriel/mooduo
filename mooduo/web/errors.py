@@ -67,18 +67,26 @@ class ErrorMiddleware:
             return await self.app(scope, receive, send)
         rid = new_request_id()
         sess = scope.get("session") or {}
+        path = scope.get("path") or ""
+        google_retorno = path.rstrip("/").endswith("/loja-online/conta/google/retorno")
+        loja_post = path.rstrip("/").endswith("/loja-online/acao")
+        if google_retorno:
+            scope.setdefault("state", {})["loja_google_query"] = scope.get("query_string", b"")
+            # Uvicorn e o log do ERP veem a URL sem code/state.
+            scope["query_string"] = b""
         qs = scope.get("query_string", b"").decode("latin-1")
         ctx = {"request_id": rid, "method": scope.get("method"), "path": scope.get("path"),
                "query": qs or None, "user": None, "user_id": sess.get("uid"), "company": sess.get("company_id"),
                "form": None, "recorded": False}
         token = request_ctx.set(ctx)
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
-        ctx["referer"], ctx["host"] = headers.get("referer"), headers.get("host")
+        ctx["referer"] = None if google_retorno or loja_post else headers.get("referer")
+        ctx["host"] = headers.get("host")
         ctype = headers.get("content-type", "")
 
         # Guarda o corpo dos formulários (pequenos) para o log e devolve-o intacto ao app.
         body_msgs: list = []
-        if self.capture_body and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE") and (
+        if self.capture_body and not loja_post and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE") and (
                 "x-www-form-urlencoded" in ctype or "application/json" in ctype):
             size, more = 0, True
             while more:

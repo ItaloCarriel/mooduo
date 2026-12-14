@@ -42,7 +42,7 @@ def _jpeg(dados: bytes) -> tuple[bytes, int, int]:
         raise SiteErro("Não consegui abrir essa imagem. Envie PNG, JPG ou WEBP.") from None
 
 
-def guardar(env, site, nome: str, dados: bytes):
+def guardar(env, site, nome: str, dados: bytes, *, prefixo=""):
     if not dados:
         raise SiteErro("Escolha uma imagem.")
     if len(dados) > MAX_ENVIO:
@@ -56,8 +56,12 @@ def guardar(env, site, nome: str, dados: bytes):
         if not dados.startswith(b"\xff\xd8") and not dados.startswith(b"\x89PNG"):
             raise SiteErro("Envie uma imagem JPG ou PNG.")
         corpo, largura, altura, mime = dados, None, None, "image/jpeg" if dados.startswith(b"\xff\xd8") else "image/png"
+    return guardar_corpo(env, site, nome, corpo, mime, largura, altura, prefixo=prefixo)
+
+
+def guardar_corpo(env, site, nome, corpo, mime, largura, altura, *, prefixo=""):
     ident = uuid7()
-    chave = f"{env.company_id}/{ident}"
+    chave = f"{prefixo}{env.company_id}/{ident}"
     destino = pasta() / chave
     destino.parent.mkdir(parents=True, exist_ok=True)
     destino.write_bytes(corpo)

@@ -100,7 +100,14 @@ def _menu(env, site, base: str, previews: dict | None = None) -> list:
             saida.append({"rotulo": item.rotulo, "url": url, "filhos": ramo(item.id, vistos | {item.id})})
         return saida
 
-    return ramo(None)
+    saida = ramo(None)
+    if previews is None:
+        from ..addons.mooduo_ecommerce.servico import LOJA, instalada
+
+        url = base + LOJA
+        if instalada(env) and all(item["url"] != url for item in saida):
+            saida.append({"rotulo": "Loja", "url": url, "filhos": []})
+    return saida
 
 
 def _url_do_item(base: str, url: str | None) -> str:
@@ -194,6 +201,22 @@ def _publico(request: Request, chave: str, caminho: str):
         if not site:
             return HTMLResponse("Este site não existe.", status_code=404)
         resolvido = resolver_publico(env, site, caminho)
+        # Uma página já publicada pelo cliente sempre conserva seu endereço.
+        from ..addons.mooduo_ecommerce.servico import LOJA, instalada
+
+        normalizado = "/" + caminho.strip("/")
+        if normalizado == LOJA + "/conta/google/retorno":
+            # O callback nunca renderiza conteúdo editável do site com parâmetros OAuth.
+            if not site.no_ar or not instalada(env):
+                return HTMLResponse("Esta página não está no ar.", status_code=404)
+            from .ecommerce_web import render_loja
+
+            return render_loja(request,chave,env,site,normalizado)
+        if (not resolvido and site.no_ar and (normalizado == LOJA or normalizado.startswith(LOJA + "/"))
+                and instalada(env)):
+            from .ecommerce_web import render_loja
+
+            return render_loja(request, chave, env, site, normalizado)
         if not resolvido:
             return HTMLResponse("Esta página não está no ar.", status_code=404)
         if resolvido["redireciona"]:
@@ -547,7 +570,7 @@ def get_midia(request: Request, mid: uuid.UUID):
     ctx = load_context(request)
     with env_of(ctx) as env:
         rec = env["site.midia"].browse([mid])
-        if not rec:
+        if not rec or rec.chave.startswith("ecommerce/"):
             return HTMLResponse("Imagem não encontrada.", status_code=404)
         try:
             corpo, mime = ler(rec)
@@ -617,7 +640,7 @@ def midia_publica(chave: str, mid: uuid.UUID):
         return HTMLResponse("Este site não existe.", status_code=404)
     with db.pooled_env(user_id=None, company_id=achou[0], company_ids=[achou[0]]) as env:
         rec = env["site.midia"].browse([mid])
-        if not rec or rec.site_id != achou[1]:
+        if not rec or rec.site_id != achou[1] or rec.chave.startswith("ecommerce/"):
             return HTMLResponse("Imagem não encontrada.", status_code=404)
         try:
             corpo, mime = ler(rec)
@@ -755,6 +778,20 @@ def robots(chave: str):
         else:
             corpo = f"User-agent: *\nAllow: /\n\nSitemap: {origem_publica(site)}/sitemap.xml\n"
     return Response(corpo, media_type="text/plain", headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.post("/s/{chave}/loja-online/acao")
+async def loja_post(request: Request, chave: str):
+    from .ecommerce_web import acao_publica
+
+    return await acao_publica(request, chave)
+
+
+@router.post("/s/{chave}/loja-online/produto/{pid:uuid}/avaliacao")
+async def loja_avaliacao(request: Request, chave: str, pid: uuid.UUID):
+    from .ecommerce_avaliacoes_web import enviar_publica
+
+    return await enviar_publica(request,chave,pid)
 
 
 @router.get("/s/{chave}", response_class=HTMLResponse)

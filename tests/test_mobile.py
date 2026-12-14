@@ -54,11 +54,16 @@ def test_script_do_celular_marca_o_cookie(web):
     assert "o_cel=" in h and "max-width: 700px" in h
 
 
-def test_empresa_e_sincronizacao_vao_para_o_menu_do_usuario(web):
-    h = web.get("/produtos").text
-    assert 'id="o-user-cel-slot"' in h and "Menu de " in h      # o botão do usuário abre menu, empresa e sincronização
-    js = web.get("/static/mooduo.js").text
-    assert "o-user-cel-slot" in js and "sync-pill" in js
+def test_empresa_e_notificacoes_permanecem_na_barra_no_celular(web):
+    web.cookies.set("o_cel", "1")
+    try:
+        h = web.get("/produtos").text
+        assert "Menu de " in h
+        assert h.index('o-topbar-notify') < h.index('id="sync-pill"') < h.index('o-dropdown o-company')
+        assert h.index('o-dropdown o-company') < h.index('o-topbar-user-name')
+        assert 'id="o-user-cel-slot"' not in h
+    finally:
+        web.cookies.set("o_cel", "0")
 
 
 def test_menu_de_um_app_nao_salta_para_o_modulo_dono_da_tela(web):

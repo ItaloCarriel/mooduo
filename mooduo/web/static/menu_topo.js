@@ -161,27 +161,5 @@
   if (gaveta) (gaveta.addEventListener ? gaveta.addEventListener.bind(gaveta, "change") : gaveta.addListener.bind(gaveta))(agendar);
   window.__moMenuTopo = { disconnect: function () { if (ro) ro.disconnect(); } };
 
-  // Celular (até 700 px): a pílula vai para o menu do usuário (mooduo.js); na barra fica um ponto com a cor do estado.
-  var pill = document.getElementById("sync-pill"), tray2 = navbar.querySelector(".o-systray");
-  if (pill && tray2 && !tray2.querySelector(".o-sync-ponto")) {
-    var ponto = document.createElement("a");
-    ponto.href = pill.getAttribute("href") || "/sincronizacao";
-    function copiarEstado() {
-      var k = (pill.className.match(/o-sync-(ok|syncing|local|error)/) || [, "ok"])[1];
-      var t = (pill.querySelector(".sync-text") || pill).textContent.trim();
-      ponto.className = "o-sync-ponto o-sync-ponto-" + k;
-      ponto.title = t + (pill.title ? " · " + pill.title : "");
-      ponto.setAttribute("aria-label", "Sincronização: " + t);
-    }
-    copiarEstado();
-    tray2.insertBefore(ponto, tray2.firstChild);
-    if (window.MutationObserver) {
-      var mo = new MutationObserver(copiarEstado);
-      mo.observe(pill, { attributes: true, attributeFilter: ["class", "title"], subtree: true, characterData: true, childList: true });
-      var antigo = window.__moMenuTopo.disconnect;
-      window.__moMenuTopo.disconnect = function () { antigo(); mo.disconnect(); };
-    }
-  }
-
   caber();
 })();

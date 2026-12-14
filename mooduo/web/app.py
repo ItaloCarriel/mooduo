@@ -591,7 +591,7 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
                 for a in apps if a["key"] == "chat"]
     # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
     # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
-    apps = [a for a in apps if a["key"] != "apps"]
+    apps = [a for a in apps if a["key"] not in {"apps", "whatsapp_meta"}]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -1496,6 +1496,16 @@ APPS: list[dict] = [
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "dentro_de": "catalogo",
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
+    {"key": "whatsapp_meta", "name": "WhatsApp", "href": "/whatsapp-meta",
+     "module": "mooduo_whatsapp", "prefixes": ("/whatsapp-meta",),
+     "menus": [("Visão geral", "/whatsapp-meta"), ("Configuração", "/configuracoes#sec-whatsapp")]},
+    {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
+     "prefixes": ("/integracoes/mcp",),
+     "menus": [("Operação", [("Conexões", "/integracoes/mcp"),
+                              ("Emitir token", "/integracoes/mcp/novo"),
+                              ("Testar conexão", "/integracoes/mcp/testar"),
+                              ("Requisições", "/integracoes/mcp/requisicoes")]),
+               ("Configuração", [("Servidor", "/integracoes/mcp/servidor")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
@@ -1503,7 +1513,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_mcp": "mcp", "mooduo_whatsapp": "whatsapp_meta"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -1535,6 +1545,8 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a["key"] == "whatsapp_meta" and not ready:
+            continue
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
                                                             ('Conta recebedora', '/infinitepay/contas')])]}
@@ -2378,6 +2390,8 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
+    "mooduo_mcp": ["mcp_web"],
+    "mooduo_whatsapp": ["whatsapp_meta_web"],
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

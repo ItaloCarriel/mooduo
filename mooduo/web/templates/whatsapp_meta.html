@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}WhatsApp{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('WhatsApp', '/whatsapp-meta'), ('Visão geral', None)]) }}
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <div class="o-form-sheet">
+    <div class="o-title"><h1>WhatsApp</h1></div>
+    <p>Integração oficial com a WhatsApp Cloud API da Meta.</p>
+    <div class="o-group">
+      <div class="o-field"><span class="o-label">Empresa ativa</span><div class="o-field-widget">{{ active_company }}</div></div>
+      <div class="o-field"><span class="o-label">Configuração</span><div class="o-field-widget">
+        <a class="o-btn o-btn-primary" href="/configuracoes#sec-whatsapp">Abrir configurações do WhatsApp</a>
+      </div></div>
+    </div>
+    <p>Instalar este app não conecta um número nem ativa o envio automático.</p>
+  </div>
+</div></div>
+{% endblock %}

@@ -4,7 +4,6 @@ import uuid
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
-from mooduo import db
 from mooduo.addons.mooduo_infinitepay import credenciais as K
 from mooduo.addons.mooduo_infinitepay import servico as S
 from mooduo.addons.mooduo_infinitepay.cliente import InfinitePayErro
@@ -25,9 +24,12 @@ def _chave_da_conta(env, rec):
 
 
 def _botoes_chave(rec) -> list[dict]:
-    if not rec or not rec.id or not K.situacao(rec.env, rec.company_id):
+    if not rec or not rec.id:
         return []
-    return [
+    botoes = [{'url': f'{BASE}/contas/{rec.id}/testar', 'label': 'Testar credenciais', 'method': 'post'}]
+    if not K.situacao(rec.env, rec.company_id):
+        return botoes
+    return botoes + [
         {'url': f'{BASE}/contas/{rec.id}/chave', 'label': 'Alterar chave', 'method': 'get'},
         {'url': f'{BASE}/contas/{rec.id}/chave/remover', 'label': 'Remover chave', 'method': 'post',
          'confirm': 'A chave da API desta empresa será apagada. Enquanto não houver outra, nenhum link é gerado.',
@@ -82,6 +84,20 @@ def gerar(request: Request, linha_id: uuid.UUID):
     except InfinitePayErro as exc:
         toast(request, 'error', str(exc))
     return RedirectResponse(BASE, status_code=303)
+
+
+@router.post(BASE + '/contas/{rid}/testar')
+def testar_credenciais(request: Request, rid: uuid.UUID):
+    from .app import env_of, toast
+    ctx = _ctx(request)
+    try:
+        with env_of(ctx) as env:
+            _conta_da_empresa(env, rid)
+            mensagem = S.testar_credenciais(env)
+        toast(request, 'success', mensagem)
+    except InfinitePayErro as exc:
+        toast(request, 'error', str(exc))
+    return RedirectResponse(f'{BASE}/contas/{rid}', status_code=303)
 
 
 @router.get(BASE + '/contas')
@@ -186,22 +202,54 @@ async def aviso(request: Request, company_id: uuid.UUID):
     try:
         import json
         body = json.loads(raw)
-        with db.pooled_env(user_id=None, company_id=company_id, company_ids=[company_id]) as env:
-            S.registrar_aviso(env, body)
+        if not isinstance(body, dict):
+            raise InfinitePayErro('Aviso inválido.')
+        # Sem assinatura no webhook: nunca confiar no payload. Registra e
+        # confirma na hora via payment_check; só baixa com paid=true e
+        # valor conferindo (ver servico.processar_evento).
+        resultado = S.verificar_agora(
+            company_id, body.get('order_nsu'), body.get('transaction_nsu'),
+            body.get('invoice_slug') or body.get('slug'))
     except (ValueError, InfinitePayErro):
         raise HTTPException(400, 'Aviso inválido') from None
-    return JSONResponse({'accepted': True})
+    if resultado == 'pendente':
+        # Ainda não confirmado (ou API fora do ar): 400 para a InfinitePay
+        # reenviar; o evento também fica na fila para reconsulta automática.
+        raise HTTPException(400, 'Pagamento ainda não confirmado; reenvie o aviso')
+    return JSONResponse({'accepted': True, 'resultado': resultado})
 
 
 @router.get(BASE + '/retorno/{company_id}', response_class=HTMLResponse)
-def retorno(company_id: uuid.UUID, order_nsu: str = '', transaction_nsu: str = '', slug: str = ''):
-    # Retorno apenas enfileira conferência; nunca confirma um pagamento por parâmetros do navegador.
+def retorno(company_id: uuid.UUID, order_nsu: str = '', transaction_nsu: str = '',
+            slug: str = '', invoice_slug: str = ''):
+    # Fallback: os parâmetros da URL só disparam a conferência server-side
+    # (payment_check). Nunca são prova de pagamento por si só.
+    slug = slug or invoice_slug
+    resultado = 'sem_dados'
     if order_nsu and transaction_nsu and slug:
         try:
-            with db.pooled_env(user_id=None, company_id=company_id, company_ids=[company_id]) as env:
-                S.registrar_aviso(env, {'order_nsu': order_nsu, 'transaction_nsu': transaction_nsu, 'slug': slug})
+            resultado = S.verificar_agora(company_id, order_nsu, transaction_nsu, slug)
         except InfinitePayErro:
-            pass
+            resultado = 'desconhecido'
+    from html import escape
+    from urllib.parse import urlencode
+    if resultado == 'concluido':
+        titulo, texto = 'Pagamento confirmado', 'Recebemos a confirmação da InfinitePay e o título foi baixado. Obrigado!'
+        acao = ''
+    elif resultado == 'divergencia':
+        titulo = 'Pagamento em conferência'
+        texto = 'A InfinitePay respondeu, mas o valor não confere com o título. Nossa equipe vai conferir; guarde o comprovante.'
+        acao = ''
+    else:
+        titulo = 'Aguardando confirmação'
+        texto = ('Ainda não recebemos a confirmação da InfinitePay. Se você já pagou, '
+                 'aguarde alguns instantes e verifique de novo — não pague outra vez.')
+        if order_nsu and transaction_nsu and slug:
+            qs = urlencode({'order_nsu': order_nsu, 'transaction_nsu': transaction_nsu, 'slug': slug})
+            acao = f'<p><a href="{BASE}/retorno/{company_id}?{escape(qs, quote=True)}">Verificar de novo</a></p>'
+        else:
+            acao = ''
     return HTMLResponse('<!doctype html><html lang="pt-BR"><meta charset="utf-8">'
-                        '<title>Pagamento em verificação</title><h1>Pagamento em verificação</h1>'
-                        '<p>A confirmação será enviada ao financeiro após a conferência com a InfinitePay.</p></html>')
+                        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+                        f'<title>{titulo}</title><main style="font-family:system-ui;max-width:32rem;'
+                        f'margin:3rem auto;padding:0 1rem"><h1>{titulo}</h1><p>{texto}</p>{acao}</main></html>')

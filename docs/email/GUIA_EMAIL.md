@@ -22,7 +22,7 @@ enviar_email(env, "a@b.com, c@d.com", assunto="Seu pedido saiu", html="<p>Olá!<
 |---|---|
 | `para`, `cc`, `bcc` | texto (`"a@b.com, Fulano <c@d.com>"`) ou lista. CCO só vai no envelope. |
 | `modelo` | código do modelo: `teste`, `agenda_confirmacao`, `agenda_lembrete`, `cobranca`, `boleto`, `nfe`, `recibo`, `orcamento`, `aviso`, `marketing` (ou um criado pela empresa) |
-| `contexto` | variáveis do modelo (`{{ cliente }}`…). Sempre há `empresa.nome`, `empresa.email`, `empresa.telefone`, `hoje`. Os valores são escapados no HTML. |
+| `contexto` | variáveis do modelo (`{{ cliente }}`…). Sempre há `empresa.nome`, `empresa.email`, `empresa.telefone`, `hoje` e `assinatura` (a assinatura do usuário que envia, da aba Assinatura no cadastro do usuário; HTML no corpo, texto puro na versão texto). Os demais valores são escapados no HTML. |
 | `anexos` | `[(nome, bytes, mimetype)]` ou `[{"nome", "conteudo", "mimetype"}]`; até 20 MB somados |
 | `assunto`, `html`, `texto` | sem modelo, o conteúdo; com modelo, `assunto` substitui o do modelo |
 | `responder_para` | para onde vai a resposta do cliente |

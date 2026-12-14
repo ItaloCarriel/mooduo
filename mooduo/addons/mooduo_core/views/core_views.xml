@@ -32,19 +32,6 @@
               </group>
             </group>
           </page>
-          <page name="nuvem" string="Sincronização" invisible="not id">
-            <group name="sync">
-              <group name="sync_left">
-                <field name="sync_status" widget="cloud_state" string="Situação"/>
-                <field name="version" string="Versão" groups="base.group_no_one"/>
-                <field name="local_updated_at" string="Última alteração"/>
-              </group>
-              <group name="sync_right">
-                <field name="cloud_synced_at" string="Enviado à nuvem"/>
-                <field name="hlc" string="Relógio (HLC)" class="mono small" groups="base.group_no_one"/>
-              </group>
-            </group>
-          </page>
         </notebook>
       </sheet>
     </form>
@@ -56,7 +43,6 @@
       <field name="nome" string="Produto" widget="link"/>
       <field name="preco_base" string="Preço" widget="price_uom"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
-      <field name="sync_status" string="Nuvem" widget="cloud_state"/>
     </list>
   </view>
 
@@ -69,7 +55,6 @@
           <field name="preco_base" widget="price_uom" class="o-k-price num"/>
           <footer>
             <field name="company_id" widget="company_tag"/>
-            <field name="sync_status" widget="cloud_dot"/>
           </footer>
         </t>
       </templates>
@@ -84,10 +69,9 @@
       <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
       <separator/>
       <filter name="pendentes" string="Aguardando envio" domain='[["sync_status", "!=", "synced"]]'/>
-      <filter name="na_nuvem" string="Na nuvem" domain='[["sync_status", "=", "synced"]]'/>
+      <filter name="na_nuvem" string="Sincronizados" domain='[["sync_status", "=", "synced"]]'/>
       <group>
         <filter name="empresa" string="Empresa" group_by="empresa"/>
-        <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
       </group>
     </search>
   </view>
@@ -115,19 +99,6 @@
           <page name="vendas" string="Vendas">
             <div class="o-help"><p>As compras deste cliente vão aparecer aqui quando o PDV estiver ativo.</p></div>
           </page>
-          <page name="nuvem" string="Sincronização" invisible="not id">
-            <group name="sync">
-              <group name="sync_left">
-                <field name="sync_status" widget="cloud_state" string="Situação"/>
-                <field name="version" string="Versão" groups="base.group_no_one"/>
-                <field name="local_updated_at" string="Última alteração"/>
-              </group>
-              <group name="sync_right">
-                <field name="cloud_synced_at" string="Enviado à nuvem"/>
-                <field name="hlc" string="Relógio (HLC)" class="mono small" groups="base.group_no_one"/>
-              </group>
-            </group>
-          </page>
         </notebook>
       </sheet>
     </form>
@@ -140,7 +111,6 @@
       <field name="telefone"/>
       <field name="email" string="E-mail"/>
       <field name="company_id" string="Empresa" widget="company_label"/>
-      <field name="sync_status" string="Nuvem" widget="cloud_state"/>
     </list>
   </view>
 
@@ -155,7 +125,6 @@
           <field name="email" widget="email" class="o-k-line"/>
           <footer>
             <field name="company_id" widget="company_tag"/>
-            <field name="sync_status" widget="cloud_dot"/>
           </footer>
         </t>
       </templates>
@@ -171,10 +140,9 @@
       <filter name="compartilhados" string="Compartilhados" domain='[["company_id", "vazio", null]]'/>
       <separator/>
       <filter name="pendentes" string="Aguardando envio" domain='[["sync_status", "!=", "synced"]]'/>
-      <filter name="na_nuvem" string="Na nuvem" domain='[["sync_status", "=", "synced"]]'/>
+      <filter name="na_nuvem" string="Sincronizados" domain='[["sync_status", "=", "synced"]]'/>
       <group>
         <filter name="empresa" string="Empresa" group_by="empresa"/>
-        <filter name="nuvem" string="Situação na nuvem" group_by="nuvem"/>
       </group>
       <separator/>
       <filter name="meus" string="Minha carteira" domain='[["vendedor_id","=","$meu_parceiro"]]'/>

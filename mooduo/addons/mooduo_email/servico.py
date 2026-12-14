@@ -73,6 +73,17 @@ def _usuario(env):
     return None
 
 
+def _assinatura(env) -> str:
+    """Assinatura (HTML) do usuário que está enviando, como a do Odoo; vazia se ele não definiu."""
+    try:
+        if env.user_id:
+            linha = env.conn.execute("SELECT assinatura FROM core_user WHERE id = %s", (env.user_id,)).fetchone()
+            return (linha[0] or "").strip() if linha else ""
+    except Exception:  # noqa: BLE001
+        return ""
+    return ""
+
+
 # ------------------------------------------------------------------ servidor
 def servidor_ativo(env):
     r = env["email.servidor"].search(Filter.eq("ativo", True), limit=1)
@@ -151,14 +162,21 @@ def _modelo(env, codigo: str) -> dict:
 
 def renderizar(env, codigo: str | None, contexto: dict | None, *, assunto: str | None = None, html: str | None = None,
                texto: str | None = None) -> dict:
-    """Assunto, HTML (já com a moldura) e texto do modelo ``codigo`` com as variáveis de ``contexto``."""
+    """Assunto, HTML (já com a moldura) e texto do modelo ``codigo`` com as variáveis de ``contexto``.
+
+    Todo modelo pode usar ``{{ assinatura }}``: a assinatura do usuário que envia (aba Assinatura
+    no cadastro do usuário), em HTML no corpo e em texto puro na versão texto.
+    """
     dados = {"empresa": _empresa(env), "hoje": f"{dt.date.today():%d/%m/%Y}", **(contexto or {})}
+    if "assinatura" not in dados:
+        dados["assinatura"] = Markup(_assinatura(env))
     base = _modelo(env, codigo) if codigo else {"assunto": assunto or "", "html": html or "", "texto": texto or "",
                                                  "categoria": "aviso", "marketing": False}
     fonte_assunto = assunto if (assunto and codigo) else base["assunto"]
     out_assunto = _render(_jinja_txt, fonte_assunto, dados).strip()
     corpo = _render(_jinja_html, base["html"], dados) if base["html"] else ""
-    out_texto = _render(_jinja_txt, base["texto"], dados).strip() if base["texto"] else ""
+    dados_txt = {**dados, "assinatura": T.html_para_texto(str(dados["assinatura"]))}
+    out_texto = _render(_jinja_txt, base["texto"], dados_txt).strip() if base["texto"] else ""
     return {"assunto": out_assunto, "conteudo_html": corpo, "texto": out_texto, "categoria": base["categoria"],
             "marketing": base["marketing"], "dados": dados}
 

@@ -26,20 +26,29 @@ def url_https(valor):
     return valor.rstrip("/")
 
 
-class Cliente:
-    """chave_api: valor já resolvido pela empresa (credenciais.chave_da_empresa). Sem ele, usa a variável do servidor."""
+BASE_PRODUCAO = "https://api.checkout.infinitepay.io"
 
-    def __init__(self, segredo_ref=None, client=None, *, chave_api=None):
+
+class Cliente:
+    """chave_api: valor já resolvido pela empresa (credenciais.chave_da_empresa). Sem ele, usa a variável do servidor.
+
+    base_url: produção por padrão; sandbox usa a URL base que o administrador
+    colar nas configurações da conta (a InfinitePay não publica uma sandbox
+    única — não inventamos endereço).
+    """
+
+    def __init__(self, segredo_ref=None, client=None, *, chave_api=None, base_url=None):
         self.ref = segredo_ref
         self.chave_api = chave_api
         self.client = client
+        self.base_url = url_https(base_url) if base_url else BASE_PRODUCAO
 
     def _post(self, path, body):
         # A chave é resolvida antes da rede: erro de configuração não vira "falha de comunicação".
         valor = self.chave_api or chave(self.ref)
         try:
             with httpx.Client(timeout=15, follow_redirects=False) if self.client is None else _emprestado(self.client) as c:
-                r = c.post("https://api.checkout.infinitepay.io" + path, json=body,
+                r = c.post(self.base_url + path, json=body,
                            headers={"X-Api-Key": valor})
                 r.raise_for_status()
                 data = r.json()
@@ -54,7 +63,8 @@ class Cliente:
         data = self._post("/links", body)
         url = data.get("url")
         p = urlsplit(url or "")
-        if p.scheme != "https" or p.hostname != "buy.infinitepay.io" or p.username or p.password:
+        if p.scheme != "https" or not p.hostname or p.username or p.password or (
+                self.base_url == BASE_PRODUCAO and p.hostname != "buy.infinitepay.io"):
             raise InfinitePayErro("A InfinitePay não retornou um link de checkout válido.")
         return url
 

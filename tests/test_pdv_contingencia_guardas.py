@@ -18,7 +18,7 @@ from mooduo.orm import Filter
 
 from .test_fiscal_faturamento import assinador, preparar  # noqa: F401
 from .test_lancamentos_auto import NFE, _regime
-from .test_pdv_contingencia_fila import (AGORA, EM, _em_contingencia, _habilitar, _item, _normal,  # noqa: F401
+from .test_pdv_contingencia_fila import (AGORA, EM, _em_contingencia, _numero, _habilitar, _item, _normal,  # noqa: F401
                                          _venda_online_interrompida, _voltar_a_rede, sefaz_sim)
 from .test_pdv_fluxo import _liberar, _loja
 
@@ -146,3 +146,30 @@ def test_ca4_normal_cancelada_por_substituicao_nao_estorna_nem_duplica_o_imposto
         [mov2] = [m for m in _impostos(env) if m.ref == L.referencia("impostos_venda", avulsa.chave)]
         avulsa.write({"situacao": "cancelada"})
         assert env["fin.movimento"].browse([mov2.id]).estornado
+
+
+# ------------------------------------------------------------------ Ato Conjunto RFB/CGIBS 12, art. 22
+@pytest.mark.parametrize("horas_uf,cancela", [(None, True), (2, False)])
+def test_ato_conjunto_12_art_22_cancela_a_normal_com_a_chave_da_contingencia_no_prazo_da_uf(
+        make_env, monkeypatch, sefaz_sim, horas_uf, cancela):
+    """A normal sem resposta é cancelada (110112) com a chave da contingência (chNFeRef) dentro do prazo da UF
+    (padrão 168 h). Com a UF em 2 h, a mesma normal autorizada 2h30 antes vai para a conciliação, sem evento."""
+    with make_env("A") as env:
+        _habilitar(env)
+        _ped, prod = preparar(env)
+        caixa, _s, _p = _loja(env)
+        if horas_uf:
+            monkeypatch.setitem(FILA.PRAZO_SUBSTITUICAO_HORAS_POR_UF, (env.company.uf or "").upper(), horas_uf)
+        assert FILA.prazo_substituicao(env).total_seconds() == (horas_uf or 168) * 3600
+        venda, r = _venda_online_interrompida(env, prod, caixa, sefaz_sim, queda="depois", consulta_responde=False)
+        normal = _normal(env, venda)[0]
+        assert _numero(r.chave) == _numero(normal.chave) + 1              # B3: a contingência tem número novo
+        _voltar_a_rede(env, sefaz_sim)
+        FILA.processar(env, em=EM, agora=AGORA)                           # normal autorizada às 10:00, agora 12:30
+        item = _item(env, r.chave)
+        if cancela:
+            assert sefaz_sim.eventos == [("110112", normal.chave, r.chave)]
+            assert item.normal_conferencia == "so_contingencia"
+        else:
+            assert sefaz_sim.eventos == [] and item.normal_conferencia == "conciliacao"
+            assert "2 h" in (item.ultimo_erro or "")

@@ -399,6 +399,16 @@ def _situacao_na_sefaz(xml, soap, repo, *, uf, ambiente, em) -> str:
 
 
 PRAZO_SUBSTITUICAO = dt.timedelta(hours=168)        # AS 19/16 cl. 15ª-A; AM Dec. 34.459 art. 10 §1º
+# Ato Conjunto RFB/CGIBS 12, art. 22: a normal sem resposta coberta por contingência da mesma operação pode ser
+# cancelada em até 168 h, com a chave da contingência no pedido (110112, chNFeRef). Parâmetro por UF, 168 por padrão.
+PRAZO_SUBSTITUICAO_HORAS_POR_UF: dict[str, int] = {}
+
+
+def prazo_substituicao(env) -> dt.timedelta:
+    """Prazo do cancelamento por substituição (110112) da normal, pela UF da empresa (padrão 168 h)."""
+    uf = (getattr(env.company, "uf", "") or "").upper()
+    horas = PRAZO_SUBSTITUICAO_HORAS_POR_UF.get(uf)
+    return dt.timedelta(hours=int(horas)) if horas else PRAZO_SUBSTITUICAO
 _MOTIVO_SUBSTITUICAO = "Cancelamento por substituicao: NFC-e emitida em contingencia offline com novo numero"
 _MOTIVO_INUTILIZACAO = "Numero da NFC-e normal sem retorno, substituida por NFC-e emitida em contingencia offline"
 
@@ -431,8 +441,10 @@ def _substituir_normal(env, item, normal, cont, soap, repo, *, uf, em, agora, as
     if assinador is None or (int(normal.ambiente or 2) == 1 and not permitir_producao):
         return None
     recebida = _com_fuso(dh_recbto_do_protocolo(normal), agora) or _com_fuso(normal.criado_em, agora)
-    if recebida is not None and agora - recebida > PRAZO_SUBSTITUICAO:
-        return "conciliacao", ("A NFC-e normal desta venda foi autorizada há mais de 168 h e a de contingência também: "
+    prazo = prazo_substituicao(env)
+    if recebida is not None and agora - recebida > prazo:
+        horas = int(prazo.total_seconds() // 3600)
+        return "conciliacao", (f"A NFC-e normal desta venda foi autorizada há mais de {horas} h e a de contingência também: "
                                "conciliação do gerente (cancelamento extemporâneo, conforme a UF).")[:255]
     cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
     try:

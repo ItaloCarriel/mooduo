@@ -1,7 +1,7 @@
 /* Agenda de serviços: quadro do dia/semana. Só transform/posicionamento absoluto, cores pelos tokens do sistema. */
 .ag-filtros { display: flex; gap: 8px; align-items: center; }
 .ag-filtros input, .ag-filtros select { height: 32px; }
-.ag-filtros input[type=date] { padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: 6px;
+.ag-filtros input[type=date] { padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: var(--radius-m);
   background: var(--mooduo-surface); color: inherit; font: inherit; }
 .ag-nav { display: flex; gap: 6px; align-items: center; }
 .ag-modo { display: inline-flex; gap: 4px; margin-left: 8px; }
@@ -24,7 +24,7 @@
 .ag-slot { position: absolute; left: 0; right: 0; display: block; }
 .ag-slot:hover { background: color-mix(in srgb, var(--mooduo-primary) 10%, transparent); }
 .ag-evento { position: absolute; z-index: 2; box-sizing: border-box; overflow: hidden; padding: 3px 6px; font-size: 12px; line-height: 1.25;
-  border-radius: 8px; border-left: 4px solid var(--mooduo-primary); color: var(--mooduo-text); text-decoration: none;
+  border-radius: var(--radius-l); border-left: 4px solid var(--mooduo-primary); color: var(--mooduo-text); text-decoration: none;
   background: color-mix(in srgb, var(--mooduo-primary) 16%, var(--mooduo-surface)); }
 .ag-evento b { display: block; font-weight: 600; }
 .ag-evento small { display: block; color: var(--mooduo-text-muted); }

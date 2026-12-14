@@ -6,7 +6,7 @@
 .pt-acoes form { margin: 0; }
 .pt-link code, .pt-prova code { word-break: break-all; }
 .pt-texto { margin-top: 18px; }
-.pt-texto .corpo { white-space: pre-wrap; margin-top: 8px; padding: 12px; border: 1px solid var(--linha, #d9dee5); border-radius: 6px; max-height: 50vh; overflow: auto; }
+.pt-texto .corpo { white-space: pre-wrap; margin-top: 8px; padding: 12px; border: 1px solid var(--linha, #d9dee5); border-radius: var(--radius-l, 8px); max-height: 50vh; overflow: auto; }
 .pt-termos { border: 0; padding: 0; margin: 12px 0 18px; }
 .pt-termos legend { font-weight: 600; margin-bottom: 6px; }
 .pt-termo { display: flex; gap: 8px; align-items: center; padding: 6px 0; }

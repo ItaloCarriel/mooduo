@@ -13,7 +13,7 @@
 .msg-nova h3 { margin: 0 0 4px; }
 
 .rel-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.rel-filtros input[type=date] { height: 32px; padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: 6px;
+.rel-filtros input[type=date] { height: 32px; padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: var(--radius-m);
   background: var(--mooduo-surface); color: inherit; font: inherit; }
 .rel-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start;
   align-content: start; padding: 16px var(--o-gutter, 24px) 32px; box-sizing: border-box; }

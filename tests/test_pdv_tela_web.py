@@ -300,8 +300,8 @@ def test_botoes_e_atalhos_de_fechar_do_pdv_existem_e_item_atualiza_itens(web_adm
         'id="dlg-sangria"',
         'id="dlg-suprimento"',
         'id="dlg-desconto-venda"',
-        "data-fechar>Voltar",
-        "data-fechar>Cancelar",
+        "data-dialog-close>Cancelar",
+        "data-dialog-close>Cancelar",
         "function sairDaTela()",
         "if (document.fullscreenElement) return",
         "k === 'F10'",
@@ -313,7 +313,7 @@ def test_botoes_e_atalhos_de_fechar_do_pdv_existem_e_item_atualiza_itens(web_adm
     web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"})
     com_item = web_admin.get(f"/pdv/caixa/{caixa}").text
     assert 'data-itens="1"' in com_item
-    assert 'class="pc-remover"' in com_item
+    assert 'class="o-btn-icon pc-remover"' in com_item
     assert "/tirar" in com_item
 
     fechamento = web_admin.get(f"/pdv/caixa/{caixa}/fechamento")

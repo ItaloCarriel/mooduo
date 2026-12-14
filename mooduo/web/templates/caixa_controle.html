@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Controle de caixa{% if rel %} · {{ rel.caixa }}{% endif %}{% endblock %}
-{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}<link rel="stylesheet" href="/static/pdv_telas.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% set tipo_badge = {'pdv': 'o-badge-ok', 'balcao': 'o-badge-ok', 'recebimento': 'o-badge-wait', 'comandas': 'o-badge-wait', 'outros': ''} %}
 <div class="o-control-panel">
@@ -46,13 +46,13 @@
         <td><span class="o-badge {{ tipo_badge.get(c.tipo, '') }}">{{ c.tipo_rotulo }}</span></td>
         <td>{% if c.aberta %}Aberto por {{ c.aberta_por or '—' }} em {{ c.aberta_em|dt }}{% else %}<span class="o-muted">Fechado</span>{% endif %}</td>
         <td class="num">{% if c.aberta %}{{ c.gaveta|brl }}{% else %}—{% endif %}</td>
-        <td style="white-space:nowrap">
+        <td class="pt-nowrap">
           {% if c.aberta %}
             <a class="o-btn o-btn-primary" href="/pdv/controle/sessao/{{ c.sessao_id }}">Operar</a>
             {% if c.computador and gerente %}<a class="o-btn o-btn-link" href="/pdv/controle/sessao/{{ c.sessao_id }}/fechar?remoto=1" title="O computador deste caixa quebrou ou sumiu? Feche daqui.">Fechar de outro computador</a>{% endif %}
           {% else %}
-            <form method="post" action="/pdv/controle/{{ c.id }}/abrir" style="display:flex;gap:6px;margin:0">
-              <input name="fundo" value="0,00" inputmode="decimal" class="num" style="width:7em" aria-label="Fundo de troco de {{ c.nome }}">
+            <form class="pt-form-linha" method="post" action="/pdv/controle/{{ c.id }}/abrir">
+              <input name="fundo" value="0,00" inputmode="decimal" class="num cx-valor" aria-label="Fundo de troco de {{ c.nome }}">
               <button class="o-btn o-btn-secondary" type="submit">Abrir caixa</button>
             </form>
           {% endif %}
@@ -102,13 +102,13 @@
       {% if not da_os.fatura_id and da_os.estado == 'aberta' %}O recebimento da OS ainda não foi lançado.{% elif not titulos %}A OS não tem parcela em aberto.{% endif %}
       <a href="/servicos/{{ da_os.id }}">Voltar à OS</a> · <a href="/pdv/controle/sessao/{{ rel.sessao_id }}">Ver todos os títulos</a></div></div>
     {% if not da_os.fatura_id and da_os.estado == 'aberta' %}
-    <form method="post" action="/pdv/controle/os/{{ da_os.id }}/lancar" style="margin:0 0 8px">
+    <form class="pt-mb8" method="post" action="/pdv/controle/os/{{ da_os.id }}/lancar">
       <button class="o-btn o-btn-primary" type="submit" onclick="return window.confirm('Lançar o recebimento da OS? Gera a fatura de cliente, como o botão Receber da OS.')">Lançar o recebimento da OS e receber aqui</button>
     </form>
     {% endif %}
     {% else %}
-    <form method="get" action="/pdv/controle/sessao/{{ rel.sessao_id }}" style="display:flex;gap:6px;margin:0 0 8px">
-      <input name="q" value="{{ q }}" placeholder="Cliente, CPF/CNPJ ou número da fatura" aria-label="Buscar título" style="flex:1">
+    <form class="pt-busca" method="get" action="/pdv/controle/sessao/{{ rel.sessao_id }}">
+      <input class="pt-flex1" name="q" value="{{ q }}" placeholder="Cliente, CPF/CNPJ ou número da fatura" aria-label="Buscar título">
       <button class="o-btn o-btn-secondary" type="submit">Buscar</button>
     </form>
     {% endif %}
@@ -123,17 +123,17 @@
           <td class="num">{{ t.saldo|brl }}</td>
           <td class="num">{% if t.juros or t.multa %}juros {{ t.juros|brl }} · multa {{ t.multa|brl }}<br><b>Total {{ t.total|brl }}</b>{% else %}—{% endif %}</td>
           <td>
-            <form method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/receber" style="display:flex;gap:6px;margin:0;flex-wrap:wrap">
+            <form class="pt-form-quebra" method="post" action="/pdv/controle/sessao/{{ rel.sessao_id }}/receber">
               <input type="hidden" name="parcela_id" value="{{ t.parcela_id }}">
               <input type="hidden" name="chave" value="{{ chave }}-{{ loop.index }}">
               {% if da_os %}<input type="hidden" name="os" value="{{ da_os.id }}">{% endif %}
               <select name="forma_id" aria-label="Forma de pagamento" required>
                 {% for f in formas %}<option value="{{ f.id }}"{% if f.tipo == 'dinheiro' %} selected{% endif %}>{{ f.nome }}</option>{% endfor %}
               </select>
-              <input name="valor" value="{{ '%.2f' % t.saldo|float }}" inputmode="decimal" class="num" style="width:7em" aria-label="Valor do título">
+              <input name="valor" value="{{ '%.2f' % t.saldo|float }}" inputmode="decimal" class="num cx-valor" aria-label="Valor do título">
               {% if t.juros or t.multa %}
-                <label class="o-muted">Juros <input name="juros" value="{{ '%.2f' % t.juros|float }}" inputmode="decimal" class="num" style="width:6em" aria-label="Juros cobrados"{% if not pode_dispensar %} readonly title="Desconto ou isenção só com permissão de administrador do PDV ou do Financeiro"{% endif %}></label>
-                <label class="o-muted">Multa <input name="multa" value="{{ '%.2f' % t.multa|float }}" inputmode="decimal" class="num" style="width:6em" aria-label="Multa cobrada"{% if not pode_dispensar %} readonly title="Desconto ou isenção só com permissão de administrador do PDV ou do Financeiro"{% endif %}></label>
+                <label class="o-muted">Juros <input name="juros" value="{{ '%.2f' % t.juros|float }}" inputmode="decimal" class="num cx-valor-curto" aria-label="Juros cobrados"{% if not pode_dispensar %} readonly title="Desconto ou isenção só com permissão de administrador do PDV ou do Financeiro"{% endif %}></label>
+                <label class="o-muted">Multa <input name="multa" value="{{ '%.2f' % t.multa|float }}" inputmode="decimal" class="num cx-valor-curto" aria-label="Multa cobrada"{% if not pode_dispensar %} readonly title="Desconto ou isenção só com permissão de administrador do PDV ou do Financeiro"{% endif %}></label>
               {% endif %}
               <button class="o-btn o-btn-primary" type="submit">Receber</button>
             </form>

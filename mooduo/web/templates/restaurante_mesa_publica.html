@@ -112,9 +112,9 @@
                 <input id="o-{{ it.id }}" name="observacao" maxlength="120" placeholder="Sem cebola, bem quente…">
                 <p class="o-field-error cl-erro" role="alert" hidden></p>
                 <div class="cl-botoes"><button class="o-btn o-btn-primary o-btn-lg" type="submit">Adicionar ao carrinho</button>
-                  <button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
+                  <button class="o-btn o-btn-secondary o-btn-lg" type="button" data-dialog-close>Fechar</button></div>
                 {% else %}
-                <div class="cl-botoes"><button class="o-btn o-btn-secondary o-btn-lg" type="button" data-fechar>Voltar</button></div>
+                <div class="cl-botoes"><button class="o-btn o-btn-secondary o-btn-lg" type="button" data-dialog-close>Fechar</button></div>
                 {% endif %}
               </form>
             </dialog>

@@ -1414,7 +1414,9 @@ def test_conferencia_impressa_pagina_formatos_botoes_e_atalho():
         assert 'class="a4"' in c.get(f"/restaurante/{cmd_id}/conferencia?formato=a4").text
         assert 'class="termica"' in c.get(f"/restaurante/{cmd_id}/conferencia?formato=qualquer").text    # formato inválido volta ao padrão
         assert 'data-auto="1"' in c.get(f"/restaurante/{cmd_id}/conferencia?auto=1").text
-        assert "@media print" in pag.text and "@page" in pag.text and "80mm" in pag.text
+        assert "/static/restaurante_conferencia.css" in pag.text                                     # estilo de impressão em folha própria
+        css = c.get("/static/restaurante_conferencia.css").text
+        assert "@media print" in css and "@page" in css and "80mm" in css
         assert "Imprimir conferência" in c.get(f"/restaurante/{cmd_id}").text                           # botão na comanda
         assert "/conferencia" in c.get(f"/restaurante/{cmd_id}/conta").text and "/conferencia" in c.get(f"/restaurante/{cmd_id}/lancar").text
         assert "Imprimir a conferência" in c.get("/static/restaurante_conta.js").text                   # atalho I

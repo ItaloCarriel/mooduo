@@ -127,6 +127,9 @@
   font: inherit; font-size: var(--fs-body); background: var(--pc-superficie); color: var(--pc-texto); }
 .pc-acoes-linha { white-space: nowrap; }
 .pc-desconto, .pc-remover { width: 28px; height: 28px; border-radius: var(--radius-s); border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+.o-btn-icon.pc-remover { width: 44px; height: 44px; border-radius: var(--radius-m); }
+.pc-remover svg { width: 18px; height: 18px; }
+.pc-fechar svg { width: 18px; height: 18px; }
 .pc-desconto { background: var(--mooduo-secondary-soft); color: var(--pc-secundaria); }
 .pc-remover { background: var(--mooduo-danger-soft); color: var(--pc-perigo); }
 .pc-inline { display: inline; margin: 0; }

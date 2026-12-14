@@ -9,6 +9,10 @@
   'trend': '<path d="m3 17 6-6 4 4 8-8"/><path d="M14 7h7v7"/>',
   'tag': '<path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   'wallet': '<rect x="2" y="6" width="20" height="14" rx="2"/><path d="M16 13h2"/><path d="M2 10h20"/>',
+  'banknote': '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01"/><path d="M18 12h.01"/>',
+  'credit-card': '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+  'file-text': '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+  'message-circle': '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
   'shield': '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   'trash': '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/>',
   'search': '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
@@ -60,17 +64,19 @@
   'oficina': 'oficina_autopecas'
 } %}
 
-{# Seções sem desenho no pacote: bloco do Sistema (#3F4A5A) com o pictograma de linha do ICONS, no mesmo tamanho (36 px em 68). #}
-{% set APP_LINHA = {'email': 'mail'} %}
+{# Seções sem desenho no pacote: bloco colorido da categoria com o pictograma de linha do ICONS em branco,
+   no mesmo tamanho (36 px em 68). Cores: Sistema #3F4A5A, Operação #D6336C, Vendas #0E8F62. #}
+{% set APP_LINHA = {'email': ('mail', '#3F4A5A'), 'entregas': ('box', '#D6336C'), 'chat': ('users', '#3F4A5A'),
+                    'whatsapp': ('message-circle', '#0E8F62')} %}
 
 {% macro app_icon(key, size=64, cls='') -%}
-<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 68 68" aria-hidden="true" focusable="false">{%- if key in APP_LINHA and key not in APP_SVG -%}<rect width="68" height="68" rx="16" fill="#3F4A5A"/><g transform="translate(16 16) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[APP_LINHA[key]]|safe }}</g>{%- else -%}{% include 'icones/apps/' ~ APP_SVG.get(key, 'apps') ~ '.svg' %}{%- endif -%}</svg>
+<svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 68 68" aria-hidden="true" focusable="false">{%- if key in APP_LINHA and key not in APP_SVG -%}<rect width="68" height="68" rx="10" fill="{{ APP_LINHA[key][1] }}"/><g transform="translate(16 16) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS[APP_LINHA[key][0]]|safe }}</g>{%- else -%}{% include 'icones/apps/' ~ APP_SVG.get(key, 'apps') ~ '.svg' %}{%- endif -%}</svg>
 {%- endmacro %}
 
 {# Ícone de app criado no Studio: cor escolhida + pictograma de linha branco #}
 {% macro custom_icon(icon, color, size=64, cls='') -%}
 <svg class="o-app-icon {{ cls }}" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
-  <rect width="64" height="64" rx="16" fill="{{ color or '#0B6B57' }}"/>
+  <rect width="64" height="64" rx="10" fill="{{ color or '#0B6B57' }}"/>
   <g transform="translate(14 14) scale(1.5)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">{{ ICONS.get(icon, ICONS['layers'])|safe }}</g>
 </svg>
 {%- endmacro %}
@@ -216,17 +222,18 @@
 {%- endmacro %}
 
 {% macro view_switcher(current, views=('list', 'kanban')) -%}
+{% set rotulos = {'list': 'Lista', 'kanban': 'Kanban', 'painel': 'Painel'} %}
 <div class="o-switch-view" role="group" aria-label="Visão">
   {% for v in views %}
-  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ 'Lista' if v == 'list' else 'Kanban' }}" aria-label="Ver como {{ 'lista' if v == 'list' else 'kanban' }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon(v) }}</a>
+  <a class="o-btn-icon {% if v == current %}active{% endif %}" href="{{ url_with(request, view=v) }}" title="{{ rotulos.get(v, v) }}" aria-label="Ver como {{ rotulos.get(v, v)|lower }}" {% if v == current %}aria-pressed="true"{% endif %}>{{ icon('trend' if v == 'painel' else v) }}</a>
   {% endfor %}
 </div>
 {%- endmacro %}
 
 {% macro cloud_state(status) -%}
-{% if status == 'synced' or status == 'acked' %}<span class="o-badge o-badge-ok">{{ icon('cloud-check') }} Na nuvem</span>
-{% elif status in ('rejected', 'dead') %}<span class="o-badge o-badge-err">{{ icon('alert') }} {{ STATUS_LABELS.get(status, status) }}</span>
-{% else %}<span class="o-badge o-badge-wait">{{ icon('clock') }} Aguardando envio</span>{% endif %}
+{% if status == 'synced' or status == 'acked' %}<span class="o-badge o-badge-ok">Sincronizado</span>
+{% elif status in ('rejected', 'dead') %}<span class="o-badge o-badge-err">{{ STATUS_LABELS.get(status, status) }}</span>
+{% else %}<span class="o-badge o-badge-wait">Aguardando envio</span>{% endif %}
 {%- endmacro %}
 
 {% macro statusbar(stages, current) -%}

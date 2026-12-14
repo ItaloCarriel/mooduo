@@ -62,13 +62,19 @@ as worktrees usam o mesmo par. Os scripts (`scripts/test.ps1`, `test.sh`, `test_
 onde rodam: numa worktree sem `.env`, exporte as duas variáveis antes (lidas do `.env` principal, sem exibir). Sem eles, ou com `mooduo_app`, o conftest para antes de conectar: o bootstrap
 faz `ALTER ROLE` no papel usado e trocaria a senha do papel de produção.
 
+**Senha do papel `mooduo_test` é uma só para todas as worktrees.** O papel existe uma vez no servidor e o bootstrap
+de cada sessão faz `ALTER ROLE mooduo_test PASSWORD ...` com o `MOODUO_TEST_DB_PASSWORD` que recebeu. Use sempre o
+valor do `.env` de `C:\PROJETOS\mooduo`; não invente outro na sua worktree. Trocar a senha enquanto outra worktree
+roda a suíte derruba as conexões novas dela (o pool reconecta com a senha antiga e falha). A senha não pode ter espaço,
+aspas, barra invertida nem quebra de linha: o conftest recusa antes de conectar.
+
 
 ### CI no GitHub
 
-O workflow `.github/workflows/ci.yml` roda em todo push no `main` e em todo PR: `lint` (ruff) e `testes` (a suíte inteira num PostgreSQL 16 descartável do runner, com valores de teste que não são senha de nada).
+O workflow `.github/workflows/ci.yml` roda em todo push no `main` e em todo PR: `lint` (ruff) e `testes` (num PostgreSQL 16 descartável do runner, com valores de teste que não são senha de nada). Os testes rodam em 4 grupos paralelos (`testes 1/4` a `testes 4/4`); no PR só os afetados pelo diff (`scripts/ci_testes_afetados.py`), no push para o `main` a suíte inteira. O job `testes` junta os grupos.
 
 - **Ele ainda é informativo** (decisão de 24/11/2026 em `docs/PADROES.md`): o `main` tem falhas herdadas, então os dois jobs ficam vermelhos até elas serem corrigidas. Isso é esperado e não é erro de configuração do CI.
-- **Onde ver o que falhou:** abra a execução em *Actions* e role até o **resumo** (Summary). Ele lista cada erro do ruff e cada teste que falhou, com a mensagem. O relatório completo fica no artefato `pytest-junit`. As anotações do GitHub mostram só 10 itens por job, então não se baseie nelas.
+- **Onde ver o que falhou:** abra a execução em *Actions* e role até o **resumo** (Summary). Ele lista cada erro do ruff e cada teste que falhou, com a mensagem. O resumo dos testes fica no job `testes`, e o relatório completo nos artefatos `pytest-junit-g1` a `pytest-junit-g4` (um por grupo). As anotações do GitHub mostram só 10 itens por job, então não se baseie nelas.
 - **Seu PR não pode piorar o CI:** compare a lista de falhas do seu PR com a da última execução do `main`. Falha nova é sua.
 - **Proibido esconder falha:** não marque teste como `skip`/`xfail`, não tire teste do CI nem afrouxe o `ruff.toml` para o CI passar. Corrija o código ou o teste.
 - Quando `lint` e `testes` passarem inteiros no `main`, liga-se a exigência dos dois checks antes do merge.

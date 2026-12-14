@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Entregas · Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Painel', None)]) }}
+  </div>
+  <div class="o-cp-right"><span class="o-pager-value">Clique num card para ver os carrinhos</span></div>
+</div>
+
+<div class="o-content">
+  <div class="o-kanban">
+    <a class="o-kanban-record" href="/carrinhos?f=entrega&amp;f=pendente" data-entregas-card="a_entregar">
+      <span class="o-k-title">A entregar</span>
+      <span class="o-k-price">{{ d.a_entregar }}</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ 'entrega em aberto' if d.a_entregar == 1 else 'entregas em aberto' }}</span></div>
+    </a>
+    <a class="o-kanban-record" href="/carrinhos?f=recebimento&amp;f=pendente" data-entregas-card="a_receber">
+      <span class="o-k-title">A receber</span>
+      <span class="o-k-price">{{ d.a_receber }}</span>
+      <div class="o-k-foot"><span class="o-k-sub">{{ 'recebimento em aberto' if d.a_receber == 1 else 'recebimentos em aberto' }}</span></div>
+    </a>
+    <a class="o-kanban-record" href="/carrinhos?f=atrasados" data-entregas-card="atrasados">
+      <span class="o-k-title">Atrasados</span>
+      <span class="o-k-price">{{ d.atrasados }}</span>
+      <div class="o-k-foot"><span class="o-k-sub">previsão de chegada vencida</span></div>
+    </a>
+  </div>
+</div>
+{% endblock %}

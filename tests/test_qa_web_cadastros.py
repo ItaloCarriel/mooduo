@@ -397,7 +397,7 @@ def web_admin():
 def test_deve_mostrar_erros_de_validacao_nas_telas_administrativas_sem_gravar(web_admin):
     r = web_admin.post("/configuracoes/usuarios", data={"nome": "Sem login", "login": "ab", "nova_senha": "segredo1"})
     assert r.status_code == 200 and "Login" in r.text
-    r = web_admin.post("/configuracoes/usuarios", data={"nome": "Senha curta", "login": "senha.curta.web", "nova_senha": "123"})
+    r = web_admin.post("/configuracoes/usuarios", data={"nome": "Senha curta", "login": "senha.curta@loja.com.br", "nova_senha": "123"})
     assert r.status_code == 200 and ("senha" in r.text.lower())
     r = web_admin.post("/configuracoes/empresas", data={"razao_social": "Ruim Ltda", "cnpj": "123", "uf": "AM",
                                                          "municipio_ibge": "1302603", "segmento": "varejo",
@@ -406,7 +406,7 @@ def test_deve_mostrar_erros_de_validacao_nas_telas_administrativas_sem_gravar(we
     r = web_admin.post("/configuracoes/sequencias", data={"codigo": "qa.web", "nome": "Web", "digitos": "99"})
     assert r.status_code == 200 and "máximo é 12" in r.text
     with _admin() as adm:
-        assert adm.execute("SELECT count(*) FROM core_user WHERE login IN ('ab','senha.curta.web')").fetchone()[0] == 0
+        assert adm.execute("SELECT count(*) FROM core_user WHERE login IN ('ab','senha.curta@loja.com.br')").fetchone()[0] == 0
         assert adm.execute("SELECT count(*) FROM settings_sequencia WHERE codigo='qa.web'").fetchone()[0] == 0
 
 

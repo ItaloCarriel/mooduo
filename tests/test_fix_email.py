@@ -1,4 +1,4 @@
-"""Correções da auditoria (SM-47) em Configurações › E-mail: cadastros conferidos ao salvar, reenvio em lote e texto do painel.
+"""Correções da auditoria (SM-47) em Configurações › Comunicação: cadastros conferidos ao salvar, reenvio em lote e texto do painel.
 
 Nada aqui envia e-mail de verdade: só grava registros de teste (o envio real segue desligado)."""
 

@@ -62,10 +62,21 @@ Nenhuma fonte oficial diz se o schema vale pelo dhEmi ou pelo recebimento. A reg
     segue no ar.
   - **Deploy (passo novo, antes do `up -d`)**, que confere o ambiente real, inclusive `MOODUO_FISCAL_MATRIZ`:
     `docker compose --env-file C:\PROJETOS\mooduo\.env run --rm --no-deps -T app python -m mooduo checar-fiscal`
-    Saída diferente de 0 = não fazer o deploy.
+    Saída diferente de 0 = não fazer o deploy. Está no roteiro: `deploy/README.md` e
+    `scripts/checar_fiscal_antes_do_deploy.ps1` (rodada 3).
   - Partida (`serve`): o mesmo resultado só vai para o log (`mooduo.fiscal`); o servidor sobe.
   - Em 07/12/2026 o `.env` de produção não define `MOODUO_FISCAL_MATRIZ` e o container no ar a recebe vazia, ou
     seja, usa a matriz do repositório.
+
+### Rodada 3 da revisão (PR #232): observações baixas
+- **Erro estrutural na matriz vira ErroConfiguracao.** Os casos cobertos são pacote sem `id`, documento sem
+  `versao_leiaute`, data inválida, seção que não é mapa ou lista, arquivo inexistente, ilegível ou sem `documentos`.
+  Antes isso subia como KeyError/TypeError/OSError e a tela do PDV devolvia 500 com a venda paga. Agora é ErroFiscal:
+  o caixa vê "NFC-e não emitida: matriz de versões ..." e a venda fica paga, sem nota, pendente de documento fiscal
+  (rev 2.10: a venda nunca é bloqueada). Erro estrutural em nfe/nfce bloqueia só os dois; em outro documento ou no
+  arquivo, bloqueia todos, mas como mensagem. O botão "Emitir NFC-e" do cupom também não devolve mais 500 em erro
+  inesperado.
+- **`checar-fiscal` no roteiro de deploy**: `deploy/README.md` e `scripts/checar_fiscal_antes_do_deploy.ps1`.
 
 ### Pendência (não implementada)
 - **Evento e211120**: o `Eventos_RTC.zip` baixado da SVRS em 07/12/2026 traz o `e211120`, que não está na pasta Evento

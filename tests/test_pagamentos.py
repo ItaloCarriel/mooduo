@@ -59,4 +59,4 @@ def test_telas_de_pagamentos_do_administrador():
             assert web.get(base).status_code == 200, base
             assert web.get(base + "/novo").status_code == 200, base
         assert "À vista" in web.get("/configuracoes/condicoes-pagamento").text
-        assert "Pagamentos" in web.get("/configuracoes").text
+        assert "Formas de pagamento" in web.get("/configuracoes").text   # Configurações › Operação

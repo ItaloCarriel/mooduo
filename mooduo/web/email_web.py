@@ -1,4 +1,4 @@
-"""Configurações › E-mail: painel (situação e e-mail de teste), servidor SMTP da empresa, e-mails (fila e enviados,
+"""Configurações › Comunicação: painel (situação e e-mail de teste), servidor SMTP da empresa, e-mails (fila e enviados,
 com reenvio), modelos editáveis e descadastros (LGPD). Mais a página pública de descadastro (/email/sair/…).
 
 As listas e fichas são as telas genéricas (records) com as visões de ``mooduo_email/views``. A regra fica em

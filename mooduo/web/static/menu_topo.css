@@ -5,6 +5,13 @@
 .o-menu-sections { flex: 0 1 auto; min-width: 0; }
 /* A área da direita nunca encolhe nem fica por baixo do menu. */
 .o-systray { flex: none; position: relative; z-index: 1; background: var(--mooduo-surface); }
+/* Home: a barra é transparente (mooduo.css) e não tem menu de app, então a área da direita fica com o fundo da página. */
+body.o-home .o-systray { background: transparent; }
+/* Home rolada (menu_topo.js liga .is-scrolled no body passando de 8 px): a barra ganha o fundo da página translúcido,
+   para os ícones dos apps não aparecerem por trás da sincronização, da empresa e do avatar. No topo segue transparente.
+   --mooduo-bg já é a cor escura no tema escuro (data-theme e prefers-color-scheme), então não vira caixa. */
+body.o-home .o-navbar { transition: background-color .2s ease, border-color .2s ease; }
+body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-color: var(--hairline, var(--mooduo-border)); }
 
 /* Itens que foram para o "Mais" (só na barra larga; na gaveta aparecem todos). */
 @media (min-width: 901px) {
@@ -38,7 +45,7 @@
 /* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
 .o-sync-ponto { display: none; }
 @media (max-width: 700px) {
-  .o-sync-ponto { display: inline-grid; place-items: center; width: 32px; height: 40px; }
+  .o-sync-ponto { display: inline-grid; place-items: center; width: 44px; height: 44px; }
   .o-sync-ponto::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
   .o-sync-ponto:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; border-radius: 4px; }
   .o-sync-ponto-ok { color: var(--mooduo-success); }
@@ -47,8 +54,18 @@
   .o-sync-ponto-error { color: var(--mooduo-danger); }
 }
 
-/* Avatar do usuário na barra: quadrado com canto de 4 px, o padrão (antes saía arredondado em 12 px). */
+/* Avatar do usuário na barra: redondo, como o campo de foto do cadastro (pedido do usuário). */
 .o-navbar .o-avatar { border-radius: 4px; }
+.o-navbar .o-avatar.o-avatar-round { border-radius: 50%; }
+
+/* Celular: a barra nunca corta o nome — empresa trunca com reticências e o avatar fica inteiro. */
+@media (max-width: 900px) {
+  .o-navbar { max-width: 100vw; }
+  .o-systray { min-width: 0; }
+  .o-company-name { max-width: 84px; }
+  .o-menu-brand { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .o-user > summary { flex: none; }
+}
 
 /* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
 .o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }

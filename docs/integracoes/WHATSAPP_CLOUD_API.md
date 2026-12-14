@@ -113,13 +113,14 @@ não fica mais em `settings_value`:
   existir, o guarda recusa e o valor segue o caminho normal (a sincronização continua pulando essas chaves).
 * **Valores antigos**: `migrar_segredos_antigos` copia, cifrado, `servicos.wa_token` para `wa_credencial` e
   `servicos.wa_chave` para `wa_credencial_arquivo`, e só depois esvazia o valor em `settings_value` (`value = NULL`; a
-  linha fica). O repositório não tem gancho Python pós-migração, então roda no **primeiro `tick_envio`** do agendador
-  de cada processo (`mooduo_service.envio.migrar_segredos_whatsapp`), sem depender de alguém abrir a tela; se falhar,
-  tenta no tick seguinte. Idempotente: um token já guardado não é sobrescrito e o arquivo da Evolution guarda o primeiro
-  valor. Gravar pela tela também move antes o que houver de antigo daquela empresa. O SQL não cifra com Fernet, por isso
+  linha fica). O repositório não tem gancho Python pós-migração, então roda na **primeira volta do agendador**
+  (`tick_envio` → `mooduo_service.envio.migrar_segredos_whatsapp`, uma vez por processo; de novo na volta seguinte se
+  falhar), sem depender de alguém abrir a tela. Idempotente: um token já guardado não é sobrescrito e o arquivo da
+  Evolution guarda o primeiro valor. Gravar pela tela também move antes o que houver de antigo daquela empresa (a leitura
+  da tela não migra nada). O SQL não cifra com Fernet, por isso
   a migração 0002 só cria as tabelas.
-* **Sincronização**: `mooduo_sync/models.py` pula só as chaves `servicos.wa_token` e `servicos.wa_chave` ao publicar
-  `settings.value` (`SETTINGS_LOCAIS`). As demais configurações seguem iguais. Eventos antigos já gravados na
+* **Sincronização**: `mooduo_sync/models.py` não publica nenhuma configuração `type: secret` de qualquer settings.yaml
+  (entre elas `servicos.wa_token`, `servicos.wa_chave` e o CSC da NFC-e). As demais configurações seguem iguais. Eventos antigos já gravados na
   `sync_outbox` com esses segredos não foram alterados.
 * Linhas globais (`company_id` nulo) dessas chaves não cabem nas tabelas por empresa: ficam em `settings_value`, não
   sincronizam e a tela não mostra o conteúdo.

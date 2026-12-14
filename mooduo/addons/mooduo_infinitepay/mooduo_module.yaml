@@ -1,0 +1,19 @@
+name: mooduo_infinitepay
+display_name: "InfinitePay"
+version: "0.1.0"
+license: "Proprietary"
+author: "Mooduo"
+runtime: both
+depends: [mooduo_fatura]
+category: "Financeiro"
+summary: "Links de recebimento Pix e cartão, confirmação e baixa. DDA e pagamentos dependem de outro provedor bancário."
+application: true
+installable: true
+on_demand: true
+auto_install: false
+multi_company:
+  transactional_models: [infinitepay.config, infinitepay.cobranca]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

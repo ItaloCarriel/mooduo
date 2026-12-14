@@ -387,8 +387,9 @@ def test_confirmar_pedido_gera_o_carrinho_que_controla_entrega_e_recebimento(mak
         cli = _cliente(env)
         prod = _produto(env, "CARR-1")
         ped = env["venda.pedido"].create({"parceiro_id": cli.id, "item_ids": [
-            ("create", {"produto_id": prod.id, "descricao": "A", "quantidade": D("4"), "preco_unitario": D("10")}),
-            ("create", {"produto_id": prod.id, "descricao": "B", "quantidade": D("2"), "preco_unitario": D("5")})]})
+            # A ordem do carrinho segue a sequência, não a ordem de inserção ou o ID.
+            ("create", {"produto_id": prod.id, "descricao": "B", "sequencia": 20, "quantidade": D("2"), "preco_unitario": D("5")}),
+            ("create", {"produto_id": prod.id, "descricao": "A", "sequencia": 10, "quantidade": D("4"), "preco_unitario": D("10")})]})
         ped = F.confirmar_venda(env, ped)
         car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
         assert car and car.tipo == "entrega" and car.nome.startswith("CAR/") and car.estado == "pendente"

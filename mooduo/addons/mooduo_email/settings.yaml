@@ -9,7 +9,7 @@ sections:
         settings:
           - key: email.url_publica
             label: Endereço público do sistema
-            help: "Vai nos links dos e-mails (descadastro, confirmação). Ex.: https://erp.minhaempresa.com.br. Servidor, modelos e e-mails enviados ficam em Configurações › E-mail."
+            help: "Vai nos links dos e-mails (descadastro, confirmação). Ex.: https://erp.minhaempresa.com.br. Servidor, modelos e e-mails enviados ficam em Configurações › Comunicação."
             type: str
             scope: company
             max_length: 200

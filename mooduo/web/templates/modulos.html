@@ -22,12 +22,15 @@
   <div class="o-kanban o-kanban-apps">
 {# Ícone de cada módulo em /modulos (ícones v2): chave do APP_SVG do _ui.html. O que não está aqui cai no MODULE_APP do app.py. #}
 {% set MOD_ICON = {
-  'mooduo_dfe': 'dfe', 'mooduo_email': 'email', 'mooduo_financeiro': 'financeiro', 'mooduo_catalogo': 'catalogo',
+  'mooduo_dfe': 'dfe', 'mooduo_locacao': 'estoque', 'mooduo_email': 'email', 'mooduo_financeiro': 'financeiro', 'mooduo_catalogo': 'catalogo',
   'mooduo_clientes': 'contatos', 'mooduo_fatura': 'vendas', 'mooduo_fiscal_br': 'fiscal', 'mooduo_escrituracao': 'fiscal',
   'mooduo_pos_restaurant': 'restaurante', 'mooduo_service': 'servicos', 'mooduo_barbearia': 'barbearia',
   'mooduo_oficina': 'oficina', 'mooduo_petshop': 'petshop', 'mooduo_refrigeracao': 'refrigeracao', 'mooduo_salao': 'salao',
   'mooduo_estoque': 'estoque', 'mooduo_frete': 'frete', 'mooduo_loja_roupas': 'loja_roupas', 'mooduo_website': 'site',
-  'mooduo_sync_receptor': 'sincronizacao', 'mooduo_entrada': 'entrada', 'mooduo_studio': 'configuracoes'
+  'mooduo_sync_receptor': 'sincronizacao', 'mooduo_entrada': 'entrada', 'mooduo_studio': 'configuracoes',
+  'mooduo_entregas': 'entregas', 'mooduo_food99': 'entregas', 'mooduo_infinitepay': 'financeiro',
+  'mooduo_entrega_99': 'entregas', 'mooduo_entrega_correios': 'entregas', 'mooduo_entrega_uber': 'entregas',
+  'mooduo_whatsapp': 'whatsapp'
 } %}
   {% for m in mods %}
     <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>

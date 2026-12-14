@@ -186,8 +186,13 @@ def item5_impostos(env, cid) -> dict:
                     "data_documento": str(r[4])} for r in rows])
 
 
-def item6_extemporaneos(env, cid, exercicio_inicio: str = "01-01") -> dict:
-    """Lançado depois do fim do exercício a que a data pertence (premissa: exercício de janeiro a dezembro)."""
+def item6_extemporaneos(env, cid, exercicio_inicio: str | None = None) -> dict:
+    """Lançado depois do fim do exercício a que a data pertence. O exercício é o mesmo do balancete
+    (``relatorios.exercicio_inicio``, herdado da matriz mais próxima; padrão 01-01)."""
+    if exercicio_inicio is None:
+        from .relatorios import exercicio_inicio as _exercicio
+
+        exercicio_inicio = _exercicio(env if env.company_id == cid else env.with_company(cid))
     mes, dia = (int(x) for x in exercicio_inicio.split("-"))
     rows = env.conn.execute(
         """SELECT m.id, m.nome, m.data, m.local_created_at

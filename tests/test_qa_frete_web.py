@@ -116,7 +116,6 @@ def test_emitir_registro_inexistente_nao_chega_ao_servico_e_avisa_que_nao_esta_d
     assert final.status_code == 200 and "não está disponível nesta empresa" in final.text and chamadas == []
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-WEB-01 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_aviso_de_registro_ausente_deve_concordar_com_o_genero_do_cadastro(web_qa):
     final = web_qa.get(f"/frete/viagens/{uuid.uuid4()}", follow_redirects=True)
     assert "Essa viagem não está disponível" in final.text         # viagem é feminino; o texto genérico diz "Esse viagem"
@@ -334,13 +333,11 @@ def test_ficha_nasce_da_fatura_de_venda_e_reabre_a_mesma(web_qa):
 
 
 # =========================================================================== API de preenchimento
-@pytest.mark.xfail(strict=True, reason="BUG-FRETE-02 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_api_preencher_com_corpo_invalido_deve_devolver_4xx_e_nao_500(web_qa):
     r = web_qa.post("/frete/api/preencher", content=b"isto nao e json", headers={"content-type": "application/json"})
     assert 400 <= r.status_code < 500
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-FRETE-03 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_api_preencher_sem_login_deve_pedir_login_mesmo_com_modelo_invalido():
     from mooduo.web.app import app
 
@@ -349,7 +346,6 @@ def test_api_preencher_sem_login_deve_pedir_login_mesmo_com_modelo_invalido():
         assert r.status_code in (303, 401)
 
 
-@pytest.mark.xfail(strict=True, reason="BUG-FRETE-02 (docs/qa/BUGS_frete_fiscal_web.md)")
 def test_api_preencher_sem_login_e_sem_corpo_deve_pedir_login_e_nao_dar_500():
     from mooduo.web.app import app
 

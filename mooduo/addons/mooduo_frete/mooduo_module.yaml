@@ -1,6 +1,6 @@
 name: mooduo_frete
 display_name: "Frete"
-version: "0.6.0"
+version: "0.7.0"
 mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
@@ -19,8 +19,15 @@ models:
   - frete.viagem_doc
   - frete.conhecimento
   - frete.conhecimento_doc
+  - frete.tabela
+  - frete.tabela_linha
+  - frete.trecho
+  - frete.praca
+  - frete.viagem_praca
+  - frete.posicao
+  - frete.vale_pedagio
 multi_company:
-  transactional_models: [frete.veiculo, frete.condutor, frete.viagem, frete.viagem_doc, frete.conhecimento, frete.conhecimento_doc]
+  transactional_models: [frete.veiculo, frete.condutor, frete.viagem, frete.viagem_doc, frete.conhecimento, frete.conhecimento_doc, frete.tabela, frete.tabela_linha, frete.trecho, frete.praca, frete.viagem_praca, frete.posicao, frete.vale_pedagio]
   company_field: company_id
 sync:
   contract_version: 1

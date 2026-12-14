@@ -152,9 +152,10 @@ def test_empresa_nao_grava_na_quarentena(make_env):
 
 
 # ------------------------------------------------------------------ revisão rev 1.8: R-b, R-e, R-d, R-v
-def test_rb_migracao_no_agendador_sem_abrir_a_tela(make_env):
+def test_rb_migracao_no_agendador_sem_abrir_a_tela(make_env, monkeypatch):
     from mooduo.addons.mooduo_service import envio as EV
 
+    monkeypatch.setattr(EV, "_wa_segredos_migrados", False)
     with make_env("A") as env:
         _gravar_settings_direto(env, "servicos.wa_token", "TOKEN-DO-AGENDADOR")
         _gravar_settings_direto(env, "servicos.wa_chave", "CHAVE-EVOLUTION-AGENDADOR")
@@ -167,21 +168,13 @@ def test_rb_migracao_no_agendador_sem_abrir_a_tela(make_env):
         arq = env.conn.execute("SELECT valor_enc, kid FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
                                (env.company_id, "servicos.wa_chave")).fetchone()
         assert CR.decifrar(arq[0])[0] == "CHAVE-EVOLUTION-AGENDADOR" and arq[1] == CR.KID
-        again = EV.migrar_segredos_whatsapp(env.conn)                               # idempotente
+        assert EV.migrar_segredos_whatsapp(env.conn) is None                        # uma vez por processo
+        again = CR.migrar_segredos_antigos(env.conn)                                # e idempotente
         assert again["token"] == 0 and again["evolution"] == 0
         assert CR.token(env) == "TOKEN-DO-AGENDADOR"
 
 
-def test_rb_tick_envio_chama_a_migracao_uma_vez(monkeypatch):
-    from mooduo.addons.mooduo_service import envio as EV
-
-    chamadas = []
-    monkeypatch.setattr(EV, "_wa_segredos_migrados", [False])
-    monkeypatch.setattr(EV, "migrar_segredos_whatsapp", lambda conn: chamadas.append(1) or {})
-    monkeypatch.setattr(EV, "canais_ligados", lambda env: [])                       # nada é enviado
-    EV.tick_envio()
-    EV.tick_envio()
-    assert chamadas == [1]
+# tick_envio chamando a migração uma vez e sobrevivendo a falha: tests/test_whatsapp_migracao_tick.py (veio do main)
 
 
 def test_re_rotulo_proprio_e_leitura_do_rotulo_antigo(make_env):

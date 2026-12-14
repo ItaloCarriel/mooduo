@@ -25,6 +25,12 @@ MOTIVOS_AJUSTE = {
 }
 
 
+# Lançamentos que o contrato de locação faz (origem "locacao"): a retirada tira a unidade do estoque e a devolução a
+# põe de volta. Não aparecem nos motivos da tela de Estoque (lá o lançamento manual não pode usá-los) e não contam como
+# compra nem venda: o bem locado continua sendo do estoque, só está fora da prateleira.
+MOTIVOS_LOCACAO = {"saida": "locacao", "entrada": "devolucao_locacao"}
+
+
 class EstoqueErro(ValueError):
     pass
 
@@ -157,7 +163,7 @@ def contar_baixos(env) -> int:
 
 def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None, motivo: str | None = None,
            observacao: str | None = None, motivo_ajuste: str | None = None, custo_unitario: Decimal | None = None,
-           vencimento: dt.date | None = None) -> dict:
+           vencimento: dt.date | None = None, origem: str = "manual", origem_id=None) -> dict:
     """Entrada ou saída manual. Devolve o saldo novo e se o item ficou com estoque baixo.
 
     Na entrada por compra, ``custo_unitario`` é o preço pago (sem ele vale o custo médio do item): a contabilidade lança
@@ -165,7 +171,10 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
     em ``vencimento`` (ou no prazo padrão de 30 dias).
 
     O motivo é obrigatório. No ajuste de inventário, o motivo do ajuste também (erro de contagem, perda ou quebra,
-    vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil."""
+    vencimento, roubo ou furto, consumo interno, sobra): é ele que decide a conta do lançamento contábil.
+
+    ``origem="locacao"`` (com ``origem_id`` do contrato) é o lançamento do contrato de locação: só aceita os motivos de
+    ``MOTIVOS_LOCACAO``, e o motivo de locação não é aceito no lançamento manual."""
     from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
     from mooduo.addons.mooduo_financeiro.custo import custo_medio
 
@@ -177,7 +186,14 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         raise EstoqueErro("Informe o motivo do lançamento.")
     if motivo == "devolucao":
         raise EstoqueErro(DEVOLUCAO_FORA)
-    if motivo not in {k for k, _ in MOTIVOS[tipo]}:
+    if origem == "locacao":
+        if MOTIVOS_LOCACAO.get(tipo) != motivo:
+            raise EstoqueErro("Motivo inválido para o lançamento de locação.")
+    elif origem != "manual":
+        raise EstoqueErro("Origem de lançamento inválida.")
+    elif motivo in MOTIVOS_LOCACAO.values():
+        raise EstoqueErro("Este motivo é do lançamento de locação: a saída e a devolução saem do contrato.")
+    elif motivo not in {k for k, _ in MOTIVOS[tipo]}:
         raise EstoqueErro("Motivo inválido.")
     if motivo == "ajuste":
         if not motivo_ajuste:
@@ -209,7 +225,7 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
         custo = Decimal(custo_unitario)                # preço pago na compra manual
     env["estoque.movimento"].create({
         "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
-        "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": "manual",
+        "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": origem, "origem_id": origem_id,
         "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
         "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
         "observacao": (observacao or "").strip() or None, "vencimento": vencimento, "criado_em": clock.now()})

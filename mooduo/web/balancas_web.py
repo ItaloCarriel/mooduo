@@ -1,4 +1,4 @@
-"""Configurações › Balanças: teste de conexão, agendamento de envio, modelos de etiqueta e log."""
+"""Configurações › Operação › Balanças: teste de conexão, agendamento de envio, modelos de etiqueta e log."""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 """Modelos de e-mail que vêm com o Mooduo. Cada empresa ganha uma cópia editável na primeira vez que abre a lista
-(Configurações › E-mail › Modelos de e-mail). Sem cópia, vale o texto daqui.
+(Configurações › Comunicação › Modelos de e-mail). Sem cópia, vale o texto daqui.
 
 Variáveis sempre disponíveis: ``empresa.nome``, ``empresa.email``, ``empresa.telefone``, ``hoje``.
 As outras vêm no contexto que o módulo passa a ``enviar_email`` (veja ``variaveis`` de cada modelo).

@@ -6,7 +6,6 @@ Entra pelo roteador de ``servico_web`` (o registro de rotas sob demanda em ``app
 from __future__ import annotations
 
 import datetime as dt
-import html
 import uuid
 from urllib.parse import quote
 
@@ -174,67 +173,129 @@ def _tipo_msg(m: dict) -> str:
     return "mensagem"
 
 
+_MESES = ("jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez.")
+
+
+def _dia_extenso(dia: dt.date) -> str:
+    """"8 de dez. de 2026": o separador por dia da linha do tempo."""
+    return f"{dia.day} de {_MESES[dia.month - 1]} de {dia.year}"
+
+
+def _rotulos_quando(quando, env, hoje: dt.date) -> tuple[str, str]:
+    """(separador do dia, hora): "Hoje às 09:10", "Ontem às 11:36" ou só a hora. Vazio se a data não for datetime."""
+    local = clock.local(quando, env)                               # no fuso da empresa
+    if not isinstance(local, dt.datetime):
+        return "", ""
+    dia, hora = local.date(), local.strftime("%H:%M")
+    if dia == hoje:
+        return _dia_extenso(dia), f"Hoje às {hora}"
+    if dia == hoje - dt.timedelta(days=1):
+        return _dia_extenso(dia), f"Ontem às {hora}"
+    return _dia_extenso(dia), hora
+
+
+def dados_conversa(env, rid, filtro: str = "tudo", *, embutido: bool = False) -> dict:
+    """Tudo o que a conversa da O.S. mostra (página própria e aba do formulário). Não confere o módulo: quem chama confere.
+    ``embutido``: a conversa está no painel lateral da ficha; sem a barra de filtros e voltando para a ficha."""
+    AC, SV, AT, PL = _mods()
+    filtro = filtro if filtro in dict(FILTROS) else "tudo"
+    ordem = AC.registro(env, MODELO, rid, "read")                  # 403 sem acesso; técnico só nas dele
+    SV.garantir_legado(env, MODELO, rid)                            # histórico antigo (svc.evento/svc.anexo) no fio
+    msgs = [] if filtro == "alteracoes" else SV.mensagens(env, MODELO, rid, filtro=filtro)
+    hoje = clock.hoje(env)
+    for m in msgs:
+        m["classe"] = _tipo_msg(m)
+        m["dia"], m["hora"] = _rotulos_quando(m["quando"], env, hoje)
+    alteracoes = _alteracoes(env, rid)                              # vazio se o cadastro não publica na outbox
+    if filtro in ("tudo", "alteracoes"):
+        msgs = sorted(msgs + alteracoes, key=lambda m: m["quando"] or _MUITO_ANTES, reverse=True)
+    filtros = [f for f in FILTROS if f[0] != "alteracoes" or alteracoes or filtro == "alteracoes"]
+    pode_escrever = AC.pode(env, MODELO, rid, "write")
+    pode_nota = AC.pode(env, MODELO, rid, AC.perm_nota(env))
+    segs = SV.seguidores(env, MODELO, rid)
+    atividades = AT.do_registro(env, MODELO, rid)
+    info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
+            "destino": SV.destino_do_registro(env, ordem) or ""}
+    info["destino_fmt"] = _telefone_fmt(info["destino"])
+    sid = getattr(ordem, "situacao_id", None)
+    with env.acesso.interno():                                      # só o nome da situação (Status do agendamento)
+        sit = env["svc.situacao"].browse([getattr(sid, "id", sid)]) if sid else None
+    info["situacao"] = sit.nome if sit else ""
+    from ..views import ramo_do_env
+    from ..addons.mooduo_mensagens import armazenamento as ARM
+
+    pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")
+    tipos = AT.tipos(env, MODELO) if pode_escrever else []
+    return dict(
+        os=info, msgs=msgs, filtro=filtro, filtros=filtros, seguidores=segs,
+        eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
+        # prazo_padrao: a data de vencimento que o modal sugere (hoje + prazo do tipo), igual ao agendar sem data
+        tipos=[{"id": t.id, "nome": t.nome,
+                "prazo_padrao": AT.somar_prazo(hoje, t.prazo_qtd or 0, t.prazo_unidade or "dias").isoformat()}
+               for t in tipos],
+        usuarios=usuarios(env) if pode_escrever else [],
+        planos=[{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)] if pode_escrever else [],
+        pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
+        eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=hoje, pet=pet,
+        embutido=embutido, volta=(f"/servicos/{rid}" if embutido else f"/servicos/{rid}/conversa"),
+        url_tela=f"/servicos/{rid}/conversa")
+
+
+def aba_do_formulario(env, modelo: str, rid) -> dict | None:
+    """A aba "Conversa e atividades" do painel lateral da ficha (``record_form.html``): só para o modelo com conversa
+    (``MODELO``), com o módulo instalado e com acesso de leitura ao registro. Sem isso, ``None`` (a ficha mostra só o
+    histórico). Quem não pode ver o registro não recebe nem os dados da conversa."""
+    if modelo != MODELO or not _instalado_ou_falso(env):
+        return None
+    AC = _mods()[0]
+    if not AC.pode(env, MODELO, rid, "read"):
+        return None
+    dados = dados_conversa(env, rid, embutido=True)
+    dados["conversa_ativa"] = True
+    return dados
+
+
+def _instalado_ou_falso(env) -> bool:
+    try:
+        from ..addons.mooduo_mensagens.acesso import instalado
+    except ImportError:                                            # pragma: no cover — código do módulo ausente
+        return False
+    return instalado(env)
+
+
 @router.get("/servicos/{rid}/conversa", response_class=HTMLResponse)
 def conversa(request: Request, rid: uuid.UUID, filtro: str = "tudo"):
     env_of, _fe, load_context, render, _toast = _web()
-    AC, SV, AT, PL = _mods()
     ctx = load_context(request)
-    filtro = filtro if filtro in dict(FILTROS) else "tudo"
     with env_of(ctx) as env:
         _exigir_instalado(env)
-        ordem = AC.registro(env, MODELO, rid, "read")              # 403 sem acesso; técnico só nas dele
-        SV.garantir_legado(env, MODELO, rid)                        # histórico antigo (svc.evento/svc.anexo) no fio
-        msgs = [] if filtro == "alteracoes" else SV.mensagens(env, MODELO, rid, filtro=filtro)
-        for m in msgs:
-            m["classe"] = _tipo_msg(m)
-        alteracoes = _alteracoes(env, rid)                          # vazio se o cadastro não publica na outbox
-        if filtro in ("tudo", "alteracoes"):
-            msgs = sorted(msgs + alteracoes, key=lambda m: m["quando"] or _MUITO_ANTES, reverse=True)
-        filtros = [f for f in FILTROS if f[0] != "alteracoes" or alteracoes or filtro == "alteracoes"]
-        pode_escrever = AC.pode(env, MODELO, rid, "write")
-        pode_nota = AC.pode(env, MODELO, rid, AC.perm_nota(env))
-        segs = SV.seguidores(env, MODELO, rid)
-        atividades = AT.do_registro(env, MODELO, rid)
-        info = {"id": ordem.id, "nome": ordem.nome or "", "cliente": getattr(ordem, "cliente_nome", "") or "",
-                "destino": SV.destino_do_registro(env, ordem) or ""}
-        info["destino_fmt"] = _telefone_fmt(info["destino"])
-        from ..views import ramo_do_env
-
-        pet = ramo_do_env(env) in ("petshop", "salao", "barbearia")
-        from ..addons.mooduo_mensagens import armazenamento as ARM
-
-        dados = dict(
-            os=info, msgs=msgs, filtro=filtro, filtros=filtros, seguidores=segs,
-            eu_sigo=any(s["usuario_id"] == env.user_id for s in segs), atividades=atividades,
-            tipos=[{"id": t.id, "nome": t.nome} for t in AT.tipos(env, MODELO)] if pode_escrever else [],
-            usuarios=usuarios(env) if pode_escrever else [],
-            planos=[{"id": p.id, "nome": p.nome} for p in PL.planos_do_modelo(env, MODELO)] if pode_escrever else [],
-            pode_escrever=pode_escrever, pode_nota=pode_nota, pode_configurar=AC.pode_configurar(env),
-            eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024), hoje=clock.hoje(env), pet=pet)
+        dados = dados_conversa(env, rid, filtro)
     return render(request, "servicos_conversa.html", ctx, **dados)
 
 
 @router.post("/servicos/{rid}/conversa/nota")
 async def conversa_nota(request: Request, rid: uuid.UUID):
     form = await request.form()
-    arquivos, erro = await _ler_arquivos(request, form, f"/servicos/{rid}/conversa")
+    volta = _volta(form, f"/servicos/{rid}/conversa")
+    arquivos, erro = await _ler_arquivos(request, form, volta)
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
     _AC, SV, _AT, _PL = _mods()
-    return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.nota(env, MODELO, rid, corpo, anexos=arquivos),
+    return _acao(request, volta, lambda env: SV.nota(env, MODELO, rid, corpo, anexos=arquivos),
                  "Nota registrada.")
 
 
 @router.post("/servicos/{rid}/conversa/mensagem")
 async def conversa_mensagem(request: Request, rid: uuid.UUID):
     form = await request.form()
-    arquivos, erro = await _ler_arquivos(request, form, f"/servicos/{rid}/conversa")
+    volta = _volta(form, f"/servicos/{rid}/conversa")
+    arquivos, erro = await _ler_arquivos(request, form, volta)
     if erro:
         return erro
     corpo = str(form.get("corpo") or "")
     _AC, SV, _AT, _PL = _mods()
-    return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.postar(env, MODELO, rid, corpo, anexos=arquivos),
+    return _acao(request, volta, lambda env: SV.postar(env, MODELO, rid, corpo, anexos=arquivos),
                  "Mensagem registrada. O envio real (e-mail/WhatsApp) entra no M2 — por enquanto fica no canal simulado.")
 
 
@@ -243,7 +304,7 @@ async def conversa_seguir(request: Request, rid: uuid.UUID):
     form = await request.form()
     ids = [u for u in (_uuid(x) for x in form.getlist("usuario_id")) if u] or None
     _AC, SV, _AT, _PL = _mods()
-    return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.seguir(env, MODELO, rid, ids),
+    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), lambda env: SV.seguir(env, MODELO, rid, ids),
                  lambda n: "Seguidor incluído." if ids else "Agora você segue esta OS.")
 
 
@@ -252,7 +313,7 @@ async def conversa_deixar(request: Request, rid: uuid.UUID):
     form = await request.form()
     uid = _uuid(form.get("usuario_id"))
     _AC, SV, _AT, _PL = _mods()
-    return _acao(request, f"/servicos/{rid}/conversa", lambda env: SV.deixar_de_seguir(env, MODELO, rid, uid),
+    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), lambda env: SV.deixar_de_seguir(env, MODELO, rid, uid),
                  "Seguidor removido.")
 
 
@@ -260,6 +321,7 @@ async def conversa_deixar(request: Request, rid: uuid.UUID):
 async def conversa_atividade(request: Request, rid: uuid.UUID):
     form = await request.form()
     _AC, _SV, AT, _PL = _mods()
+    concluir = str(form.get("acao") or "") == "concluir"            # "Agendar e marcar como concluído"
 
     def fazer(env):
         tipo = _uuid(form.get("tipo_id"))
@@ -267,11 +329,15 @@ async def conversa_atividade(request: Request, rid: uuid.UUID):
             from ..addons.mooduo_mensagens.acesso import MensagensErro
 
             raise MensagensErro("Escolha o tipo de atividade.")
-        return AT.agendar(env, MODELO, rid, tipo, prazo=_data(form.get("prazo")),
-                          responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
-                          nota=str(form.get("nota") or ""))
+        atividade = AT.agendar(env, MODELO, rid, tipo, prazo=_data(form.get("prazo")),
+                               responsavel_id=_uuid(form.get("responsavel_id")), resumo=str(form.get("resumo") or ""),
+                               nota=str(form.get("nota") or ""))
+        if concluir:                                                # a nota vira o retorno no fio, como no concluir
+            AT.concluir(env, atividade.id, str(form.get("nota") or ""))
+        return atividade
 
-    return _acao(request, f"/servicos/{rid}/conversa", fazer, "Atividade agendada.")
+    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), fazer,
+                 lambda _res: "Atividade agendada e marcada como concluída." if concluir else "Atividade agendada.")
 
 
 @router.post("/servicos/{rid}/conversa/plano")
@@ -287,7 +353,7 @@ async def conversa_plano(request: Request, rid: uuid.UUID):
             raise MensagensErro("Escolha o plano.")
         return PL.iniciar_plano(env, MODELO, rid, pid, responsavel_ao_iniciar=_uuid(form.get("responsavel_id")))
 
-    return _acao(request, f"/servicos/{rid}/conversa", fazer, "Plano iniciado.")
+    return _acao(request, _volta(form, f"/servicos/{rid}/conversa"), fazer, "Plano iniciado.")
 
 
 @router.get("/servicos/conversa/anexos/{aid}")
@@ -304,10 +370,12 @@ def conversa_anexo(request: Request, aid: uuid.UUID, baixar: int = 0):
     inline = mime.startswith("image/") or mime == "application/pdf"
     disp = "attachment" if baixar or not inline else "inline"
     seguro = nome.replace("\\", "_").replace("/", "_").replace('"', "")
+    # o cabeçalho vai em latin-1: o filename= leva só ASCII; o nome de verdade (acentos, emoji) vai no filename*
+    ascii_ = "".join(ch if 32 <= ord(ch) < 127 else "_" for ch in seguro) or "anexo"
     return Response(dados, media_type=mime, headers={
         "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
         "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
-        "Content-Disposition": f"{disp}; filename=\"{html.escape(seguro, quote=True)}\"; filename*=UTF-8''{quote(seguro)}"})
+        "Content-Disposition": f"{disp}; filename=\"{ascii_}\"; filename*=UTF-8''{quote(seguro)}"})
 
 
 # ------------------------------------------------------------------ ações na atividade

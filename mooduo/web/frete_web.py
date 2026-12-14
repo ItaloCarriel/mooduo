@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_frete import models as _models  # noqa: F401  (registra os modelos no ORM)
@@ -83,7 +83,25 @@ def botoes(rec) -> list[dict]:
     return out
 
 
-CONFIG["frete.viagem"]["flow_buttons"] = botoes
+def botoes_com_logistica(rec) -> list[dict]:
+    """Botões da viagem, mais os da logística (pedágio), que dependem das praças gravadas."""
+    from ..orm import Filter
+
+    out = botoes(rec)
+    if not rec or not rec.id or rec.estado not in ("rascunho", "emitida"):
+        return out
+    base = f"/frete/viagens/{rec.id}"
+    if rec.env["frete.viagem_praca"].search_count(Filter.eq("viagem_id", rec.id)):
+        out.append({"url": base + "/calcular-pedagio", "label": "Calcular pedágio", "method": "post"})
+        vale = rec.env["frete.vale_pedagio"].search(Filter.eq("viagem_id", rec.id), limit=1)
+        if vale and vale.situacao != "comprado" and rec.estado == "rascunho":   # depois do MDF-e o vale não grava
+            out.append({"url": base + "/comprar-vale-pedagio", "label": "Comprar vale-pedágio",
+                        "confirm": "Compra o vale-pedágio na operadora configurada (cobrança real). Confira praças e valor.",
+                        "confirm_title": "Comprar o vale-pedágio desta viagem?"})
+    return out
+
+
+CONFIG["frete.viagem"]["flow_buttons"] = botoes_com_logistica
 
 
 def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None, modelo: str = "frete.viagem",
@@ -358,11 +376,16 @@ async def api_preencher(request: Request):
     from ..addons.mooduo_frete import servico as frete
 
     env_of, _fe, load_context, _render, _toast = _web()
-    corpo = await request.json()
+    ctx = load_context(request)          # login antes de qualquer coisa: anônimo volta para /login (303)
+    try:
+        corpo = await request.json()
+    except ValueError:
+        raise HTTPException(422, "envie um corpo JSON válido") from None
+    if not isinstance(corpo, dict):
+        raise HTTPException(422, "envie um corpo JSON válido")
     modelo = str(corpo.get("modelo") or "")
     if modelo not in frete.OBSERVADOS:
         return JSONResponse({"preencher": {}})
-    ctx = load_context(request)
     with env_of(ctx) as env:
         dados = frete.sugestoes(env, modelo, str(corpo.get("campo") or ""), corpo.get("valor"), corpo.get("atuais") or {})
     return JSONResponse({"preencher": dados})

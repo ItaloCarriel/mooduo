@@ -166,7 +166,7 @@ def test_erro_em_outro_documento_continua_derrubando_a_carga(tmp_path, monkeypat
         docs["cte"].pop("namespace")
 
     _matriz_oficial_alterada(tmp_path, monkeypatch, quebrar)
-    with pytest.raises(KeyError):
+    with pytest.raises(ErroConfiguracao, match="cte com estrutura inválida .*namespace"):   # rodada 3: nunca KeyError
         matriz.pacote_vigente("nfe", VIRADA)
 
 

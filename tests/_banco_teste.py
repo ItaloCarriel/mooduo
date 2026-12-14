@@ -82,7 +82,8 @@ def nome_banco_teste() -> str:
 def papel_banco_teste() -> tuple[str, str]:
     """Usuário e senha do papel de teste (MOODUO_TEST_DB_USER/MOODUO_TEST_DB_PASSWORD), sem abrir conexão.
 
-    Recusa quando faltam as variáveis ou quando o papel é um dos protegidos (``mooduo_app``, ``mooduo_cloud``,
+    Recusa quando faltam as variáveis, quando a senha tem espaço, aspas, barra invertida ou quebra de linha (o DSN do
+    app não as escapa) ou quando o papel é um dos protegidos (``mooduo_app``, ``mooduo_cloud``,
     ``postgres``, o de MOODUO_DB_USER/MOODUO_CLOUD_DB_USER de antes do conftest ou o usuário da URL de admin).
     """
     usuario = os.environ.get("MOODUO_TEST_DB_USER", "").strip()
@@ -91,6 +92,14 @@ def papel_banco_teste() -> tuple[str, str]:
         raise RuntimeError(
             "Papel de teste não configurado: defina MOODUO_TEST_DB_USER e MOODUO_TEST_DB_PASSWORD (no .env, por "
             "exemplo mooduo_test). Os testes não usam o papel de produção."
+        )
+    if re.search(r"[\s'\"\\]", senha):
+        # O DSN do app (mooduo.config.Settings.app_dsn) monta "password=<senha>" sem aspas: espaço, aspas ou barra
+        # invertida quebram o DSN ou mudam o que a libpq lê.
+        raise RuntimeError(
+            "Senha do papel de teste recusada (vem de MOODUO_TEST_DB_PASSWORD): a senha do papel de teste não pode "
+            "ter espaço, quebra de linha, aspas ou barra invertida. Gere outra só com letras, números e símbolos "
+            "como - _ . ~ e atualize o papel e o .env."
         )
     if not re.fullmatch(r"[a-z_][a-z0-9_]{0,62}", usuario):
         raise RuntimeError(

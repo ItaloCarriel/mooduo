@@ -174,21 +174,25 @@ def inutilizar(soap: ClienteSoap, assinador, *, modelo, uf, ambiente, ano, cnpj,
 # --------------------------------------------------------------------------- NFC-e: QR Code
 def qrcode_nfce(chave: str, ambiente: int, id_token: str, csc: str, url_consulta: str, *, offline: bool = False,
                 dh_emi: str = "", v_nf: str = "", dig_val: str = "", cpf_dest: str = "") -> str:
-    """QR Code versão 2 da NFC-e (online: ``chave|2|tpAmb|idToken``; offline/contingência acrescenta
-    dia da emissão, valor, tipo e CPF do destinatário e o DigestValue). Hash SHA-1 de ``parâmetros + CSC``.
+    """QR Code versão 2 da NFC-e (Manual do DANFE NFC-e e QR Code v5.0, itens 4.2.2, 4.3.2 e 4.4.2).
 
-    ``url_consulta`` (QR Code/consulta por chave) é POR UF e vem do cadastro oficial: não há tabela aqui.
-    Conferir o formato contra o MOC/NT vigente da NFC-e antes de produção."""
+    Online: ``chave|2|tpAmb|idCSC``. Offline/contingência: ``chave|2|tpAmb|dia|vNF|digVal|idCSC``, em que ``dia`` são
+    os 2 dígitos do dia de ``dhEmi`` e ``digVal`` é o DigestValue da assinatura (texto Base64) convertido para
+    hexadecimal **minúsculo**, como no exemplo do manual. Não há CPF/CNPJ do destinatário no QR v2 (a alínea "c" do
+    AS 19/16 foi revogada pelo AS 13/2019): ``cpf_dest`` é aceito só por compatibilidade e é ignorado.
+    Hash: SHA-1 de ``parâmetros + CSC``, em hexadecimal.
+
+    ``url_consulta`` (QR Code/consulta por chave) é POR UF e vem do cadastro oficial: não há tabela aqui."""
     import hashlib
 
+    del cpf_dest                                                 # fora do QR v2 (manual v5.0, tabela 3)
     if not (url_consulta and csc and id_token):
         raise ErroConfiguracao("NFC-e exige URL do QR Code da UF, CSC e idToken (credenciamento na SEFAZ).")
     token = str(int(id_token))                                   # idToken sem zeros à esquerda
     if offline:
         dia = dh_emi[8:10]
-        dv = dig_val.encode().hex().upper()
-        # CPF/ID do destinatário só entra se informado; ordem do MOC
-        base = "|".join([chave, "2", str(ambiente), dia, v_nf] + ([cpf_dest] if cpf_dest else []) + [dv, token])
+        dv = dig_val.encode().hex()                              # minúsculo: o hash do exemplo do manual só fecha assim
+        base = "|".join([chave, "2", str(ambiente), dia, v_nf, dv, token])
     else:
         base = "|".join([chave, "2", str(ambiente), token])
     h = hashlib.sha1((base + csc).encode()).hexdigest().upper()      # noqa: S324 — exigido pelo MOC

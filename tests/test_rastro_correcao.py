@@ -7,6 +7,7 @@ from decimal import Decimal as D
 
 from mooduo.addons.mooduo_fatura import devolucao as DV
 from mooduo.addons.mooduo_fatura import rastro_titulos as RT
+from mooduo.addons.mooduo_fatura import servico as F
 from mooduo.orm import Filter
 from tests.test_devolucao_modulos import _linha, _venda
 
@@ -55,12 +56,15 @@ def test_correcao_devolve_o_valor_da_parcela_de_crediario_reduzida_e_reverte(mak
         [p] = env["fin.parcela"].search(Filter.eq("movimento_id", fatura_id), limit=5)
         # como a regra antiga deixava: valor reduzido pelo que foi pago no caixa, sem baixa
         env.conn.execute("UPDATE fin_parcela_baixa SET estornada = true WHERE parcela_id = %s", (p.id,))
-        p.write({"valor": D("15.00"), "pago": D("0")})
-        doc = RT.corrigir(env, env.company_id, _args())
+        with F.permitir_valor_de_parcela_lancada():                                         # o comando libera assim
+            p.write({"valor": D("15.00"), "pago": D("0")})
+        with F.permitir_valor_de_parcela_lancada():
+            doc = RT.corrigir(env, env.company_id, _args())
         assert len(doc["crediario_pdv"]) == 1
         p = env["fin.parcela"].browse([p.id])
         assert (p.valor, p.pago, p.saldo, p.situacao) == (D("20.00"), D("5.00"), D("15.00"), "aberta")
         assert RT.corrigir(env, env.company_id, _args())["crediario_pdv"] == []              # idempotente
-        RT.reverter(env, env.company_id, _args())
+        with F.permitir_valor_de_parcela_lancada():
+            RT.reverter(env, env.company_id, _args())
         p = env["fin.parcela"].browse([p.id])
         assert (p.valor, p.pago, p.saldo) == (D("15.00"), D("0"), D("15.00"))

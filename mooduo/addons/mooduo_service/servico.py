@@ -15,6 +15,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from mooduo import clock
 from mooduo.orm import Filter
 
+from ..mooduo_core.desconto import checar_limite_desconto
 from ..mooduo_fatura.servico import (
     _desconto_efetivo, _hoje, _proximo, aviso_de_credito, confirmar_venda, estornar_movimento, faturar_venda, lancar,
 )
@@ -270,7 +271,10 @@ def garantir_tipos(env) -> None:
     if env.company_id is None:
         return
     escolhido = ramo(env)
-    vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(Filter.TRUE)
+    # "Vazio" é a empresa sem cadastro próprio. Os tipos de ativo dos presets são compartilhados (company_id nulo):
+    # os que outra empresa do banco já criou não contam, senão a empresa nova ficava sem nenhum tipo de atendimento.
+    vazio = not env["svc.tipo"].search_count(Filter.TRUE) and not env["svc.ativo_tipo"].search_count(
+        Filter.eq("company_id", env.company_id))
     if escolhido:
         _criar_preset(env, escolhido)                      # a escolha da empresa vale mesmo com outros cadastros
         for garantir in GARANTIDORES_RAMO.get(escolhido, ()):
@@ -684,6 +688,15 @@ def preparar_ordem(model, vals, rec):
             if pct > teto:
                 nome = "peça" if tipo == "peca" else "serviço"
                 raise OsErro(f"O desconto de {nome} passa do máximo configurado ({teto}%).")
+            # Limite do usuário, já somado ao desconto dos itens existentes da OS.
+            desc_itens = [ZERO]
+            if rec:
+                desc_itens += [_pct(it.desconto) for it in _itens(env, rec)
+                               if (it.tipo == "servico") == (tipo == "servico")]
+            antigo = _pct(getattr(rec, campo, 0)) if rec else ZERO
+            checar_limite_desconto(
+                env, max(_desconto_efetivo(d, pct) for d in desc_itens),
+                anterior=max(_desconto_efetivo(d, antigo) for d in desc_itens))
     return vals
 
 
@@ -786,6 +799,10 @@ def preparar_item(model, vals, rec):
     if efetivo > teto:
         nome = "serviço" if tipo == "servico" else "peça"
         raise OsErro(f"O desconto de {nome} passa do máximo configurado ({teto}%).")
+    # Limite do usuário sobre o desconto efetivo (item + cabeçalho); desconto antigo não trava.
+    checar_limite_desconto(
+        env, efetivo,
+        anterior=_desconto_efetivo(rec.desconto if rec else 0, header))
     vals["subtotal"] = _subtotal_item(qtd, preco, desc)
     if "comissao_percentual" in vals or "subtotal" in vals:
         pct = _pct(vals.get("comissao_percentual", rec.comissao_percentual if rec else 0))

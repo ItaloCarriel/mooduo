@@ -9,18 +9,30 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sys
 import urllib.parse
+from typing import NoReturn
 
 import pytest
 
 from tests._banco_teste import e_banco_de_teste, nome_banco_teste, papel_banco_teste
+
+
+def _recusar(motivo: str) -> NoReturn:
+    """Para a sessão com código 2 e só a mensagem. Durante a importação do conftest, ``pytest.exit`` (uma Exception)
+    vira "ImportError while loading conftest" com código 4; SystemExit passa direto pelo pytest.
+    Vale porque este conftest é carregado na partida (testpaths = tests); não chame fora da importação."""
+    sys.stderr.write(f"ERRO: {motivo}\n")
+    sys.stderr.flush()
+    raise SystemExit(2)
+
 
 # As duas travas rodam antes de qualquer conexão: banco só mooduo_test*, papel só de teste (nunca mooduo_app).
 try:
     TEST_DB = nome_banco_teste()
     TEST_DB_USER, TEST_DB_PASSWORD = papel_banco_teste()
 except RuntimeError as exc:
-    pytest.exit(str(exc), returncode=2)
+    _recusar(str(exc))
 
 
 def _admin_url() -> str:
@@ -30,7 +42,7 @@ def _admin_url() -> str:
     try:
         import pgserver  # type: ignore
     except ImportError:  # pragma: no cover
-        pytest.exit("Defina MOODUO_TEST_ADMIN_DATABASE_URL ou instale 'pgserver'", returncode=2)
+        _recusar("Defina MOODUO_TEST_ADMIN_DATABASE_URL ou instale 'pgserver'")
     srv = pgserver.get_server(os.environ.get("MOODUO_PGSERVER_DIR", "/tmp/mooduo_pgserver_test"), cleanup_mode=None)
     return srv.get_uri()
 

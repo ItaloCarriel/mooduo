@@ -1,0 +1,18 @@
+name: mooduo_entrega_99
+display_name: "99 Entrega"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Logística"
+summary: "Cotação de entrega da 99Entrega no pedido de venda, usando a conta empresarial da empresa. Precisa de conta 99Entrega aprovada (boleto/crédito e produção aprovada manualmente pela 99). A cotação só é ligada depois de confirmar o endpoint de estimativa na documentação completa da conta. Instale para usar."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_entregas]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

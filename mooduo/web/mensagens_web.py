@@ -17,9 +17,13 @@ from ..orm import Filter
 # Webhook da WhatsApp Cloud API (módulo opcional mooduo_whatsapp): entra por aqui para não mexer no app.py.
 from ..addons.mooduo_whatsapp.webhook_web import router as _whatsapp_webhook_router
 
+# Webhook da 99Food (módulo opcional mooduo_food99): só guarda os eventos na quarentena, 404 se o módulo não estiver instalado.
+from ..addons.mooduo_food99.webhook_web import router as _food99_webhook_router
+
 router = APIRouter()
 
 router.include_router(_whatsapp_webhook_router)
+router.include_router(_food99_webhook_router)
 
 
 def _web():

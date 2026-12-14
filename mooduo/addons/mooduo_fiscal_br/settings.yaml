@@ -39,6 +39,30 @@ sections:
             scope: company
             max_length: 36
             placeholder: informado no credenciamento NFC-e
+      - key: resp_tec
+        label: Responsável técnico (infRespTec)
+        settings:
+          - key: fiscal.resp_tec_cnpj
+            label: CNPJ do responsável técnico
+            help: "CNPJ da empresa que desenvolve o sistema (a Mooduo), não o da loja. Vai no grupo infRespTec da NF-e e da NFC-e. Sem CNPJ, contato, e-mail e telefone o grupo não é enviado. AM confere este CNPJ."
+            type: str
+            scope: company
+            max_length: 18
+          - key: fiscal.resp_tec_contato
+            label: Nome do contato técnico
+            type: str
+            scope: company
+            max_length: 60
+          - key: fiscal.resp_tec_email
+            label: E-mail do contato técnico
+            type: str
+            scope: company
+            max_length: 60
+          - key: fiscal.resp_tec_fone
+            label: Telefone do contato técnico (com DDD)
+            type: str
+            scope: company
+            max_length: 14
       - key: nfse
         label: NFS-e Nacional
         settings:

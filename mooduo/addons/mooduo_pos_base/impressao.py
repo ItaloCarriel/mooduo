@@ -231,8 +231,28 @@ def texto_comprovante(env, venda_id, colunas: int = 48) -> str:
     return t.texto()
 
 
+CORTE_PARCIAL = "\x1dV\x42\x00"          # GS V 66 0: o mesmo corte que o agente de impressão manda no fim
+
+
+def _emissao_do_xml(xml: str, env, venda) -> str:
+    """Data/hora de emissão do DANFE: o dhEmi do XML (hora real da venda, inclusive offline), no fuso da empresa."""
+    import datetime as dt
+
+    bruto = _tag(xml, "dhEmi")
+    if bruto:
+        try:
+            return clock.local(dt.datetime.fromisoformat(bruto), env).strftime("%d/%m/%Y %H:%M:%S")
+        except ValueError:
+            pass
+    return _data(venda.paga_em)
+
+
 def texto_nfce(env, venda_id, colunas: int = 48, qr: bool = True) -> str:
-    """DANFE NFC-e resumido (leiaute do Manual do DANFE NFC-e). Sem nota autorizada, sai o comprovante."""
+    """DANFE NFC-e (leiaute do Manual do DANFE NFC-e v5.0). Sem nota autorizada, sai o comprovante.
+
+    Em contingência (3.1.8): "EMITIDA EM CONTINGÊNCIA / Pendente de autorização" em dois lugares (abaixo do
+    cabeçalho e abaixo da identificação da NFC-e), sem protocolo, e duas vias: a do consumidor e a "Via do
+    Estabelecimento", que fica na loja até a autorização."""
     venda = _venda(env, venda_id)
     doc = _documento_fiscal(env, venda)
     xml = ""
@@ -240,10 +260,22 @@ def texto_nfce(env, venda_id, colunas: int = 48, qr: bool = True) -> str:
         xml = doc.xml_autorizado or (doc.xml_assinado if doc.situacao == "contingencia" else "")
     if not doc or doc.situacao not in ("autorizada", "cancelada", "contingencia") or not xml:
         return texto_comprovante(env, venda_id, colunas)
+    if doc.situacao == "contingencia":
+        consumidor = _via_nfce(env, venda, doc, xml, colunas, qr, via="Via Consumidor")
+        estabelecimento = _via_nfce(env, venda, doc, xml, colunas, qr, via="Via Estabelecimento")
+        return consumidor + "\n\n\n" + CORTE_PARCIAL + estabelecimento
+    return _via_nfce(env, venda, doc, xml, colunas, qr)
+
+
+def _via_nfce(env, venda, doc, xml: str, colunas: int, qr: bool, via: str = "") -> str:
+    contingencia = doc.situacao == "contingencia"
     t = _Texto(colunas)
     _cabecalho(t, env, venda.company_id)
     t.centro("DANFE NFC-e - Documento Auxiliar")
     t.centro("da Nota Fiscal de Consumidor Eletronica")
+    if contingencia:
+        t.centro("EMITIDA EM CONTINGENCIA")
+        t.centro("Pendente de autorizacao")
     t.traco()
     _itens_e_pagamentos(t, env, venda)
     url = _tag(xml, "urlChave")
@@ -255,8 +287,10 @@ def texto_nfce(env, venda_id, colunas: int = 48, qr: bool = True) -> str:
     t.traco()
     doc_cli = re.sub(r"\D", "", venda.cliente_documento or "")
     t.centro(f"CONSUMIDOR {'CPF' if len(doc_cli) == 11 else 'CNPJ'} {doc_cli}" if doc_cli else "CONSUMIDOR NAO IDENTIFICADO")
-    t.centro(f"NFC-e n. {doc.numero or ''} Serie {doc.serie or ''} {_data(venda.paga_em)}")
-    if doc.situacao == "contingencia":
+    t.centro(f"NFC-e n. {doc.numero or ''} Serie {doc.serie or ''} {_emissao_do_xml(xml, env, venda)}")
+    if via:
+        t.centro(via)
+    if contingencia:
         t.centro("EMITIDA EM CONTINGENCIA")
         t.centro("Pendente de autorizacao")
     else:
@@ -514,14 +548,23 @@ def pagina_html(env, tipo: str, registro_id) -> str:
     marca = "@@QRCODE@@"
     limpo = re.sub(r"\x1d\(k.*?\x1d\(k\x03\x001Q0", marca, texto, flags=re.S)
     limpo = re.sub(r"\x1ba[\x00-\x02]", "", limpo)
+    quebra = "@@QUEBRA@@"
+    limpo = limpo.replace(CORTE_PARCIAL, quebra)       # N1: o corte entre as vias vira quebra de página
     limpo = re.sub(r"[\x00-\x09\x0b-\x1f]", "", limpo)
-    if imagem:
-        corpo = ("</pre><div class=\"qr\">" + imagem + "</div><pre>").join(html.escape(p) for p in limpo.split(marca))
-    else:
-        corpo = html.escape(limpo.replace(marca, ""))
+    partes = re.split("(" + marca + "|" + quebra + ")", limpo)
+    pedacos = []
+    for p in partes:
+        if p == marca:
+            pedacos.append("</pre><div class=\"qr\">" + imagem + "</div><pre>" if imagem else "")
+        elif p == quebra:
+            pedacos.append('</pre><div class="quebra"></div><pre>')
+        else:
+            pedacos.append(html.escape(p))
+    corpo = "".join(pedacos)
     largura_mm = {"80mm": "72mm", "58mm": "48mm", "a4": "190mm"}.get(dados["papel"], "72mm")
-    return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>Impressão</title><style>"
+    return ("<!doctype html><html lang=\"pt-BR\"><head><meta charset=\"utf-8\"><title>" + ("DANFE NFC-e" if tipo == "nfce" else "Impressão") + "</title><style>"
             f"@page{{margin:2mm}}body{{margin:0;width:{largura_mm}}}"
             "pre{font:12px/1.25 'Courier New',monospace;margin:0;white-space:pre-wrap}"
-            ".qr{text-align:center;margin:4px 0}</style></head><body><pre>" + corpo + "</pre>"
+            ".qr{text-align:center;margin:4px 0}"
+            ".quebra{break-after:page;page-break-after:always;height:0}</style></head><body><pre>" + corpo + "</pre>"
             "<script>window.addEventListener('load',function(){window.print();});</script></body></html>")

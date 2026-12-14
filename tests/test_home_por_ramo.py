@@ -1,6 +1,6 @@
-"""Home por ramo: ordem dos apps (ramo → PDV → Vendas → Compras → Catálogo → Clientes → Financeiro → Fiscal → Frete →
-Site → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e Sincronização
-ficam dentro do app dono) e com Apps só para o administrador."""
+"""Home por ramo: ordem dos apps (ramo → PDV → Vendas → Compras → Catálogo → Clientes → Financeiro → A Pagar → A Receber
+→ Fiscal → Frete → Site → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e
+Sincronização ficam dentro do app dono) e com Apps só para o administrador."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
-COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "fiscal", "apps", "configuracoes"]
+COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "whatsapp", "apps", "configuracoes"]
 # ramo (core_company.atividade) → ícones esperados na home do administrador, em ordem (sem Site: não é de nenhum ramo)
 RAMOS = {
     "servicos.barbearia": ["barbearia", *COMUNS],
@@ -98,9 +98,10 @@ def test_ordem_da_lista_e_studio_antes_de_apps(monkeypatch):
     assert chaves.index("oficina") < chaves.index("servicos")             # /servicos/veiculos é da oficina
     for ramo in ("restaurante", "petshop", "salao", "barbearia", "oficina", "refrigeracao", "loja_roupas"):
         assert chaves.index(ramo) < chaves.index("servicos") < chaves.index("pdv")
-    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 11] == [
-        "pdv", "vendas", "compras", "catalogo", "contatos", "financeiro", "fiscal", "frete", "site", "apps",
-        "configuracoes"]
+    # A Pagar e A Receber ficam logo depois do Financeiro (tiles nativos: não dependem de módulo opcional)
+    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 16] == [
+        "pdv", "vendas", "compras", "entregas", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal",
+        "frete", "site", "chat", "whatsapp", "apps", "configuracoes"]
     monkeypatch.setattr(A, "custom_apps", lambda conn: [{"key": "x_meu", "name": "Meu app", "href": "/x/meu",
                                                          "module": "x_meu", "ready": True, "menus": []}])
     lista = [a["key"] for a in A.apps_for(set(), conn=object())]

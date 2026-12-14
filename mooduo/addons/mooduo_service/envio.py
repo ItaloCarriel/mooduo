@@ -149,7 +149,7 @@ def enviar_uma(env, n, base: str, *, abrir=urllib.request.urlopen, smtp_cls=None
         if n.canal == "whatsapp":
             enviar_whatsapp(env, n, texto, abrir=abrir)
         elif not _cfg(env, "smtp_host") and smtp_cls is None and "email.mensagem" in env:
-            # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › E-mail)
+            # sem SMTP próprio aqui: entra na fila única de e-mail (novas tentativas e log em Configurações › Comunicação)
             from ..mooduo_email import servico as EM
 
             try:
@@ -185,20 +185,30 @@ def enviar_pendentes(env, *, limite: int = LOTE, abrir=urllib.request.urlopen, s
     return res
 
 
-_wa_segredos_migrados = [False]
+_wa_segredos_migrados = False
 
 
 def migrar_segredos_whatsapp(conn) -> dict | None:
-    """Com o módulo ``mooduo_whatsapp`` instalado, tira os segredos antigos do WhatsApp de settings_value
-    (``mooduo_whatsapp.credenciais.migrar_segredos_antigos``). O repositório não tem gancho Python pós-migração: roda no
-    primeiro ``tick_envio`` de cada processo (e de novo até dar certo uma vez). Idempotente."""
-    from ..mooduo_whatsapp import credenciais as CR
-    from ..mooduo_whatsapp.envio_wa import modulo_instalado
+    """Tira os tokens antigos do WhatsApp de settings_value na primeira volta do agendador (revisão do #222, R-b).
 
-    if not modulo_instalado(conn):
+    O instalador só roda migrações .sql, e a migração Python (``credenciais.migrar_segredos_antigos``) antes só rodava
+    quando alguém abria Configurações. Aqui ela roda uma vez por processo, logo na primeira volta; é idempotente, então
+    vários processos ao mesmo tempo não atrapalham. Sem o módulo ``mooduo_whatsapp`` instalado, não faz nada. Se falhar,
+    tenta de novo na volta seguinte. Devolve o resumo (só contagens) ou None quando não rodou.
+    """
+    global _wa_segredos_migrados
+    if _wa_segredos_migrados:
+        return None
+    from ..mooduo_whatsapp import credenciais as CR
+    from ..mooduo_whatsapp import envio_wa as WA
+
+    if not WA.modulo_instalado(conn) or not CR.disponivel(conn):
+        _wa_segredos_migrados = True
         return None
     with conn.transaction():
-        return CR.migrar_segredos_antigos(conn)
+        resumo = CR.migrar_segredos_antigos(conn)
+    _wa_segredos_migrados = True
+    return resumo
 
 
 def tick_envio() -> None:
@@ -206,12 +216,10 @@ def tick_envio() -> None:
     from mooduo import db
 
     with db.init_pool().connection() as conn:
-        if not _wa_segredos_migrados[0]:
-            try:
-                if migrar_segredos_whatsapp(conn) is not None:
-                    _wa_segredos_migrados[0] = True
-            except Exception:  # noqa: BLE001 — a migração nunca derruba o envio; tenta de novo no próximo tick
-                log.exception("migração dos segredos antigos do WhatsApp falhou")
+        try:
+            migrar_segredos_whatsapp(conn)
+        except Exception:  # noqa: BLE001 — a migração nunca derruba o envio; tenta de novo na próxima volta
+            log.exception("migração dos tokens antigos do WhatsApp falhou")
         empresas = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
     for cid in empresas:
         try:

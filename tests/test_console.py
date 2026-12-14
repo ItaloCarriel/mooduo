@@ -21,6 +21,8 @@ from mooduo_console.equipe import EquipeEnv
 from mooduo_console.exemplo import FonteExemplo
 from mooduo_console.fonte_mooduo import FonteMooduo
 from mooduo_console.identidade import Identidade
+from tests.qa_helpers import empresa_isolada  # noqa: F401  (fixture)
+from tests.qa_helpers import env_commit
 
 CFG = ConfigAccess("mooduo.cloudflareaccess.com", "aud-do-console")
 _CHAVE = rsa.generate_private_key(public_exponent=65537, key_size=2048)
@@ -229,11 +231,14 @@ def _url_teste() -> str:
     return f"postgresql://{e['MOODUO_DB_USER']}:{e['MOODUO_DB_PASSWORD']}@{e['MOODUO_DB_HOST']}:{e['MOODUO_DB_PORT']}/{e['MOODUO_DB_NAME']}"
 
 
-def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(make_env, companies):
-    with make_env("A", rollback=False) as env:
+def test_fonte_mooduo_le_os_do_erp_e_e_somente_leitura(empresa_isolada):
+    # A FonteMooduo lê por outra conexão, então a OS precisa estar confirmada. Fica numa empresa só do teste
+    # (apagada no fim) para não sobrar uma OS aberta na Empresa A, que o painel e o relatório do salão contam.
+    cid = empresa_isolada.id
+    with env_commit(cid) as env:
         cli = env["core.parceiro"].create({"nome": "Cliente Console Teste", "tipo_pessoa": "fisica", "eh_cliente": True})
         env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "Não liga", "atende": "equipamento"})
-    f = FonteMooduo(_url_teste(), str(companies["A"]))
+    f = FonteMooduo(_url_teste(), str(cid))
     fila = f.bloco("fila", None)
     assert fila and any(i["cliente"] == "Cliente Console Teste" for i in fila["itens"])
     assert f.bloco("situacao", None)["fatias"] and f.bloco("agenda", None) == []

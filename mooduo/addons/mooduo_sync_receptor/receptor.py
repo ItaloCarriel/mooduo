@@ -20,6 +20,8 @@ import json
 import psycopg
 from psycopg.types.json import Jsonb
 
+from mooduo import segredos
+
 LIMITE_LOTE = 500
 
 
@@ -43,6 +45,8 @@ def ingest_one(conn: psycopg.Connection, batch_company: str | None, node_id: str
             return {"event_id": eid, "status": "rejected", "reason": "company_mismatch (envelope × payload)"}
         if hashlib.sha256(canonical(payload).encode()).hexdigest() != ev.get("payload_sha256"):
             return {"event_id": eid, "status": "rejected", "reason": "payload_sha256 inválido"}
+        if segredos.payload_tem_segredo((ev.get("aggregate") or {}).get("type", ""), payload):
+            return {"event_id": eid, "status": "rejected", "reason": "segredo_no_payload (o nó não pode enviar segredos)"}
         agg = ev["aggregate"]
         src = ev.get("source") or {}
         no_origem = src.get("node_id") or node_id

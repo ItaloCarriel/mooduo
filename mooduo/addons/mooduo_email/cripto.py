@@ -36,4 +36,4 @@ def decifrar(token: str, rotulo: str = ROTULO_SMTP) -> str:
         return _fernet(rotulo).decrypt(token.encode("ascii")).decode("utf-8")
     except (InvalidToken, ValueError):
         raise SenhaIlegivel("Não consegui abrir a senha guardada do e-mail (a chave de segurança do servidor mudou). "
-                            "Digite a senha de novo em Configurações › E-mail › Servidor de e-mail.") from None
+                            "Digite a senha de novo em Configurações › Comunicação › Servidor de e-mail.") from None

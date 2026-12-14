@@ -83,3 +83,20 @@ def test_aceita_papel_de_teste(monkeypatch):
     monkeypatch.setenv("MOODUO_TEST_DB_USER", "mooduo_test")
     monkeypatch.setenv("MOODUO_TEST_DB_PASSWORD", "segredo-de-teste")
     assert papel_banco_teste() == ("mooduo_test", "segredo-de-teste")
+
+
+@pytest.mark.parametrize("senha", ["com espaco", "aspa'simples", 'aspa"dupla', "barra\\invertida", "quebra\nlinha", "tab\tulacao"])
+def test_recusa_senha_que_quebra_o_dsn(monkeypatch, senha):
+    """O app monta o DSN como "password=<senha>" sem aspas: esses caracteres quebram a conexão ou mudam a senha lida."""
+    _sem_conexao(monkeypatch)
+    monkeypatch.setenv("MOODUO_TEST_DB_USER", "mooduo_test")
+    monkeypatch.setenv("MOODUO_TEST_DB_PASSWORD", senha)
+    with pytest.raises(RuntimeError, match="não pode ter espaço"):
+        papel_banco_teste()
+
+
+def test_aceita_senha_com_simbolos_seguros(monkeypatch):
+    _sem_conexao(monkeypatch)
+    monkeypatch.setenv("MOODUO_TEST_DB_USER", "mooduo_test")
+    monkeypatch.setenv("MOODUO_TEST_DB_PASSWORD", "Ab1-_.~!@#%&*")
+    assert papel_banco_teste() == ("mooduo_test", "Ab1-_.~!@#%&*")

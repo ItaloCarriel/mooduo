@@ -78,7 +78,7 @@ def test_nota_de_reclassificacao_com_natureza_valores_e_motivo(make_env):
         assert "a partir de" not in nota                                        # a data é a da migração, não contábil
         assert "Natureza:" in nota and "Motivo:" in nota and "art. 178" in nota
         assert "na posição de 31/12/2025" in nota
-        assert "Imobilizado R$ 8.000,00" in nota and "Depreciação acumulada R$ -800,00" in nota
+        assert "Imobilizado R$ 8.000,00" in nota and "Depreciação acumulada R$ 800,00" in nota and "R$ -800,00" not in nota
         assert "Intangível, líquido da amortização, R$ 0,00" in nota
         aplicada = env.conn.execute("SELECT valor_novo FROM fin_mig_0006_bkp WHERE tabela='nota'").fetchone()[0]
         assert f"inclusive os anteriores a {dt.date.fromisoformat(aplicada):%d/%m/%Y}" in nota

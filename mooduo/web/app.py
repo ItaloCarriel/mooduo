@@ -949,6 +949,9 @@ def _friendly_error(exc: Exception) -> str | None:
             return "Já existe um usuário com esse login. Escolha outro."
         if d == "loja_grade_valor":
             return "Grade: há tamanho ou cor repetido neste modelo. Deixe uma linha só para cada tamanho e cada cor."
+        if d == "infinitepay_config_ativa":
+            return ("Esta empresa já tem uma conta InfinitePay ativa. Edite essa conta ou desmarque Ativo nela "
+                    "antes de ativar outra.")
         return MSG_REGISTRO_REPETIDO
     if isinstance(exc, pgerr.CheckViolation):
         d = str(exc.diag.constraint_name or "")

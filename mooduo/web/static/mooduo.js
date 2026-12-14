@@ -1628,7 +1628,11 @@ if (window.MooduoPy) window.MooduoPy.mountAll();
   var dadosEl = document.getElementById("io-dados");
   var form = document.querySelector("[data-io-export]");
   if (!dadosEl || !form) return;
-  var dados = JSON.parse(dadosEl.textContent);
+  // Lista sem pacote de exportação (iod vazio: tela que desliga o exportar, módulo de importação ausente) deixa o
+  // <script id="io-dados"> vazio: sem dados não há o que montar, e JSON.parse("") derrubaria o resto do arquivo.
+  var dados;
+  try { dados = JSON.parse(dadosEl.textContent || "null"); } catch (e) { dados = null; }
+  if (!dados || typeof dados !== "object") return;
   var disp = form.querySelector("[data-io-disponiveis]");
   var escolhidos = form.querySelector("[data-io-escolhidos]");
   var molde = document.getElementById("io-linha");

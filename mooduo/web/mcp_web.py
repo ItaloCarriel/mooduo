@@ -19,13 +19,37 @@ from fastapi.responses import JSONResponse
 from .. import db
 from ..addons.mooduo_service import acesso as AC
 from ..orm import AccessError, DomainError
+from ..orm import fields as F
 from ..orm.registry import registry
 from ..orm.safe_api import parse_domain
 
 router = APIRouter()
 
-_SECRET_WORDS = ("password", "senha", "token", "secret", "segredo", "credential", "chave_privada")
+_SECRET_WORDS = ("password", "senha", "token", "secret", "segredo", "credential", "credencial", "chave_privada",
+                 "private_key", "api_key", "apikey", "pfx", "certificado", "webhook", "csc")
 _OPS = ("search", "read", "create", "write")
+
+# P0.0 (achado do Fiscal, 14/12): o filtro só por nome deixava ler o CSC (settings.value), o cert_pfx e gravar
+# fiscal.*. A trava agora é por tipo e por lista explícita, e vale também para administrador.
+# Campos secretos que o nome não denuncia.
+_SECRET_FIELDS = frozenset({"cert_pfx", "cert_senha_enc", "certificado_ref", "webhook_url", "segredo_digest",
+                            "digest", "chave_api", "client_secret", "csc", "csc_id", "id_csc", "token_csc"})
+# Modelos fora do MCP genérico (leitura e escrita). settings.* guarda os valores type: secret (CSC, chaves de API).
+_BLOCKED_PREFIXES = ("fiscal.", "dfe.", "escrituracao.", "settings.", "acesso.", "svc.", "mcp", "sync.", "receptor",
+                     "studio.", "whatsapp", "infinitepay.", "email.")
+_BLOCKED_MODELS = frozenset({"fin.conexao_bancaria", "fin.evento_webhook_bancario", "core.user"})
+# Leitura liberada, escrita não (empresa e vínculos de acesso).
+# pdv.emitir_nfce, fin.caixa.emitir_nfce e campos fiscais de core.company disparam emissão: só leitura (CA-F1b).
+_READONLY_PREFIXES = ("core.company", "core.user", "core_company_module", "mooduo_module", "pos.", "pdv.", "fin.caixa",
+                      "fin.parcela_baixa", "rest.comanda")
+
+
+def _model_allowed(model: str) -> bool:
+    return model not in _BLOCKED_MODELS and not model.startswith(_BLOCKED_PREFIXES)
+
+
+def _model_writable(model: str) -> bool:
+    return _model_allowed(model) and not model.startswith(_READONLY_PREFIXES)
 
 
 def _rpc_error(request_id, code: int, message: str):
@@ -42,17 +66,20 @@ def _jsonable(value):
     return value
 
 
-def _safe_field(name: str) -> bool:
+def _safe_field(name: str, fld=None) -> bool:
+    """Seguro = não é binário (certificado, arquivo), não está na lista explícita e o nome não denuncia segredo."""
     low = name.lower()
-    return not any(word in low for word in _SECRET_WORDS)
+    if fld is not None and isinstance(fld, F.Binary):
+        return False
+    return low not in _SECRET_FIELDS and not any(word in low for word in _SECRET_WORDS)
 
 
 def _fields(model_cls, *, writable: bool = False) -> list[str]:
     result = []
     for name, fld in model_cls._fields.items():
-        if not fld.column or not _safe_field(name):
+        if not fld.column or not _safe_field(name, fld):
             continue
-        if writable and (fld.readonly or name == "id"):
+        if writable and (fld.readonly or name == "id" or isinstance(fld, F.Json)):
             continue
         result.append(name)
     return sorted(result)
@@ -106,10 +133,12 @@ def _schema(model_cls, operation: str) -> dict[str, Any]:
 def _catalog(env) -> list[dict[str, Any]]:
     tools = []
     for model_name in sorted(registry):
-        if model_name not in env:
+        if model_name not in env or not _model_allowed(model_name):
             continue
         model_cls = registry[model_name]
         for operation in _OPS:
+            if operation in ("create", "write") and not _model_writable(model_name):
+                continue
             if not env.acesso.pode(model_name, "read" if operation in ("search", "read") else operation):
                 continue
             tools.append({
@@ -139,7 +168,28 @@ def _records(rows, fields):
     return out
 
 
+def _domain_fields(struct) -> set[str]:
+    """Campos citados no filtro (lista de condições, {'ou': [...]}, {'nao': ...}), para não virar oráculo de segredo."""
+    if isinstance(struct, dict):
+        out: set[str] = set()
+        for k in ("ou", "or", "nao", "not"):
+            if k in struct:
+                v = struct[k]
+                out |= _domain_fields(v if isinstance(v, list) and k in ("ou", "or") else [v])
+        return out
+    if isinstance(struct, (list, tuple)):
+        if len(struct) == 3 and isinstance(struct[0], str) and isinstance(struct[1], str):
+            return {struct[0]}
+        out = set()
+        for x in struct:
+            out |= _domain_fields(x)
+        return out
+    return set()
+
+
 def _execute(env, model_name: str, operation: str, args: dict) -> dict:
+    if not _model_allowed(model_name) or (operation in ("create", "write") and not _model_writable(model_name)):
+        raise AccessError(f"{model_name}: modelo fora do MCP")
     model_cls = registry[model_name]
     model = env[model_name]
     if operation in ("search", "read"):
@@ -148,10 +198,18 @@ def _execute(env, model_name: str, operation: str, args: dict) -> dict:
         env.acesso.exigir(model_name, operation)
 
     if operation == "search":
+        hidden = sorted(_domain_fields(args.get("domain")) - set(_fields(model_cls)))
+        if hidden:
+            raise ValueError("filtro com campo não disponível: " + ", ".join(hidden))
+        order = args.get("order") or None
+        if order is not None:
+            if not isinstance(order, str) or any(
+                    (part.strip().split() or [""])[0] not in _fields(model_cls) for part in order.split(",")):
+                raise ValueError("ordenação com campo não disponível")
         domain = parse_domain(args.get("domain"), env, model_cls)
         limit = min(max(int(args.get("limit") or 50), 1), 100)
         offset = max(int(args.get("offset") or 0), 0)
-        rows = model.search(domain, order=args.get("order") or None, limit=limit, offset=offset)
+        rows = model.search(domain, order=order, limit=limit, offset=offset)
         fields = _select_fields(model_cls, args.get("fields"))
         return {"model": model_name, "records": _records(rows._records, fields), "count": len(rows)}
 
@@ -227,9 +285,11 @@ async def mcp(request: Request):
                 else:
                     raise ValueError(f"método MCP não suportado: {method}")
         return JSONResponse({"jsonrpc": "2.0", "id": request_id, "result": result})
+    except AccessError as exc:  # AccessError herda de PermissionError: recusa de acesso não é token inválido
+        return JSONResponse(_rpc_error(request_id, -32602, str(exc)), status_code=400)
     except PermissionError as exc:
         return JSONResponse(_rpc_error(request_id, -32001, str(exc)), status_code=401)
-    except (AccessError, DomainError, ValueError, TypeError) as exc:
+    except (DomainError, ValueError, TypeError) as exc:
         return JSONResponse(_rpc_error(request_id, -32602, str(exc)), status_code=400)
     except Exception:  # noqa: BLE001 — nunca vazar detalhes internos pelo MCP
         return JSONResponse(_rpc_error(request_id, -32603, "erro interno do servidor MCP"), status_code=500)

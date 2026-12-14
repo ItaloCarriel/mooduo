@@ -58,12 +58,6 @@ def import_models(names: list[str]) -> None:
                 raise
 
 
-def import_bundled_models(names: set[str], addons_path: Path) -> None:
-    """Importa só addons empacotados; módulos do Studio são carregados do banco."""
-    if names:
-        import_models(sorted(names.intersection(load_manifests(addons_path))))
-
-
 def _instalar_um(conn: psycopg.Connection, m: Manifest) -> str:
     """Roda as migrações que faltam e marca o módulo como instalado. Devolve o estado em que estava."""
     name = m.name

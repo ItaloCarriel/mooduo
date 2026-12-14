@@ -823,6 +823,42 @@ def _resolver_rascunho_antigo(env, mov, resolucao: str) -> None:
                      "WHERE movimento_id = %s AND resolvido_em IS NULL", (resolucao, mov.id))
 
 
+def _validar_descontos_de_comissao(env, mov) -> None:
+    """A2 (parecer do Contador, §12.3): as recusas de ``_aplicar_descontos_de_comissao`` conferidas ANTES de ``lancar``
+    gravar estado, nome e parcelas: débito cancelado, rascunho antigo "a conferir", pago sem baixa que não sustenta mais
+    o desconto marcado e débito sem saldo. Soma por parcela, para fatura com mais de uma linha sobre o mesmo débito."""
+    if (mov.origem or "") != "Comissão" or "fin.parcela_baixa" not in env:
+        return
+    antigos = _rascunho_antigo(env, mov)
+    _recusar_rascunho_antigo_a_conferir(antigos)
+    usado: dict = {}
+    for ln in _linhas(env, mov):
+        if not ln.parcela_id or _d(ln.credito) <= 0 or (ln.tipo_linha or "") != "lancamento":
+            continue
+        p = env["fin.parcela"].browse([ln.parcela_id])
+        if not p:
+            continue
+        deb = env["fin.movimento"].browse([p.movimento_id])
+        if p.situacao == "cancelada":
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} desta fatura está cancelado ou estornado. "
+                             "Cancele este rascunho e gere a fatura de comissão de novo.")
+        ja = sum((_d(b.valor) for b in env["fin.parcela_baixa"].search(Filter.and_(
+            Filter.eq("parcela_id", p.id), Filter.eq("pagamento_id", mov.id), Filter.eq("estornada", False)),
+            limit=100)), ZERO)
+        falta = _d(ln.credito) - ja
+        if falta <= 0:
+            continue
+        antigo = antigos.get(str(ln.id))
+        ja_no_pago = min(antigo[0], falta) if antigo else ZERO
+        extra, sem_baixa = usado.get(p.id, (ZERO, ZERO))
+        if sem_baixa + ja_no_pago > max(_d(p.pago) - _baixado_vivo(env, p.id), ZERO):
+            raise FaturaErro(MSG_RASCUNHO_ANTIGO)
+        if extra + falta - ja_no_pago > max(_d(p.valor) - _d(p.pago), ZERO):
+            raise FaturaErro(f"O débito de comissão {deb.nome or ''} não tem mais saldo para o desconto desta fatura "
+                             "(outra fatura de comissão já o descontou). Cancele este rascunho e gere de novo.")
+        usado[p.id] = (extra + falta - ja_no_pago, sem_baixa + ja_no_pago)
+
+
 def _aplicar_descontos_de_comissao(env, mov) -> None:
     """G2 (parecer do Contador, §10.4): a fatura de comissão lançada desconta os débitos do vendedor: soma ao ``pago`` da
     parcela do débito e grava a baixa (pagamento = a fatura de comissão).
@@ -1033,7 +1069,7 @@ def lancar(env, mov):
     env = _na_empresa(env, mov.company_id)
     if mov.estado != "rascunho":
         raise FaturaErro("Só um rascunho pode ser lançado.")
-    _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))     # E1: antes de qualquer mudança de estado
+    _validar_descontos_de_comissao(env, mov)      # E1/A2: recusa antes de qualquer mudança de estado
     if mov.tipo != "lancamento" and not mov.parceiro_id:
         raise FaturaErro("Informe o cliente ou o fornecedor.")
     linhas = _linhas(env, mov)
@@ -1258,6 +1294,8 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     texto = _texto_justificativa(env, justificativa)
     if mov.estado != "rascunho":
         _recusar_estorno_com_abatimento(env, mov)   # G1: antes de mexer em nota fiscal, pagamento ou parcela
+    else:
+        _recusar_rascunho_antigo_a_conferir(_rascunho_antigo(env, mov))   # A1: antes de cancelar nota ou mudar estado
     _cancelar_notas_fiscais(env, mov, texto)
     if mov.estado == "rascunho":
         vals = {"estado": "cancelado"}

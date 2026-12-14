@@ -605,3 +605,48 @@ def test_e1e2_migracao_0039_nao_altera_lancamento_nem_parcela(make_env):
         assert env.conn.execute("SELECT md5(string_agg(p::text, ',' ORDER BY id)) FROM fin_parcela p").fetchone()[0] == antes
         assert env.conn.execute("SELECT md5(string_agg(m::text, ',' ORDER BY id)) FROM fin_movimento m").fetchone()[0] == mov
         assert env.conn.execute("SELECT md5(string_agg(l::text, ',' ORDER BY id)) FROM fin_movimento_linha l").fetchone()[0] == lin
+
+
+def test_a1_estorno_de_rascunho_antigo_a_conferir_recusa_antes_de_cancelar_nota(make_env, monkeypatch):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        assert _marcar_rascunhos_antigos(env) == 1
+        assert _marcacao(env, fc) == [(D("4.00"), "conferir", None)]
+        chamadas = []
+        monkeypatch.setattr(F, "_cancelar_notas_fiscais", lambda *a, **k: chamadas.append(a))
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.estornar_movimento(env, fc)
+        assert chamadas == []                                                      # nenhuma escrita antes da recusa
+        assert env["fin.movimento"].browse([fc.id]).estado == "rascunho"
+        assert _marcacao(env, fc) == [(D("4.00"), "conferir", None)]
+
+
+def _foto(env, fc, p):
+    m = env["fin.movimento"].browse([fc.id])
+    q = env["fin.parcela"].browse([p.id])
+    return (m.estado, m.nome, q.pago, q.situacao, len(_baixas_vivas(env, p.id)),
+            len(list(env["fin.parcela"].search(Filter.eq("movimento_id", fc.id), limit=50))))
+
+
+def test_a2_debito_marcado_com_pago_consumido_recusa_e_nao_grava_nada(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env)
+        assert _marcar_rascunhos_antigos(env) == 1
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", None)]
+        p.write({"pago": Z})                                                       # alguém consumiu o pago sem baixa
+        antes = _foto(env, fc, p)
+        assert antes[0] == "rascunho"
+        with pytest.raises(F.FaturaErro, match="[Rr]ascunho anterior à regra nova; aguarde a conferência"):
+            F.lancar(env, fc)
+        assert _foto(env, fc, p) == antes                                          # estado, nome, pago e baixas iguais
+        assert _marcacao(env, fc) == [(D("4.00"), "marcado", None)]
+
+
+def test_a2_debito_sem_saldo_recusa_e_nao_grava_nada(make_env):
+    with make_env("A") as env:
+        _deb, fc, p = _debito_de_10_com_rascunho_antigo_de_4(env, regra_antiga=False)
+        p.write({"pago": D("10.00"), "situacao": "paga"})                          # o saldo do débito acabou
+        antes = _foto(env, fc, p)
+        with pytest.raises(F.FaturaErro, match="não tem mais saldo"):
+            F.lancar(env, fc)
+        assert _foto(env, fc, p) == antes

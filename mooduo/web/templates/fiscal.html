@@ -19,9 +19,9 @@
     <tbody>
     {% for h in habil %}
       <tr>
-        <td><span class="o-strong">{{ h.nome }}</span><br><span class="o-muted mono">{{ h.cnpj }}</span></td>
-        <td>{% if h.cert %}{{ h.cert }}<br><span class="o-muted">válido até {{ h.validade|dt }}</span>{% else %}<span class="o-muted">sem certificado próprio (usa o da matriz, se houver)</span>{% endif %}</td>
-        {% for d, c, r in habilitacoes %}<td>{% if h.docs[d] %}<span class="o-strong">Habilitado</span>{% else %}<span class="o-muted">—</span>{% endif %}</td>{% endfor %}
+        <td data-label="Empresa"><span class="o-strong">{{ h.nome }}</span><br><span class="o-muted mono">{{ h.cnpj }}</span></td>
+        <td data-label="Certificado">{% if h.cert %}{{ h.cert }}<br><span class="o-muted">válido até {{ h.validade|dt }}</span>{% else %}<span class="o-muted">sem certificado próprio (usa o da matriz, se houver)</span>{% endif %}</td>
+        {% for d, c, r in habilitacoes %}<td data-label="{{ r }}">{% if h.docs[d] %}<span class="o-strong">Habilitado</span>{% else %}<span class="o-muted">—</span>{% endif %}</td>{% endfor %}
       </tr>
     {% endfor %}
     </tbody>
@@ -38,12 +38,12 @@
     <tbody>
     {% for r in linhas %}
       <tr data-href="/fiscal/{{ r.id }}">
-        <td><a class="o-row-link" href="/fiscal/{{ r.id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% if r.ambiente == 2 %} <span class="o-badge o-badge-muted">Homologação</span>{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
-        <td class="o-strong">{{ r.serie or '—' }}{% if r.numero %} / {{ r.numero }}{% endif %}</td>
-        <td><span class="o-badge o-badge-{{ badge.get(r.situacao, 'muted') }}">{{ rotulo_sit.get(r.situacao, r.situacao) }}</span></td>
-        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td>
-        <td class="mono">{{ r.protocolo or '—' }}</td>
-        <td class="o-muted">{{ r.criado_em|dt }}</td>
+        <td data-label="Documento"><a class="o-row-link" href="/fiscal/{{ r.id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% if r.ambiente == 2 %} <span class="o-badge o-badge-muted">Homologação</span>{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
+        <td class="o-strong" data-label="Série / número">{{ r.serie or '—' }}{% if r.numero %} / {{ r.numero }}{% endif %}</td>
+        <td data-label="Situação"><span class="o-badge o-badge-{{ badge.get(r.situacao, 'muted') }}">{{ rotulo_sit.get(r.situacao, r.situacao) }}</span></td>
+        <td data-label="cStat / motivo">{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td>
+        <td class="mono" data-label="Protocolo">{{ r.protocolo or '—' }}</td>
+        <td class="o-muted" data-label="Criado em">{{ r.criado_em|dt }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -55,10 +55,10 @@
     <tbody>
     {% for r in linhas %}
       <tr {% if r.doc_id %}data-href="/fiscal/{{ r.doc_id }}"{% endif %}>
-        <td class="o-muted">{{ r.momento|dt }}</td>
-        <td>{% if r.doc_id %}<a class="o-row-link" href="/fiscal/{{ r.doc_id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% else %}{{ rotulo_doc.get(r.documento, r.documento) }}{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
-        <td class="mono">{{ r.tp_evento }}</td><td>{{ r.n_seq }}</td>
-        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td class="mono">{{ r.protocolo or '—' }}</td>
+        <td class="o-muted" data-label="Quando">{{ r.momento|dt }}</td>
+        <td data-label="Documento">{% if r.doc_id %}<a class="o-row-link" href="/fiscal/{{ r.doc_id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% else %}{{ rotulo_doc.get(r.documento, r.documento) }}{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
+        <td class="mono" data-label="Evento">{{ r.tp_evento }}</td><td data-label="Seq.">{{ r.n_seq }}</td>
+        <td data-label="cStat / motivo">{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td class="mono" data-label="Protocolo">{{ r.protocolo or '—' }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -70,10 +70,10 @@
     <tbody>
     {% for r in linhas %}
       <tr {% if r.doc_id %}data-href="/fiscal/{{ r.doc_id }}"{% endif %}>
-        <td class="o-muted">{{ r.momento|dt }}</td>
-        <td>{% if r.doc_id %}<a class="o-row-link" href="/fiscal/{{ r.doc_id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% else %}{{ rotulo_doc.get(r.documento, r.documento) }}{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
-        <td>{{ r.etapa }}</td>
-        <td>{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td>{{ r.http or '—' }}</td>
+        <td class="o-muted" data-label="Quando">{{ r.momento|dt }}</td>
+        <td data-label="Documento">{% if r.doc_id %}<a class="o-row-link" href="/fiscal/{{ r.doc_id }}">{{ rotulo_doc.get(r.documento, r.documento) }}</a>{% else %}{{ rotulo_doc.get(r.documento, r.documento) }}{% endif %}<br><small class="mono o-muted" style="word-break:break-all">{{ r.chave }}</small></td>
+        <td data-label="Etapa">{{ r.etapa }}</td>
+        <td data-label="cStat / motivo">{% if r.cstat %}{{ r.cstat }} · {% endif %}{{ r.motivo or '' }}</td><td data-label="Chamadas HTTP">{{ r.http or '—' }}</td>
       </tr>
     {% endfor %}
     </tbody>

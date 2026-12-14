@@ -1,4 +1,4 @@
-# Configurações do próprio app Configurações (seção Geral).
+# Configurações do próprio app Configurações (seções Geral e Site).
 # A seção Geral também mostra os dados da empresa ativa e os usuários (montados pela tela).
 sections:
   - key: geral
@@ -49,3 +49,48 @@ sections:
             type: bool
             scope: company
             default: false
+  # Site é do sistema inteiro (o login vale antes de entrar, sem empresa ativa): escopo global.
+  # O interruptor nasce ligado de propósito: o botão só aparece com as credenciais
+  # informadas (aqui ou no servidor), e quem já configurou pelo .env não perde o botão.
+  # As chaves mantêm o prefixo acesso. de propósito: é a chave de armazenamento em
+  # settings_value, e trocá-la perderia os valores (inclusive o segredo) já salvos.
+  - key: site
+    label: Site
+    icon: site
+    order: 15
+    groups:
+      - key: login_google
+        label: Entrar com o Google
+        settings:
+          - key: acesso.google_habilitado
+            label: Habilitar login com Google
+            help: "Ligado e com as credenciais abaixo informadas, a tela de login mostra o botão \"Entrar com o Google\" (quem já tem usuário com aquele e-mail entra; quem não tem ganha a conta na hora). Desligado, o botão some e a entrada pelo Google fecha, mesmo com credenciais no servidor."
+            type: bool
+            scope: global
+            default: true
+          - key: acesso.google_client_id
+            label: Client ID do Google
+            help: "Google Cloud Console › APIs e serviços › Credenciais › ID do cliente OAuth (aplicativo da Web). Cadastre lá o URI de redirecionamento https://SEU-DOMINIO/login/google/callback. Em branco: usa MOODUO_GOOGLE_CLIENT_ID do servidor, se houver."
+            type: str
+            scope: global
+            max_length: 200
+            placeholder: 1234567890-abc.apps.googleusercontent.com
+          - key: acesso.google_client_secret
+            label: Client Secret do Google
+            help: "O segredo do mesmo cliente OAuth. Fica guardado como segredo e nunca volta para a tela. Em branco ao salvar mantém o valor atual; sem valor aqui, usa MOODUO_GOOGLE_CLIENT_SECRET do servidor, se houver."
+            type: secret
+            scope: global
+            max_length: 200
+          - key: acesso.google_empresa_id
+            label: Empresa das contas novas (UUID)
+            help: "Empresa em que entra a conta criada pelo Google. Em branco: a primeira empresa ativa (matriz antes de filial), ou MOODUO_GOOGLE_EMPRESA_ID do servidor, se houver."
+            type: str
+            scope: global
+            max_length: 36
+          - key: acesso.google_dominios
+            label: Domínios que podem criar conta
+            help: "Domínios de e-mail aceitos para CRIAR conta pelo Google, separados por vírgula (ex.: empresa.com.br). Em branco: qualquer conta Google cria conta, ou vale MOODUO_GOOGLE_DOMINIOS do servidor. Quem já tem usuário entra de qualquer domínio."
+            type: str
+            scope: global
+            max_length: 300
+            placeholder: empresa.com.br

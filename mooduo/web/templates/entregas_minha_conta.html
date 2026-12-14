@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Minha conta · Mooduo{% endblock %}
+
+{% macro compra_card(c) %}
+<div class="o-kanban-record">
+  <span class="o-k-title">{{ c.nome }}</span>
+  <span class="o-k-price">{{ c.total_fmt }}</span>
+  <div class="o-k-foot"><span class="o-k-sub">
+    {{ c.status }}{% if c.data_fmt %} · {{ c.data_fmt }}{% endif %}
+    · {{ c.itens_qtd }} {{ 'item' if c.itens_qtd == 1 else 'itens' }}
+    {% if c.previsao_fmt %} · previsão {{ c.previsao_fmt }}{% endif %}
+    {% if c.rastreio %} · rastreio {{ c.rastreio }}{% endif %}
+  </span></div>
+  {% if c.itens %}
+  <p class="o-muted">{{ c.itens[0].descricao }}{% if c.itens_qtd > 1 %} e mais {{ c.itens_qtd - 1 }}{% endif %}</p>
+  {% endif %}
+  {% if c.linha_do_tempo %}
+  <p class="o-muted">{% for e in c.linha_do_tempo %}{% if e.estado == 'feito' %}✓{% elif e.estado == 'atual' %}●{% else %}○{% endif %} {{ e.titulo }}{% if not loop.last %} → {% endif %}{% endfor %}</p>
+  {% endif %}
+  <p><a class="o-btn o-btn-secondary" href="/entregas/minha-conta/compras/{{ c.id }}">Ver detalhes</a>
+  {% if c.status_codigo == 'aguardando_fechamento' %}
+  <a class="o-btn o-btn-primary" href="/entregas/fechamento/{{ c.id }}">Finalizar compra</a>
+  {% endif %}</p>
+</div>
+{% endmacro %}
+
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Entregas', '/entregas'), ('Minha conta', None)]) }}
+  </div>
+</div>
+
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <div class="o-form-sheet">
+      <div class="o-title"><h1>Minha conta</h1></div>
+      {% if sem_parceiro %}
+      <div class="o-alert" role="status"><div>Sua conta ainda não está ligada a um cliente nesta empresa,
+      então não há compras para mostrar aqui. Se você compra em outra empresa, troque a empresa no topo.</div></div>
+      {% else %}
+      <p class="o-muted">{{ cliente }} · suas compras, entregas, endereços e formas de pagamento nesta loja.</p>
+      <p>
+        <a class="o-btn o-btn-secondary" href="#compras">Minhas compras ({{ compras|length }})</a>
+        <a class="o-btn o-btn-secondary" href="#a-caminho">A caminho ({{ a_caminho|length }})</a>
+        <a class="o-btn o-btn-secondary" href="#enderecos">Meus endereços</a>
+        <a class="o-btn o-btn-secondary" href="#pagamento">Minhas formas de pagamento</a>
+        <a class="o-btn o-btn-secondary" href="#avaliar">Pedidos para avaliar ({{ para_avaliar|length }})</a>
+      </p>
+
+      <h2 id="a-caminho">A caminho</h2>
+      {% if a_caminho %}
+      <div class="o-kanban">{% for c in a_caminho %}{{ compra_card(c) }}{% endfor %}</div>
+      {% else %}
+      {{ vz.vazio('Nenhuma entrega em andamento agora.', 'Quando uma compra for confirmada, ela aparece aqui até a entrega ser concluída.', compacto=True) }}
+      {% endif %}
+
+      <h2 id="compras">Minhas compras</h2>
+      {% if compras %}
+      <div class="o-kanban">{% for c in compras %}{{ compra_card(c) }}{% endfor %}</div>
+      {% else %}
+      <p class="o-muted">Você ainda não fez compras nesta loja.</p>
+      {% endif %}
+
+      <h2 id="enderecos">Meus endereços</h2>
+      {% if enderecos %}
+      <div class="o-kanban">
+        {% for e in enderecos %}
+        <div class="o-kanban-record">
+          <span class="o-k-title">{{ e.rotulo }}{% if e.padrao %} · padrão{% endif %}</span>
+          <div class="o-k-foot"><span class="o-k-sub">{{ e.texto }}</span></div>
+          {% if not e.padrao %}
+          <form method="post" action="/entregas/minha-conta/enderecos/{{ e.id }}/padrao" style="display:inline">
+            <button type="submit" class="o-btn o-btn-secondary">Usar como padrão</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/entregas/minha-conta/enderecos/{{ e.id }}/remover" style="display:inline">
+            <button type="submit" class="o-btn o-btn-secondary">Remover</button>
+          </form>
+          <details>
+            <summary>Editar endereço</summary>
+            <form method="post" action="/entregas/minha-conta/enderecos">
+              <input type="hidden" name="endereco_id" value="{{ e.id }}">
+              <div class="o-inner-group">
+                <div class="o-field"><label class="o-label">Nome do endereço</label>
+                  <div class="o-field-widget"><input class="o-input" name="rotulo" value="{{ e.rotulo }}"></div></div>
+                <div class="o-field"><label class="o-label">CEP</label>
+                  <div class="o-field-widget"><input class="o-input" name="cep" value="{{ e.cep }}" required></div></div>
+                <div class="o-field"><label class="o-label">Endereço</label>
+                  <div class="o-field-widget"><input class="o-input" name="logradouro" value="{{ e.logradouro }}" required></div></div>
+                <div class="o-field"><label class="o-label">Número</label>
+                  <div class="o-field-widget"><input class="o-input" name="numero" value="{{ e.numero }}" required></div></div>
+                <div class="o-field"><label class="o-label">Complemento</label>
+                  <div class="o-field-widget"><input class="o-input" name="complemento" value="{{ e.complemento }}"></div></div>
+                <div class="o-field"><label class="o-label">Bairro</label>
+                  <div class="o-field-widget"><input class="o-input" name="bairro" value="{{ e.bairro }}" required></div></div>
+                <div class="o-field"><label class="o-label">Cidade</label>
+                  <div class="o-field-widget"><input class="o-input" name="cidade" value="{{ e.cidade }}" required></div></div>
+                <div class="o-field"><label class="o-label">UF</label>
+                  <div class="o-field-widget"><input class="o-input" name="uf" value="{{ e.uf }}" maxlength="2" required></div></div>
+              </div>
+              <p><label><input type="checkbox" name="padrao" value="1" {% if e.padrao %}checked{% endif %}>
+                Endereço padrão</label></p>
+              <p><button type="submit" class="o-btn o-btn-primary">Salvar endereço</button></p>
+            </form>
+          </details>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {% call vz.vazio('Nenhum endereço salvo ainda.', compacto=True) %}{% if endereco_cadastro_texto %}No seu cadastro consta: {{ endereco_cadastro_texto }}. Salve abaixo para reaproveitar no fechamento.{% endif %}{% endcall %}
+      {% endif %}
+
+      <h3>Adicionar endereço</h3>
+      <form method="post" action="/entregas/minha-conta/enderecos">
+        <div class="o-inner-group">
+          <div class="o-field"><label class="o-label" for="e-rotulo">Nome do endereço</label>
+            <div class="o-field-widget"><input class="o-input" id="e-rotulo" name="rotulo" value="Casa"></div></div>
+          <div class="o-field"><label class="o-label" for="e-cep">CEP</label>
+            <div class="o-field-widget"><input class="o-input" id="e-cep" name="cep" inputmode="numeric"
+              value="{{ endereco_cadastro.cep if not enderecos else '' }}" required></div></div>
+          <div class="o-field"><label class="o-label" for="e-logradouro">Endereço</label>
+            <div class="o-field-widget"><input class="o-input" id="e-logradouro" name="logradouro"
+              value="{{ endereco_cadastro.logradouro if not enderecos else '' }}" required></div></div>
+          <div class="o-field"><label class="o-label" for="e-numero">Número</label>
+            <div class="o-field-widget"><input class="o-input" id="e-numero" name="numero"
+              value="{{ endereco_cadastro.numero if not enderecos else '' }}" required></div></div>
+          <div class="o-field"><label class="o-label" for="e-complemento">Complemento</label>
+            <div class="o-field-widget"><input class="o-input" id="e-complemento" name="complemento"
+              value="{{ endereco_cadastro.complemento if not enderecos else '' }}"></div></div>
+          <div class="o-field"><label class="o-label" for="e-bairro">Bairro</label>
+            <div class="o-field-widget"><input class="o-input" id="e-bairro" name="bairro"
+              value="{{ endereco_cadastro.bairro if not enderecos else '' }}" required></div></div>
+          <div class="o-field"><label class="o-label" for="e-cidade">Cidade</label>
+            <div class="o-field-widget"><input class="o-input" id="e-cidade" name="cidade"
+              value="{{ endereco_cadastro.cidade if not enderecos else '' }}" required></div></div>
+          <div class="o-field"><label class="o-label" for="e-uf">UF</label>
+            <div class="o-field-widget"><input class="o-input" id="e-uf" name="uf" maxlength="2"
+              value="{{ endereco_cadastro.uf if not enderecos else '' }}" required></div></div>
+        </div>
+        <p><label><input type="checkbox" name="padrao" value="1" {% if not enderecos %}checked{% endif %}>
+          Usar como endereço padrão</label></p>
+        <p><button type="submit" class="o-btn o-btn-primary">Salvar endereço</button></p>
+      </form>
+
+      <h2 id="pagamento">Minhas formas de pagamento</h2>
+      <p class="o-muted">Aqui fica só a sua forma preferida entre as aceitas pela loja.
+      O Mooduo não guarda número de cartão nesta tela.</p>
+      {% if preferencias %}
+      <div class="o-kanban">
+        {% for p in preferencias %}
+        <div class="o-kanban-record">
+          <span class="o-k-title">{{ p.apelido }}{% if p.padrao %} · preferida{% endif %}</span>
+          <div class="o-k-foot"><span class="o-k-sub">{{ p.forma_nome }}</span></div>
+          {% if not p.padrao %}
+          <form method="post" action="/entregas/minha-conta/formas-pagamento/{{ p.id }}/padrao" style="display:inline">
+            <button type="submit" class="o-btn o-btn-secondary">Usar como preferida</button>
+          </form>
+          {% endif %}
+          <form method="post" action="/entregas/minha-conta/formas-pagamento/{{ p.id }}/remover" style="display:inline">
+            <button type="submit" class="o-btn o-btn-secondary">Remover</button>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ vz.vazio('Nenhuma forma preferida salva ainda.', compacto=True) }}
+      {% endif %}
+      {% if formas_usadas %}
+      <p class="o-muted">Já usadas nas suas compras:
+        {% for f in formas_usadas %}{{ f.nome }} ({{ f.compras }}){% if not loop.last %} · {% endif %}{% endfor %}.</p>
+      {% endif %}
+      {% if formas_aceitas %}
+      <form method="post" action="/entregas/minha-conta/formas-pagamento">
+        <div class="o-inner-group">
+          <div class="o-field"><label class="o-label" for="p-forma">Forma de pagamento</label>
+            <div class="o-field-widget">
+              <select class="o-input" id="p-forma" name="forma_id" required>
+                <option value="">Escolha…</option>
+                {% for f in formas_aceitas %}<option value="{{ f.id }}">{{ f.nome }}</option>{% endfor %}
+              </select>
+            </div></div>
+          <div class="o-field"><label class="o-label" for="p-apelido">Nome para identificar</label>
+            <div class="o-field-widget"><input class="o-input" id="p-apelido" name="apelido"
+              placeholder="ex.: Meu Pix"></div></div>
+        </div>
+        <p><label><input type="checkbox" name="padrao" value="1" {% if not preferencias %}checked{% endif %}>
+          Usar como preferida no fechamento</label></p>
+        <p><button type="submit" class="o-btn o-btn-primary">Salvar preferência</button></p>
+      </form>
+      {% else %}
+      <p class="o-muted">A loja ainda não cadastrou formas de pagamento ativas.</p>
+      {% endif %}
+
+      <h2 id="avaliar">Pedidos para avaliar</h2>
+      {% if para_avaliar %}
+      <div class="o-kanban">
+        {% for c in para_avaliar %}
+        <div class="o-kanban-record">
+          <span class="o-k-title">{{ c.nome }}</span>
+          <span class="o-k-price">{{ c.total_fmt }}</span>
+          <div class="o-k-foot"><span class="o-k-sub">Entregue{% if c.data_fmt %} · {{ c.data_fmt }}{% endif %}</span></div>
+          <form method="post" action="/entregas/minha-conta/compras/{{ c.id }}/avaliar">
+            <p>
+              {% for nota in [5, 4, 3, 2, 1] %}
+              <label><input type="radio" name="nota" value="{{ nota }}" required> {{ nota }}</label>
+              {% endfor %}
+              <span class="o-muted">(5 é ótimo)</span>
+            </p>
+            <p><input class="o-input" name="comentario" placeholder="Como foi a compra? (opcional)"></p>
+            <p><button type="submit" class="o-btn o-btn-primary">Enviar avaliação</button></p>
+          </form>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      {{ vz.vazio('Nenhuma compra entregue aguardando avaliação.', compacto=True) }}
+      {% endif %}
+      {% if avaliadas %}
+      <h3>Já avaliadas</h3>
+      <div class="o-kanban">
+        {% for c in avaliadas %}
+        <div class="o-kanban-record">
+          <span class="o-k-title">{{ c.nome }} · nota {{ c.avaliacao.nota }}/5</span>
+          {% if c.avaliacao.comentario %}<p class="o-muted">{{ c.avaliacao.comentario }}</p>{% endif %}
+          <p><a class="o-btn o-btn-secondary" href="/entregas/minha-conta/compras/{{ c.id }}">Ver compra</a></p>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

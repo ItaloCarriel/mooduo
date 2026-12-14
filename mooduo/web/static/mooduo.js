@@ -137,7 +137,6 @@
   // Menu do app no celular: botão "Menu" abre a gaveta com todas as seções; Esc, toque num item ou a tela larga a fecham.
   (function () {
     var bs = $$("[data-menu-burger]");
-    if (!bs.length) return;
     function abrir(sim) {
       document.body.classList.toggle("o-menu-open", sim);
       bs.forEach(function (b) {
@@ -226,7 +225,8 @@
   var drops = $$("details[data-dropdown]");
   drops.forEach(function (d) {
     d.addEventListener("toggle", function () {
-      if (d.open) drops.forEach(function (o) { if (o !== d) o.open = false; });
+      // Não fecha ancestral/descendente: no celular a empresa fica dentro do menu do usuário.
+      if (d.open) drops.forEach(function (o) { if (o !== d && !o.contains(d) && !d.contains(o)) o.open = false; });
     });
   });
   document.addEventListener("click", function (ev) {
@@ -885,7 +885,13 @@
   }
   function relValidar(box) {
     var txt = $(".o-rel-input", box);
-    if (!txt || box.dataset.rel === "many2many") return;
+    if (!txt) return;
+    if (box.dataset.rel === "many2many") {
+      // etiquetas obrigatórias (ex.: empresas do usuário): pelo menos uma escolhida
+      var nenhuma = !box.querySelector("input[type=hidden]");
+      txt.setCustomValidity(box.dataset.need && nenhuma ? "Escolha pelo menos uma opção da lista." : "");
+      return;
+    }
     var hid = box.querySelector("input[type=hidden]"), vazio = !(hid && hid.value);
     if ((txt.required || box.dataset.need) && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
     else if (txt.value.trim() && vazio) txt.setCustomValidity("Escolha uma opção da lista.");
@@ -1155,9 +1161,90 @@
   $$("[data-field-modal]").forEach(function (a) {
     a.addEventListener("click", function (ev) { ev.preventDefault(); ev.stopPropagation(); openField(a.getAttribute("href")); });
   });
+  // Locação: sugere a tarifa do bem sem salvar o contrato. O servidor continua validando e calculando no POST.
+  $$("[data-child-model='loc.contrato_item']").forEach(function (grid) {
+    var form = grid.closest("form");
+    if (!form || !$("template[data-grid-template]", grid)) return;
+    var linhas = new WeakMap();
+    var get = function (row, nome) { return $("[name$='." + nome + "']", row); };
+    var numero = function (v) {
+      var s = String(v || "").trim();
+      return Number(s.indexOf(",") < 0 ? s : s.replace(/\./g, "").replace(",", "."));
+    };
+    var moeda = function (n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
+    function estado(row) {
+      var e = linhas.get(row);
+      if (e) return e;
+      var bem = get(row, "bem_id"), valor = get(row, "valor_unitario"), per = get(row, "periodicidade");
+      var qtd = get(row, "quantidade");
+      if (!bem || !valor || !per || !qtd) return null;
+      e = { bem: bem.value, seq: 0, manualValor: !!valor.value, manualPer: !!per.value, manualQtd: !!qtd.value };
+      linhas.set(row, e);
+      return e;
+    }
+    function calcular() {
+      var soma = 0;
+      $$("tbody tr", grid).forEach(function (row) {
+        var bem = get(row, "bem_id"), qtd = get(row, "quantidade"), valor = get(row, "valor_unitario");
+        if (!bem || !qtd || !valor) return;
+        var total = $("[data-grid-ro='total']", row);
+        var valido = bem.value && qtd.value.trim() && valor.value.trim() && !row.classList.contains("is-deleted");
+        var n = valido ? numero(qtd.value) * numero(valor.value) : NaN;
+        var centavos = Math.round(n * 100);
+        if (Number.isFinite(centavos)) soma += centavos;
+        if (total) total.textContent = Number.isFinite(centavos) ? moeda(centavos / 100) : "";
+      });
+      var total = $("[data-field-name='total']", form);
+      if (total) total.textContent = moeda(soma / 100);
+    }
+    function atualizar(row, e) {
+      var bem = get(row, "bem_id"), per = get(row, "periodicidade"), valor = get(row, "valor_unitario");
+      var qtd = get(row, "quantidade"), seq = ++e.seq, id = bem.value;
+      if (!e.manualValor) valor.value = "";
+      if (!e.manualPer) per.value = "";
+      if (id && !e.manualQtd && !qtd.value) qtd.value = "1";
+      if (!id && !e.manualQtd) qtd.value = "";
+      calcular();
+      if (!id || !window.fetch) return;
+      var url = "/locacao/bens/" + encodeURIComponent(id) + "/preenchimento";
+      if (per.value) url += "?periodicidade=" + encodeURIComponent(per.value);
+      fetch(url, { credentials: "same-origin", headers: { Accept: "application/json" } })
+        .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+        .then(function (d) {
+          if (e.seq !== seq || bem.value !== id || !row.isConnected) return;
+          if (!e.manualValor && d.valor_unitario != null) valor.value = String(d.valor_unitario).replace(".", ",");
+          if (!e.manualPer && d.periodicidade) per.value = d.periodicidade;
+          calcular();
+        }).catch(function () { /* Sem prévia, permanecem a edição manual e a validação ao salvar. */ });
+    }
+    $$("tbody tr", grid).forEach(estado); // dados gravados contam como valores que não devemos sobrescrever
+    grid.addEventListener("input", function (ev) {
+      var row = ev.target.closest("tr"), nome = ev.target.name || "", e = row && estado(row);
+      if (!e) return;
+      if (nome.endsWith(".valor_unitario")) e.manualValor = true;
+      if (nome.endsWith(".quantidade")) e.manualQtd = true;
+      calcular();
+    });
+    form.addEventListener("change", function (ev) {
+      $$("tbody tr", grid).forEach(function (row) {
+        var bem = get(row, "bem_id");
+        if (!bem) return;
+        var e = linhas.get(row);
+        if (!e) { e = estado(row); if (!e) return; e.bem = ""; }
+        var per = get(row, "periodicidade");
+        var mudouPer = ev.target === per;
+        if (mudouPer) e.manualPer = !!per.value;
+        if (e.bem !== bem.value || mudouPer) {
+          e.bem = bem.value;
+          atualizar(row, e);
+        }
+      });
+      calcular();
+    });
+  });
   // Pedidos: subtotal da linha e totais (subtotal, desconto, valor final) recalculados enquanto digita.
   $$("form").forEach(function (f) {
-    var grid = f.querySelector("[data-grid='item_ids']");
+    var grid = f.querySelector("[data-grid='item_ids']:not([data-child-model='loc.contrato_item'])");
     if (!grid || !grid.querySelector("[data-grid-ro='subtotal']") && !f.querySelector("[data-field-name='total']")) return;
     var num = function (v) { var n = parseFloat(String(v || "0").replace(/\./g, "").replace(",", ".")); return isNaN(n) ? 0 : n; };
     var brl = function (n) { return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }); };
@@ -1518,7 +1605,6 @@
 
   // Indicador de sincronização: atualiza a cada 10 s, sem recarregar a página.
   var pill = document.getElementById("sync-pill");
-  var ICON = { ok: "cloud-check", syncing: "refresh-cw", local: "cloud-off", error: "alert" };
   if (pill) {
     setInterval(function () {
       fetch("/api/sync-status", { credentials: "same-origin", mooduoBackground: true }).then(function (r) { return r.ok ? r.json() : null; })
@@ -1527,13 +1613,11 @@
           pill.className = "o-sync o-sync-" + s.kind;
           pill.title = s.detail;
           pill.querySelector(".sync-text").textContent = s.title;
-          pill.dataset.icon = ICON[s.kind] || "alert";
         }).catch(function () {
           // servidor fora do ar/reiniciando: só mostra no indicador, sem alarde (o wrapper de fetch não registra erro)
           pill.className = "o-sync o-sync-local";
           pill.title = "Sem resposta do servidor local agora. Tentando de novo em instantes.";
           pill.querySelector(".sync-text").textContent = "Reconectando…";
-          pill.dataset.icon = ICON.local;
         });
     }, 10000);
   }
@@ -1625,7 +1709,11 @@ if (window.MooduoPy) window.MooduoPy.mountAll();
   var dadosEl = document.getElementById("io-dados");
   var form = document.querySelector("[data-io-export]");
   if (!dadosEl || !form) return;
-  var dados = JSON.parse(dadosEl.textContent);
+  // Lista sem pacote de exportação (iod vazio: tela que desliga o exportar, módulo de importação ausente) deixa o
+  // <script id="io-dados"> vazio: sem dados não há o que montar, e JSON.parse("") derrubaria o resto do arquivo.
+  var dados;
+  try { dados = JSON.parse(dadosEl.textContent || "null"); } catch (e) { dados = null; }
+  if (!dados || typeof dados !== "object") return;
   var disp = form.querySelector("[data-io-disponiveis]");
   var escolhidos = form.querySelector("[data-io-escolhidos]");
   var molde = document.getElementById("io-linha");
@@ -1846,4 +1934,26 @@ if (window.MooduoPy) window.MooduoPy.mountAll();
       form.appendChild(inp);
     });
   });
+})();
+
+/* Celular: a lista vira cartões com o rótulo da coluna acima do valor (CSS .o-list td[data-label]).
+   As listas montadas à mão (fiscal, extrato, serviços…) não trazem data-label: copia do cabeçalho. */
+(function () {
+  "use strict";
+  function rotular() {
+    document.querySelectorAll("table.o-list").forEach(function (t) {
+      var ths = t.querySelectorAll("thead th");
+      if (!ths.length) return;
+      var rotulos = Array.prototype.map.call(ths, function (th) { return th.textContent.trim(); });
+      t.querySelectorAll("tbody tr").forEach(function (tr) {
+        if (tr.classList.contains("o-group-header")) return;
+        Array.prototype.forEach.call(tr.children, function (td, i) {
+          if (td.tagName === "TD" && !td.dataset.label && rotulos[i]) td.dataset.label = rotulos[i];
+        });
+      });
+    });
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", rotular);
+  else rotular();
+  document.addEventListener("mooduo:tela", rotular);
 })();

@@ -1,4 +1,5 @@
-"""App Chat (chat interno da equipe): canais e mensagens diretas à esquerda, a conversa à direita, como o Discuss do Odoo.
+"""App Chat (chat interno da equipe): lista de conversas à esquerda e a conversa em balões à direita, no padrão de
+um mensageiro (WhatsApp); no celular, lista e conversa em telas separadas, com voltar.
 
 Rotas sob demanda do ``mooduo_mensagens`` (``ROTAS_SOB_DEMANDA`` em ``app.py``). Toda rota responde 404 quando o módulo
 não está instalado ou o "Chat interno" está desligado em Módulos por empresa (a guarda ``guarda_modulos`` também barra
@@ -108,7 +109,7 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
     with env_of(ctx) as env:
         _exigir_chat(env)
         CH.marcar_presenca(env)
-        atual, conversa, membros, lista, responde = None, None, [], None, None
+        atual, conversa, membros, lista, responde, leituras, visto_ate = None, None, [], None, None, {}, None
         if canal_id is not None:
             rec = _canal_ou_404(env, canal_id)
             membros = CH.membros(env, rec.id)
@@ -123,6 +124,11 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
                      "online": bool(outro) and CH.online(env, [outro["usuario_id"]]) != set(),
                      "silenciado": bool(situacao.get("silenciado")),
                      "pode_alterar": (not direto) and (rec.criado_por == env.user_id or env.acesso.e_super())}
+            leituras = CH.leituras(env, rec.id)          # visto de lida (✓✓) nas mensagens próprias
+            outros_ids = [m["usuario_id"] for m in membros if m["usuario_id"] != env.user_id]
+            # ✓✓ quando todos os outros membros já leram até ali (na direta, a outra pessoa)
+            visto_ate = min((leituras[i] for i in outros_ids), default=None) \
+                if outros_ids and all(i in leituras for i in outros_ids) else None
             if modo == "fixadas":
                 lista = CH.fixadas(env, rec.id)
             elif modo == "anexos":
@@ -141,14 +147,29 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
         canais = CH.listar(env, q)                        # depois de marcar: o canal aberto já sai sem não lidas
         usuarios = CH.usuarios_da_empresa(env)
         ja_no_canal = {m["usuario_id"] for m in membros}
-        dados = dict(canais=[c for c in canais if c["membro"]], outros=[c for c in canais if not c["membro"]],
-                     diretos=CH.diretos(env),
-                     arquivados=CH.arquivados(env) if arquivados else None,
+        from datetime import timedelta
+
+        from .. import clock
+
+        hoje = clock.hoje(env)
+        meus = [c for c in canais if c["membro"]]
+        # como num mensageiro: conversa com mensagem mais nova primeiro (canal público p/ descobrir segue por nome)
+        meus.sort(key=lambda c: (c["ultima"] is not None, c["ultima"].timestamp() if c["ultima"] else 0), reverse=True)
+        portal = CH.eh_portal(env)
+        equipe = []
+        if portal:                                         # quem o cliente pode chamar: a equipe interna, com online
+            vistos = CH.online(env, [u["id"] for u in usuarios if not u["portal"]])
+            equipe = [{**u, "online": u["id"] in vistos} for u in usuarios
+                      if not u["portal"] and u["id"] != env.user_id]
+        dados = dict(canais=meus, outros=[c for c in canais if not c["membro"]],
+                     diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
+                     hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
+                     arquivados=CH.arquivados(env) if arquivados and not portal else None,
                      q=q, atual=atual, conversa=conversa, lista=lista, modo=modo, busca=busca, responde=responde,
                      membros=membros, eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024),
                      max_anexos=CH.MAX_ANEXOS, emojis=CH.EMOJIS, emojis_texto=EMOJIS_TEXTO,
-                     pessoas_dm=[u for u in usuarios if u["id"] != env.user_id],
-                     pessoas_convite=[u for u in usuarios if u["id"] not in ja_no_canal])
+                     pessoas_dm=[u for u in usuarios if u["id"] != env.user_id and not (portal and u["portal"])],
+                     pessoas_convite=[u for u in usuarios if u["id"] not in ja_no_canal and not u["portal"]])
     return render(request, "chat.html", ctx, **dados)
 
 
@@ -188,6 +209,8 @@ def _form(request: Request, cid):
     ctx = load_context(request)
     with env_of(ctx) as env:
         _exigir_chat(env)
+        if CH.eh_portal(env):                              # portal não cria nem edita canal
+            return RedirectResponse("/chat", status_code=303)
         canal = {"id": None, "nome": "", "descricao": "", "privado": False}
         escolhidos = {env.user_id}
         if cid is not None:

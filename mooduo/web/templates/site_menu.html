@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_arch.html" as arch %}
 {% block title %}Editor de menu · Site{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/site_admin.css?v={{ version }}">{% endblock %}
 {% block content %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Editor de menu', None)]) }}</div>
@@ -21,7 +22,7 @@
           {% for linha in itens %}{% set i = linha.item %}
             <tr>
               <td data-label="Item">
-                <form id="menu-{{ i.id }}" method="post" action="/site/menu/{{ i.id }}" style="display:flex;align-items:center;gap:6px{% if linha.nivel %};padding-left:24px{% endif %}">
+                <form id="menu-{{ i.id }}" method="post" action="/site/menu/{{ i.id }}" class="site-menu-linha{% if linha.nivel %} is-sub{% endif %}">
                   {% if linha.nivel %}<span class="o-muted" aria-hidden="true">↳</span>{% endif %}
                   <input name="rotulo" value="{{ i.rotulo }}" required maxlength="80" aria-label="Nome do item">
                 </form>
@@ -37,7 +38,7 @@
                 </label>
               </td>
               <td>
-                <form method="post" action="/site/menu/{{ i.id }}/mover" class="o-form-buttons" style="display:inline-flex;gap:4px">
+                <form method="post" action="/site/menu/{{ i.id }}/mover" class="o-form-buttons site-mover">
                   <button class="o-btn o-btn-secondary" name="acao" value="subir" title="Subir" aria-label="Subir {{ i.rotulo }}">↑</button>
                   <button class="o-btn o-btn-secondary" name="acao" value="descer" title="Descer" aria-label="Descer {{ i.rotulo }}">↓</button>
                   {% if linha.nivel %}<button class="o-btn o-btn-secondary" name="acao" value="fora" title="Voltar ao primeiro nível" aria-label="Tirar {{ i.rotulo }} do submenu">←</button>
@@ -47,7 +48,7 @@
               <td class="o-form-buttons">
                 <button class="o-btn o-btn-primary" type="submit" form="menu-{{ i.id }}">Salvar</button>
                 {% if not linha.pagina %}
-                <form method="post" action="/site/menu/{{ i.id }}/excluir" style="display:inline" data-confirm="Excluir este item do menu?">
+                <form method="post" action="/site/menu/{{ i.id }}/excluir" class="site-inline" data-confirm="Excluir este item do menu?">
                   <button class="o-btn o-btn-danger" type="submit">Excluir</button>
                 </form>
                 {% endif %}
@@ -69,7 +70,7 @@
         </div>
         <div class="o-field">
           <span class="o-label">Leva para</span>
-          <div class="o-field-widget" style="display:flex;gap:16px;flex-wrap:wrap">
+          <div class="o-field-widget site-linha-larga">
             <label><input type="radio" name="tipo" value="pagina" checked> Uma página do site</label>
             <label><input type="radio" name="tipo" value="externo"> Um endereço</label>
           </div>

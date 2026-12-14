@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_site_config.html" as cfg with context %}
 {% block title %}Definições · Site{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/site_admin.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% macro imagem(campo, titulo, ajuda, mid) %}
 <form method="post" action="/site/definicoes/imagem" enctype="multipart/form-data" class="o-group">
@@ -9,7 +10,7 @@
   <div class="o-field">
     <span class="o-label">Agora</span>
     <div class="o-field-widget">
-      {% if mid %}<img src="/site/midia/{{ mid }}" alt="{{ titulo }} atual" style="max-height:64px;max-width:200px;border:1px solid var(--mooduo-border,#dcdfdd);border-radius:6px">
+      {% if mid %}<img src="/site/midia/{{ mid }}" alt="{{ titulo }} atual" class="site-logo-atual">
       {% else %}<span class="o-muted">Nenhuma imagem.</span>{% endif %}
     </div>
   </div>
@@ -51,7 +52,7 @@
 
       <div class="o-group">
         <div class="o-group-title">No ar</div>
-        <p class="o-muted" style="margin:0 0 8px">{% if site.no_ar %}O site está no ar em <a href="/s/{{ site.subdominio }}/" target="_blank" rel="noopener">/s/{{ site.subdominio }}/</a>. Fora do ar, as páginas, o sitemap e o robots.txt deixam de liberar o site para os buscadores.{% else %}O site está fora do ar: ninguém abre as páginas e os buscadores não indexam.{% endif %}</p>
+        <p class="o-muted site-nota">{% if site.no_ar %}O site está no ar em <a href="/s/{{ site.subdominio }}/" target="_blank" rel="noopener">/s/{{ site.subdominio }}/</a>. Fora do ar, as páginas, o sitemap e o robots.txt deixam de liberar o site para os buscadores.{% else %}O site está fora do ar: ninguém abre as páginas e os buscadores não indexam.{% endif %}</p>
         <form method="post" action="/site/no-ar" class="o-form-buttons">
           <input type="hidden" name="volta" value="{{ volta }}">
           <button class="o-btn {{ 'o-btn-secondary' if site.no_ar else 'o-btn-primary' }}" name="ligado" value="{{ '0' if site.no_ar else '1' }}">{{ 'Tirar do ar' if site.no_ar else 'Colocar no ar' }}</button>

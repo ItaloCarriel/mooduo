@@ -9,10 +9,11 @@ from mooduo.addons.mooduo_mcp import conexoes as C
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
 from mooduo.web import mcp_web as M
-from tests.test_mooduo_mcp_catalogo import _formulario, _rpc
+from tests.test_mooduo_mcp_catalogo import _formulario, _rpc, garantir_modulo_mcp
 
 
 def test_propostas_etiquetas_exigem_autorizacao_e_revisao(make_env, monkeypatch):
+    garantir_modulo_mcp()
     monkeypatch.setattr(M, "_JANELAS", {})
     with make_env("A", rollback=False) as env:
         empresa = env.company_id

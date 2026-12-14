@@ -109,7 +109,9 @@ def test_garantia_duas_vezes_nao_duplica(make_env):
         assert antes == depois
         prontos = env.conn.execute("SELECT count(*) FROM loc_modelo WHERE company_id = %s AND codigo IS NOT NULL",
                                    (env.company_id,)).fetchone()[0]
-        assert prontos == 3 and antes["loc_clausula"] == 20
+        clausulas = env.conn.execute("SELECT count(*) FROM loc_clausula WHERE company_id = %s AND codigo IS NOT NULL",
+                                     (env.company_id,)).fetchone()[0]
+        assert prontos == 3 and clausulas == 20
 
 
 def test_edicao_da_empresa_nao_e_sobrescrita(make_env):

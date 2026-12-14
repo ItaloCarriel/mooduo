@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from mooduo import db
 from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C
 from mooduo.seed import ADMIN_PASSWORD
@@ -20,11 +21,21 @@ def _rpc(c,token,method,params=None):
                   headers={"Authorization":"Bearer "+token}).json()
 
 
+def garantir_modulo_mcp():
+    """O módulo é sob demanda (auto_install: false): num banco novo (CI) ele só existe depois de instalado."""
+    from mooduo.config import settings
+    from mooduo.modules.installer import instalar_modulo
+
+    with db.init_pool().connection() as conn:
+        instalar_modulo(conn, settings.addons_path, C.MODULO)
+
+
 def _formulario(html):
     return re.search(r'name="mcp_csrf" value="([^"]+)"',html)[1]
 
 
 def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
+    garantir_modulo_mcp()
     monkeypatch.setattr(M,"_JANELAS",{})
     monkeypatch.setattr(segmentos, "_cache", {})
     monkeypatch.setattr(segmentos, "_perfil_cache", [])

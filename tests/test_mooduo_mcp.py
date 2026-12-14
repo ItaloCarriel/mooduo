@@ -37,7 +37,9 @@ def test_mcp_manifest_opt_in():
 
 def test_mcp_routing_and_revocation(make_env, monkeypatch):
     from mooduo.web import mcp_web
+    from tests.test_mooduo_mcp_catalogo import garantir_modulo_mcp
 
+    garantir_modulo_mcp()
     monkeypatch.setattr(mcp_web,"_JANELAS",{})
     nome = "produto mcp " + uuid4().hex
     with make_env("A",rollback=False) as a:

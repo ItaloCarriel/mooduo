@@ -237,7 +237,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
         parceiro = e["core.parceiro"].create({"nome": "Eva Web", "tipo_pessoa": "fisica", "eh_funcionario": True})
         parceiro_id = str(parceiro.id)
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": "filiais", "next": "/"})
-    u = {"nome": "Eva Web", "login": "eva.web", "nova_senha": "segredo1", "company_ids": [wid], "ativo": "1"}
+    u = {"nome": "Eva Web", "login": "eva.web@exemplo.com", "nova_senha": "segredo1", "company_ids": [wid], "ativo": "1"}
     # em produção o cadastro novo sem parceiro recebe o parceiro pelo hook de criação (records._clean_usuario_integrado);
     # a exigência do parceiro vale na edição e quando um parceiro é escolhido à mão
     r = web.post("/configuracoes/usuarios", data={**u, "company_id": str(companies["C"]), "parceiro_id": parceiro_id})
@@ -246,11 +246,11 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     assert "salv" in r.text
     uid = re.search(r"/configuracoes/usuarios/([0-9a-f-]{36})", str(r.url)).group(1)
     assert "Eva Web" in web.get("/configuracoes/usuarios").text
-    r = web.post("/configuracoes/usuarios", data={**u, "nome": "Outro", "login": "outro.web", "company_id": wid,
+    r = web.post("/configuracoes/usuarios", data={**u, "nome": "Outro", "login": "outro.web@exemplo.com", "company_id": wid,
                                                   "parceiro_id": parceiro_id})
     assert "parceiro já está vinculado a outro usuário" in r.text
     # a nova usuária entra, só vê a filial nova e não administra
-    web.post("/login", data={"login": "eva.web", "senha": "segredo1"})
+    web.post("/login", data={"login": "eva.web@exemplo.com", "senha": "segredo1"})
     home = web.get("/").text
     assert "Empresa W · Filial Web" in home and "Cantina" not in home and "Gerenciar empresas" not in home
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
@@ -272,7 +272,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     r = web.post("/configuracoes/empresas/arquivar", data={"ids": [wid]})
     assert "1 empresa arquivada" in r.text and "Filial Web" not in web.get("/configuracoes/empresas").text
     assert "Filial Web" not in web.get("/").text                     # sai do seletor
-    assert web.post("/login", data={"login": "eva.web", "senha": "segredo1"}).url.path == "/login"
+    assert web.post("/login", data={"login": "eva.web@exemplo.com", "senha": "segredo1"}).url.path == "/login"
     uuid.UUID(uid)
 
 

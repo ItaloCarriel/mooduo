@@ -9,7 +9,8 @@ EXCECOES = {"mooduo_mensagens"}
 
 def _mapa(src: str, nome: str) -> dict:
     bloco = src.split("{% set " + nome + " = {", 1)[1].split("} %}", 1)[0]
-    return dict(re.findall(r"'([a-z0-9_]+)':\s*'([a-z0-9_]+)'", bloco))
+    # APP_SVG: chave -> arquivo; APP_LINHA (produção): chave -> (pictograma, cor)
+    return dict(re.findall(r"'([a-z0-9_]+)':\s*\(?'([a-z0-9_-]+)'", bloco))
 
 
 def test_mod_icon_so_usa_chaves_que_existem():

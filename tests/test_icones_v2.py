@@ -32,7 +32,8 @@ def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
     assert len(mapa) == 24          # inclui whatsapp_meta (ícone próprio em produção)
     for chave, arq in mapa.items():
         assert (ICONES / "apps" / f"{arq}.svg").is_file(), chave
-    linha = dict(re.findall(r"'([a-z_]+)':\s*'([a-z_-]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
+    # produção: APP_LINHA guarda (pictograma, cor) por chave
+    linha = dict(re.findall(r"'([a-z_]+)':\s*\('([a-z_-]+)'", _ui_src().split("{% set APP_LINHA = {", 1)[1].split("} %}", 1)[0]))
     assert linha["whatsapp_meta"] == "message-circle"
     for a in _A().APPS:
         if not a.get("custom"):        # sem desenho no pacote (Entregas): pictograma de linha no bloco do Sistema
@@ -135,4 +136,4 @@ def test_sem_id_repetido_na_home_e_em_configuracoes():
 def test_entregas_usa_caixa_de_linha():
     ui = _ui_module()
     s = str(ui.app_icon("entregas", 28))
-    assert 'fill="#3F4A5A"' in s and '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/>' in s        # 'box' do ICONS
+    assert 'fill="#D6336C"' in s and '<path d="M21 8 12 3 3 8v8l9 5 9-5z"/>' in s        # 'box' do ICONS

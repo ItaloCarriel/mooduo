@@ -20,14 +20,18 @@ class TestCatalogoPublico(TestCase):
         self.produto = {
             "id": "item-1", "nome": 'Café <especial>', "sku": "CAF-1", "descricao": "Puro & fresco",
             "categoria": "Mercearia", "preco_base": Decimal("1379.90"),
+            "favorito": False, "garantia": "", "marca": "", "categoria_id": "cat-1", "video_url": "",
         }
         self.loja = {
             "url": "/s/loja-exemplo/loja", "q": "café & mel", "cat": "cat-1",
-            "categorias": [{"id": "cat-1", "nome": "Mercearia"}], "anterior": None, "proxima": 2,
+            "categorias": [{"id": "cat-1", "nome": "Mercearia"}], "anterior": None, "proxima": "/s/loja-exemplo/loja?q=caf%C3%A9+%26+mel&categoria=cat-1&p=2",  # produção: href pronto
             "produtos": [self.produto], "faixas": {"item-1": {"rotulo": "Destaque", "cor": "ok"}},
             "produto": self.produto, "token": "teste", "faixa": {"minimo": 2, "maximo": 9},
             "faixa_visual": {"rotulo": "Destaque", "cor": "ok"}, "atributos": [{"nome": "Peso", "valor": "500 g"}],
             "apenas_favoritos": False, "avaliacoes": None,
+            # contrato da vitrine de produção: filtros por marca, página, foto atual e frete por CEP na ficha
+            "tem_filtro": False, "limpar_url": "/s/loja-exemplo/loja", "facetas_marcas": [], "marcas": [], "pagina": 1,
+            "foto_atual": 0, "cep_produto": "", "cep_produto_valido": False, "entregas_produto": [],
         }
 
     def test_grade_preserva_busca_e_tem_foto_opcional(self):

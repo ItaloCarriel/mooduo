@@ -202,10 +202,9 @@ def _execute(env, model_name: str, operation: str, args: dict) -> dict:
         if hidden:
             raise ValueError("filtro com campo não disponível: " + ", ".join(hidden))
         order = args.get("order") or None
-        if order is not None:
-            if not isinstance(order, str) or any(
-                    (part.strip().split() or [""])[0] not in _fields(model_cls) for part in order.split(",")):
-                raise ValueError("ordenação com campo não disponível")
+        if order is not None and (not isinstance(order, str) or any(
+                (part.strip().split() or [""])[0] not in _fields(model_cls) for part in order.split(","))):
+            raise ValueError("ordenação com campo não disponível")
         domain = parse_domain(args.get("domain"), env, model_cls)
         limit = min(max(int(args.get("limit") or 50), 1), 100)
         offset = max(int(args.get("offset") or 0), 0)

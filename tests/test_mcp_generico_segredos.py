@@ -1,12 +1,13 @@
 """P0.0: o /mcp genérico não lê segredo nem grava fiscal, nem com token de administrador (achado do Fiscal, 14/12)."""
 import pytest
 from fastapi.testclient import TestClient
-
-from mooduo import db
 from mooduo.addons.mooduo_service import acesso as AC
 from mooduo.orm import AccessError
 from mooduo.orm.registry import registry
-from mooduo.web import app as W, mcp_web as G
+
+from mooduo import db
+from mooduo.web import app as W
+from mooduo.web import mcp_web as G
 
 BLOQUEADOS = ("fiscal.", "dfe.", "escrituracao.", "settings.")
 
@@ -69,9 +70,8 @@ def test_filtro_nao_vira_oraculo_de_segredo(make_env):
 def test_execucao_recusa_modelos_bloqueados(make_env, modelo, op, args):
     if modelo not in registry:
         pytest.skip(f"{modelo} não instalado")
-    with make_env("A") as env:
-        with pytest.raises(AccessError):
-            G._execute(env, modelo, op, args)
+    with make_env("A") as env, pytest.raises(AccessError):
+        G._execute(env, modelo, op, args)
 
 
 def test_modelos_que_emitem_sem_escrita(make_env):

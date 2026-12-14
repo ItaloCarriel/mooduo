@@ -1,0 +1,17 @@
+/* Telas de apoio do PDV (computadores, controle de caixa, cupom) e etiquetas da balança:
+   o que antes era style= no template. Tokens do Mooduo; nada muda no que o operador toca. */
+.pt-nowrap { white-space: nowrap; }
+.pt-m0 { margin: 0; }
+.pt-mt4 { margin: 4px 0 0; }
+.pt-mb8 { margin: 0 0 8px; }
+.pt-mt12 { margin-top: 12px; }
+.pt-inline { display: inline; margin: 0; }
+.pt-form-inline { display: inline-flex; gap: 6px; margin: 0; }
+.pt-form-linha { display: flex; gap: 6px; margin: 0; }
+.pt-form-quebra { display: flex; gap: 6px; margin: 0; flex-wrap: wrap; }
+.pt-busca { display: flex; gap: 6px; margin: 0 0 8px; }
+.pt-barra { display: flex; gap: 12px; align-items: center; margin: 0 0 8px; }
+.pt-flex1 { flex: 1; }
+.pt-aviso { margin: 8px 16px; }
+.cx-valor { width: 7em; }
+.cx-valor-curto { width: 6em; }

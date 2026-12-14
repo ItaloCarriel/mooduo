@@ -4,46 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Assinar: {{ doc.nome }}</title>
-  <style>
-    :root { --mesa: #e9ebef; --folha: #ffffff; --tinta: #1b1f24; --cinza: #5f6670; --linha: #c9ced6; --pri: #0b6b57; --ok: #0b6b57; --err: #b42318; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --mesa: #0f1215; --folha: #ffffff; } }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--mesa); color: var(--tinta); font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    .mesa { padding: 24px 12px 48px; }
-    /* A4: 210 x 297 mm, margens de 2,5 cm; no celular a folha ocupa a largura da tela */
-    .folha { background: var(--folha); width: 210mm; min-height: 297mm; margin: 0 auto; padding: 22mm 22mm 20mm; border: 1px solid #E1E1E6; box-shadow: none; display: flex; flex-direction: column; }
-    .cabecalho { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1.5px solid var(--tinta); padding-bottom: 8px; margin-bottom: 22px; font-family: Arial, Helvetica, sans-serif; }
-    .cabecalho .empresa { font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .03em; }
-    .cabecalho .sub { font-size: 11px; color: var(--cinza); }
-    .cabecalho .num { font-size: 11px; color: var(--cinza); text-align: right; }
-    h1 { font-size: 17px; text-align: center; text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 20px; font-weight: 700; }
-    .corpo { font-size: 13.5px; line-height: 1.6; text-align: justify; white-space: pre-wrap; flex: 1; }
-    .local-data { margin: 26px 0 8px; font-size: 13.5px; }
-    .assinatura { margin-top: 26px; display: grid; gap: 18px; }
-    .campo { display: grid; grid-template-columns: 1fr; gap: 2px; font-size: 13px; }
-    .campo .rotulo { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: var(--cinza); text-transform: uppercase; letter-spacing: .03em; }
-    .campo input[type=text] { font: inherit; font-size: 15px; border: 0; border-bottom: 1px solid var(--tinta); padding: 6px 2px; background: transparent; color: var(--tinta); width: 100%; border-radius: 0; }
-    .campo input[type=text]:focus { outline: 2px solid #9bd3c3; outline-offset: 2px; }
-    .linha-assinatura { border-top: 1px solid var(--tinta); margin-top: 52px; padding-top: 4px; font-size: 12px; text-align: center; font-family: Arial, Helvetica, sans-serif; color: var(--cinza); }
-    .aceite { display: flex; gap: 10px; align-items: flex-start; font-size: 13px; }
-    .aceite input { width: 16px; height: 16px; margin-top: 3px; accent-color: var(--pri); }
-    .botao { font-family: Arial, Helvetica, sans-serif; font-weight: 700; font-size: 15px; min-height: 48px; border: 0; border-radius: 4px; background: var(--pri); color: #fff; padding: 0 24px; cursor: pointer; margin-top: 10px; align-self: center; }
-    .erro { color: var(--err); font-family: Arial, Helvetica, sans-serif; font-size: 13px; border: 1px solid var(--err); padding: 10px 12px; border-radius: 6px; margin-bottom: 14px; }
-    .assinado-faixa { border: 2px solid var(--ok); color: var(--ok); font-family: Arial, Helvetica, sans-serif; text-align: center; padding: 10px; margin: 0 0 18px; border-radius: 6px; font-size: 13px; }
-    .assinado-faixa b { font-size: 15px; letter-spacing: .04em; text-transform: uppercase; }
-    .rodape { margin-top: 26px; border-top: 1px solid var(--linha); padding-top: 6px; font-family: Arial, Helvetica, sans-serif; font-size: 9.5px; color: var(--cinza); word-break: break-all; }
-    .rodape p { margin: 2px 0; }
-    /* celular: a folha ocupa a tela, sem a largura fixa do papel */
-    @media (max-width: 820px) {
-      .folha { width: 100%; min-height: 0; padding: 22px 18px 18px; box-shadow: none; }
-      .mesa { padding: 0; background: var(--folha); }
-      body { background: var(--folha); }
-      .corpo { font-size: 15px; }
-      .campo input[type=text] { font-size: 17px; min-height: 44px; }
-      .botao { width: 100%; min-height: 52px; }
-    }
-    @media print { body, .mesa { background: #fff; } .folha { box-shadow: none; width: 100%; padding: 0; } .assinatura, .botao, .aceite { display: none; } }
-  </style>
+  <link rel="stylesheet" href="/static/petshop_assinar.css?v={{ version }}">
 </head>
 <body>
 <div class="mesa">

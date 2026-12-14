@@ -1,0 +1,23 @@
+/* Modelos de etiqueta da balança: antes em <style> no balanca_etiquetas.html. */
+.bal-etiquetas { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
+.bal-etiqueta-card { flex: 1 1 240px; max-width: 320px; }
+.bal-etiqueta-card h2 { font-size: 14px; margin: 0 0 8px; }
+.bal-etiqueta-card.is-selected .bal-etiqueta { outline: 2px solid var(--mooduo-primary); }
+.bal-etiqueta {
+  background: #fff;
+  color: #111;
+  border: 1px solid var(--mooduo-border);
+  border-radius: var(--radius-l);
+  padding: 12px 14px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.bal-etiqueta-loja { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.bal-etiqueta-produto { font-size: 18px; font-weight: 700; margin: 4px 0 8px; }
+.bal-etiqueta-linha { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; margin-top: 2px; }
+.bal-etiqueta-total { margin-top: 6px; font-size: 15px; }
+.bal-etiqueta-codigo {
+  height: 36px;
+  margin-top: 10px;
+  background: repeating-linear-gradient(90deg, #111 0 2px, #fff 2px 4px, #111 4px 5px, #fff 5px 8px);
+}
+.bal-etiqueta-codigo-num { text-align: center; font-size: 11px; margin-top: 4px; letter-spacing: .12em; }

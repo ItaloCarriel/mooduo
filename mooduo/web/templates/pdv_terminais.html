@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Computadores do PDV{% endblock %}
-{% block head_extra %}{% include "_pdv_pwa.html" %}{% endblock %}
+{% block head_extra %}{% include "_pdv_pwa.html" %}<link rel="stylesheet" href="/static/pdv_telas.css?v={{ version }}">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('PDV Varejo', '/pdv'), ('Computadores', None)]) }}</div>
@@ -28,8 +28,8 @@
         <td><b>{{ o.nome }}</b></td>
         <td>{{ o.aberta_em|dt }}</td>
         <td>{{ o.computador or '—' }}{% if o.ultimo_acesso %} <span class="o-muted">· último acesso {{ o.ultimo_acesso|dt }}</span>{% endif %}</td>
-        <td style="white-space:nowrap">
-          <form method="post" action="/pdv/caixas/{{ o.id }}/transferir-aberto" style="display:inline-flex;gap:6px;margin:0"
+        <td class="pt-nowrap">
+          <form class="pt-form-inline" method="post" action="/pdv/caixas/{{ o.id }}/transferir-aberto"
                 data-confirm="O {{ o.nome }} está aberto em {{ o.computador or 'outro computador' }}. Ele passa, aberto, para o computador escolhido, e {{ o.computador or 'o computador antigo' }} fica aguardando vínculo."
                 data-confirm-title="Passar o caixa aberto para outro computador?" data-confirm-ok="Passar o caixa" data-justificativa="1">
             <input type="hidden" name="justificativa" value="">
@@ -49,10 +49,10 @@
   {% endif %}
   {% if admin %}
   {% if pendentes or arquivados %}
-  <div class="o-muted" style="display:flex;gap:12px;align-items:center;margin:0 0 8px">
+  <div class="o-muted pt-barra">
     {% if pendentes %}
     <span>{{ pendentes }} computador(es) só visitaram o PDV e não têm caixa.</span>
-    <form method="post" action="/pdv/terminais/arquivar-pendentes" style="margin:0"
+    <form class="pt-m0" method="post" action="/pdv/terminais/arquivar-pendentes"
           data-confirm="Os {{ pendentes }} computadores sem caixa saem desta lista. Nada é apagado: se um deles for vinculado a um caixa, volta sozinho."
           data-confirm-title="Arquivar os computadores sem caixa?" data-confirm-ok="Arquivar">
       <button class="o-btn o-btn-secondary" type="submit">Arquivar os que não têm caixa</button>
@@ -67,7 +67,7 @@
     {% for t in linhas %}
       <tr>
         <td>
-          <form method="post" action="/pdv/terminais/{{ t.id }}/renomear" style="display:flex;gap:6px;margin:0">
+          <form class="pt-form-linha" method="post" action="/pdv/terminais/{{ t.id }}/renomear">
             <input name="nome" value="{{ t.nome }}" maxlength="60" aria-label="Nome do computador" required>
             <button class="o-btn o-btn-link" type="submit">Salvar nome</button>
           </form>
@@ -85,18 +85,18 @@
           {% else %}—{% endif %}
         </td>
         <td>{{ t.acesso|dt if t.acesso else '—' }}</td>
-        <td style="white-space:nowrap">
+        <td class="pt-nowrap">
           {% if t.caixa %}
-          <form method="post" action="/pdv/caixas/{{ t.caixa.id }}/desvincular" style="display:inline;margin:0">
+          <form class="pt-inline" method="post" action="/pdv/caixas/{{ t.caixa.id }}/desvincular">
             <button class="o-btn o-btn-link" type="submit">Desvincular</button>
           </form>
           {% endif %}
           {% if t.estado == 'bloqueado' %}
-          <form method="post" action="/pdv/terminais/{{ t.id }}/liberar" style="display:inline;margin:0">
+          <form class="pt-inline" method="post" action="/pdv/terminais/{{ t.id }}/liberar">
             <button class="o-btn o-btn-secondary" type="submit">Liberar</button>
           </form>
           {% else %}
-          <form method="post" action="/pdv/terminais/{{ t.id }}/bloquear" style="display:inline;margin:0">
+          <form class="pt-inline" method="post" action="/pdv/terminais/{{ t.id }}/bloquear">
             <button class="o-btn o-btn-link" type="submit">Bloquear</button>
           </form>
           {% endif %}

@@ -1,0 +1,7 @@
+:root { color-scheme: light dark; font: 1rem/1.55 system-ui, sans-serif; }
+main { max-width: 48rem; margin: 2rem auto; padding: 0 1rem 3rem; }
+section { white-space: pre-wrap; overflow-wrap: anywhere; border: solid 1px currentColor; padding: 1rem; }
+form { margin-top: 1rem; }
+label { display: block; margin: 1rem 0; }
+input:not([type=checkbox]), button { display: block; min-height: 2.75rem; font: inherit; }
+#assinatura-prova { overflow-wrap: anywhere; }

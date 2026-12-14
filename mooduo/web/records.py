@@ -11,7 +11,7 @@ import json
 import uuid
 from decimal import Decimal
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Form, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from markupsafe import Markup
 
@@ -23,6 +23,7 @@ from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
+from . import regras_venda as REGRAS_VENDA
 
 router = APIRouter()
 
@@ -82,6 +83,15 @@ def _clean_usuario(env, vals: dict, rec=None) -> dict:
         raise ValueError("Usuário: use um e-mail válido para entrar (ex.: viviane@loja.com.br). "
                          "Só o admin fica sem e-mail.")
     vals["login"] = login
+    return vals
+
+
+def _clean_usuario_integrado(env, vals, rec=None):
+    vals = _clean_usuario(env, vals, rec)
+    # Um cadastro novo pode receber o parceiro pelo hook de criação; o vínculo
+    # resolvido é validado antes do commit. Um vínculo manual nunca pula a validação.
+    if rec is not None or vals.get("parceiro_id"):
+        return REGRAS_VENDA.limpar_usuario_interno(env, vals, rec)
     return vals
 
 
@@ -189,6 +199,7 @@ CONFIG.update({
                                empty_text="A conta de débito e a de crédito de cada movimentação do sistema, por regime."),
     "venda.pedido": _fin("/vendas", "Pedidos de venda", "pedido de venda", "pedidos de venda",
                          "Novo pedido", empty_text="Confirme o pedido e depois gere a fatura de cliente.",
+                         clean=REGRAS_VENDA.limpar_pedido_venda,
                          no_archive=True, select=True, app="vendas", lista_no_celular=True,
                          stages=[("rascunho", "Rascunho"), ("confirmado", "Confirmado"), ("faturado", "Faturado")]),
     "compra.pedido": _fin("/compras", "Pedidos de compra", "pedido de compra", "pedidos de compra",
@@ -198,7 +209,8 @@ CONFIG.update({
     "fin.movimento": _fin("/financeiro/movimentos", "Faturas e lançamentos", "lançamento", "lançamentos",
                           "Novo lançamento",
                           empty_text="Fatura de cliente, fatura de fornecedor ou lançamento de débito e crédito.",
-                          no_archive=True, select=True, stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
+                          no_archive=True, select=True, clean=REGRAS_VENDA.limpar_fatura_cliente,
+                          stages=[("rascunho", "Rascunho"), ("lancado", "Lançado")]),
     "ped.carrinho": _fin("/carrinhos", "Carrinhos", "carrinho", "carrinhos", "Novo carrinho", no_archive=True, app="vendas",
                          empty_text="O carrinho nasce quando um pedido de venda ou de compra é confirmado.",
                          stages=[("pendente", "Pendente"), ("parcial", "Parcial"), ("concluido", "Concluído")]),
@@ -392,7 +404,7 @@ CONFIG.update({
         archive_one="sai do seletor de empresas e das listas; os dados dela continuam guardados.",
         archive_many="As empresas selecionadas saem do seletor e das listas; os dados continuam guardados."),
     "core.user": _admin_cfg(
-        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=_clean_usuario,
+        "/configuracoes/usuarios", "Usuários", "usuário", "usuários", "Cadastrar usuário", clean=_clean_usuario_integrado,
         archive_one="não consegue mais entrar; o histórico do que ele fez continua salvo.",
         archive_many="Os usuários selecionados não conseguem mais entrar; o histórico continua salvo."),
 })
@@ -869,10 +881,15 @@ def _app_icon(cfg: dict, model: str) -> Markup:
 # --------------------------------------------------------------------------- lista
 # app -> modelo -> ajustes da lista padrão (título, botão Novo e domínio). O pet shop usa a lista padrão com ?app=petshop.
 
-def _visao(env, model: str, vtype: str, **kw):
+def _visao(env, model: str, vtype: str, *, ctx=None, **kw):
     """``views.resolve`` já sem o que a pessoa não deve ver (``groups=``: administrador, modo desenvolvedor)."""
     root, prim, exts = V.resolve(env.conn, model, vtype, ramo=V.ramo_do_env(env), **kw)
-    return podar_grupos(root, perfil_do_env(env)), prim, exts
+    root = podar_grupos(root, perfil_do_env(env))
+    if model == "core.produto" and vtype == "form":
+        from .visibilidade_produto import adequar
+
+        adequar(env, root, ctx)
+    return root, prim, exts
 
 LISTAS_POR_APP: dict = {}
 
@@ -913,7 +930,9 @@ def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
         recorte = recorte_do_relatorio(request)
         if recorte:
             dom = Filter.and_(dom, _dominio_do_recorte(recorte))
-    return dom, spec
+    from .painel_modulos import filtro_lista
+
+    return Filter.and_(dom, filtro_lista(env, model, request.query_params)), spec
 
 
 def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
@@ -957,7 +976,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             if padrao:
                 return RedirectResponse(f"{destino}?{padrao}&pd=1", status_code=303)
         cls = registry.get(model)
-        if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd")):
+        if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd", "dp")):
             raiz_busca, _bp, _be = _visao(env, model, "search")
             padroes = SearchSpec(raiz_busca, cls).padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
@@ -970,12 +989,21 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         L.base = cfg["base"]
         groups = None
         kanban_root, _p, _e = _visao(env, model, "kanban")
+        from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
+
+        painel_url = cfg.get("painel_url") or ROTA_POR_MODELO.get(model)
         if cfg.get("lista_no_celular"):
             # Vendas abre sempre em tabela (desktop e celular): a visão lembrada da sessão não manda aqui;
             # kanban só quando pedido explicitamente (?view=kanban, botão de troca de visão).
             vista = view if view in ("list", "kanban") and kanban_root is not None else "list"
         else:
             vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
+        # O seletor do painel também aparece no celular: permita a Lista quando pedida
+        # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
+        if view == "list" and eh_celular(request) and (
+                painel_url or facet_lista(env, model, request.query_params)):
+            vista = "list"
+            cfg = {**cfg, "lista_no_celular": True}
         if model == "fin.movimento":
             # Lista já filtrada por um tipo só: o título é o do menu e a coluna "tipo" não repete o filtro.
             titulos = {"vendas": "Faturas de cliente", "compras": "Faturas de fornecedor"}
@@ -1034,6 +1062,17 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         de = ate = ""
         qual = "entrada"
         search_hidden = {"f": f, "g": g}
+        # Facetas de listas nativas derivadas, fora dos filtros XML do modelo.
+        facets.extend(cfg.get("extra_list_facets", ()))
+        search_hidden.update(cfg.get("extra_list_hidden", {}))
+        painel_facet = facet_lista(env, model, request.query_params)
+        if painel_facet:
+            facets.append({"label": painel_facet, "kind": "filter",
+                           "remove": url_with(request, **dict.fromkeys(PARAMS))})
+            search_hidden.update({k: request.query_params[k] for k in PARAMS if k in request.query_params})
+            search_hidden["view"] = vista
+            if app_lista:
+                search_hidden["app"] = app_lista
         if ajuste:
             search_hidden["app"] = app_lista
         pares_s = BUSCA.parse_s(request.query_params.getlist("s"), spec)
@@ -1092,16 +1131,19 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             iod = _pacote_io(env, model, list_root, ctx["user"]["id"])
         except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
             iod = None
+        if cfg.get("no_io_relatorio"):
+            iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=opcoes_lista(model, V.ramo_do_env(env)), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
                       filter_options=[(k, v[0], v[1]) for k, v in spec.filters.items()],
                       group_options=list(spec.groups.items()), app_icon_html=_app_icon(cfg, model),
                       view=vista, devtools=dev,
-                      search_hidden=search_hidden, de=de, ate=ate, qual=qual)
+                      search_hidden=search_hidden, de=de, ate=ate, qual=qual,
+                      painel_url=painel_url)
 
 
 # --------------------------------------------------------------------------- formulário
@@ -1157,7 +1199,14 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
-    root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+    root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
+    configuracao_loja = None
+    if model == "core.produto":
+        from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
+
+        configuracao_loja = loja_do_produto(env, ctx, rec)
+        if configuracao_loja:
+            adicionar_pagina_loja(root)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
     row = dict(rec._records[0]) if rec else dict(defaults or {})
@@ -1167,6 +1216,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
                    tab=tab or _tab_for_error(error, root, cls), error=error)
+    if configuracao_loja:
+        R.extra["produto_ecommerce"] = configuracao_loja
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
     nested = nested_fields(root)
     for el in root.iter("field"):
@@ -1200,19 +1251,31 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     from . import devtools
 
     flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
+    smart = cfg["smart_buttons"](rec) if rec and cfg.get("smart_buttons") else []
+    smart_links = {link["href"] for b in smart for link in b["links"]}
+    if smart_links:
+        # A ficha fiscal já é acessada pelo contador do topo. DANFE e ações de emissão ficam na tarja.
+        flow = [b for b in flow if b.get("method") != "get" or b.get("url") not in smart_links]
     if rec:                                                    # Imprimir do registro (ficha e relatórios do modelo)
         from .relatorios_listas import botao_imprimir_registro
 
         flow = botao_imprimir_registro(model, rec, flow)
     avisos = cfg["flow_avisos"](rec) if rec and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
     data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "flow_buttons": flow, "flow_avisos": avisos, "bound_actions": _bound(env, model), "has_sync": "sync_status" in cls._fields, "log": [],
+            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": _bound(env, model),
+            "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
             "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
+        if (model == "core.parceiro" and ctx["user"].get("is_admin") and "site.site" in env
+                and rec.company_id == env.company_id):
+            from ..addons.mooduo_website.servico import site_da_empresa
+
+            if site_da_empresa(env):
+                data["portal_cliente_url"] = f"/site/portal/{rec.id}"
         from .conversa_web import aba_do_formulario     # aba "Conversa e atividades" do painel (só com acesso ao registro)
         data.update(aba_do_formulario(env, model, rec.id) or {})
     return data
@@ -1316,7 +1379,17 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
+            if data["R"].extra.pop("produto_ecommerce", None):
+                notebook = data["form_arch"].find(".//notebook")
+                aba_loja = notebook.find("./page[@name='ecommerce']") if notebook is not None else None
+                if aba_loja is not None:
+                    notebook.remove(aba_loja)
             return render(request, "rel_embed.html", ctx, **data)
+        imprimir = request.session.get("nfce_imprimir")
+        if model == "fin.movimento" and imprimir and imprimir["fatura"] == str(rec.id):
+            request.session.pop("nfce_imprimir")
+            if rec.company_id == env.company_id:
+                data["nfce_danfe_url"] = f"/fiscal/{imprimir['documento']}/danfe"
         return render(request, "record_form.html", ctx, **data)
 
 
@@ -1353,7 +1426,7 @@ async def form_create(request: Request, model: str):
         files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
             vals = R.parse(form, files)
             if tipo:
@@ -1362,6 +1435,10 @@ async def form_create(request: Request, model: str):
                 vals = cfg["clean"](env, vals)
             vals = {k: v for k, v in vals.items() if not (v is None and k not in ("shared",))}
             rec = env[model].create(vals)
+            if model == "core.user" and "core.parceiro" in env:
+                # O hook pode ter atualizado o vínculo no banco após o insert.
+                rec = env[model].browse([rec.id])
+                REGRAS_VENDA.limpar_usuario_interno(env, {}, rec)
             label, rid = rec.display_name, rec.id
             cfg_r = cfg_do_ramo(env, cfg, model)
             one = cfg_r["one"]                                 # no pet shop: "Pet Rex salvo", não "Ativo do cliente"
@@ -1432,7 +1509,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            root, _p, _e = _visao(env, model, "form", xml_id=xml_id)
+            root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
                            active_company="")
             vals = R.parse(form, files)
@@ -1503,6 +1580,42 @@ def bulk_archive(request: Request, model: str, ids: list[str], back: str):
 
 
 # --------------------------------------------------------------------------- rotas: Produtos e Clientes
+@router.post("/produtos/{rid:uuid}/publicacao-loja")
+def salvar_publicacao_do_produto(
+    request: Request, rid: uuid.UUID, publicado: bool = Form(False), categoria: str = Form(""),
+    descricao: str = Form(""),
+):
+    from . import visibilidade_produto
+
+    ctx = load_context(request)
+    if not ctx["user"].get("is_admin"):
+        raise HTTPException(403)
+    destino = f"/produtos/{rid}?tab=ecommerce"
+    with env_of(ctx) as env:
+        loja, site = visibilidade_produto._modulo_loja(env, ctx)
+        if loja is None or site is None:
+            raise HTTPException(404)
+        from ..addons.mooduo_ecommerce.midias_produto import bloquear
+
+        bloquear(env, site, rid)
+        itens = loja.catalogo(env, site, produtos=[rid], limite=1)
+        if not itens:
+            raise HTTPException(404)
+        try:
+            categoria_id = uuid.UUID(categoria) if categoria else None
+        except ValueError:
+            toast(request, "error", "Categoria inválida para esta loja.")
+            return RedirectResponse(destino, status_code=303)
+        try:
+            loja.publicar_produto(env, site, rid, ativo=publicado, categoria=categoria_id,
+                                  descricao=descricao, imagem_id=itens[0]["imagem_id"])
+        except loja.LojaErro as exc:
+            toast(request, "error", str(exc))
+        else:
+            toast(request, "success", "Publicação atualizada.")
+    return RedirectResponse(destino, status_code=303)
+
+
 def _routes(model: str, base: str):
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):

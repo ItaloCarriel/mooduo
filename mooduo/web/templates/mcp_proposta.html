@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Revisar proposta de produto{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Revisar proposta',None)]) }}
+  {% if dados[7] == 'pendente' and dados[8] %}
+  <div class="o-form-buttons">
+    <button type="submit" form="mcp-proposta" name="decisao" value="aprovar" class="o-btn o-btn-primary">Aprovar e gravar</button>
+    <button type="submit" form="mcp-proposta" name="decisao" value="rejeitar" class="o-btn o-btn-secondary">Rejeitar</button>
+  </div>
+  {% endif %}
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-proposta" class="o-form-sheet" method="post" action="/integracoes/mcp/propostas/{{ proposta }}">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-title"><h1>{{ 'Proposta de preços' if dados[6] else ('Proposta de criação' if dados[1]=='create' else 'Proposta de edição') }}</h1></div>
+    <p>{{ active_company }} · SKU {{ dados[4]['sku'] }} · {{ dados[7] if dados[8] or dados[7]!='pendente' else 'expirada' }}</p>
+    <div class="o-group">
+    {% for chave,novo in dados[4]['propostos'].items() %}
+      {% set anterior = dados[4]['campos'].get(chave) %}
+      <div class="o-field"><span class="o-label">{{ rotulos[chave] }}</span>
+        <div class="o-field-widget">{{ anterior.nome if anterior is mapping else (anterior if anterior is not none else '—') }}
+        → <strong>{{ novo.nome if novo is mapping else novo }}</strong></div></div>
+    {% endfor %}
+    </div>
+    <p>Esta aprovação não publica produtos na loja.</p>
+  </form>
+</div></div>
+{% endblock %}

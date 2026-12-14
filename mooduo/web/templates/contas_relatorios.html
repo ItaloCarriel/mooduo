@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }}{% endblock %}
+{% macro titulos(ts) %}
+<div class="o-fr-scroll" role="region" tabindex="0" aria-label="Títulos">
+<table class="o-list-table"><thead><tr><th>Lado</th><th>Título</th><th>Parceiro</th><th>Responsável</th><th>Emissão</th><th>Vencimento</th><th>Faixa</th><th>Valor</th><th>Saldo na data-base</th></tr></thead>
+<tbody>{% for t in ts %}<tr><td>{{ 'A pagar' if t.lado == 'pagar' else 'A receber' }}</td><td><a href="{{ t.endereco }}">{{ t.documento }} · {{ t.numero }}</a></td><td>{{ t.nome }}</td><td>{{ t.responsavel or '—' }}</td><td>{{ t.data.strftime('%d/%m/%Y') }}</td><td>{{ t.vencimento.strftime('%d/%m/%Y') }}</td><td>{{ t.faixa }}</td><td>{{ brl(t.valor) }}</td><td>{{ 'Não comprovado' if t.incerto else brl(t.saldo) }}</td></tr>{% else %}<tr><td colspan="9">Nenhum título nesse recorte.</td></tr>{% endfor %}</tbody></table></div>
+{% endmacro %}
+{% block content %}
+<style>
+.o-fr-scroll {overflow-x:auto;max-width:100%;margin:8px 0 20px}
+.o-fr-scroll table {width:100%;border-collapse:collapse}
+.o-fr-scroll th,.o-fr-scroll td {white-space:nowrap;text-align:left;padding:8px 12px;border-bottom:1px solid var(--mooduo-border)}
+.o-fr-links,.o-fr-filter {display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin:12px 0}
+.o-fr-filter label {display:grid;gap:4px}
+.o-fr {padding:12px var(--o-gutter,16px)}
+.o-fr details {margin:12px 0}
+.o-fr-graph a {display:grid;grid-template-columns:5.8rem minmax(1rem,1fr) auto;gap:12px;align-items:center;padding:5px 0}
+.o-fr-graph progress {width:100%;height:14px;accent-color:var(--mooduo-primary)}
+.o-fr-graph section {padding:8px 0;border-bottom:1px solid var(--mooduo-border)}
+</style>
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Contas a pagar', '/contas/pagar'), ('Contas a receber', '/contas/receber'), (titulo, none)]) }}</div></div>
+<div class="o-content o-fr">
+<nav class="o-fr-links" aria-label="Relatórios financeiros">{% for k,m in modos.items() %}<a href="{{ link(k) }}" class="o-btn{% if modo == k %} o-btn-primary{% endif %}"{% if modo == k %} aria-current="page"{% endif %}>{{ m[0] }}</a>{% endfor %}</nav>
+<form class="o-fr-filter" action="{{ base }}/{{ modo }}" method="get">
+<label>Data-base<input type="date" name="corte" value="{{ corte.isoformat() }}"></label>
+{% if modo in ('ar-inadimplencia','ar-clientes','ap-pagamentos','ar-recebimentos','painel') %}<label>De<input type="date" name="de" value="{{ de.isoformat() }}"></label><label>Até<input type="date" name="ate" value="{{ ate.isoformat() }}"></label>{% elif modo == 'fluxo' %}<label>Projetar até<input type="date" name="ate" value="{{ ate.isoformat() }}"></label>{% endif %}
+{% if modo != 'ap-conciliacao' %}
+<label>Parceiro<select name="parceiro"><option value="">Todos</option><option value="sem"{% if sem_parceiro %} selected{% endif %}>Sem parceiro</option>{% for id,nome in opcoes.parceiros|dictsort(false,'value') %}<option value="{{ id }}"{% if parceiro == id %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select></label>
+<label>Responsável<select name="responsavel"><option value="">Todos</option>{% for id,nome in opcoes.responsaveis|dictsort(false,'value') %}<option value="{{ id }}"{% if resp == id %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select></label>
+{% if opcoes.etiquetas %}<label>Categoria gerencial<select name="etiqueta"><option value="">Todas</option>{% for id,nome in opcoes.etiquetas|dictsort(false,'value') %}<option value="{{ id }}"{% if etiqueta == id %} selected{% endif %}>{{ nome }}</option>{% endfor %}</select></label>{% endif %}
+{% endif %}
+<button type="submit" class="o-btn o-btn-primary">Aplicar filtros</button></form>
+{% if incertos %}<details><summary>{{ incertos|length }} título(s) com histórico incompleto, fora dos totais</summary>{{ titulos(incertos) }}</details>{% endif %}
+{% if resumo %}<div class="o-kanban">{% for m in resumo %}<a class="o-kanban-record" href="{{ m.url }}"><span class="o-k-title">{{ m.rotulo }}</span><span class="o-k-price">{{ brl(m.valor) }}</span></a>{% endfor %}</div>{% endif %}
+{% if grafico %}<div class="o-form-sheet o-fr-graph"><h2>Antiguidade de títulos em aberto</h2>
+{% for g in grafico %}<section aria-label="{{ g.faixa }}"><strong>{{ g.faixa }}</strong>
+{% for v in g.valores %}<a href="{{ v.url }}" aria-label="{{ g.faixa }} · {{ v.lado }} · {{ brl(v.valor) }}"><span>{{ v.lado }}</span><progress value="{{ v.pct }}" max="100" aria-hidden="true"></progress><b>{{ brl(v.valor) }}</b></a>{% endfor %}</section>{% endfor %}
+</div>{% endif %}
+{% if modo in ('ap-aging','ar-aging','aging','ap-posicao','ar-inadimplencia','painel') %}
+{% if modo == 'ar-inadimplencia' %}<p>Títulos vencidos no período selecionado e ainda não liquidados na data-base.</p>{% endif %}
+<p>{% if grupo %}{{ grupo }} · {% endif %}{{ linhas|length }} título(s) · {{ brl(saldo_lista) }}</p>{{ titulos(linhas) }}
+{% elif modo in ('ap-pagamentos','ar-recebimentos') %}
+<p><strong>Total líquido em caixa no recorte: {{ brl(caixa_total) }}</strong></p>
+<p>Movimentos de caixa ou banco com baixa vinculada. O valor em caixa é do lançamento completo; o aplicado, apenas do recorte. Estornos aparecem na data do estorno.</p>
+<div class="o-fr-scroll" role="region" tabindex="0" aria-label="Movimentos realizados"><table class="o-list-table"><thead><tr><th>Data</th><th>Movimento</th><th>Tipo</th><th>Valor em caixa</th><th>Aplicado</th><th>Títulos</th></tr></thead><tbody>
+{% for e in realizados %}<tr><td>{{ e.data.strftime('%d/%m/%Y') }}</td><td><a href="{{ e.endereco }}">{{ e.documento or 'Abrir movimento' }}</a></td><td>{{ e.tipo }}</td><td>{{ brl(e.valor_caixa) }}</td><td>{{ brl(e.aplicado) }}</td><td>{% for t in e.titulos %}<a href="{{ t.endereco }}">{{ t.documento }} · {{ t.numero }}</a>{% if not loop.last %}, {% endif %}{% endfor %}</td></tr>{% else %}<tr><td colspan="6">Nenhum movimento realizado no período.</td></tr>{% endfor %}</tbody></table></div>
+{% elif modo == 'ar-clientes' %}
+<p>Prazo médio, ponderado pelo recebido, da emissão do título até o recebimento. Saldo em aberto na data-base e recebimentos no período.</p>
+<div class="o-fr-scroll" role="region" tabindex="0" aria-label="Análise por cliente"><table class="o-list-table"><thead><tr><th>Cliente</th><th>Valor recebido e aplicado</th><th>Saldo em aberto</th><th>Prazo médio</th><th>Histórico</th></tr></thead><tbody>
+{% for c in clientes %}<tr><td><a href="{{ c.url }}">{{ c.nome }}</a></td><td>{{ brl(c.pago) }}</td><td>{{ brl(c.saldo) }}</td><td>{{ ('%.1f'|format(c.prazo)).replace('.', ',') ~ ' dias' if c.prazo is not none else '—' }}</td><td>{% for b in c.eventos %}<a href="{{ b.endereco }}">{{ b.data.strftime('%d/%m/%Y') }} · {{ brl(b.valor) }}</a>{% if not loop.last %} | {% endif %}{% else %}—{% endfor %}</td></tr>{% else %}<tr><td colspan="5">Nenhum cliente no recorte.</td></tr>{% endfor %}</tbody></table></div>
+{% if parceiro or sem_parceiro %}{{ titulos(linhas) }}{% endif %}
+{% elif modo == 'ap-conciliacao' %}
+<p>Auxiliar de títulos contra o saldo credor líquido das contas classificadas “A pagar” no Razão. Diferenças podem indicar lançamentos sem título ou fora dessas contas.</p>
+<div class="o-fr-scroll" role="region" tabindex="0" aria-label="Conciliação"><table class="o-list-table"><thead><tr><th>Conta</th><th>Auxiliar</th><th>Razão</th><th>Diferença</th></tr></thead><tbody>
+{% for c in conciliacao %}<tr><td>{% if c.url %}<a href="{{ c.url }}">{{ c.nome }}</a>{% else %}{{ c.nome }}{% endif %}</td><td>{{ brl(c.auxiliar) }}</td><td>{{ brl(c.razao) }}</td><td>{{ brl(c.dif) }}</td></tr>{% else %}<tr><td colspan="4">Não há partidas a conciliar.</td></tr>{% endfor %}</tbody></table></div>
+{{ titulos(linhas) }}
+{% elif modo == 'fluxo' %}
+<p>Vencidos entram no primeiro dia. Saldo contábil de abertura da projeção: <a href="/financeiro/relatorios/caixa?de=1900-01-01&amp;ate={{ corte }}">{{ brl(caixa_base) }}</a>. Projeção não substitui o saldo bancário conciliado.</p>
+{% for d in fluxo %}<details><summary><strong>{{ d.dia.strftime('%d/%m/%Y') }}</strong> · Entradas {{ brl(d.entrada) }} · Saídas {{ brl(d.saida) }} · Líquido {{ brl(d.liquido) }} · Variação acumulada {{ brl(d.acumulado) }} · Saldo projetado {{ brl(d.projetado) }}</summary>{{ titulos(d.titulos) }}</details>{% else %}<p>Nenhum título no período projetado.</p>{% endfor %}
+{% endif %}
+</div>
+{% endblock %}
+

@@ -19,7 +19,7 @@ from ..addons.mooduo_entregas import acesso as AC
 from ..addons.mooduo_entregas import painel as PN
 from ..addons.mooduo_fatura.servico import FaturaErro, registrar_no_carrinho
 from ..orm import Filter
-from .app import env_of, friendly_error, load_context, render, toast
+from .app import env_of, friendly_error, load_context, render, toast, url_with
 
 router = APIRouter()
 
@@ -60,13 +60,55 @@ def _conferir_aberto(estado: str) -> None:
 
 
 @router.get("/entregas", response_class=HTMLResponse)
-def painel(request: Request):
+def painel(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
+           view: str = "list", offset: int = Query(0, ge=0)):
+    from .. import clock
+    from .records import consulta_da_lista
+
     ctx = load_context(request)
+    qp = request.query_params
+    titulo = "Envios" if "entrega" in f and "recebimento" not in f else (
+        "Recebimentos" if "recebimento" in f and "entrega" not in f else "Todos")
+    painel_url = url_with(request, view="painel", offset=None, pd="1")
     with env_of(ctx) as env:
-        if not AC.pode_registrar(env):              # o app some da grade de quem não tem o grupo; o endereço também
+        if not AC.ligado_no_env(env) or not AC.pode_registrar(env):
             raise HTTPException(404, "Sem acesso ao app Entregas")
-        d = PN.resumo(env)
-    return render(request, "entregas_painel.html", ctx, d=d)
+        if view == "painel":
+            try:
+                recorte = PN.ler(qp, clock.hoje(env))
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            dom, _ = consulta_da_lista(request, env, "ped.carrinho", q, f)
+
+            def link(recorte="", dia=None):
+                recortes = list(dict.fromkeys([*qp.getlist("dpe_recorte"), *([recorte] if recorte else [])]))
+                dias = list(dict.fromkeys([*qp.getlist("dpe_dia"), *([dia.isoformat()] if dia else [])]))
+                return url_with(request, view="list", pd="1", offset=None, dpe_recorte=recortes, dpe_dia=dias)
+
+            dados = PN.indicadores(env, dom, link)
+            # A lista de transportadoras usa busca/ACL do recorte nativo, antes do filtro que está sendo editado.
+            from starlette.datastructures import QueryParams
+
+            base_qp = QueryParams([(k, v) for k, v in qp.multi_items() if k != "dpe_transp"])
+            base_request = Request({**request.scope, "query_string": str(base_qp).encode()})
+            dom_t, _ = consulta_da_lista(base_request, env, "ped.carrinho", q, f)
+            filtros = [
+                {"nome": "dpe_periodo", "rotulo": "Período", "valor": recorte["periodo"], "opcoes": PN.PERIODOS},
+                {"nome": "dpe_estado", "rotulo": "Situação", "valor": recorte["estado"],
+                 "opcoes": [("", "Todas"), *PN.ESTADOS_CARRINHO]},
+                {"nome": "dpe_transp", "rotulo": "Transportadora", "valor": recorte["transp"],
+                 "opcoes": PN.transportadoras(env, dom_t, recorte["transp"])},
+            ]
+            ocultos = [(k, v) for k, v in qp.multi_items() if k in {"q", "f", "g", "s", "c", "dpe_recorte", "dpe_dia"}]
+            limpar = url_with(request, view="painel", q=None, g=None, s=None, c=None,
+                              f=[v for v in f if v in ("entrega", "recebimento")], **dict.fromkeys(PN.PARAMS))
+            return render(request, "entregas_painel.html", ctx, titulo=titulo, lista_url=link(),
+                          kanban_url=url_with(request, view="kanban", offset=None, pd="1"), painel_url=painel_url,
+                          limpar_url=limpar, filtros=filtros, filtros_ocultos=[("view", "painel"), ("pd", "1"), *ocultos],
+                          lista_celular=True, **dados)
+    return list_page(request, "ped.carrinho", q, f, g, "kanban" if view == "kanban" else "list", offset,
+                     base_lista="/entregas",
+                     cfg_extra={"title": titulo, "app": "entregas", "lista_no_celular": True, "painel_url": painel_url})
 
 
 def _registrar_ctx(env, rid, **extra) -> dict | None:

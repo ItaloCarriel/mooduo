@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+{% set principal = secao == 'contas' and dado.estado == 'principal' %}
+{% set somente_leitura = principal or secao == 'mensagens' %}
+{% set nome = dado.nome_meta or dado.nome or ('Mensagem' if secao == 'mensagens' else 'Novo') %}
+{% set novo = not rid %}
+{% set nome_tela = ('Nova conta' if secao == 'contas' else 'Novo modelo') if novo and not somente_leitura else nome %}
+{% set campo_nome = 'nome' if secao == 'contas' else ('nome_meta' if secao == 'modelos' else '') %}
+{% set nome_rotulo = 'Nome da conta' if secao == 'contas' else 'Nome na Meta' %}
+{% set nome_bloqueado = principal or (secao == 'modelos' and (dado.ativo or dado.status_meta == 'APPROVED')) %}
+{% macro campo(chave, rotulo, limite, numerico=false, bloqueado=false, exemplo=none) %}
+<div class="o-field">
+  <label for="wa-{{ chave }}">{{ rotulo }}{% if not bloqueado %} <span class="o-req" aria-hidden="true">*</span>{% endif %}</label>
+  <div class="o-field-widget"><input type="text" id="wa-{{ chave }}" name="{{ chave }}" value="{{ dado.get(chave) or '' }}" maxlength="{{ limite }}"
+    {% if exemplo and not bloqueado %}placeholder="{{ exemplo }}"{% endif %}{% if numerico %} inputmode="numeric" pattern="[0-9]+"{% endif %} {% if bloqueado %}readonly{% else %}required{% endif %}></div>
+</div>
+{% endmacro %}
+ {% block title %}{{ nome_tela }} · WhatsApp{% endblock %}
+{% block content %}
+<style>
+.o-wa-form-status-actions {flex-wrap:wrap}
+/* Uma etapa real: mantém a semântica de ui.statusbar e destaca a etapa atual. */
+.o-wa-form-status .o-statusbar > .o-stage.current {
+  border: 1px solid var(--mooduo-border);
+  border-radius: var(--mooduo-radius-md);
+  background: var(--mooduo-primary-soft);
+  color: var(--mooduo-text);
+  gap: 8px;
+  white-space: nowrap;
+}
+.o-wa-form-status .o-statusbar > .o-stage.current::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--mooduo-primary);
+}
+</style>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {% if not novo and secao != 'mensagens' %}
+    <a class="o-btn o-btn-secondary" href="{{ base }}/novo">Novo</a>
+    {% endif %}
+    {{ ui.breadcrumbs([(titulo,base),(nome,none)]) }}
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    {% if erro %}
+    <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ erro }}</div></div>
+    {% endif %}
+    {% if secao != 'mensagens' %}
+    <div class="o-form-statusbar o-wa-form-status">
+      <div class="o-statusbar-buttons o-wa-form-status-actions">
+        {% if principal %}
+        <a class="o-btn o-btn-secondary" href="/configuracoes#sec-whatsapp">Abrir configuração principal</a>
+        {% else %}
+        <div class="o-form-buttons" data-form-buttons>
+          <button class="o-btn o-btn-primary" type="submit" form="wa-edicao" data-loading-text="Salvando.">Salvar</button>
+          <a class="o-btn o-btn-secondary" href="{{ base }}" data-descartar>Descartar</a>
+        </div>
+        {% endif %}
+      </div>
+      {% if secao == 'contas' %}
+      {{ ui.statusbar([('principal','Conta principal')] if principal else [('rascunho','Rascunho')], 'principal' if principal else 'rascunho') }}
+      {% elif dado.status_meta %}
+      {{ ui.statusbar([(dado.status_meta, estados.get(dado.status_meta, dado.status_meta))], dado.status_meta) }}
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if not somente_leitura %}
+    <form id="wa-edicao" class="o-form-sheet" method="post" action="{{ base }}/{{ rid or 'novo' }}" data-loading data-dirty-track>
+      {{ csrf_campo() }}
+    {% else %}
+    <div class="o-form-sheet">
+    {% endif %}
+      <div class="o-title">
+        <div>
+          {% if campo_nome and not nome_bloqueado %}
+          <label class="o-title-label" for="wa-{{ campo_nome }}">{{ nome_rotulo }} <span class="o-req" aria-hidden="true">*</span></label>
+          <h1><input id="wa-{{ campo_nome }}" name="{{ campo_nome }}" value="{{ dado.get(campo_nome) or '' }}"
+                     maxlength="100" placeholder="{{ 'Ex.: Conta da loja' if novo and secao == 'contas' else nome_tela }}" required {% if novo %}autofocus{% endif %}></h1>
+          {% else %}
+          {% if campo_nome %}<span class="o-title-label">{{ nome_rotulo }}</span>{% endif %}
+          <h1><span class="o-readonly">{{ nome_tela }}</span></h1>
+          {% if campo_nome and not somente_leitura %}<input type="hidden" name="{{ campo_nome }}" value="{{ dado.get(campo_nome) or '' }}">{% endif %}
+          {% endif %}
+        </div>
+      </div>
+{% if secao == 'modelos' and novo %}
+  <p class="o-muted small">Salvar não envia o modelo para aprovação na Meta.</p>
+{% endif %}
+{% if secao == 'modelos' %}
+  <div class="o-inner-group">
+    <div class="o-group">
+      <div class="o-group-title">Identificação</div>
+      {{ campo('tipo','Tipo de aviso do Mooduo',80,bloqueado=nome_bloqueado) }}
+    </div>
+    <div class="o-group">
+      <div class="o-group-title">Localização</div>
+      {{ campo('idioma','Idioma',15,bloqueado=nome_bloqueado) }}
+    </div>
+  </div>
+  <div class="o-notebook" data-tabs>
+    <div class="o-notebook-headers" role="tablist" aria-label="Composição do modelo">
+      {% for id,label in [('corpo','Corpo'),('botoes','Botões'),('variaveis','Variáveis')] %}
+      <button type="button" class="o-tab" data-tab="{{ id }}" id="wa-aba-{{ id }}" role="tab" aria-controls="wa-painel-{{ id }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <div class="o-notebook-page" data-tab-page="corpo" role="tabpanel" id="wa-painel-corpo" aria-labelledby="wa-aba-corpo">
+      <label class="o-label" for="wa-corpo">Texto de referência</label>
+      <textarea id="wa-corpo" name="corpo" rows="5" maxlength="2048">{{ dado.corpo or '' }}</textarea>
+    </div>
+    <div class="o-notebook-page" data-tab-page="botoes" role="tabpanel" id="wa-painel-botoes" aria-labelledby="wa-aba-botoes">
+      <label class="o-label" for="wa-botoes">Rótulos dos botões, um por linha (referência local)</label>
+      <textarea id="wa-botoes" name="botoes" rows="4">{{ dado.botoes|default([])|join('\n') }}</textarea>
+    </div>
+    <div class="o-notebook-page" data-tab-page="variaveis" role="tabpanel" id="wa-painel-variaveis" aria-labelledby="wa-aba-variaveis">
+      <label class="o-label" for="wa-parametros">Variáveis na ordem da Meta, uma por linha</label>
+      <textarea id="wa-parametros" name="parametros" rows="4" {% if dado.ativo or dado.status_meta == 'APPROVED' %}readonly{% endif %}>{{ (dado.parametros or [])|join('\n') }}</textarea>
+    </div>
+  </div>
+{% elif secao == 'contas' %}
+  <div class="o-notebook" data-tabs data-wa-conta-abas>
+    <div class="o-notebook-headers" role="tablist" aria-label="Dados da conta">
+      {% for id,label in [('conta','Conta'),('meta','Configuração da Meta')] %}
+      <button type="button" class="o-tab" data-tab="{{ id }}" id="wa-aba-{{ id }}" role="tab" aria-controls="wa-painel-{{ id }}">{{ label }}</button>
+      {% endfor %}
+    </div>
+    <div class="o-notebook-page" data-tab-page="conta" role="tabpanel" id="wa-painel-conta" aria-labelledby="wa-aba-conta">
+      <div class="o-inner-group">
+        <div class="o-group">{{ campo('phone_number_id','ID do número na Meta',40,true,principal,'Ex.: 123456789012345') }}</div>
+        <div class="o-group">{{ campo('waba_id','ID da conta empresarial (WABA)',40,true,principal,'Ex.: 123456789012345') }}</div>
+      </div>
+    </div>
+    <div class="o-notebook-page" data-tab-page="meta" role="tabpanel" id="wa-painel-meta" aria-labelledby="wa-aba-meta">
+      <div class="o-inner-group">
+        <div class="o-group">
+          {% if not principal %}{{ campo('app_id','ID do aplicativo na Meta',40,true,exemplo='Ex.: 123456789012345') }}{% endif %}
+        </div>
+        <div class="o-group">
+          {% if principal %}
+          <p class="o-muted small">A conta principal é administrada nas Configurações.</p>
+          {% else %}
+          <p class="o-muted small">Salvar um rascunho não conecta o número, não registra webhook e não autoriza envios.</p>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% else %}
+  <div class="o-inner-group">
+    <div class="o-group"><div class="o-group-title">Mensagem</div>
+    <div class="o-field"><span class="o-label">Contato</span><div class="o-field-widget">{{ dado.destino or '—' }}</div></div>
+    <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">{{ estados.get(dado.estado, dado.estado or '—') }}</div></div>
+    </div>
+    <div class="o-group"><div class="o-group-title">Datas</div>
+    <div class="o-field"><span class="o-label">Data</span><div class="o-field-widget">{{ dado.data.strftime('%d/%m/%Y %H:%M') if dado.data else '—' }}</div></div>
+    <div class="o-field"><span class="o-label">Última mudança de entrega</span><div class="o-field-widget">{{ dado.entrega_em.strftime('%d/%m/%Y %H:%M') if dado.entrega_em else '—' }}</div></div>
+  </div>
+  </div>
+  <label for="wa-conteudo" class="o-label">Conteúdo</label>
+  <textarea id="wa-conteudo" rows="6" readonly>{{ dado.texto or 'Esta mensagem não contém texto.' }}</textarea>
+{% endif %}
+{% if not somente_leitura %}</form>{% else %}</div>{% endif %}
+  </div>
+  {% if secao == 'contas' and rid and not principal and dado.criado_em %}
+  <aside class="o-chatter" aria-label="Histórico da conta">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    <ol class="o-thread">
+      {% for rotulo, instante in [('Rascunho criado', dado.criado_em), ('Última atualização', dado.atualizado_em if dado.atualizado_em != dado.criado_em else none)] if instante %}
+      <li class="o-message">
+        <span class="o-msg-avatar" aria-hidden="true">{{ ui.icon('history') }}</span>
+        <div class="o-msg-body">
+          <div class="o-msg-head"><b>{{ rotulo }}</b><time datetime="{{ instante.isoformat() }}">{{ instante|dt }}</time></div>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+  </aside>
+  {% endif %}
+</div>
+{% if secao == 'contas' and not principal %}<script src="/static/whatsapp_conta_form.js?v={{ version }}" defer></script>{% endif %}
+{% endblock %}
+

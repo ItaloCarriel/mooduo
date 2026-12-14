@@ -6,7 +6,7 @@ license: "Proprietary"
 author: "Mooduo"
 category: "Integrações"
 summary: "Envio automático das mensagens ao cliente pelo WhatsApp usando a API oficial da Meta (Cloud API), com modelos aprovados, confirmação de entrega e leitura e respostas pelo webhook. Opcional: sem ele, as mensagens continuam prontas para envio manual pelo link wa.me."
-application: false
+application: true
 runtime: cloud_only        # envia só da central (nuvem); o caixa local só cria a mensagem, que sobe pela sincronização
 depends: [mooduo_core, mooduo_settings, mooduo_service]
 auto_install: false

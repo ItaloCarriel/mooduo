@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Gerência{% endblock %}
-{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=38">{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/restaurante.css?v=38"><style>.gr-link{color:inherit;text-decoration:none}.gr-link:focus-visible,.gr-link:hover{text-decoration:underline}</style>{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), ('Gerência', None)]) }}</div>
@@ -16,52 +16,53 @@
 <div class="o-content rest-pagina">
   {% if d.atrasados or d.chamados or d.paradas %}
   <section class="gr-alertas" role="alert">
-    {% if d.atrasados %}<p><b>{{ d.atrasados }}</b> {{ 'item' if d.atrasados == 1 else 'itens' }} na cozinha há mais de 15 minutos. <a href="/restaurante/kds">Ver a cozinha</a></p>{% endif %}
-    {% if d.chamados %}<p><b>{{ d.chamados }}</b> {{ 'mesa chamando' if d.chamados == 1 else 'mesas chamando' }}. <a href="/restaurante/painel">Ver quais</a></p>{% endif %}
-    {% for p in d.paradas %}<p>{{ p.onde }} ({{ p.nome }}) está aberta há {{ duracao(p.minutos) }} com {{ p.total|brl }}.</p>{% endfor %}
+    {% if d.atrasados %}<p><b>{{ d.atrasados }}</b> {{ 'item' if d.atrasados == 1 else 'itens' }} na cozinha há mais de 15 minutos. <a href="{{ detalhe('atrasados') }}">Ver itens atrasados</a></p>{% endif %}
+    {% if d.chamados %}<p><b>{{ d.chamados }}</b> {{ 'mesa chamando' if d.chamados == 1 else 'mesas chamando' }}. <a href="{{ detalhe('chamados') }}">Ver quais</a></p>{% endif %}
+    {% for p in d.paradas %}<p><a href="/restaurante/{{ p.id }}">{{ p.onde }} ({{ p.nome }}) está aberta há {{ duracao(p.minutos) }} com {{ p.total|brl }}.</a></p>{% endfor %}
   </section>
   {% endif %}
 
   <section class="cx-resumo" aria-label="Números do período">
-    <div class="kpi"><span>Vendas</span><b>{{ d.vendas|brl }}</b><small>{{ plural(d.comandas, 'comanda fechada', 'comandas fechadas') }}</small></div>
-    <div class="kpi"><span>Ticket médio</span><b>{{ d.ticket|brl }}</b><small>por comanda</small></div>
-    <div class="kpi"><span>Taxa de serviço</span><b>{{ d.taxa_servico|brl }}</b><small>cobrada à parte, fora das vendas</small></div>
-    <div class="kpi"><span>Abertas agora</span><b>{{ d.abertas }}</b><small>{{ d.abertas_valor|brl }} a receber</small></div>
-    <div class="kpi"><span>Cancelamentos</span><b>{{ d.canceladas }}</b><small>{{ plural(d.itens_cancelados, 'item cancelado', 'itens cancelados') }}</small></div>
+    <a class="kpi gr-link" href="{{ detalhe('vendas') }}"><span>Vendas</span><b>{{ d.vendas|brl }}</b><small>{{ plural(d.comandas, 'comanda fechada', 'comandas fechadas') }}</small></a>
+    <a class="kpi gr-link" href="{{ detalhe('ticket') }}"><span>Ticket médio</span><b>{{ d.ticket|brl }}</b><small>por comanda</small></a>
+    <a class="kpi gr-link" href="{{ detalhe('taxa') }}"><span>Taxa de serviço</span><b>{{ d.taxa_servico|brl }}</b><small>cobrada à parte, fora das vendas</small></a>
+    <a class="kpi gr-link" href="{{ detalhe('abertas') }}"><span>Abertas agora</span><b>{{ d.abertas }}</b><small>{{ d.abertas_valor|brl }} a receber</small></a>
+    <div class="kpi"><a class="gr-link" href="{{ detalhe('canceladas') }}"><span>Cancelamentos</span> <b>{{ d.canceladas }}</b></a>
+      <small><a href="{{ detalhe('itens_cancelados') }}">{{ plural(d.itens_cancelados, 'item cancelado', 'itens cancelados') }}</a></small></div>
   </section>
 
   <div class="gr-colunas">
     <section aria-label="Pratos mais vendidos">
       <h3>Pratos que mais vendem</h3>
       {% for t in d.top %}
-      <div class="gr-barra"><span>{{ t.nome }}</span><i style="width: {{ t.pct }}%"></i><b>{{ t.qtd|int }}× · {{ t.valor|brl }}</b></div>
+      <a class="gr-barra gr-link" href="{{ detalhe('prato', t.nome) }}"><span>{{ t.nome }}</span><i style="width: {{ t.pct }}%"></i><b>{{ t.qtd|int }}× · {{ t.valor|brl }}</b></a>
       {% else %}{{ vz.vazio('Sem vendas no período.', compacto=True) }}{% endfor %}
     </section>
     <section aria-label="Horário de pico">
       <h3>Horário de pico</h3>
       {% for h in d.pico %}
-      <div class="gr-barra"><span>{{ '%02d' % h.hora }}h</span><i style="width: {{ h.pct }}%"></i><b>{{ h.n }}</b></div>
+      <a class="gr-barra gr-link" href="{{ detalhe('pico', h.hora) }}"><span>{{ '%02d' % h.hora }}h</span><i style="width: {{ h.pct }}%"></i><b>{{ h.n }}</b></a>
       {% else %}{{ vz.vazio('Sem fechamentos no período.', compacto=True) }}{% endfor %}
     </section>
     <section aria-label="Por tipo de pedido">
       <h3>Por tipo de pedido</h3>
       <table class="gr-tabela">
-        {% for nome, n, v in d.por_tipo %}<tr><td>{{ nome }}</td><td class="num">{{ n }}</td><td class="num">{{ v|brl }}</td></tr>{% endfor %}
+        {% for nome, n, v in d.por_tipo %}<tr>{% set href = detalhe('tipo', ('salao', 'retirada', 'delivery')[loop.index0]) %}<td><a href="{{ href }}">{{ nome }}</a></td><td class="num"><a href="{{ href }}">{{ n }}</a></td><td class="num"><a href="{{ href }}">{{ v|brl }}</a></td></tr>{% endfor %}
       </table>
-      <p class="o-muted">Pedidos de delivery recebidos: iFood {{ d.delivery_por_canal['iFood'] }} · Delivery Much {{ d.delivery_por_canal['Delivery Much'] }}</p>
+      <p class="o-muted">Pedidos de delivery recebidos: {% for chave, rotulo in (('ifood', 'iFood'), ('dmuch', 'Delivery Much'), ('food99', '99Food')) %}<a href="{{ detalhe('delivery', chave) }}">{{ rotulo }} {{ d.delivery_por_canal[rotulo] }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>
     </section>
     <section aria-label="Caixa do período">
       <h3>Recebimentos por forma</h3>
       <table class="gr-tabela">
-        {% for forma, valor in d.caixa.por_forma %}<tr><td>{{ forma }}</td><td class="num">{{ valor|brl }}</td></tr>
+        {% for forma, valor in d.caixa.por_forma %}<tr><td><a href="{{ detalhe('caixa', forma) }}">{{ forma }}</a></td><td class="num"><a href="{{ detalhe('caixa', forma) }}">{{ valor|brl }}</a></td></tr>
         {% else %}{{ vz.linha(1, 'Nada recebido no período.') }}{% endfor %}
-        <tr class="gr-total"><td>Total recebido</td><td class="num">{{ d.caixa.recebido|brl }}</td></tr>
+        <tr class="gr-total"><td><a href="{{ detalhe('caixa') }}">Total recebido</a></td><td class="num"><a href="{{ detalhe('caixa') }}">{{ d.caixa.recebido|brl }}</a></td></tr>
       </table>
     </section>
     <section aria-label="Motivos de cancelamento">
       <h3>Por que cancelaram</h3>
       <table class="gr-tabela">
-        {% for motivo, n in d.motivos %}<tr><td>{{ motivo }}</td><td class="num">{{ n }}</td></tr>
+        {% for motivo, n in d.motivos %}<tr><td><a href="{{ detalhe('motivo', motivo) }}">{{ motivo }}</a></td><td class="num"><a href="{{ detalhe('motivo', motivo) }}">{{ n }}</a></td></tr>
         {% else %}{{ vz.linha(1, 'Nenhum item cancelado.') }}{% endfor %}
       </table>
     </section>

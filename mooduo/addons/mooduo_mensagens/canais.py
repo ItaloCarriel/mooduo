@@ -474,6 +474,52 @@ def leituras(env, canal_id) -> dict:
         (fid,)).fetchall()}
 
 
+def recentes(env, tipo: str = "tudo", q: str = "") -> list[dict]:
+    """Apenas conversas ativas da empresa em que a pessoa é membro.
+
+    O menu não descobre canais públicos nem marca mensagens como lidas.
+    Os filtros são aplicados antes do limite, inclusive na busca pelo nome.
+    """
+    exigir_chat(env)
+    if not env.user_id or not env.company_id:
+        return []
+    env.acesso.exigir(MODELO, "read")
+    q = " ".join(q.split())[:MAX_NOME]
+    rows = env.conn.execute(
+        """SELECT c.id, c.tipo, nome.rotulo, ult.criada_em, ult.autor_usuario_id,
+                  left(ult.corpo, 180), ult.id
+             FROM msg_canal c
+             JOIN msg_fio f ON f.registro_id=c.id AND f.modelo=%s AND f.company_id=c.company_id
+             JOIN msg_seguidor eu ON eu.fio_id=f.id AND eu.usuario_id=%s
+             LEFT JOIN LATERAL (
+                 SELECT u.nome FROM msg_seguidor s JOIN core_user u ON u.id=s.usuario_id
+                  WHERE s.fio_id=f.id AND s.usuario_id<>eu.usuario_id AND c.tipo='direto'
+                  ORDER BY u.id LIMIT 1
+             ) outro ON true
+             CROSS JOIN LATERAL (
+                 SELECT CASE WHEN c.tipo='direto' THEN COALESCE(NULLIF(btrim(outro.nome), ''), 'Conversa individual')
+                             ELSE COALESCE(NULLIF(btrim(c.nome), ''), 'Canal') END AS rotulo
+             ) nome
+             LEFT JOIN LATERAL (
+                 SELECT m.id,m.criada_em,m.autor_usuario_id,m.corpo
+                   FROM msg_mensagem m WHERE m.fio_id=f.id AND m.tipo='chat' AND m.apagada_em IS NULL
+                  ORDER BY m.criada_em DESC,m.id DESC LIMIT 1
+             ) ult ON true
+            WHERE c.company_id=%s AND c.ativo AND (%s='tudo' OR c.tipo=%s)
+              AND strpos(lower(nome.rotulo), lower(%s))>0
+            ORDER BY COALESCE(ult.criada_em,c.criado_em) DESC NULLS LAST,c.id
+            LIMIT 40""",
+        (MODELO, env.user_id, env.company_id, tipo, tipo, q),
+    ).fetchall()
+    info = _info(env, [r[0] for r in rows])
+    return [
+        {"id": str(cid), "tipo": classe, "nome": nome, "quando": quando.isoformat() if quando else "",
+         "previa": ("Você: " if autor == env.user_id else "") + (" ".join((corpo or "").split()) or "Anexo")
+         if mid is not None else "", "nao_lidas": info.get(cid, {}).get("nao_lidas", 0)}
+        for cid, classe, nome, quando, autor, corpo, mid in rows
+    ]
+
+
 def abrir_direto(env, usuario_id):
     """Mensagem direta com outra pessoa da empresa: a que já existe ou uma nova (2 membros, sem nome, privada).
     Devolve o id do canal."""

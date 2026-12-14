@@ -1,0 +1,11 @@
+{# Keep navigation available if the runtime filtered the module out of the shared navbar. #}
+{% set links_visiveis = (current_app.menus|map('last')|list) if current_app and current_app.key == 'whatsapp_meta' else [] %}
+{% set secoes_wa = [('modelos','Modelos'),('mensagens','Mensagens'),('contas','Contas')] %}
+{% if not current_app or current_app.key != 'whatsapp_meta' or not links_visiveis %}
+<nav class="o-cp-left" aria-label="Seções do WhatsApp">
+  {% for rota,rotulo in secoes_wa %}
+  <a class="o-btn {{ 'o-btn-primary' if secao == rota else 'o-btn-secondary' }}" href="/whatsapp-meta/{{ rota }}"
+    {% if secao == rota %}aria-current="page"{% endif %}>{{ rotulo }}</a>
+  {% endfor %}
+</nav>
+{% endif %}

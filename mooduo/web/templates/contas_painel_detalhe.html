@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} · {{ tela.titulo }}{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([(tela.titulo, '/contas/' ~ papel ~ '?view=painel'), ('Painel', '/contas/' ~ papel ~ '?view=painel'), (titulo, None)]) }}</div>
+  <div class="o-cp-center">
+    <form method="get" role="search">
+      <input type="hidden" name="recorte" value="{{ recorte }}">
+      {% if parceiro %}<input type="hidden" name="parceiro" value="{{ parceiro }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Parceiro ou documento" aria-label="Buscar parceiro ou documento">
+      <button class="o-btn o-btn-secondary">Buscar</button>
+    </form>
+  </div>
+  <div class="o-cp-right">
+    {% if anterior %}<a class="o-btn o-btn-secondary" href="{{ anterior }}">Anterior</a>{% endif %}
+    {% if proxima %}<a class="o-btn o-btn-secondary" href="{{ proxima }}">Próxima</a>{% endif %}
+  </div>
+</div>
+<div class="o-content">
+  <p>{{ quantidade }} registro(s) · {{ total|brl }} · {{ hoje.strftime('%m/%Y' if baixas else '%d/%m/%Y') }}</p>
+  <div style="overflow-x: auto">
+    <table class="o-list" style="white-space: nowrap">
+      <thead><tr><th>Documento</th><th>Parceiro</th><th>Parcela</th>
+        {% if baixas %}<th>Baixa</th><th>Data</th><th class="num">Valor baixado</th>
+        {% else %}<th>Vencimento</th><th class="num">Valor</th><th class="num">Baixado</th><th class="num">Saldo</th>{% endif %}
+      </tr></thead>
+      <tbody>
+      {% for t in linhas %}
+        <tr>
+          <td><a class="o-row-link" href="{% if t.linha_id %}/financeiro/lancamentos/{{ t.linha_id }}{% else %}/financeiro/movimentos/{{ t.movimento_id }}{% endif %}">{{ t.documento }}</a></td>
+          <td>{{ t.parceiro_nome }}</td><td>{{ t.numero }}</td>
+          {% if baixas %}<td><a href="/financeiro/movimentos/{{ t.pagamento_id }}">{{ t.pagamento or 'Abrir baixa' }}</a></td>
+          <td>{{ t.data.strftime('%d/%m/%Y') }}</td><td class="num">{{ t.valor|brl }}</td>
+          {% else %}
+          <td>{{ t.vencimento.strftime('%d/%m/%Y') if t.vencimento else 'Sem vencimento' }}</td>
+          <td class="num">{{ t.valor|brl }}</td><td class="num">{{ t.pago|brl }}</td><td class="num">{{ t.saldo|brl }}</td>
+          {% endif %}
+        </tr>
+      {% else %}<tr><td colspan="{{ 6 if baixas else 7 }}">Nenhum registro no recorte.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

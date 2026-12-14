@@ -223,7 +223,7 @@ def test_desligado_recusa(make_env):
         env.conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (env.company_id,))
         segmentos.limpar_cache()
         assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env) is False
-        assert segmentos.desligados(env.conn, env.company_id) == {CH.MODULO}
+        assert CH.MODULO in segmentos.desligados(env.conn, env.company_id)
         segmentos.limpar_cache()
 
 

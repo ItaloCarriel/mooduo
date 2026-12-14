@@ -2,7 +2,17 @@
 {% import "_arch.html" as arch %}
 {% block title %}{{ cfg.title }}{% endblock %}
 {% block content %}
-<div class="o-control-panel" data-control-panel{% if cfg.lista_no_celular %} data-lista-celular="1"{% endif %}>
+{% if cfg.report_selected_only %}
+<style>
+@media (max-width:700px) {
+  .o-cp-fin-print .o-cp-selection {min-height:44px;height:auto;flex-wrap:wrap}
+  .o-cp-fin-print .o-cp-selection .o-imprimir-menu .o-dropdown-menu {
+    left:auto;right:0;min-width:0;width:min(260px,calc(100vw - 28px));
+  }
+}
+</style>
+{% endif %}
+<div class="o-control-panel{% if cfg.report_selected_only %} o-cp-fin-print{% endif %}" data-control-panel{% if cfg.lista_no_celular %} data-lista-celular="1"{% endif %}>
   <div class="o-cp-left">
     {% if cfg.create_choices %}
       {% for label, href in cfg.create_choices %}
@@ -12,7 +22,7 @@
     {% if not cfg.no_new %}<a class="o-btn o-btn-primary" href="{{ cfg.base }}/novo{% if f %}?filtro={{ f[0] }}{% endif %}">Novo</a>{% endif %}
     {% endif %}
     {% with parte='menu' %}{% include "_io.html" %}{% endwith %}
-    {% if report_options and records %}{# Imprimir: com linhas marcadas, as marcadas; sem marcação, o que a lista mostra (filtro, busca, período) #}
+    {% if report_options and records and not cfg.report_selected_only %}{# Imprimir: com linhas marcadas, as marcadas; sem marcação, o que a lista mostra (filtro, busca, período) #}
     <details class="o-dropdown o-action-menu o-imprimir-menu" data-imprimir-filtro>
       <summary class="o-btn o-btn-secondary">Imprimir</summary>
       <div class="o-dropdown-menu">
@@ -40,7 +50,7 @@
       <details class="o-dropdown o-action-menu o-imprimir-menu">
         <summary class="o-btn o-btn-secondary">Imprimir</summary>
         <div class="o-dropdown-menu">
-          {% for url, rotulo in report_options %}<button type="submit" form="bulk-form" formaction="{{ url }}" class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
+          {% for url, rotulo in report_options %}<button type="submit" form="bulk-form" formaction="{{ url }}"{% if cfg.report_selected_only %} formtarget="_blank" data-spa="off"{% endif %} class="o-dropdown-item" data-no-confirm>{{ rotulo }}</button>{% endfor %}
         </div>
       </details>
       {% endif %}
@@ -50,7 +60,8 @@
   </div>
   <div class="o-cp-right">
     {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
-    {{ ui.view_switcher(view, cfg.visoes or ('list', 'kanban')) }}
+    {% if painel_url %}{{ ui.view_switcher(view, ('list', 'kanban', 'painel'), {'painel': painel_url}) }}
+    {% else %}{{ ui.view_switcher(view, cfg.visoes or ('list', 'kanban')) }}{% endif %}
   </div>
 </div>
 
@@ -69,7 +80,7 @@
     {% endif %}
   {% else %}
   {% set cols = L.columns(list_arch) %}
-  <form id="bulk-form" method="post" action="{{ cfg.base }}/arquivar" data-bulk
+  <form id="bulk-form" method="post" action="{{ cfg.base }}/arquivar" data-bulk{% if cfg.report_selected_only %} rel="noopener"{% endif %}
         data-confirm="{{ cfg.archive_many }}" data-confirm-title="Arquivar {{ cfg.plural }}?" data-confirm-ok="Arquivar">
     <input type="hidden" name="back" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
     <table class="o-list">

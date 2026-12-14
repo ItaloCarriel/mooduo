@@ -13,10 +13,11 @@
 .o-fav-item .o-search-opt { flex: 1; min-width: 0; }
 .o-fav-del { border: 0; background: none; cursor: pointer; color: var(--mooduo-text-muted); font-size: 18px; line-height: 1; padding: 2px 8px; border-radius: 6px; }
 .o-fav-del:hover { color: var(--mooduo-danger, #b42318); background: var(--mooduo-bg); }
-.o-fav-form { display: grid; gap: 8px; padding: 8px 4px 4px; }
-.o-fav-form input[type="text"] { height: 32px; padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
-.o-fav-form label { display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.o-fav-erro { margin: 0; color: var(--mooduo-danger, #b42318); font-size: 13px; }
+.o-search-fav .o-fav-form { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 8px; padding: 8px 4px 4px; }
+.o-search-fav .o-fav-form input[type="text"] { box-sizing: border-box; width: 100%; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); }
+.o-search-fav .o-fav-form label { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
+.o-search-fav .o-fav-form input[type="checkbox"] { flex: none; }
+.o-fav-erro { overflow-wrap: anywhere; margin: 0; color: var(--mooduo-danger, #b42318); font-size: 13px; }
 
 dialog.o-filtro { width: min(720px, 94vw); padding: 0; }
 .o-filtro-corpo { padding: 12px 20px 8px; }

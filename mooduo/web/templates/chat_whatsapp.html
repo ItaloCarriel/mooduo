@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+{% block title %}Chat · WhatsApp{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Chat', '/chat'), ('WhatsApp', none), ('+' ~ registro.contato, none)]) }}
+  <a class="o-btn o-btn-secondary" href="/chat">Voltar às conversas</a>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>+{{ registro.contato }}</h1><span class="o-badge o-badge-ok">WhatsApp</span></div>
+  {% if erro %}<div class="o-alert" role="alert">{{ erro }}</div>{% endif %}
+  <ol aria-label="Últimas mensagens">
+    {% for m in mensagens %}
+    <li>
+      {% if m.direcao == 'saida' %}
+      <strong>{{ {'incerto':'Envio a conferir','aceito':'Aceita pela Meta','recusado':'Envio recusado','nao_enviado':'Não enviada'}.get(m.envio_estado, 'Não enviada') }}</strong>
+      {% else %}
+      <strong>{{ 'Recebida' if m.direcao == 'entrada' else ('Simulação · não enviado' if m.direcao == 'simulada' else 'Rascunho · não enviado') }}</strong>
+      {% endif %}
+      <time datetime="{{ m.criada_em.isoformat() }}">{{ m.criada_em.strftime('%d/%m/%Y às %H:%M') }}</time>
+      {% if m.corpo %}<p>{{ m.corpo }}</p>{% endif %}
+      {% if m.media_tipo %}<p>{{ m.media_tipo }}{% if m.media_nome %}: {{ m.media_nome }}{% endif %} (arquivo ainda indisponível)</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% if bloqueio %}<p>{{ bloqueio }}</p>{% else %}
+  <form method="post" action="/chat/whatsapp/{{ registro.id }}/rascunho" data-loading>
+    {{ csrf_campo() }}
+    <input type="hidden" name="chave" value="{{ chave }}">
+    <label for="wa-resposta" class="o-label">Preparar resposta</label>
+    <textarea id="wa-resposta" name="corpo" rows="3" maxlength="4096" required>{{ texto or '' }}</textarea>
+    <p>Salvar rascunho não envia nada ao WhatsApp.{% if real %} Responder envia ao contato pelo mesmo número que recebeu a conversa.{% endif %}</p>
+    <button type="submit" class="o-btn o-btn-primary">Salvar rascunho</button>
+    {% if simula %}<button type="submit" class="o-btn o-btn-secondary" name="acao" value="simular">Simular resposta</button>{% endif %}
+    {% if real %}<button type="submit" class="o-btn o-btn-primary" formaction="/chat/whatsapp/{{ registro.id }}/responder">Responder no WhatsApp</button>{% endif %}
+  </form>
+  {% endif %}
+</div></div></div>
+{% endblock %}
+

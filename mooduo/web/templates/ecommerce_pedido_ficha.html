@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ item.numero }} | E-commerce{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/ecommerce_gestao.css?v={{ version }}">{% endblock %}
+{% block content %}
+{% set base = '/site/ecommerce/pedidos' %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site/sites'), ('E-commerce', '/site/ecommerce'), ('Pedidos', base), (item.numero, none)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+      {% if item.venda_id %}<a class="o-btn o-btn-secondary" href="/vendas/{{ item.venda_id }}">Abrir pedido em Vendas</a>
+      {% elif item.estado != "cancelado" %}
+      <form action="{{ base }}/{{ item.id }}/encaminhar" method="post">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Criar rascunho em Vendas</button></form>
+      {% endif %}
+      {% if not checkout and item.estado in ("pendente","recebido") %}
+      <form action="{{ base }}/{{ item.id }}/situacao" method="post">{{ csrf_campo() }}
+        <button class="o-btn o-btn-secondary" name="estado" value="pago">Marcar pagamento já conferido</button><button class="o-btn o-btn-secondary" name="estado" value="cancelado">Cancelar na loja</button>
+      </form>
+      {% endif %}
+    </div>{{ ui.statusbar(rotulos.items()|list, item.estado) }}</div>
+    <div class="o-form-sheet">
+    <h1 class="o-title">{{ item.numero }}</h1>
+    <span class="o-badge {{ tons[item.estado] }}">{{ rotulos[item.estado] }}</span>
+    <div class="o-group ec-form-colunas">
+      <div class="o-field"><b>Cliente</b><span class="o-field-widget">{{ item.nome }}</span></div>
+      <div class="o-field"><b>E-mail</b><span class="o-field-widget">{{ item.email }}</span></div>
+      {% if item.telefone %}<div class="o-field"><b>Telefone</b><span class="o-field-widget">{{ item.telefone }}</span></div>{% endif %}
+      <div class="o-field"><b>Entrega</b><span class="o-field-widget">{{ item.entrega }}{% if item.cep %} · {{ item.cep }} · {{ item.endereco }}{% endif %}</span></div>
+      <div class="o-field"><b>Pagamento</b><span class="o-field-widget">{{ item.pagamento }}</span></div>
+    </div>
+    <h2>Itens do pedido</h2>
+    <table class="o-list" aria-label="Itens do pedido">
+      <thead><tr><th scope="col">Produto</th><th scope="col" class="num">Quantidade</th><th scope="col" class="num">Preço</th><th scope="col" class="num">Total</th></tr></thead>
+      <tbody>{% for r in item.itens %}<tr>
+        <td data-label="Produto">{{ r.nome }}</td><td data-label="Quantidade" class="num">{{ r.quantidade }}</td>
+        <td data-label="Preço" class="num">{{ r.preco|brl }}</td><td data-label="Total" class="num">{{ r.total|brl }}</td>
+      </tr>{% endfor %}</tbody>
+    </table>
+    <p class="ec-form-totais">Subtotal {{ item.subtotal|brl }} · Entrega {{ item.frete|brl }} · <strong>Total {{ (item.subtotal + item.frete)|brl }}</strong></p>
+    {% if checkout %}<p>Pagamento online: {{ checkout.provedor }}.
+      {% if checkout.pago_em %}<strong>Confirmado pelo provedor.</strong>{% elif checkout.estado in ('incerto','divergencia','expirado') %}<strong>Conferir no provedor.</strong>{% else %}Aguardando pagamento.{% endif %}
+      {% if checkout.financeiro == 'baixada' %} Recebimento registrado na fatura.{% elif checkout.financeiro == 'divergencia' %} Divergência no diário ou no saldo: confira a fatura.{% elif checkout.pago_em %} Conciliação financeira pendente.{% endif %}</p>{% endif %}
+    <p class="o-muted">A situação da loja não emite fatura nem cancela um pedido de Vendas. Nenhum link é gerado nesta ficha administrativa.</p>
+  </div></div>
+  <aside class="o-chatter" aria-label="Histórico do pedido">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    <ol class="o-thread"><li class="o-message"><div class="o-msg-body">
+      <div class="o-msg-head"><b>Pedido recebido na loja</b>{% if item.criado_em %}<time>{{ item.criado_em|dt }}</time>{% endif %}</div>
+      <p>Situação atual: {{ rotulos[item.estado] }}.</p>
+      {% if item.venda_id %}<a href="/vendas/{{ item.venda_id }}">Abrir histórico do pedido em Vendas</a>{% endif %}
+    </div></li></ol>
+  </aside>
+</div>
+{% endblock %}

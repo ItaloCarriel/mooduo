@@ -7,11 +7,30 @@
     <data>
       <filter name="pendente" position="after">
         <filter name="atrasados" string="Atrasados" domain='[["estado","in",["pendente","parcial"]],["frete_previsao","&lt;","$hoje"]]'/>
+        <filter name="previstos_hoje" string="Previstos hoje" domain='[["estado","in",["pendente","parcial"]],["frete_previsao","=","$hoje"]]'/>
+        <filter name="concluidos" string="Concluídos" domain='[["estado","=","concluido"]]'/>
+        <filter name="cancelados" string="Cancelados" domain='[["estado","=","cancelado"]]'/>
       </filter>
       <filter name="group_parceiro" position="after">
         <filter name="group_transportadora" string="Transportadora" group_by="transportadora_id"/>
       </filter>
     </data>
+  </view>
+  <view id="mooduo_entregas.carrinho_kanban" model="ped.carrinho" type="kanban" priority="20" name="Entregas: Kanban por situação">
+    <kanban default_group_by="group_estado">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="parceiro_id" class="o-k-sub"/>
+          <field name="tipo" class="o-k-line"/>
+          <field name="frete_previsao" class="o-k-line"/>
+          <footer>
+            <field name="estado" widget="badge"/>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
   </view>
   <view id="mooduo_entregas.metodo_list" model="entrega.metodo" type="list" priority="10">
     <list string="Métodos de entrega">

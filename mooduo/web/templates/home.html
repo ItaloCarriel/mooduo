@@ -5,7 +5,8 @@
 <section class="o-home-menu" aria-label="Apps">
   <h1 class="sr-only">Olá, {{ ctx.user.nome.split(' ')[0] }}. Escolha um app.</h1>
   <div class="o-apps">
-    {% for a in apps %}
+    {% set whatsapp_oficial = apps|selectattr('key', 'equalto', 'whatsapp_meta')|selectattr('ready')|first %}
+    {% for a in apps if a.key != "whatsapp" or not whatsapp_oficial %}
       {% if a.ready %}
       <a class="o-app" href="{{ a.href }}" data-app="{{ a.key }}">
         {% if a.custom %}{{ ui.custom_icon(a.icon, a.color, 72) }}{% else %}{{ ui.app_icon(a.key, 72) }}{% endif %}

@@ -860,7 +860,7 @@
   <view id="mooduo_clientes.usuario_form_parceiro" model="core.user" type="form" priority="22"
         inherit="mooduo_settings.usuario_form" name="Usuário com o cadastro em Parceiros">
     <xpath expr="//group[@name='empresas']" position="inside">
-      <field name="parceiro_id" readonly="1"/>
+      <field name="parceiro_id" required="1" domain='[["ativo","=",true]]'/>
     </xpath>
   </view>
 </mooduo>

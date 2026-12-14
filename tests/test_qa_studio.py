@@ -590,15 +590,16 @@ def test_deve_ignorar_regra_dentro_de_ciclo_e_devolver_zero(make_env):
             A._running.reset(token)
 
 
-def test_deve_atualizar_ultima_execucao_das_regras_por_tempo_sem_empresas(make_env):
+def test_deve_preservar_janela_das_regras_por_tempo_sem_empresas(make_env):
     with make_env("A") as env:
         m = _modulo(env)
         ok = _acao(env, m, binding=False)
         regra = AU.save_automation(env, module=m, name="Por tempo", model="core.produto", trigger="por_tempo", action_ids=[ok],
                                    time_field="local_created_at", delay_number=1, delay_unit="dias")
         agora = dt.datetime(2030, 1, 1, tzinfo=dt.timezone.utc)
+        antes = env.conn.execute("SELECT last_run FROM studio_automation WHERE id=%s", (regra,)).fetchone()[0]
         assert AU.run_time_automations(env.conn, now=agora, company_ids=[]) == 0
-        assert env.conn.execute("SELECT last_run FROM studio_automation WHERE id=%s", (regra,)).fetchone()[0] == agora
+        assert env.conn.execute("SELECT last_run FROM studio_automation WHERE id=%s", (regra,)).fetchone()[0] == antes
         AU.delete_automation(env, regra)
         assert AU.run_time_automations(env.conn, now=agora, company_ids=[]) == 0              # sem regra por tempo: nada
 

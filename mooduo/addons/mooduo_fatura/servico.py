@@ -1223,9 +1223,79 @@ def _cancelar_parcelas(env, mov) -> None:
         p.write({"situacao": "cancelada"})
 
 
+# Guarda do MCP (parecer do Fiscal, CA-F2): dentro de uma chamada MCP nenhum caminho cancela documento fiscal.
+# Ligada pelo mooduo_mcp em toda ferramenta; a tela não muda de comportamento.
+SEM_EFEITO_FISCAL: contextvars.ContextVar[bool] = contextvars.ContextVar("mooduo_sem_efeito_fiscal", default=False)
+SITUACOES_FISCAIS_ENCERRADAS = ("cancelada", "inutilizada")
+ORIENTACAO_FISCAL = (
+    "Há documento fiscal ligado ({docs}). Pelo MCP não se cancela nem se estorna: faça pela tela fiscal. "
+    "Prazos informados pelo Fiscal: NFC-e, 30 min da autorização e só se a mercadoria não saiu; NF-e, 24 h "
+    "(depois só extemporâneo, a critério da UF). Se a mercadoria saiu, o caminho é a devolução na data do fato, "
+    "não o cancelamento nem o estorno. Problema só na nota: pendência fiscal, venda mantida.")
+
+
+def documentos_fiscais_ligados(env, *, movimentos=(), pedido=None) -> list[str]:
+    """Documentos fiscais vivos (fora de cancelada/inutilizada) ligados pela fatura, pelo pedido ou pela venda do PDV,
+    além de item na fila da contingência e pendência fiscal do PDV. Devolve descrições curtas (sem XML nem CPF)."""
+    conn = env.conn
+    movs = [str(m) for m in movimentos]
+    origens: list[tuple[str, str]] = [("fin.movimento", m) for m in movs]
+    if pedido is not None:
+        origens.append((pedido._name, str(pedido.id)))
+        campo = "venda_id" if pedido._name == "venda.pedido" else "compra_id"
+        for (mid,) in conn.execute(f"SELECT id FROM fin_movimento WHERE {campo} = %s", (pedido.id,)).fetchall():
+            movs.append(str(mid))
+            origens.append(("fin.movimento", str(mid)))
+    else:
+        for (vid, cid) in conn.execute("SELECT venda_id, compra_id FROM fin_movimento WHERE id = ANY(%s::uuid[])",
+                                       (movs,)).fetchall():
+            if vid:
+                origens.append(("venda.pedido", str(vid)))
+            if cid:
+                origens.append(("compra.pedido", str(cid)))
+    achados: list[str] = []
+    if movs and conn.execute("SELECT to_regclass('pos_venda') IS NOT NULL").fetchone()[0]:
+        tem_pend = conn.execute("""SELECT 1 FROM information_schema.columns
+                                   WHERE table_name='pos_venda' AND column_name='pendencia_fiscal'""").fetchone()
+        for row in conn.execute("SELECT id, " + ("pendencia_fiscal" if tem_pend else "NULL") +
+                                " FROM pos_venda WHERE movimento_id = ANY(%s::uuid[])", (movs,)).fetchall():
+            origens.append(("pos.venda", str(row[0])))
+            if row[1]:
+                achados.append("venda do PDV com pendência fiscal")
+    if conn.execute("SELECT to_regclass('rest_comanda') IS NOT NULL").fetchone()[0]:
+        vendas = [o[1] for o in origens if o[0] == "venda.pedido"]
+        for (cid,) in conn.execute("""SELECT id FROM rest_comanda WHERE movimento_id = ANY(%s::uuid[])
+                                      OR venda_id = ANY(%s::uuid[])""", (movs, vendas)).fetchall():
+            origens.append(("rest.comanda", str(cid)))
+    if not origens or not conn.execute("SELECT to_regclass('fiscal_emitido') IS NOT NULL").fetchone()[0]:
+        return achados
+    docs = conn.execute("""SELECT e.id, e.documento, e.serie, e.numero, e.situacao FROM fiscal_emitido e
+        WHERE (e.origem_modelo, e.origem_id::text) IN (SELECT * FROM unnest(%s::text[], %s::text[]))
+          AND e.situacao <> ALL(%s)""",
+        ([o[0] for o in origens], [o[1] for o in origens], list(SITUACOES_FISCAIS_ENCERRADAS))).fetchall()
+    achados += [f"{d[1]} {d[2] or ''}/{d[3] or ''} {d[4]}".strip() for d in docs]
+    if conn.execute("SELECT to_regclass('fiscal_fila_nfce') IS NOT NULL").fetchone()[0]:
+        ids = [str(d[0]) for d in docs]
+        if conn.execute("""SELECT 1 FROM fiscal_fila_nfce f JOIN fiscal_emitido e ON e.id = f.emitido_id
+                WHERE (e.origem_modelo, e.origem_id::text) IN (SELECT * FROM unnest(%s::text[], %s::text[]))
+                   OR f.emitido_id = ANY(%s::uuid[]) LIMIT 1""",
+                        ([o[0] for o in origens], [o[1] for o in origens], ids)).fetchone():
+            achados.append("NFC-e na fila de contingência")
+    return achados
+
+
+def recusar_se_fiscal(env, *, movimentos=(), pedido=None) -> None:
+    docs = documentos_fiscais_ligados(env, movimentos=movimentos, pedido=pedido)
+    if docs:
+        raise FaturaErro(ORIENTACAO_FISCAL.format(docs="; ".join(docs[:5])))
+
+
 def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
     """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois.
     NFS-e autorizada: o estorno para e pede o cancelamento da NFS-e antes (com motivo, pela tela da nota)."""
+    if SEM_EFEITO_FISCAL.get():
+        recusar_se_fiscal(env, movimentos=[mov.id])     # pelo MCP: recusa e nunca chama cancelar_documento
+        return
     if "fiscal.emitido" not in env:
         return
     docs = list(env["fiscal.emitido"].search(Filter.and_(
@@ -1468,6 +1538,7 @@ def faturar_venda(env, pedido):
         "ref": pedido.ref, "origem": pedido.nome, "venda_id": pedido.id, "valor_total": total, "analitica_id": aid,
         "desconto_percentual": pedido.desconto_percentual or 0,
         "vendedor_id": pedido.vendedor_id, "comissao_percentual": pedido.comissao_percentual or 0,
+        "forma_pagamento_id": pedido.forma_pagamento_id,
     })
     mov.write({"linha_ids": [("create", ln) for ln in linhas]})
     mov = env["fin.movimento"].browse([mov.id])
@@ -1495,6 +1566,107 @@ def confirmar_compra(env, pedido, *, gerar_fatura=True):
     if gerar_fatura:
         return faturar_compra(env, env["compra.pedido"].browse([pedido.id]))
     return None
+
+
+def pedido_do_pdv(env, pedido) -> bool:
+    """Venda nascida no PDV ou no restaurante: o cancelamento é sempre humano, pelo fluxo do PDV (§5.2)."""
+    if pedido._name != "venda.pedido":
+        return False
+    conn = env.conn
+    if conn.execute("""SELECT 1 FROM fin_movimento WHERE venda_id = %s AND (origem ILIKE 'PDV%%') LIMIT 1""",
+                    (pedido.id,)).fetchone():
+        return True
+    for tabela in ("pos_venda", "rest_comanda"):
+        if not conn.execute("SELECT to_regclass(%s) IS NOT NULL", (tabela,)).fetchone()[0]:
+            continue
+        coluna = "venda_id" if tabela == "rest_comanda" else "movimento_id"
+        sql_ = (f"SELECT 1 FROM {tabela} WHERE venda_id = %s LIMIT 1" if coluna == "venda_id" else
+                f"SELECT 1 FROM {tabela} t JOIN fin_movimento m ON m.id = t.movimento_id WHERE m.venda_id = %s LIMIT 1")
+        if conn.execute(sql_, (pedido.id,)).fetchone():
+            return True
+    return False
+
+
+def situacao_cancelamento(env, pedido) -> dict:
+    """Diagnóstico da Seção A (plano do Arquiteto): o que o cancelamento faria e o que impede. Não grava nada."""
+    model = pedido._name
+    p = env[model].browse([pedido.id])
+    venda = model == "venda.pedido"
+    campo = "venda_id" if venda else "compra_id"
+    faturas = list(env["fin.movimento"].search(Filter.and_(
+        Filter.eq(campo, p.id), Filter.is_null("estorno_de"), Filter.not_in("estado", ["cancelado"])), limit=50))
+    carrinhos = list(env["ped.carrinho"].search(Filter.and_(
+        Filter.eq(campo, p.id), Filter.not_in("estado", ["cancelado"])), limit=20))
+    entregue = any(_d(it.quantidade_feita) > 0 for car in carrinhos
+                   for it in env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id), limit=2000))
+    pagas = []
+    for f in faturas:
+        parcelas = [x.id for x in env["fin.parcela"].search(Filter.eq("movimento_id", f.id), limit=500)]
+        if parcelas and env["fin.parcela_baixa"].search(Filter.and_(
+                Filter.in_("parcela_id", parcelas), Filter.eq("estornada", False)), limit=1):
+            pagas.append(f.nome or str(f.id))
+    impedimentos = []
+    if venda and pedido_do_pdv(env, p):
+        impedimentos.append("venda do PDV: o cancelamento é sempre pelo PDV")
+    if p.estado == "faturado":
+        impedimentos.append("pedido faturado: não se cancela (estorno da fatura ou devolução)")
+    if not venda and getattr(p, "nota_entrada_id", None) and p.estado != "rascunho":
+        impedimentos.append("compra nascida de NF-e de entrada: desfaça pela entrada")
+    if any(f.estado != "rascunho" for f in faturas):
+        impedimentos.append("há fatura lançada")
+    if entregue:
+        impedimentos.append("há entrega ou recebimento registrado no carrinho")
+    if pagas:
+        impedimentos.append("há pagamento na fatura")
+    fiscais = documentos_fiscais_ligados(env, movimentos=[f.id for f in faturas], pedido=p)
+    return {"estado": p.estado, "faturas": [f.nome or str(f.id) for f in faturas],
+            "carrinhos": [getattr(c, "nome", None) or str(c.id) for c in carrinhos], "documentos_fiscais": fiscais,
+            "pagamentos": pagas, "impedimentos": impedimentos + (["há documento fiscal ligado"] if fiscais else [])}
+
+
+def cancelar_pedido(env, pedido, justificativa: str | None = None, *, permitir_confirmado: bool = False):
+    """Serviço único de cancelamento de pedido de venda ou de compra (Seção A do plano do Arquiteto; D6).
+
+    - rascunho: só a situação e a justificativa;
+    - confirmado com fatura em rascunho, nada entregue, nada pago e sem documento fiscal: cancela a fatura em
+      rascunho e o carrinho na mesma transação, só com ``permitir_confirmado`` (tela ou proposta aprovada);
+    - faturado, venda do PDV, compra da NF-e de entrada, entrega, pagamento ou documento fiscal: recusa;
+    - cancelado: idempotente.
+    A situação nunca é gravada por fora deste serviço.
+    """
+    model = pedido._name
+    if model not in ("venda.pedido", "compra.pedido"):
+        raise FaturaErro("Só pedido de venda ou de compra.")
+    p = env[model].browse([pedido.id])
+    if not p:
+        raise FaturaErro("Pedido não encontrado.")
+    env = _na_empresa(env, p.company_id)
+    if p.estado == "cancelado":
+        return p
+    diag = situacao_cancelamento(env, p)
+    if diag["documentos_fiscais"]:
+        raise FaturaErro(ORIENTACAO_FISCAL.format(docs="; ".join(diag["documentos_fiscais"][:5])))
+    if diag["impedimentos"]:
+        raise FaturaErro("Não dá para cancelar: " + "; ".join(diag["impedimentos"]) + ".")
+    if p.estado == "confirmado" and not permitir_confirmado:
+        raise FaturaErro("Pedido confirmado: o cancelamento precisa de confirmação humana.")
+    texto = _texto_justificativa(env, justificativa)
+    if p.estado == "confirmado":
+        campo = "venda_id" if model == "venda.pedido" else "compra_id"
+        for f in env["fin.movimento"].search(Filter.and_(
+                Filter.eq(campo, p.id), Filter.is_null("estorno_de"), Filter.eq("estado", "rascunho")), limit=50):
+            cancelar(env, f, texto or None)
+        for car in env["ped.carrinho"].search(Filter.and_(
+                Filter.eq(campo, p.id), Filter.not_in("estado", ["cancelado"])), limit=20):
+            cancelar_carrinho(env, car)
+    elif p.estado != "rascunho":
+        raise FaturaErro("Situação do pedido não permite cancelar.")
+    p.write({"estado": "cancelado"})
+    if texto:
+        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+
+        registrar_justificativa(env, modelo=model, registro_id=p.id, acao="cancelar", texto=texto)
+    return env[model].browse([p.id])
 
 
 def faturar_compra(env, pedido):
@@ -2097,6 +2269,15 @@ def situacao_titulo(titulo: dict, hoje: dt.date) -> str:
     return "a_vencer"
 
 
+def _ids_legiveis_contas(env, modelo, ids):
+    """Autoriza cada registro fonte pelas mesmas regras da ficha de destino."""
+    if not env.acesso.pode(modelo, "read"):
+        return set()
+    ids = sorted({i for i in ids if i})
+    return {r["id"] for i in range(0, len(ids), 1000)
+            for r in env[modelo]._select(Filter.in_("id", ids[i:i + 1000]), "id", None, None)}
+
+
 def titulos_contas(env, papel: str) -> list[dict]:
     """Títulos em aberto de um lado (``pagar``/``receber``) com o que o kanban e o painel mostram: documento,
     parceiro, parcela, vencimento, valor, já baixado e saldo. Mesmo critério de lado de ``titulos_em_aberto``."""
@@ -2120,9 +2301,13 @@ def titulos_contas(env, papel: str) -> list[dict]:
               AND m.estado = 'lancado' AND NOT COALESCE(m.estornado, false) AND m.estorno_de IS NULL
             ORDER BY p.vencimento, m.nome, p.numero""",
         (env.company_id,)).fetchall()
+    movimentos_visiveis = _ids_legiveis_contas(env, "fin.movimento", (r[1] for r in rows))
+    linhas_visiveis = _ids_legiveis_contas(env, "fin.movimento_linha", (r[11] for r in rows))
     out = []
     for (pid, mid, numero, venc, valor, pago, saldo, tipo, nome, parceiro_id, parceiro_nome,
          linha_id, ld, lc, dd, dc) in rows:
+        if mid not in movimentos_visiveis or (linha_id and linha_id not in linhas_visiveis):
+            continue
         lado = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) else lado_da_partida(dd, dc, tipo)
         if lado != papel:
             continue
@@ -2133,23 +2318,32 @@ def titulos_contas(env, papel: str) -> list[dict]:
     return out
 
 
-def _baixado_no_mes(env, papel: str, hoje: dt.date) -> Decimal:
-    """Quanto foi baixado (recebido ou pago) no mês de ``hoje`` naquele lado, pelas baixas não estornadas."""
+def baixas_painel_contas(env, papel: str, hoje: dt.date) -> list[dict]:
+    """Baixas não estornadas do mês, usadas no indicador e em seu detalhamento."""
     if "fin.parcela_baixa" not in env:
         return ZERO
     inicio = hoje.replace(day=1)
     fim = (inicio + dt.timedelta(days=32)).replace(day=1)
     rows = env.conn.execute(
-        """SELECT b.parcela_id, SUM(b.valor) FROM fin_parcela_baixa b
-             JOIN fin_movimento pag ON pag.id = b.pagamento_id
+        """SELECT b.id, b.parcela_id, b.valor, pag.id, pag.data, pag.nome,
+                  m.id, m.nome, p.numero, par.nome
+             FROM fin_parcela_baixa b
+             JOIN fin_parcela p ON p.id = b.parcela_id AND p.company_id = b.company_id
+             JOIN fin_movimento m ON m.id = p.movimento_id AND m.company_id = p.company_id
+             LEFT JOIN core_parceiro par ON par.id = COALESCE(p.parceiro_id, m.parceiro_id)
+             JOIN fin_movimento pag ON pag.id = b.pagamento_id AND pag.company_id = b.company_id
             WHERE b.company_id = %s AND NOT COALESCE(b.estornada, false)
               AND pag.data >= %s AND pag.data < %s
-            GROUP BY b.parcela_id""",
+            ORDER BY pag.data DESC, pag.nome, b.id""",
         (env.company_id, inicio, fim)).fetchall()
     if not rows:
-        return ZERO
+        return []
+    movimentos_visiveis = _ids_legiveis_contas(env, "fin.movimento", (i for r in rows for i in (r[3], r[6])))
+    rows = [r for r in rows if r[3] in movimentos_visiveis and r[6] in movimentos_visiveis]
+    if not rows:
+        return []
     # o lado de cada parcela baixada, pelo mesmo critério dos títulos em aberto (a parcela pode já estar paga)
-    pids = [r[0] for r in rows]
+    pids = list({r[1] for r in rows})
     lados = {}
     for pid, tipo, ld, lc, dd, dc in env.conn.execute(
             """SELECT p.id, m.tipo, lig.debito, lig.credito, doc.debito, doc.credito
@@ -2163,7 +2357,54 @@ def _baixado_no_mes(env, papel: str, hoje: dt.date) -> Decimal:
                 WHERE p.id = ANY(%s)""", (pids,)).fetchall():
         lados[pid] = lado_da_partida(ld, lc, tipo) if (ld is not None and (_d(ld) or _d(lc))) \
             else lado_da_partida(dd, dc, tipo)
-    return sum((_d(v) for pid, v in rows if lados.get(pid) == papel), ZERO)
+    return [{"id": bid, "parcela_id": pid, "valor": _d(valor), "pagamento_id": pagamento_id,
+             "data": data, "pagamento": pagamento, "movimento_id": mid, "documento": documento or "Documento",
+             "numero": numero, "parceiro_nome": parceiro or "Sem parceiro"}
+            for bid, pid, valor, pagamento_id, data, pagamento, mid, documento, numero, parceiro in rows
+            if lados.get(pid) == papel]
+
+
+RECORTES_PAINEL_CONTAS = {
+    "aberto": "Total em aberto", "vencido": "Vencido", "vence_hoje": "Vence hoje",
+    "proximos_7": "Próximos 7 dias (com hoje)", "proximos_30": "Próximos 30 dias (com hoje)",
+    "parcial": "Parciais em aberto", "apos_hoje_7": "Próximos 7 dias (sem hoje)", "dias_8_30": "8 a 30 dias",
+    "apos_30": "Depois de 30 dias ou sem vencimento", "parceiro": "Títulos do parceiro",
+    "baixado_mes": "Baixas do mês",
+}
+
+
+def recorte_painel_contas(titulos, hoje, recorte, parceiro=None):
+    """Indica os títulos que compõem um KPI, uma faixa ou a posição de um parceiro."""
+    d7 = hoje + dt.timedelta(days=7)
+    d30 = hoje + dt.timedelta(days=30)
+
+    def inclui(t):
+        v = t["vencimento"]
+        match recorte:
+            case "aberto":
+                return True
+            case "vencido":
+                return v and v < hoje
+            case "vence_hoje":
+                return v == hoje
+            case "proximos_7":
+                return v and hoje <= v <= d7
+            case "proximos_30":
+                return v and hoje <= v <= d30
+            case "parcial":
+                return t["pago"] > 0
+            case "apos_hoje_7":
+                return v and hoje < v <= d7
+            case "dias_8_30":
+                return v and d7 < v <= d30
+            case "apos_30":
+                return not v or v > d30
+            case "parceiro":
+                return t["parceiro_id"] == parceiro
+            case _:
+                return False
+
+    return [t for t in titulos if inclui(t)]
 
 
 def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
@@ -2171,21 +2412,20 @@ def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
     hoje = hoje or _hoje(env)
     titulos = titulos_contas(env, papel)
 
-    def soma(pred) -> tuple[Decimal, int]:
-        sel = [t for t in titulos if pred(t)]
+    def soma(recorte) -> tuple[Decimal, int]:
+        sel = recorte_painel_contas(titulos, hoje, recorte)
         return sum((t["saldo"] for t in sel), ZERO), len(sel)
 
-    def faixa(rotulo, pred):
-        total, qtd = soma(pred)
-        return {"rotulo": rotulo, "total": total, "quantidade": qtd}
+    def faixa(recorte, rotulo=None):
+        total, qtd = soma(recorte)
+        return {"recorte": recorte, "rotulo": rotulo or RECORTES_PAINEL_CONTAS[recorte], "total": total, "quantidade": qtd}
 
     faixas = [
-        faixa("Vencido", lambda t: t["vencimento"] and t["vencimento"] < hoje),
-        faixa("Vence hoje", lambda t: t["vencimento"] == hoje),
-        faixa("Próximos 7 dias", lambda t: t["vencimento"] and hoje < t["vencimento"] <= hoje + dt.timedelta(days=7)),
-        faixa("8 a 30 dias", lambda t: t["vencimento"] and hoje + dt.timedelta(days=7) < t["vencimento"]
-              <= hoje + dt.timedelta(days=30)),
-        faixa("Depois de 30 dias", lambda t: not t["vencimento"] or t["vencimento"] > hoje + dt.timedelta(days=30)),
+        faixa("vencido"),
+        faixa("vence_hoje"),
+        faixa("apos_hoje_7", "Próximos 7 dias"),
+        faixa("dias_8_30"),
+        faixa("apos_30", "Depois de 30 dias"),
     ]
     maior = max((f["total"] for f in faixas), default=ZERO)
     for f in faixas:
@@ -2197,11 +2437,11 @@ def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
                                                "total": ZERO, "quantidade": 0})
         item["total"] += t["saldo"]
         item["quantidade"] += 1
-    vencido, vencido_qtd = soma(lambda t: t["vencimento"] and t["vencimento"] < hoje)
-    hoje_total, hoje_qtd = soma(lambda t: t["vencimento"] == hoje)
-    sete, sete_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=7))
-    trinta, trinta_qtd = soma(lambda t: t["vencimento"] and hoje <= t["vencimento"] <= hoje + dt.timedelta(days=30))
-    parcial, parcial_qtd = soma(lambda t: t["pago"] > 0)
+    vencido, vencido_qtd = soma("vencido")
+    hoje_total, hoje_qtd = soma("vence_hoje")
+    sete, sete_qtd = soma("proximos_7")
+    trinta, trinta_qtd = soma("proximos_30")
+    parcial, parcial_qtd = soma("parcial")
     return {"hoje": hoje, "titulos": titulos,
             "total": sum((t["saldo"] for t in titulos), ZERO), "quantidade": len(titulos),
             "vencido": vencido, "vencido_qtd": vencido_qtd,
@@ -2209,6 +2449,6 @@ def painel_contas(env, papel: str, hoje: dt.date | None = None) -> dict:
             "proximos_7": sete, "proximos_7_qtd": sete_qtd,
             "proximos_30": trinta, "proximos_30_qtd": trinta_qtd,
             "parcial": parcial, "parcial_qtd": parcial_qtd,
-            "baixado_mes": _baixado_no_mes(env, papel, hoje),
+            "baixado_mes": sum((r["valor"] for r in baixas_painel_contas(env, papel, hoje)), ZERO),
             "faixas": faixas,
             "maiores": sorted(por_parceiro.values(), key=lambda i: -i["total"])[:5]}

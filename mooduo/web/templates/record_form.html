@@ -3,25 +3,41 @@
 {% block title %}{{ cfg.new_title if R.is_new else record.display_name }}{% endblock %}
 {% block content %}
 {% set is_new = R.is_new %}
-<div class="o-control-panel">
+{% if nfce_danfe_url %}
+<dialog class="o-modal" data-nfce-print aria-labelledby="nfce-print-title">
+  <header><h2 id="nfce-print-title">Deseja imprimir?</h2></header>
+  <p>O cupom fiscal foi autorizado pela SEFAZ.</p>
+  <footer>
+    <button type="button" class="o-btn o-btn-secondary" data-nfce-print-no autofocus>Não</button>
+    <a href="{{ nfce_danfe_url }}" target="_blank" rel="noopener" class="o-btn o-btn-primary">Sim</a>
+  </footer>
+</dialog>
+{% endif %}
+<div class="o-control-panel{% if smart_buttons %} o-control-panel-smart{% endif %}">
   <div class="o-cp-left">
     {{ ui.breadcrumbs((crumb_origem if crumb_origem and cfg.base == '/financeiro/movimentos' else [(cfg.title, cfg.base ~ app_qs)]) + [('Novo' if is_new else record.display_name, None)]) }}
     <div class="o-form-buttons" data-form-buttons>
       {% if not cfg.somente_leitura %}<button type="submit" form="record-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>{% endif %}
       <a class="o-btn o-btn-secondary" href="{{ cfg.base ~ app_qs }}" data-descartar>Descartar</a>
     </div>
-    {% if not is_new and bound_actions %}
+    {% if not is_new and (bound_actions or portal_cliente_url) %}
     <details class="o-dropdown o-action-menu">
       <summary class="o-btn o-btn-secondary">{{ ui.icon('settings') }} Ação</summary>
       <div class="o-dropdown-menu">
         {% for a in bound_actions %}
         <form method="post" action="/acoes/{{ a.id }}/executar"><input type="hidden" name="ids" value="{{ record.id }}"><input type="hidden" name="back" value="{{ cfg.base }}/{{ record.id }}"><button class="o-dropdown-item" type="submit">{{ a.name }}</button></form>
         {% endfor %}
+        {% if portal_cliente_url %}
+        <a class="o-dropdown-item" href="{{ portal_cliente_url }}">Portal do Cliente</a>
+        {% endif %}
       </div>
     </details>
     {% endif %}
   </div>
-  <div class="o-cp-right">{% if not is_new %}{{ ui.record_pager(nav, cfg.base) }}{% endif %}</div>
+  <div class="o-cp-right">
+    {% if not is_new and smart_buttons %}{% include "_fatura_smart.html" %}{% endif %}
+    {% if not is_new %}{{ ui.record_pager(nav, cfg.base) }}{% endif %}
+  </div>
 </div>
 
 <div class="o-content o-form-view">
@@ -61,6 +77,14 @@
       <input type="hidden" name="_tab" value="{{ R.tab or '' }}">
       {{ arch.form_children(form_arch, R) }}
     </form>
+    {% set loja_produto = R.extra.get('produto_ecommerce') %}
+    {% if loja_produto and loja_produto.url_salvar %}
+    <form id="produto-publicacao-inline" method="post" action="{{ loja_produto.url_salvar }}" data-loading>{{ csrf_campo() }}</form>
+    {% for midia in loja_produto.slots|default([]) %}
+      <form id="produto-slot-envio-{{ loop.index0 }}" method="post" action="{{ loja_produto.url }}/slots/{{ loop.index0 }}" enctype="multipart/form-data">{{ csrf_campo() }}</form>
+      <form id="produto-slot-remover-{{ loop.index0 }}" method="post" action="{{ loja_produto.url }}/slots/{{ loop.index0 }}/remover">{{ csrf_campo() }}</form>
+    {% endfor %}
+    {% endif %}
   </div>
   {% if conversa_ativa %}
   <link rel="stylesheet" href="/static/conversa.css">

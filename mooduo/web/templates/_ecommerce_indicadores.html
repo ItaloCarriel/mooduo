@@ -1,0 +1,12 @@
+<section class="pm-cards" aria-label="Indicadores">
+  {% for c in cards %}<a class="pm-card" href="{{ c.href }}"><span>{{ c.label }}</span><strong>{{ c.valor }}</strong></a>{% endfor %}
+</section>
+{% if cards|length > 1 %}
+<section class="pm-bloco" aria-label="Distribuição">
+  <h2>Distribuição</h2>
+  <ul class="pm-barras">
+  {% for c in cards[1:] %}<li><a href="{{ c.href }}">{{ c.label }}: {{ c.valor }}
+    <meter min="0" max="{{ [cards[0].valor, 1]|max }}" value="{{ c.valor }}" aria-hidden="true"></meter></a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}

@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Conectar ao Mooduo{% endblock %}
+{% block content %}
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>Conectar ao Mooduo</h1></div>
+  <p>Entre no Mooduo na outra aba usando sua conta. Depois volte aqui e continue.</p>
+  <div class="o-form-buttons">
+    <a class="o-btn o-btn-primary" href="/login" target="_blank" rel="noopener noreferrer">Entrar no Mooduo</a>
+    <a class="o-btn o-btn-secondary" href="{{ request.url.path }}?{{ request.url.query }}">Continuar</a>
+  </div>
+</div></div></div>
+{% endblock %}

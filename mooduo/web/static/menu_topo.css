@@ -43,18 +43,7 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
 @media (min-width: 701px) and (max-width: 900px) { .o-menu-burger { margin-left: 8px; border-radius: 4px; } }
 
 /* Celular: ponto do estado da sincronização na barra (a pílula completa fica no menu do usuário). */
-.o-sync-ponto { display: none; }
-@media (max-width: 700px) {
-  .o-sync-ponto { display: inline-grid; place-items: center; width: 44px; height: 44px; }
-  .o-sync-ponto::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
-  .o-sync-ponto:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; border-radius: 4px; }
-  .o-sync-ponto-ok { color: var(--mooduo-success); }
-  .o-sync-ponto-syncing { color: var(--mooduo-syncing, var(--mooduo-primary)); }
-  .o-sync-ponto-local { color: var(--mooduo-offline, #8A5300); }
-  .o-sync-ponto-error { color: var(--mooduo-danger); }
-}
-
-/* Avatar do usuário na barra: redondo, como o campo de foto do cadastro (pedido do usuário). */
+/* Avatar: badge quadrado como fallback; foto cadastrada com classe redonda. */
 .o-navbar .o-avatar { border-radius: 4px; }
 .o-navbar .o-avatar.o-avatar-round { border-radius: 50%; }
 
@@ -70,3 +59,34 @@ body.o-home.is-scrolled .o-navbar { background: var(--mooduo-bg); border-bottom-
 /* /modulos: o rodapé do cartão quebra linha, para "Desinstalar" não vazar do cartão nem criar rolagem lateral. */
 .o-kanban-record.o-module .o-k-foot { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
 .o-kanban-record.o-module .o-k-main { min-width: 0; }
+
+/* Seletor de conversas na barra superior. */
+.o-topbar-chat-menu > summary { list-style: none; }
+.o-topbar-chat-menu > summary::-webkit-details-marker { display: none; }
+.o-topbar-chat-menu .o-dropdown-menu {
+  width: min(410px, calc(100vw - 16px)); max-height: min(620px, calc(100dvh - 72px));
+  min-width: 0; padding: 0; color: var(--mooduo-text); overflow: auto; overscroll-behavior: contain;
+}
+.o-chat-recentes-barra, .o-chat-recentes-filtros { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.o-chat-recentes-barra { justify-content: space-between; padding: 8px 10px 5px; }
+.o-chat-recentes-barra a, .o-chat-recentes-rodape { font-weight: 600; color: var(--mooduo-primary); }
+.o-chat-recentes-filtros button { border: 0; border-radius: 4px; min-height: 32px; padding: 4px 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.o-chat-recentes-filtros button[aria-pressed="true"] { color: var(--mooduo-primary); background: var(--mooduo-bg); font-weight: 600; box-shadow: inset 0 0 0 1px var(--mooduo-border); }
+.o-chat-recentes-busca { display: flex; align-items: center; gap: 6px; color: var(--mooduo-text-muted); padding: 0 8px; margin: 4px 10px; border: 1px solid var(--mooduo-border); border-radius: 4px; }
+.o-chat-recentes-busca input { min-height: 34px; border: 0; flex: 1; min-width: 0; background: none; color: var(--mooduo-text); font: inherit; }
+.o-chat-recentes-busca:focus-within { outline: 2px solid var(--mooduo-primary); outline-offset: 1px; }
+.o-chat-recentes-busca input:focus { outline: none; }
+.o-chat-recentes-lista { list-style: none; margin: 0; padding: 4px 8px; }
+.o-chat-recentes-lista:empty, .o-chat-recentes-aviso:empty { display: none; }
+.o-chat-recentes-aviso { padding: 8px 12px; margin: 0; color: var(--mooduo-text-muted); }
+.o-chat-recente { display: flex; align-items: center; gap: 8px; padding: 8px; min-height: 52px; border-radius: 4px; color: var(--mooduo-text); text-decoration: none; }
+.o-chat-recente:hover, .o-chat-recente:focus-visible, .o-chat-recente.tem-nao-lidas { background: var(--mooduo-bg); }
+.o-chat-recente-avatar { display: grid; place-items: center; flex: 0 0 32px; height: 32px; color: white; background: var(--mooduo-primary); border-radius: 6px; font-weight: 600; }
+.o-chat-recente-dados { min-width: 0; flex: 1; }
+.o-chat-recente-nome, .o-chat-recente-previa { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.o-chat-recente-previa, .o-chat-recente-fim { color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); }
+.o-chat-recente-fim { display: grid; justify-items: end; gap: 4px; }
+.o-chat-recentes-rodape { display: block; border-top: 1px solid var(--mooduo-border); padding: 9px 12px; }
+@media (max-width: 650px) {
+  .o-topbar-chat-menu .o-dropdown-menu { position: fixed; right: 8px; left: auto; top: calc(var(--o-navbar-h, 48px) + 4px); }
+}

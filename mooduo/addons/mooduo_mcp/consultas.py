@@ -44,6 +44,8 @@ VIEWS = {
     "mooduo_salao": (("servicos_salao", "servicos de salao", "svc.tipo", "nome", ("codigo", "nome", "duracao_min", "preco", "ativo")),),
     "mooduo_refrigeracao": (("servico_refrigeracao", "tipo de atendimento de refrigeracao", "svc.tipo", "nome", ("codigo", "nome", "ativo")),),
     "mooduo_food99": (("pedidos_99food", "pedidos 99Food", "rest.ifood_pedido", "display_id", ("display_id", "estado", "tipo")),),
+    # Personalizador 3D: só os metadados do catálogo (sem receita, valores de projeto nem arquivos).
+    "mooduo_3d": (("modelos_3d", "modelos do Personalizador 3D", "m3d.modelo", "nome", ("codigo", "nome", "estado")),),
     "mooduo_entregas": (("entregas_recebimentos", "entregas e recebimentos", "ped.carrinho", "nome", ("nome", "tipo", "estado", "data")),),
 }
 

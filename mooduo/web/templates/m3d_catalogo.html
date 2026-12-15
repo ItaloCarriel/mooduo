@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Personalizador 3D{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Catálogo', None)]) }}
+  </div>
+</div>
+<div class="o-content">
+  {% if modelos %}
+  <table class="o-list">
+    <thead><tr><th>Modelo</th><th>Categoria</th><th>Origem</th></tr></thead>
+    <tbody>
+      {% for m in modelos %}
+      <tr>
+        <td data-label="Modelo">{{ m.nome }}{% if m.destaque %} <span class="o-badge o-badge-info">Destaque</span>{% endif %}</td>
+        <td data-label="Categoria">{{ m.categoria or '—' }}</td>
+        <td data-label="Origem">{% if m.global %}<span class="o-badge o-badge-muted">Mooduo</span>{% else %}<span class="o-badge o-badge-ok">Da empresa</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% elif q %}
+  {{ vz.vazio('Nenhum modelo com “' ~ q ~ '”', 'Tente outro nome ou limpe a busca.', url='/3d', botao='Limpar busca') }}
+  {% else %}
+  {{ vz.vazio('Nenhum modelo no catálogo ainda',
+              'Os modelos publicados pela Mooduo e pela sua empresa aparecem aqui. '
+              ~ ('A tela para a equipe criar e publicar modelos ainda vai chegar ao Personalizador 3D.' if admin else 'Peça ao administrador para publicar os modelos da empresa.'),
+              app='personalizador_3d') }}
+  {% endif %}
+</div>
+{% endblock %}

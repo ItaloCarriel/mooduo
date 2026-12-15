@@ -1,0 +1,309 @@
+{
+ "_doc": "Bateria única de expressões: rodada pelo Python (receitas.py/expressoes.py) e pelo JS (motor/expressoes.js). valor: resultado exato (double); erro: código esperado.",
+ "valores": {
+  "largura": 60,
+  "altura": 20,
+  "n": 5,
+  "liga": true,
+  "desliga": false,
+  "zero": 0,
+  "neg": -3.5,
+  "gigante": 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000
+ },
+ "casos": [
+  {"expr": "$gigante", "erro": "parametro_desconhecido"},
+  {"expr": "$gigante * 0 + 1", "erro": "parametro_desconhecido"},
+  {
+   "expr": "5",
+   "valor": 5
+  },
+  {
+   "expr": "5.",
+   "valor": 5
+  },
+  {
+   "expr": ".5",
+   "valor": 0.5
+  },
+  {
+   "expr": "0.1 + 0.2",
+   "valor": 0.30000000000000004
+  },
+  {
+   "expr": "1 + 2 * 3",
+   "valor": 7
+  },
+  {
+   "expr": "(1 + 2) * 3",
+   "valor": 9
+  },
+  {
+   "expr": "10 / 4",
+   "valor": 2.5
+  },
+  {
+   "expr": "10 - 4 - 3",
+   "valor": 3
+  },
+  {
+   "expr": "2 * 3 / 4",
+   "valor": 1.5
+  },
+  {
+   "expr": "-$largura/2 + 5",
+   "valor": -25
+  },
+  {
+   "expr": "$largura - 14",
+   "valor": 46
+  },
+  {
+   "expr": "- - 3",
+   "valor": 3
+  },
+  {
+   "expr": "+3",
+   "valor": 3
+  },
+  {
+   "expr": "-(2+3)",
+   "valor": -5
+  },
+  {
+   "expr": "--$neg",
+   "valor": -3.5
+  },
+  {
+   "expr": "min(1, 2)",
+   "valor": 1
+  },
+  {
+   "expr": "max(1, 2)",
+   "valor": 2
+  },
+  {
+   "expr": "min(3, $n, 7)",
+   "valor": 3
+  },
+  {
+   "expr": "max($largura, $altura * 4)",
+   "valor": 80
+  },
+  {
+   "expr": "min(-1, -2)",
+   "valor": -2
+  },
+  {
+   "expr": "max(min(1,2), min(3,4))",
+   "valor": 3
+  },
+  {
+   "expr": "$liga * 10",
+   "valor": 10
+  },
+  {
+   "expr": "$desliga + 1",
+   "valor": 1
+  },
+  {
+   "expr": "$largura × 2",
+   "valor": 120
+  },
+  {
+   "expr": "$largura ÷ 4",
+   "valor": 15
+  },
+  {
+   "expr": "10 − 3",
+   "valor": 7
+  },
+  {
+   "expr": "  7  ",
+   "valor": 7
+  },
+  {
+   "expr": "\t$n\n",
+   "valor": 5
+  },
+  {
+   "expr": "1/3",
+   "valor": 0.3333333333333333
+  },
+  {
+   "expr": "2/3*3",
+   "valor": 2
+  },
+  {
+   "expr": "0.1*3",
+   "valor": 0.30000000000000004
+  },
+  {
+   "expr": "100000 * 100000",
+   "valor": 10000000000
+  },
+  {
+   "expr": "$zero * -1",
+   "valor": 0
+  },
+  {
+   "expr": "((((((1))))))",
+   "valor": 1
+  },
+  {
+   "expr": "$largura/2/2",
+   "valor": 15
+  },
+  {
+   "expr": "3 - -2",
+   "valor": 5
+  },
+  {
+   "expr": "max(0.1+0.2, 0.3)",
+   "valor": 0.30000000000000004
+  },
+  {
+   "expr": "",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "   ",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 +",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "* 2",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "(1 + 2",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 + 2)",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 2",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "$",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "$Largura",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "largura",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "abs(1)",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "min()",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "min(1,)",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1e3",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1,5",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "2 ** 3",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "2 ^ 3",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 % 2",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "__import__('os')",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "constructor",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "$a.b",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1..2",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "0x10",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "١٢",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "(((((((((((((((((((((((((1)))))))))))))))))))))))))",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "-------------------------1",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 / 0",
+   "erro": "divisao_por_zero"
+  },
+  {
+   "expr": "$largura / $zero",
+   "erro": "divisao_por_zero"
+  },
+  {
+   "expr": "1 / (2 - 2)",
+   "erro": "divisao_por_zero"
+  },
+  {
+   "expr": "$nada + 1",
+   "erro": "parametro_desconhecido"
+  },
+  {
+   "expr": "min($outro, 1)",
+   "erro": "parametro_desconhecido"
+  },
+  {
+   "expr": "$constructor",
+   "erro": "parametro_desconhecido"
+  },
+  {
+   "expr": "$__proto__",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1\u0000",
+   "erro": "expressao_invalida"
+  },
+  {
+   "expr": "1 ; 2",
+   "erro": "expressao_invalida"
+  }
+ ]
+}

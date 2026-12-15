@@ -1,0 +1,726 @@
+{
+ "_doc": "Esquema v1 da receita do Personalizador 3D. Lido pelo validador Python (receitas.py) e pelo motor JS (motor/receita.js): a mesma lista fechada de formas, operações e limites nos dois lados. Tipos de argumento: num (número ou expressão), int (número inteiro ou expressão), texto (texto ou $parametro texto), cor (#RRGGBB ou $parametro cor), fonte (identificador ou $parametro fonte), imagem ($parametro imagem), malha (identificador de arquivo), enum (lista fixa), forma (forma aninhada), parte (id de parte anterior). Regra do se (na parte ou na operação): vale quando o resultado é diferente de zero exato (booleano vira 0/1; resto de ponto flutuante conta como verdadeiro). partes_max = 4 (D15: até 4 partes/cores, AMS); por enquanto conta também as partes auxiliares; antes da E5 passa a ser 4 exportáveis e 8 no total. texto_escala_min: o texto encolhe até esta fração para caber em ajustar_largura; abaixo disso, erro texto_nao_cabe. Caixa (D26): padrão e teto 250 mm sem limite da empresa; o gancho opcional limites_empresa (ainda sem uso) deixa a empresa subir até caixa_teto_empresa_mm (350); o validador confere só o teto estrutural (250 sem empresa, 350 com empresa) e não recusa a receita por causa do limite da empresa; na geração o efetivo é o menor entre receita, empresa e 350, e a receita só baixa.",
+ "schema": 1,
+ "motor_versao": "1.0.0",
+ "limites": {
+  "parametros_max": 40,
+  "partes_max": 4,
+  "texto_escala_min": 0.5,
+  "caixa_teto_empresa_mm": 350,
+  "operacoes_por_parte_max": 20,
+  "operacoes_max": 60,
+  "expressao_len_max": 200,
+  "expressao_profundidade_max": 20,
+  "triangulos_padrao": 200000,
+  "triangulos_teto": 500000,
+  "caixa_padrao_mm": [
+   250,
+   250,
+   250
+  ],
+  "caixa_teto_mm": 250,
+  "texto_len_teto": 64,
+  "opcoes_max": 30,
+  "rotulo_len_max": 60,
+  "ajuda_len_max": 300
+ },
+ "chaves_receita": [
+  "schema",
+  "unidade",
+  "parametros",
+  "partes",
+  "limites",
+  "geracao",
+  "saidas"
+ ],
+ "chaves_limites": [
+  "triangulos_max",
+  "caixa_max_mm"
+ ],
+ "chaves_parte": [
+  "id",
+  "nome",
+  "cor",
+  "forma",
+  "operacoes",
+  "se",
+  "auxiliar"
+ ],
+ "tipos_parametro": [
+  "numero",
+  "inteiro",
+  "texto",
+  "cor",
+  "escolha",
+  "booleano",
+  "fonte",
+  "imagem",
+  "forma"
+ ],
+ "chaves_parametro": {
+  "comum": [
+   "chave",
+   "rotulo",
+   "tipo",
+   "ajuda",
+   "secao",
+   "plano",
+   "obrigatorio",
+   "padrao"
+  ],
+  "numero": [
+   "min",
+   "max",
+   "passo",
+   "unidade"
+  ],
+  "inteiro": [
+   "min",
+   "max",
+   "passo",
+   "unidade"
+  ],
+  "texto": [
+   "max_len",
+   "min_len"
+  ],
+  "cor": [
+   "paleta"
+  ],
+  "escolha": [
+   "opcoes"
+  ],
+  "booleano": [],
+  "fonte": [
+   "opcoes"
+  ],
+  "imagem": [],
+  "forma": [
+   "opcoes"
+  ]
+ },
+ "unidades": [
+  "mm",
+  "graus",
+  "%",
+  "—"
+ ],
+ "secoes": [
+  "essencial",
+  "cores",
+  "forma",
+  "avancado"
+ ],
+ "saidas": [
+  "stl",
+  "obj",
+  "3mf"
+ ],
+ "geracao": [
+  "auto",
+  "botao"
+ ],
+ "fonte_padrao": "Inter-Bold",
+ "formas": {
+  "caixa": {
+   "plana": true,
+   "args": {
+    "largura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "profundidade": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "altura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "cilindro": {
+   "plana": true,
+   "args": {
+    "diametro": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "altura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "esfera": {
+   "plana": false,
+   "args": {
+    "diametro": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "poligono_regular": {
+   "plana": true,
+   "args": {
+    "lados": {
+     "t": "int",
+     "obrig": true,
+     "min": 3,
+     "max": 12
+    },
+    "diametro": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "placa_arredondada": {
+   "plana": true,
+   "args": {
+    "largura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "altura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "raio": {
+     "t": "num",
+     "min": 0,
+     "max": 125,
+     "padrao": 0
+    }
+   }
+  },
+  "estrela": {
+   "plana": true,
+   "args": {
+    "pontas": {
+     "t": "int",
+     "obrig": true,
+     "min": 3,
+     "max": 12
+    },
+    "diametro_externo": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.2,
+     "max": 250
+    },
+    "diametro_interno": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "coracao": {
+   "plana": true,
+   "args": {
+    "largura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    }
+   }
+  },
+  "texto": {
+   "plana": true,
+   "args": {
+    "texto": {
+     "t": "texto",
+     "obrig": true
+    },
+    "fonte": {
+     "t": "fonte",
+     "padrao": "Inter-Bold"
+    },
+    "tamanho": {
+     "t": "num",
+     "obrig": true,
+     "min": 1,
+     "max": 100
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 50
+    },
+    "ajustar_largura": {
+     "t": "num",
+     "min": 1,
+     "max": 250
+    }
+   }
+  },
+  "contorno_de_imagem": {
+   "plana": true,
+   "args": {
+    "imagem": {
+     "t": "imagem",
+     "obrig": true
+    },
+    "largura": {
+     "t": "num",
+     "obrig": true,
+     "min": 1,
+     "max": 250
+    },
+    "espessura": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 50
+    }
+   }
+  },
+  "modelo_base": {
+   "plana": false,
+   "args": {
+    "malha": {
+     "t": "malha",
+     "obrig": true
+    },
+    "escala": {
+     "t": "num",
+     "min": 0.01,
+     "max": 100,
+     "padrao": 1
+    }
+   }
+  }
+ },
+ "operacoes": {
+  "mover": {
+   "args": {
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "z": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    }
+   }
+  },
+  "girar": {
+   "args": {
+    "x": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "z": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    }
+   }
+  },
+  "escalar": {
+   "args": {
+    "fator": {
+     "t": "num",
+     "min": 0.01,
+     "max": 10
+    },
+    "x": {
+     "t": "num",
+     "min": 0.01,
+     "max": 10
+    },
+    "y": {
+     "t": "num",
+     "min": 0.01,
+     "max": 10
+    },
+    "z": {
+     "t": "num",
+     "min": 0.01,
+     "max": 10
+    }
+   }
+  },
+  "espelhar": {
+   "args": {
+    "eixo": {
+     "t": "enum",
+     "obrig": true,
+     "valores": [
+      "x",
+      "y",
+      "z"
+     ]
+    }
+   }
+  },
+  "unir": {
+   "um_de": [
+    "forma",
+    "parte"
+   ],
+   "args": {
+    "forma": {
+     "t": "forma"
+    },
+    "parte": {
+     "t": "parte"
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "z": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "rx": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "ry": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "rz": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    }
+   }
+  },
+  "subtrair": {
+   "um_de": [
+    "forma",
+    "parte"
+   ],
+   "args": {
+    "forma": {
+     "t": "forma"
+    },
+    "parte": {
+     "t": "parte"
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "z": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "rx": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "ry": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "rz": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    }
+   }
+  },
+  "intersectar": {
+   "um_de": [
+    "forma",
+    "parte"
+   ],
+   "args": {
+    "forma": {
+     "t": "forma"
+    },
+    "parte": {
+     "t": "parte"
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "z": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "rx": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "ry": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    },
+    "rz": {
+     "t": "num",
+     "min": -360,
+     "max": 360,
+     "padrao": 0
+    }
+   }
+  },
+  "furo": {
+   "args": {
+    "diametro": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.1,
+     "max": 250
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    }
+   }
+  },
+  "argola": {
+   "args": {
+    "diametro_externo": {
+     "t": "num",
+     "obrig": true,
+     "min": 1,
+     "max": 100
+    },
+    "diametro_interno": {
+     "t": "num",
+     "obrig": true,
+     "min": 0.5,
+     "max": 99
+    },
+    "espessura": {
+     "t": "num",
+     "min": 0.1,
+     "max": 50
+    },
+    "posicao": {
+     "t": "enum",
+     "valores": [
+      "topo",
+      "base",
+      "esquerda",
+      "direita"
+     ],
+     "padrao": "topo"
+    },
+    "deslocamento": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    }
+   }
+  },
+  "relevo_texto": {
+   "args": {
+    "texto": {
+     "t": "texto",
+     "obrig": true
+    },
+    "fonte": {
+     "t": "fonte",
+     "padrao": "Inter-Bold"
+    },
+    "tamanho": {
+     "t": "num",
+     "obrig": true,
+     "min": 1,
+     "max": 100
+    },
+    "altura": {
+     "t": "num",
+     "obrig": true,
+     "min": -20,
+     "max": 20
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "ajustar_largura": {
+     "t": "num",
+     "min": 1,
+     "max": 250
+    }
+   }
+  },
+  "relevo_imagem": {
+   "args": {
+    "imagem": {
+     "t": "imagem",
+     "obrig": true
+    },
+    "largura": {
+     "t": "num",
+     "obrig": true,
+     "min": 1,
+     "max": 250
+    },
+    "altura": {
+     "t": "num",
+     "obrig": true,
+     "min": -20,
+     "max": 20
+    },
+    "x": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    },
+    "y": {
+     "t": "num",
+     "min": -250,
+     "max": 250,
+     "padrao": 0
+    }
+   }
+  },
+  "borda": {
+   "plana": true,
+   "args": {
+    "distancia": {
+     "t": "num",
+     "obrig": true,
+     "min": -50,
+     "max": 50
+    },
+    "junta": {
+     "t": "enum",
+     "valores": [
+      "redonda",
+      "quadrada",
+      "chanfro"
+     ],
+     "padrao": "redonda"
+    }
+   }
+  }
+ }
+}

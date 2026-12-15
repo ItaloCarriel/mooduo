@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "texto",
+      "rotulo": "Texto",
+      "tipo": "texto",
+      "padrao": "Campeão",
+      "max_len": 14,
+      "ajuda": "Texto gravado no centro do medalhão.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "diametro",
+      "rotulo": "Diâmetro",
+      "tipo": "numero",
+      "padrao": 50,
+      "min": 30,
+      "max": 90,
+      "passo": 1,
+      "unidade": "mm",
+      "ajuda": "Diâmetro do medalhão.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "profundidade",
+      "rotulo": "Profundidade da gravação",
+      "tipo": "numero",
+      "padrao": 0.8,
+      "min": 0.4,
+      "max": 1.5,
+      "passo": 0.1,
+      "unidade": "mm",
+      "ajuda": "Quanto o texto entra na peça.",
+      "secao": "avancado"
+    },
+    {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#9E9E9E",
+      "ajuda": "Cor do medalhão.",
+      "secao": "cores"
+    }
+  ],
+  "partes": [
+    {
+      "id": "medalhao",
+      "cor": "$cor",
+      "forma": {
+        "tipo": "cilindro",
+        "diametro": "$diametro",
+        "altura": 4
+      },
+      "operacoes": [
+        {
+          "op": "relevo_texto",
+          "texto": "$texto",
+          "tamanho": "$diametro / 7",
+          "altura": "-$profundidade",
+          "ajustar_largura": "$diametro - 12"
+        },
+        {
+          "op": "furo",
+          "diametro": 3,
+          "y": "$diametro / 2 - 4"
+        }
+      ]
+    }
+  ],
+  "geracao": "auto",
+  "saidas": [
+    "stl",
+    "obj",
+    "3mf"
+  ]
+}

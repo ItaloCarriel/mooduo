@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome escrito em relevo na placa.",
+      "secao": "essencial",
+      "plano": null,
+      "obrigatorio": true
+    },
+    {
+      "chave": "fonte",
+      "rotulo": "Fonte",
+      "tipo": "fonte",
+      "padrao": "Inter-Bold",
+      "opcoes": [
+        "Inter-Bold"
+      ],
+      "ajuda": "Fonte do nome.",
+      "secao": "essencial",
+      "plano": null
+    },
+    {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "passo": 1,
+      "unidade": "mm",
+      "ajuda": "Medida do lado mais longo da placa.",
+      "secao": "essencial",
+      "plano": null
+    },
+    {
+      "chave": "cor_base",
+      "rotulo": "Cor da base",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "paleta": "filamentos",
+      "ajuda": "Cor da placa.",
+      "secao": "cores",
+      "plano": null
+    },
+    {
+      "chave": "cor_texto",
+      "rotulo": "Cor do texto",
+      "tipo": "cor",
+      "padrao": "#C62828",
+      "ajuda": "Cor da parte em relevo (vira um objeto separado no 3MF).",
+      "secao": "cores",
+      "plano": "pro"
+    }
+  ],
+  "partes": [
+    {
+      "id": "base",
+      "nome": "Placa",
+      "cor": "$cor_base",
+      "forma": {
+        "tipo": "placa_arredondada",
+        "largura": "$largura",
+        "altura": 20,
+        "espessura": 3,
+        "raio": 4
+      },
+      "operacoes": [
+        {
+          "op": "furo",
+          "diametro": 4,
+          "x": "-$largura/2 + 5",
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "texto",
+      "nome": "Nome",
+      "cor": "$cor_texto",
+      "forma": {
+        "tipo": "texto",
+        "texto": "$nome",
+        "fonte": "$fonte",
+        "tamanho": 9,
+        "espessura": 1.2,
+        "ajustar_largura": "$largura - 14"
+      },
+      "operacoes": [
+        {
+          "op": "mover",
+          "x": 2.5,
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "limites": {
+    "triangulos_max": 200000,
+    "caixa_max_mm": [
+      250,
+      250,
+      250
+    ]
+  },
+  "geracao": "auto",
+  "saidas": [
+    "stl",
+    "obj",
+    "3mf"
+  ]
+}

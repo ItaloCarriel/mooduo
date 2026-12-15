@@ -4,6 +4,9 @@ O que o banco garante fica em ``migrations/0001_3d.sql``: RLS por empresa (o glo
 empresa coerente entre modelo, versão, parâmetro, variante, ajuste salvo e projeto, versão publicada imutável e
 exportação que não muda nem some (auditoria). Aqui ficam os campos, a recusa clara de gravar no catálogo global e a
 regra dos ajustes salvos (D22, em ``acesso.py``).
+
+Etapa E2: a versão só grava receita válida no esquema v1 (``receitas.py``); o hash da receita e as versões do esquema e
+do motor saem da própria receita.
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 from mooduo.orm import AccessError, Model, fields
 
 from . import acesso as A3
+from . import receitas as R3
 
 ESTADOS_MODELO = [("rascunho", "Rascunho"), ("publicado", "Publicado"), ("arquivado", "Arquivado")]
 LICENCAS = [("mooduo", "Mooduo"), ("empresa", "Da empresa"), ("cc_by", "CC BY"), ("cc_by_sa", "CC BY-SA"), ("outra", "Outra")]
@@ -108,6 +112,27 @@ class ModeloVersao(_Global):
     publicado_em = fields.Datetime("Publicada em")
     publicado_por = fields.UUID("Publicada por")
     notas = fields.Text("Notas")
+
+    def create_batch(self, rows):
+        if isinstance(rows, list):
+            rows = [_preparar_receita(dict(r)) if isinstance(r, dict) else r for r in rows]
+        return super().create_batch(rows)
+
+    def write(self, vals):
+        if isinstance(vals, dict) and "receita" in vals:
+            vals = _preparar_receita(dict(vals))
+        return super().write(vals)
+
+
+def _preparar_receita(vals: dict) -> dict:
+    """E2: a receita só entra válida (esquema v1, ``receitas.validar_receita``; recusa com ReceitaInvalida, que é um
+    DomainError com a lista de erros). O hash e as versões do esquema e do motor vêm dela."""
+    if "receita" in vals:
+        R3.exigir_receita_valida(vals["receita"])
+        vals["hash_receita"] = R3.hash_receita(vals["receita"])
+        vals["schema_versao"] = int(vals["receita"]["schema"])
+        vals.setdefault("motor_versao", R3.motor_versao())
+    return vals
 
 
 class Parametro(_Global):

@@ -679,7 +679,7 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
 
 def _apagar_miniatura_orfa(env, arquivo_id) -> None:
     """A7 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
-    conteúdo idêntico, então outro projeto, modelo, versão ou anexo pode apontar para ele)."""
+    conteúdo idêntico, então outro projeto, modelo, variante ou anexo pode apontar para ele)."""
     from mooduo.addons.mooduo_mensagens import armazenamento
 
     linha = env.conn.execute(
@@ -687,7 +687,7 @@ def _apagar_miniatura_orfa(env, arquivo_id) -> None:
               AND NOT EXISTS (SELECT 1 FROM msg_anexo x WHERE x.arquivo_id = q.id)
               AND NOT EXISTS (SELECT 1 FROM m3d_projeto t WHERE t.miniatura_arquivo_id = q.id)
               AND NOT EXISTS (SELECT 1 FROM m3d_modelo t WHERE t.miniatura_arquivo_id = q.id)
-              AND NOT EXISTS (SELECT 1 FROM m3d_modelo_versao t WHERE t.miniatura_arquivo_id = q.id)
+              AND NOT EXISTS (SELECT 1 FROM m3d_variante t WHERE t.miniatura_arquivo_id = q.id)
         RETURNING armazenamento, chave""", (str(arquivo_id),)).fetchone()
     if linha and linha[0] == "disco" and linha[1]:
         try:

@@ -60,10 +60,10 @@ def test_abas_de_situacao_e_padrao_rascunhos_ou_todos(web):
     assert "o-list-group" in lista and "o-group-header" in lista and "m3d-ptable" in lista
     salvos = c.get("/3d/projetos?aba=salvos&view=list").text
     assert "o-list-group" not in salvos and "Salva 1" in salvos and "Baixada 1" not in salvos
+    assert "m3d-ptable" in c.get("/3d/projetos?aba=salvos").text       # lembra a última visão (a Lista, pedida acima)
+    c.get("/3d/projetos?aba=salvos&view=kanban")
     c.cookies.set("m3d_projetos_visao_outra", "list", path="/3d")
     assert "m3d-ptable" not in c.get("/3d/projetos?aba=salvos").text   # a escolha de outra pessoa não vale
-    c.cookies.set("m3d_projetos_visao" + sufixo, "list", path="/3d")
-    assert "m3d-ptable" in c.get("/3d/projetos?aba=salvos").text       # lembra a última visão
 
 
 def test_primeiro_uso_sem_abas_com_ver_modelos(web):

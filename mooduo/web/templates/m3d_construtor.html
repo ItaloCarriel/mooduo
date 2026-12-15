@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{# E5a, construtor de modelos da empresa (design-e5 §3, revisão do Arquiteto Q1–Q6, protótipo admin-form-rascunho).
+   O rascunho é salvo sozinho 2,5 s depois da última mudança (e ao sair); Validar roda o validador do servidor e a geração
+   dos extremos no navegador; Publicar cria a versão N+1. Sem faixas: avisos na linha de situação e erros junto do campo. #}
+{% block title %}{{ m.nome }} · Construtor · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css"><link rel="stylesheet" href="/3d/static/{{ chave }}/construtor.css">{% endblock %}
+{% set rotulo_estado = {'rascunho': 'Rascunho', 'publicado': 'Publicado', 'arquivado': 'Arquivado'} %}
+{% block content %}
+<script type="application/json" id="m3d-dados">{{ boot|tojson }}</script>
+<div class="o-control-panel m3d-cp-nocenter">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Modelos da empresa', '/3d/admin/modelos'), (m.nome, None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right m3d-cp-actions">
+    <span class="o-badge o-badge-ok m3d-savestate" role="status" id="c-salvo">{{ 'Rascunho salvo' if m.tem_rascunho else 'Sem mudanças' }}</span>
+    <details class="o-dropdown o-action-menu"><summary class="o-btn o-btn-secondary">Ação</summary>
+      <div class="o-dropdown-menu o-dropdown-end">
+        <a class="o-dropdown-item" href="/3d/admin/pacote/exportar?ids={{ m.id }}">Exportar pacote</a>
+        {% if m.tem_rascunho %}<button class="o-dropdown-item" type="button" id="c-descartar">Descartar o rascunho</button>{% endif %}
+        <form method="post" action="/3d/admin/modelos/{{ m.id }}/arquivar"><input type="hidden" name="arquivado" value="{{ '0' if m.estado == 'arquivado' else '1' }}"><button class="o-dropdown-item" type="submit">{{ 'Desarquivar' if m.estado == 'arquivado' else 'Arquivar' }}</button></form>
+      </div>
+    </details>
+  </div>
+</div>
+<div class="o-content o-form-view m3d-adm">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <button class="o-btn o-btn-primary" type="button" id="c-publicar"{% if m.estado == 'arquivado' %} disabled title="Desarquive antes de publicar"{% endif %}>Publicar versão {{ m.base + 1 }}</button>
+        <button class="o-btn o-btn-secondary" type="button" id="c-validar">Validar</button>
+        {% if m.publicada %}<a class="o-btn o-btn-secondary m3d-hide-sm" href="/3d/editor/{{ m.id }}" target="_blank" rel="noopener">Ver como cliente</a>{% endif %}
+      </div>
+      {{ ui.statusbar([('rascunho', 'Rascunho'), ('publicado', 'Publicado'), ('arquivado', 'Arquivado')], m.estado) }}
+    </div>
+    <div class="m3d-c-situacao"><span class="m3d-status" role="status" aria-live="polite" id="c-status"><span class="m3d-dot wait"></span><span>Carregando o motor 3D…</span></span></div>
+    <ul class="m3d-errlist" id="c-erros" hidden aria-label="Problemas para publicar"></ul>
+    <form id="c-form" class="o-form-sheet" onsubmit="return false" novalidate>
+      <div class="m3d-adm-top"><div>
+        <div class="o-title"><label for="c-nome" class="o-title-label">Nome do modelo <span class="o-req" aria-hidden="true">*</span></label><h1><input id="c-nome" value="{{ m.nome }}" maxlength="80" required autocomplete="off"></h1></div>
+        <div class="m3d-chips"><span class="o-badge {{ 'o-badge-ok' if m.estado == 'publicado' else ('o-badge-muted' if m.estado == 'arquivado' else 'o-badge-wait') }}">{{ rotulo_estado.get(m.estado, m.estado) }}{% if m.publicada %} · v{{ m.publicada.numero }}{% endif %}</span>{% if m.tem_rascunho and m.publicada %}<span class="o-badge o-badge-info">Em edição · v{{ m.base + 1 }}</span>{% endif %}<span class="o-badge o-badge-muted">Da empresa</span><span class="o-badge o-badge-muted m3d-cod">{{ m.codigo }}</span></div>
+        <p class="m3d-c-limites" id="c-limites"></p>
+      </div>
+      <div class="m3d-adm-prev"><div class="m3d-thumb-sm m3d-c-view" id="c-view"><canvas id="c-canvas" role="img" aria-label="Prévia do modelo com os valores padrão" hidden></canvas><div class="m3d-c-over" id="c-over">Prévia com os valores padrão</div></div><div class="m3d-adm-prev-foot"><span id="c-dims">Prévia com os padrões</span><button type="button" class="m3d-link" id="c-gerar">Gerar de novo</button></div></div>
+      </div>
+      <div class="o-notebook">
+        <div class="o-notebook-headers" role="tablist" aria-label="Partes do construtor">
+          <button type="button" class="active" role="tab" aria-selected="true" aria-controls="t-partes" id="tb-partes" data-aba="partes">Partes e operações</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="t-params" id="tb-params" data-aba="params">Parâmetros do cliente</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="t-variantes" id="tb-variantes" data-aba="variantes">Variantes</button>
+          <button type="button" role="tab" aria-selected="false" aria-controls="t-json" id="tb-json" data-aba="json">Receita (JSON)</button>
+        </div>
+        <div class="o-notebook-page" role="tabpanel" id="t-partes" aria-labelledby="tb-partes"><div id="c-partes"></div>
+          <div class="m3d-c-add"><button type="button" class="m3d-link" id="c-add-parte">+ Adicionar parte</button></div></div>
+        <div class="o-notebook-page" role="tabpanel" id="t-params" aria-labelledby="tb-params" hidden><div id="c-params"></div>
+          <div class="m3d-c-add"><button type="button" class="m3d-link" id="c-add-param">+ Adicionar parâmetro</button></div></div>
+        <div class="o-notebook-page" role="tabpanel" id="t-variantes" aria-labelledby="tb-variantes" hidden><div id="c-variantes"></div></div>
+        <div class="o-notebook-page" role="tabpanel" id="t-json" aria-labelledby="tb-json" hidden>
+          <label for="c-json" class="m3d-c-jsonlbl">Receita em JSON (esquema v1)</label>
+          <textarea id="c-json" class="m3d-c-json" spellcheck="false" rows="18"></textarea>
+          <p class="m3d-f-err" id="c-json-err" hidden></p>
+          <div class="m3d-c-add"><button type="button" class="o-btn o-btn-secondary" id="c-json-aplicar">Aplicar o JSON</button></div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+<script type="module" src="/3d/static/{{ chave }}/construtor.js"></script>
+{% endblock %}

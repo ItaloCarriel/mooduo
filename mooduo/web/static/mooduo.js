@@ -124,14 +124,44 @@
     });
   });
 
-  // Lista no celular vira cartão: cada célula leva o título da coluna como rótulo (quando a página não pôs).
-  $$("table.o-list").forEach(function (tb) {
-    var heads = [].map.call(tb.querySelectorAll("thead th"), function (h) { return (h.textContent || "").trim(); });
-    tb.querySelectorAll("tbody tr").forEach(function (tr) {
-      [].forEach.call(tr.children, function (td, i) {
-        if (td.tagName === "TD" && !td.hasAttribute("data-label") && heads[i] && td.colSpan < 2) td.setAttribute("data-label", heads[i]);
-      });
+  // Uma lista continua sendo uma tabela em qualquer viewport, inclusive nas páginas da SPA.
+  $$("table.o-list, table.o-list-table").forEach(function (tb) {
+    if (tb.closest("[inert]")) return;  // prévia não interativa do editor de views
+    var vp = tb.parentElement;
+    if (!vp.hasAttribute("data-list-scroll")) {
+      vp = document.createElement("div");
+      vp.className = "o-list-rolagem";
+      vp.setAttribute("data-list-scroll", "");
+      tb.before(vp);
+      vp.appendChild(tb);
+    }
+    // Telas legadas usavam <br> para material secundário na mesma célula.
+    tb.querySelectorAll("td br, th br").forEach(function (br) {
+      if (!br.closest("textarea, [contenteditable=true]")) br.replaceWith(document.createTextNode(" · "));
     });
+    function ajustar() {
+      var precisaRolagem = vp.scrollWidth > vp.clientWidth + 1;
+      vp.classList.toggle("tem-rolagem", precisaRolagem);
+      if (precisaRolagem) {
+        vp.tabIndex = 0;
+        vp.setAttribute("role", "region");
+        vp.setAttribute("aria-label", "Tabela com rolagem horizontal");
+      } else {
+        vp.removeAttribute("tabindex");
+        vp.removeAttribute("role");
+        vp.removeAttribute("aria-label");
+      }
+    }
+    ajustar();
+    if (window.ResizeObserver && !vp._observaLista) {
+      var obs = new ResizeObserver(function () {
+        if (vp.isConnected) ajustar();
+        else obs.disconnect();
+      });
+      vp._observaLista = obs;
+      obs.observe(vp);
+      obs.observe(tb);
+    }
   });
 
   // Menu do app no celular: botão "Menu" abre a gaveta com todas as seções; Esc, toque num item ou a tela larga a fecham.
@@ -151,21 +181,6 @@
         abrir(!document.body.classList.contains("o-menu-open"));
       });
     });
-    // Celular: a pílula de sincronização e a empresa passam para dentro do menu do usuário; na tela larga voltam.
-    var slot = document.getElementById("o-user-cel-slot"), tray = document.querySelector(".o-navbar .o-systray");
-    var sync = document.getElementById("sync-pill"), emp = document.querySelector(".o-systray > .o-company");
-    var mq = window.matchMedia ? window.matchMedia("(max-width: 700px)") : null;
-    function mover() {
-      if (!slot || !tray || !mq) return;
-      if (mq.matches) { if (sync) slot.appendChild(sync); if (emp) slot.appendChild(emp); }
-      else {
-        var user = tray.querySelector(".o-user");
-        if (emp) tray.insertBefore(emp, user);
-        if (sync) tray.insertBefore(sync, emp || user);
-      }
-    }
-    mover();
-    if (mq) (mq.addEventListener ? mq.addEventListener.bind(mq, "change") : mq.addListener.bind(mq))(mover);
     document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") abrir(false); });
     var nav = document.getElementById("o-menu-sections");
     if (nav) nav.addEventListener("click", function (ev) { if (ev.target.closest("a")) abrir(false); });
@@ -1575,6 +1590,13 @@
       document.body.appendChild(tela);
     });
   });
+
+  var nfcePrint = $("[data-nfce-print]");
+  if (nfcePrint) {
+    nfcePrint.querySelector("[data-nfce-print-no]").addEventListener("click", function () { nfcePrint.close(); });
+    nfcePrint.querySelector("a").addEventListener("click", function () { nfcePrint.close(); });
+    nfcePrint.showModal();
+  }
 
   // Configurações: busca instantânea e destaque da seção visível na barra lateral.
   var sSearch = $("[data-settings-search]");

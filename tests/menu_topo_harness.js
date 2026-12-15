@@ -98,7 +98,7 @@ function largNatural(e) {
   if (e === toggle) return 48;
   if (e === brand) return brand.textContent.length * 8 + 16;
   if (e === burger) return 80;
-  if (e === tray) return 220 + pill.textContent.length * 7;
+  if (e === tray) return 332 + bandejaExtra;
   if (e.parentNode === nav) { const s = e.querySelector('summary'); return (s ? s.textContent.trim().length * 7 + 40 : e.textContent.trim().length * 7 + 24); }
   return 0;
 }
@@ -106,7 +106,6 @@ function visivel(e) {
   if (e.hidden) return false;
   if (e === burger) return W <= 900 && W > 700;
   if (e === nav) return W > 700;
-  if (e.classList.contains('o-sync-ponto')) return W <= 700;
   if (e.parentNode === nav) { if (e.classList.contains('o-menu-mais') && W <= 900) return false; if (W > 900 && e.hasAttribute('data-no-mais')) return false; }
   return true;
 }
@@ -146,9 +145,9 @@ Object.assign(globalThis, { window, document, ResizeObserver: window.ResizeObser
   requestAnimationFrame: f => { rafs.push(f); return rafs.length; } });
 function rodarRafs() { while (rafs.length) rafs.shift()(); }
 
-let navbar, toggle, brand, burger, nav, tray, pill;
+let navbar, toggle, brand, burger, nav, tray, pill, bandejaExtra = 0;
 function montar(ativo) {
-  body.textContent = '';
+  body.textContent = ''; bandejaExtra = 0;
   navbar = body.appendChild(new El('header')); navbar.className = 'o-navbar';
   toggle = navbar.appendChild(new El('a')); toggle.className = 'o-menu-toggle';
   brand = navbar.appendChild(new El('a')); brand.className = 'o-menu-brand'; brand.textContent = 'Configurações';
@@ -164,7 +163,8 @@ function montar(ativo) {
     sub.forEach(x => { const a = m.appendChild(new El('a')); a.className = 'o-dropdown-item' + (x === ativo ? ' active' : ''); a.setAttribute('role', 'menuitem'); a.href = '/' + x; a.textContent = x; });
   });
   tray = navbar.appendChild(new El('div')); tray.className = 'o-systray';
-  pill = tray.appendChild(new El('a')); pill.className = 'o-sync o-sync-ok'; pill.setAttribute('id', 'sync-pill'); pill.href = '/sincronizacao'; pill.title = 'ok';
+  const sino = tray.appendChild(new El('details')); sino.className = 'o-topbar-notify';
+  pill = sino.appendChild(new El('a')); pill.className = 'o-sync o-sync-ok'; pill.setAttribute('id', 'sync-pill'); pill.href = '/sincronizacao'; pill.title = 'ok';
   const t = pill.appendChild(new El('span')); t.className = 'sync-text'; t.textContent = 'Tudo sincronizado';
 }
 function rodar() { new Function(fs.readFileSync(SRC, 'utf8'))(); }
@@ -185,10 +185,10 @@ W = 1024; montar('Logs'); rodar(); R.ativoNoMais = estado();
 W = 1024; montar('Minha segurança'); rodar(); W = 900; disparar(window, 'resize', {}); rodarRafs(); R.gaveta = estado();
 W = 1440; disparar(window, 'resize', {}); rodarRafs(); R.voltou1440 = estado();
 W = 1024; disparar(window, 'resize', {}); rodarRafs(); R.resize1024 = estado();
-// sincronização com texto maior: o ResizeObserver da área da direita pede o recálculo
-W = 1280; montar('Minha segurança'); rodar(); R.sincAntes = estado();
-pill.querySelector('.sync-text').textContent = 'Sincronizando 3 registros com a nuvem…';
-ros.filter(r => !r.off).forEach(r => r.f([])); rodarRafs(); R.sincDepois = estado();
+// nome de empresa/usuário com texto maior: o ResizeObserver da área da direita pede o recálculo
+W = 1280; montar('Minha segurança'); rodar(); R.bandejaAntes = estado();
+bandejaExtra = 145;
+ros.filter(r => !r.off).forEach(r => r.f([])); rodarRafs(); R.bandejaDepois = estado();
 // teclado
 W = 1024; montar('Minha segurança'); rodar();
 const mais = nav.querySelector('.o-menu-mais'), resumo = mais.firstElementChild, lista = mais.lastElementChild;
@@ -204,13 +204,8 @@ tecla(resumo, 'Enter'); K.enterAbre = mais.open;
 disparar(body, 'click', {}); K.cliqueForaFecha = !mais.open;
 mais.open = true; nav.querySelector('details[data-dropdown]').open = true; K.outroMenuFecha = !mais.open;
 R.teclado = K;
-// celular: ponto da sincronização
+// No celular o indicador de sincronização fica sob o sino; o JS não cria atalho duplicado.
 W = 390; montar('Minha segurança'); rodar();
-const ponto = tray.querySelector('.o-sync-ponto');
-R.celular = { ponto: !!ponto, primeiroDaArea: tray.firstElementChild === ponto, classe: ponto && ponto.className, aria: ponto && ponto.getAttribute('aria-label'), href: ponto && ponto.href };
-pill.className = 'o-sync o-sync-error'; pill.querySelector('.sync-text').textContent = 'Erro na sincronização';
-mos.filter(m => !m.off).forEach(m => m.f([]));
-R.celular.classeErro = ponto.className; R.celular.ariaErro = ponto.getAttribute('aria-label');
-// troca de tela (spa.js): nova execução solta os observadores da anterior e não duplica o "Mais"
-const antes = desligados; montar('Minha segurança'); rodar(); R.spa = { desligou: desligados > antes, mais: nav.querySelectorAll('.o-menu-mais').length, pontos: tray.querySelectorAll('.o-sync-ponto').length };
+R.celular = { underBell: pill.parentNode.classList.contains('o-topbar-notify'), href: pill.href };
+const antes = desligados; montar('Minha segurança'); rodar(); R.spa = { desligou: desligados > antes, mais: nav.querySelectorAll('.o-menu-mais').length, sinos: tray.querySelectorAll('.o-topbar-notify').length };
 console.log(JSON.stringify(R));

@@ -197,6 +197,19 @@ def test_rubrica_na_tela_do_usuario_desenhar_importar_remover_e_permissao():
         empresas = re.findall(r'name="company_ids" value="([0-9a-f-]{36})"[^>]*checked', pagina)
         base = {"nome": "Ana (gerente do Empório)", "login": "ana", "ativo": "1",
                 "company_id": empresa, "company_ids": empresas or [empresa]}
+        # usuário interno precisa de parceiro ao salvar (regra de produção, PR #292): usa o vínculo atual da Ana
+        # ou cria um parceiro funcionário na empresa padrão dela
+        vinculo = re.search(r'name="parceiro_id"[^>]*value="([0-9a-f-]{36})"', pagina)
+        if vinculo:
+            base["parceiro_id"] = vinculo.group(1)
+        else:
+            import uuid
+
+            from tests.qa_helpers import env_commit
+
+            with env_commit(uuid.UUID(empresa)) as e:
+                base["parceiro_id"] = str(e["core.parceiro"].create(
+                    {"nome": "Ana (gerente do Empório)", "tipo_pessoa": "fisica", "eh_funcionario": True}).id)
         url_img = f"/imagem/core.user/{rid}/assinatura_imagem"
         try:
             # arquivo que não é imagem: recusa e não grava

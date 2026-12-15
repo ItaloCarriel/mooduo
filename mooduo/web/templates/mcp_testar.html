@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Testar conexão MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Testar conexão',None)]) }}
+  <div class="o-form-buttons"><button type="submit" form="mcp-testar" class="o-btn o-btn-primary">Testar</button>
+  <a class="o-btn o-btn-secondary" href="/integracoes/mcp">Descartar</a></div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-testar" class="o-form-sheet" method="post" action="/integracoes/mcp/testar" autocomplete="off">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-title"><h1>Testar conexão</h1></div>
+    <div class="o-group"><div class="o-field"><label for="mcp-chave-teste">Chave MCP</label>
+      <div class="o-field-widget"><input id="mcp-chave-teste" name="chave" type="password" autocomplete="off" maxlength="108" required>
+        <small class="o-field-help">Valida a chave e as permissões nesta empresa, sem chamar nenhuma ferramenta.</small>
+      </div></div></div>
+    {% if testado %}
+    <p role="status">{{ 'Chave inválida, expirada ou sem acesso nesta empresa.' if disponiveis is none else 'Chave válida.' }}</p>
+    {% if disponiveis is not none %}
+      {% if disponiveis %}<ul>{% for ferramenta in disponiveis %}<li><code>{{ ferramenta.name }}</code></li>{% endfor %}</ul>
+      {% else %}<p>Nenhuma ferramenta disponível para este usuário.</p>{% endif %}
+    {% endif %}
+    {% endif %}
+  </form>
+</div></div>
+{% endblock %}

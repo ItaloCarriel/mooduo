@@ -12,6 +12,14 @@
       <button class="o-btn {{ 'o-btn-primary' if v.nfce_pelo_cupom and v.nfce.estado == 'nenhuma' else 'o-btn-secondary' }}" type="submit" data-emitir-nfce>{{ 'Tentar emitir a NFC-e de novo' if v.nfce.estado in ('rejeitada', 'pendente_documento') else 'Emitir NFC-e' }}</button>
     </form>
     {% endif %}
+    {% if v.nfce_contingencia_manual %}
+    <form method="post" action="/pdv/venda/{{ v.venda_id }}/emitir-nfce-contingencia" style="display:inline"
+          data-confirm="A SEFAZ está indisponível. A nota ficará pendente de autorização até a conexão voltar."
+          data-confirm-title="Emitir NFC-e em contingência?" data-confirm-ok="Emitir em contingência"
+          data-emitindo="Gerando a NFC-e em contingência no servidor local…">
+      <button class="o-btn o-btn-secondary" type="submit" data-nfce-contingencia-manual>Emitir NFC-e em contingência</button>
+    </form>
+    {% endif %}
     <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ v.caixa_id }}">Nova venda</a>
     {% if v.pode_cancelar and v.estado == 'paga' %}
     <button class="o-btn o-btn-danger" type="button" data-abrir="dlg-cancelar">Cancelar venda</button>

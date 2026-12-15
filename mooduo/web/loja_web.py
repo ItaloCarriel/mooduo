@@ -20,6 +20,7 @@ from ..addons.mooduo_loja_roupas import relatorios as REL
 from ..addons.mooduo_loja_roupas import servico as LOJA
 from ..addons.mooduo_loja_roupas.acesso import exigir_vendas
 from ..orm import Filter
+from .painel_lista_origem import url_moda
 from .records import CONFIG, _aux, bulk_archive, form_create, form_new, form_open, form_save, list_page
 
 router = APIRouter()
@@ -224,7 +225,11 @@ def compras_do_cliente(request: Request, pid: uuid.UUID):
 
 # --------------------------------------------------------------------------- relatórios (Fase C)
 @router.get(RELATORIOS, response_class=HTMLResponse)
-def relatorios(request: Request, inicio: str = "", fim: str = "", modelo: str = ""):
+def relatorios(request: Request, inicio: str = "", fim: str = "", modelo: str = "", classe: str = "",
+               detalhes: str = "", offset: int = 0):
+    from urllib.parse import urlencode
+
+    from .app import url_with
     env_of, load_context, render, toast, _fe = _web()
     ctx = load_context(request)
     modelo_id = _modelo_da_url(request)
@@ -235,10 +240,33 @@ def relatorios(request: Request, inicio: str = "", fim: str = "", modelo: str = 
             return RedirectResponse(MODELOS, status_code=303)
         try:
             doc = REL.resumo_vendas(env, inicio, fim, modelo_id)
+            documentos = REL._documentos_vendidos(env, doc["inicio"], doc["fim"], modelo_id) if detalhes == "vendas" else []
+            pode_abrir_fatura = env.acesso.pode("fin.movimento", "read")
         except REL.RelatorioErro as exc:
             toast(request, "error", str(exc))
             return RedirectResponse(RELATORIOS, status_code=303)
         modelos = [{"id": m.id, "nome": m.display_name} for m in env["loja.modelo"].search(Filter.TRUE, limit=2000)]
         alertas = len(LOJA.variacoes_abaixo_do_minimo(env))
+    parametros = {"inicio": doc["inicio"].isoformat(), "fim": doc["fim"].isoformat(),
+                  "modelo": str(modelo_id or "")}
+
+    def alvo(**outros):
+        return RELATORIOS + "?" + urlencode({**parametros, **outros})
+
+    def lista_variacoes(classe=""):
+        return url_moda("variacoes", doc["inicio"], doc["fim"], modelo_id, classe)
+
+    lista_vendas_url = url_moda("vendas", doc["inicio"], doc["fim"], modelo_id) if pode_abrir_fatura else (
+        alvo(detalhes="vendas") + "#documentos-loja"
+    )
+    classe = classe if classe in ("A", "B", "C") else ""
+    linhas = [r for r in doc["linhas"] if not classe or r["classe"] == classe]
+    pagina = 50
+    offset = max(0, min(offset, ((len(documentos) - 1) // pagina) * pagina)) if documentos else 0
     return render(request, "loja_relatorios.html", ctx, doc=doc, modelos=modelos, modelo=str(modelo_id or ""),
-                  base=RELATORIOS, estoque_url=ESTOQUE, variacoes_url=VARIACOES, alertas=alertas)
+                  base=RELATORIOS, estoque_url=ESTOQUE, variacoes_url=VARIACOES, alertas=alertas, classe=classe,
+                  linhas=linhas, alvo=alvo, modo_vendas=detalhes == "vendas", documentos=documentos[offset:offset+pagina],
+                  pode_abrir_fatura=pode_abrir_fatura, lista_variacoes=lista_variacoes,
+                  lista_vendas_url=lista_vendas_url,
+                  anterior=url_with(request, offset=max(offset - pagina, 0)) if offset else None,
+                  proxima=url_with(request, offset=offset + pagina) if offset + pagina < len(documentos) else None)

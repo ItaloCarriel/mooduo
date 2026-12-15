@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% set lote = dados[1] == 'importar_csv' %}
+{% set conteudo = dados[2] %}
+{% block title %}Revisar proposta MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Revisar proposta',None)]) }}
+    {% if dados[3] == 'pendente' and dados[4] %}
+    <div class="o-form-buttons">
+      <button type="submit" name="decisao" value="aprovar" form="mcp-proposta-lote" class="o-btn o-btn-primary">{{ 'Aprovar cadastro do lote' if lote else 'Aprovar publica&ccedil;&atilde;o'|safe }}</button>
+      <button type="submit" name="decisao" value="rejeitar" form="mcp-proposta-lote" class="o-btn o-btn-secondary">Rejeitar</button>
+    </div>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>{{ 'Pr&eacute;via de importa&ccedil;&atilde;o CSV'|safe if lote else 'Proposta de publica&ccedil;&atilde;o'|safe }}</h1></div>
+  <p><strong>Situa&ccedil;&atilde;o:</strong> {{ 'Expirada' if dados[3] == 'pendente' and not dados[4] else dados[3]|capitalize }}</p>
+  {% if lote %}
+  <p>Ao aprovar, todos os produtos abaixo ser&atilde;o cadastrados como inativos. O lote inteiro ser&aacute; bloqueado se um SKU j&aacute; existir ou a classifica&ccedil;&atilde;o mudar.</p>
+  <table class="o-list">
+    <thead><tr><th>SKU</th><th>Nome</th><th>Campos opcionais</th></tr></thead>
+    <tbody>{% for linha in conteudo.produtos %}
+    <tr><td>{{ linha.sku }}</td><td>{{ linha.nome }}</td><td>{% for campo, valor in linha.items() if campo not in ('sku','nome') %}
+      <strong>{{ rotulos.get(campo, campo) }}:</strong> {{ valor }}{% if not loop.last %}; {% endif %}
+    {% endfor %}</td></tr>
+    {% endfor %}</tbody>
+  </table>
+  {% else %}
+  <p>A aprova&ccedil;&atilde;o publica a ficha existente no site indicado. Revise o conte&uacute;do antes de aprovar.</p>
+  <div class="o-group">
+    <div class="o-field"><span class="o-label">Site</span><div class="o-field-widget">{{ conteudo.site }} ({{ conteudo.subdominio }})</div></div>
+    <div class="o-field"><span class="o-label">Produto</span><div class="o-field-widget">{{ conteudo.nome }} ({{ conteudo.sku }})</div></div>
+    <div class="o-field"><span class="o-label">Pre&ccedil;o base</span><div class="o-field-widget">{{ conteudo.preco }}</div></div>
+    <div class="o-field"><span class="o-label">Descri&ccedil;&atilde;o</span><div class="o-field-widget">{{ conteudo.descricao or 'Sem descri&ccedil;&atilde;o'|safe }}</div></div>
+  </div>
+  <p>O rascunho e a empresa s&atilde;o revalidados antes da publica&ccedil;&atilde;o.</p>
+  {% endif %}
+  {% if dados[3] == 'pendente' and dados[4] %}
+  <form id="mcp-proposta-lote" method="post" action="/integracoes/mcp/propostas-lote/{{ proposta }}">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+  </form>
+  {% endif %}
+</div></div></div>
+{% endblock %}

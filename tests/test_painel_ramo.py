@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from decimal import Decimal as D
 
 import pytest
@@ -150,7 +151,8 @@ def test_pagina_do_painel_abre_e_os_cards_levam_as_listas_filtradas(web, conn, c
         web.post("/empresa", data={"company_id": str(c), "modo": ""})
         r = web.get(f"/{chave}")
         assert r.status_code == 200 and "Agenda de hoje" in r.text and "Próximos clientes" in r.text
-        assert f"/servicos/agendamentos?app={chave}&amp;f=hoje" in r.text or f"/servicos/agendamentos?app={chave}&f=hoje" in r.text
+        # o card "Agenda de hoje" abre a lista com o período do dia (dp_svc_de/dp_svc_ate), como em produção
+        assert re.search(rf"/servicos/agendamentos\?view=list(&amp;|&)pd=1(&amp;|&)dp_svc=1(&amp;|&)app={chave}", r.text)
         mes = web.get(f"/{chave}?periodo=mes")
         assert mes.status_code == 200 and "Este mês" in mes.text
         # os links dos cards abrem as listas do Serviços com filtros que existem nas visões de busca

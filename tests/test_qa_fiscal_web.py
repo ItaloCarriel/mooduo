@@ -302,6 +302,71 @@ def _emitir_espiao(monkeypatch, resultado=None, erro=None):
     return chamadas
 
 
+def _cupom_fatura(web_qa, monkeypatch, sku):
+    from mooduo.addons.mooduo_fiscal_br import servico as fiscal
+
+    monkeypatch.setattr(fiscal, "habilitado", lambda env, documento: documento in ("nfe", "nfce"))
+    mid = _fatura(web_qa.empresa.id, sku)
+    return mid, f"/financeiro/movimentos/{mid}"
+
+
+def test_ficha_emite_cupom_autorizado_e_oferece_impressao_uma_vez(web_qa, monkeypatch):
+    mid, url = _cupom_fatura(web_qa, monkeypatch, "NFC-E-DIRETA-1")
+    chamadas = []
+    chave = _chave(65001)
+
+    def emitir(env, rid, **kw):
+        chamadas.append((rid, kw))
+        env["fiscal.emitido"].create({"documento": "nfce", "chave": chave, "ambiente": 2,
+                                    "serie": 1, "numero": 1, "situacao": "autorizada",
+                                    "xml_autorizado": "<nfeProc/>", "criado_em": T0,
+                                    "origem_modelo": "fin.movimento", "origem_id": str(rid)})
+        return NS(chave=chave, protocolo="1", situacao="autorizada")
+
+    monkeypatch.setattr(faturamento, "emitir_fatura", emitir)
+    antes = web_qa.get(url).text
+    assert "Emitir cupom" in antes and "data-emitindo=" in antes
+    assert "Deseja imprimir?" not in antes
+    resposta = web_qa.post(f"{url}/emitir-nfce")
+    assert resposta.url.path == url and resposta.status_code == 200
+    assert "Deseja imprimir?" in resposta.text and "/danfe" in resposta.text
+    assert chamadas == [(mid, {"documento": "nfce", "permitir_producao": False})]
+    assert "Deseja imprimir?" not in web_qa.get(url).text
+    assert "Imprimir cupom" in web_qa.get(url).text
+    repetida = web_qa.post(f"{url}/emitir-nfce")
+    assert "Não foi emitido outro" in repetida.text and "Deseja imprimir?" not in repetida.text
+    assert len(chamadas) == 1
+
+
+@pytest.mark.parametrize("situacao", ["contingencia", "retorno_desconhecido", "autorizada"])
+def test_ficha_nao_oferece_impressao_sem_xml_autorizado(web_qa, monkeypatch, situacao):
+    mid, url = _cupom_fatura(web_qa, monkeypatch, "NFC-E-DIRETA-2")
+    chamadas = _emitir_espiao(monkeypatch, NS(chave=_chave(65002), protocolo="", situacao=situacao))
+    r = web_qa.post(f"{url}/emitir-nfce")
+    assert r.url.path == url and len(chamadas) == 1
+    assert "ainda não foram confirmados" in r.text and "Deseja imprimir?" not in r.text
+
+
+def test_ficha_nao_reenvia_cupom_de_retorno_desconhecido(web_qa, monkeypatch):
+    mid, url = _cupom_fatura(web_qa, monkeypatch, "NFC-E-DIRETA-3")
+    _doc(web_qa.empresa.id, documento="nfce", chave=_chave(65003), situacao="retorno_desconhecido",
+         origem_modelo="fin.movimento", origem_id=str(mid))
+    chamadas = _emitir_espiao(monkeypatch)
+    r = web_qa.post(f"{url}/emitir-nfce")
+    assert r.url.path == url and chamadas == []
+    assert "Já existe um cupom sem autorização confirmada" in r.text and "Deseja imprimir?" not in r.text
+    assert "Consultar cupom" in r.text and "Emitir cupom" not in r.text
+
+
+def test_ficha_mostra_rejeicao_sem_impressao(web_qa, monkeypatch):
+    mid, url = _cupom_fatura(web_qa, monkeypatch, "NFC-E-DIRETA-4")
+    chamadas = _emitir_espiao(monkeypatch, erro=ErroRejeicao(225, "Falha de validação"))
+    r = web_qa.post(f"{url}/emitir-nfce")
+    assert r.url.path == url and len(chamadas) == 1
+    assert "Cupom sem autorização confirmada (225): Falha de validação" in r.text
+    assert "Deseja imprimir?" not in r.text
+
+
 def test_emitir_fatura_inexistente_volta_para_a_tela_de_preparo_com_aviso(web_qa, monkeypatch):
     chamadas = _emitir_espiao(monkeypatch)
     rid = uuid.uuid4()

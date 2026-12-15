@@ -9,10 +9,10 @@
 </div>
 <div class="o-content rest-pagina">
   <section class="cx-resumo" aria-label="Resumo do dia">
-    <div class="kpi"><span>A receber agora</span><b>{{ a_receber|brl }}</b><small>{{ plural(fila|length, 'comanda aberta', 'comandas abertas') }}</small></div>
-    <div class="kpi"><span>Recebido hoje</span><b>{{ resumo.recebido|brl }}</b>
-      <small>{% for forma, valor in resumo.por_forma %}{{ forma }} {{ valor|brl }}{% if not loop.last %} · {% endif %}{% else %}nada ainda{% endfor %}</small></div>
-    <div class="kpi"><span>Comandas fechadas</span><b>{{ resumo.fechadas }}</b><small>Ticket médio {{ resumo.ticket|brl }}</small></div>
+    <a class="kpi" href="{{ detalhe('abertas') }}"><span>A receber agora</span><b>{{ a_receber|brl }}</b><small>{{ plural(fila|length, 'comanda aberta', 'comandas abertas') }}</small></a>
+    <div class="kpi"><a href="{{ detalhe('caixa') }}"><span>Recebido hoje</span> <b>{{ resumo.recebido|brl }}</b></a>
+      <small>{% for forma, valor in resumo.por_forma %}<a href="{{ detalhe('caixa', forma) }}">{{ forma }} {{ valor|brl }}</a>{% if not loop.last %} · {% endif %}{% else %}nada ainda{% endfor %}</small></div>
+    <div class="kpi"><a href="{{ detalhe('vendas') }}"><span>Comandas fechadas</span> <b>{{ resumo.fechadas }}</b></a><small><a href="{{ detalhe('ticket') }}">Ticket médio {{ resumo.ticket|brl }}</a></small></div>
   </section>
 
   <label class="tm-rotulo" for="cx-busca">Buscar mesa ou comanda</label>

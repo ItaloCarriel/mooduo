@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} · Restaurante{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Restaurante', '/restaurante/painel'), (volta, volta_url), (titulo, None)]) }}</div>
+  <div class="o-cp-right">
+    {% if anterior %}<a class="o-btn o-btn-secondary" href="{{ anterior }}">Anterior</a>{% endif %}
+    {% if proxima %}<a class="o-btn o-btn-secondary" href="{{ proxima }}">Próxima</a>{% endif %}
+  </div>
+</div>
+<div class="o-content"><p>{{ quantidade }} registro(s){% if chave %} · {{ chave }}{% endif %}</p>
+  <div style="overflow-x:auto"><table class="o-list" style="white-space:nowrap">
+    <thead><tr><th>Registro</th><th>Data</th><th class="num">Quantidade</th><th class="num">Valor</th></tr></thead>
+    <tbody>
+    {% for r in registros %}
+      <tr><td>{% if r.href %}<a class="o-row-link" href="{{ r.href }}">{{ r.rotulo }}</a>{% else %}{{ r.rotulo }}{% endif %}</td>
+      <td>{{ r.data.strftime('%d/%m/%Y %H:%M') if r.data else '' }}</td>
+      <td class="num">{{ r.qtd if r.qtd is not none else '' }}</td><td class="num">{{ r.valor|brl if r.valor is not none else '' }}</td></tr>
+    {% else %}<tr><td colspan="4">Nenhum registro no recorte.</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endblock %}

@@ -178,6 +178,27 @@ def resumo_vendas(env, inicio, fim, modelo_id=None) -> dict:
     for r in linhas:
         por_classe[r["classe"]]["variacoes"] += 1
         por_classe[r["classe"]]["valor"] += r["valor"]
+    n_vendas = _documentos_vendidos(env, inicio, fim, modelo_id, contar=True)
+    return {"inicio": inicio, "fim": fim, "empresa": nome_da_empresa(env), "linhas": linhas,
+            "total_valor": sum((r["valor"] for r in linhas), ZERO),
+            "total_quantidade": sum((r["quantidade"] for r in linhas), ZERO),
+            "vendas": n_vendas, "por_classe": por_classe}
+
+
+def _documentos_vendidos(env, inicio, fim, modelo_id, *, contar=False):
+    """Mesmo recorte do indicador e da lista de documentos; sem somar linhas de outros modelos."""
+    from ...orm import Filter
+    from ...orm.domain import compile_domain
+
+    fatura = env["fin.movimento"]
+    # As telas Loja têm uma permissão própria para o relatório, não a de abrir a fatura contábil.
+    # Em ambas ainda se aplicam as regras de registro, empresa e exclusão lógica do modelo fonte.
+    permitido, parametros = compile_domain(
+        Filter.and_(fatura._rule_domain(), fatura._base_domain(), env.acesso.dominio(fatura, "read")),
+        fatura._column_types(), alias="m",
+    )
+    campos = "count(*)" if contar else "m.id, m.nome, m.data"
+    ordem = "" if contar else " ORDER BY m.data DESC, m.nome, m.id"
     cid = _empresa(env)
     args = [cid, inicio, fim]
     filtro_modelo = ""
@@ -185,11 +206,8 @@ def resumo_vendas(env, inicio, fim, modelo_id=None) -> dict:
         filtro_modelo = (" AND EXISTS (SELECT 1 FROM fin_movimento_linha l JOIN loja_variacao v ON v.produto_id = l.produto_id"
                          " AND v.company_id = m.company_id WHERE l.movimento_id = m.id AND v.modelo_id = %s)")
         args.append(modelo_id)
-    n_vendas = env.conn.execute(
-        f"SELECT count(*) FROM fin_movimento m WHERE {_VENDA_VALIDA} AND m.data BETWEEN %s AND %s{filtro_modelo}"
+    cur = env.conn.execute(
+        f"SELECT {campos} FROM fin_movimento m WHERE {_VENDA_VALIDA} AND m.data BETWEEN %s AND %s{filtro_modelo} AND ({permitido})"
         " AND EXISTS (SELECT 1 FROM fin_movimento_linha l JOIN loja_variacao v ON v.produto_id = l.produto_id"
-        " AND v.company_id = m.company_id WHERE l.movimento_id = m.id)", tuple(args)).fetchone()[0]
-    return {"inicio": inicio, "fim": fim, "empresa": nome_da_empresa(env), "linhas": linhas,
-            "total_valor": sum((r["valor"] for r in linhas), ZERO),
-            "total_quantidade": sum((r["quantidade"] for r in linhas), ZERO),
-            "vendas": n_vendas, "por_classe": por_classe}
+        " AND v.company_id = m.company_id WHERE l.movimento_id = m.id)" + ordem, (*args, *parametros))
+    return cur.fetchone()[0] if contar else cur.fetchall()

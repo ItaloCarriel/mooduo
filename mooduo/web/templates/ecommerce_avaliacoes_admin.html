@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Avaliações de produtos{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/painel_modulos.css?v={{ version }}-loja">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce','/site/ecommerce'),('Avaliações',none)]) }}</div>
+  <div class="o-cp-center">
+    {% set facets = [{'kind':'search','label':q,'remove':url_with(request,q=none,pagina=none)}] if q else [] %}
+    {{ ui.searchview(base,q,facets,hidden={'estado':estado,'view':view},placeholder='Buscar produto ou comentário.') }}
+  </div>
+  <div class="o-cp-right">{{ ui.view_switcher(view,('list','kanban','painel')) }}</div>
+</div>
+<div class="o-content{% if view == 'painel' %} pm-pagina{% endif %}">
+  {% if view == 'painel' %}{% include "_ecommerce_indicadores.html" %}
+  {% else %}
+  <nav class="o-form-buttons" aria-label="Situação das avaliações">
+  {% for e,label in ([('todas','Todas')] + (rotulos.items()|list)) %}
+    <a href="{{ url_with(request,estado=e,pagina=none) }}" class="o-btn {{ 'o-btn-primary' if e==estado else 'o-btn-secondary' }}"
+      {% if e==estado %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  </nav>
+  {% if rows and view == 'kanban' %}
+    <div class="o-kanban" aria-label="Avaliações">{% for a in rows %}
+    <article class="o-kanban-record"><a href="{{ base }}/{{ a.id }}"><strong>{{ a.produto }}</strong></a>
+    <p>{{ a.nota }} de 5 · {{ rotulos[a.estado] }}</p><p>{{ a.comentario or 'Sem comentário' }}</p></article>{% endfor %}</div>
+  {% elif rows %}
+    <table class="o-list" aria-label="Avaliações"><thead><tr><th>Produto</th><th>Nota</th><th>Comentário</th>{% if estado == 'todas' %}<th>Situação</th>{% endif %}</tr></thead>
+    <tbody>{% for a in rows %}<tr data-href="{{ base }}/{{ a.id }}"><td data-label="Produto"><a href="{{ base }}/{{ a.id }}">{{ a.produto }}</a></td>
+    <td data-label="Nota">{{ a.nota }} de 5</td><td data-label="Comentário">{{ a.comentario or 'Sem comentário' }}</td>{% if estado == 'todas' %}<td data-label="Situação">{{ rotulos[a.estado] }}</td>{% endif %}</tr>{% endfor %}</tbody></table>
+  {% else %}<div class="o-nocontent"><p>Nenhuma avaliação nesta situação.</p></div>{% endif %}
+  <nav class="o-form-buttons" aria-label="Páginas">{% if pagina>1 %}<a href="{{ url_with(request,pagina=pagina-1) }}">Anterior</a>{% endif %}
+    {% if mais %}<a href="{{ url_with(request,pagina=pagina+1) }}">Próxima</a>{% endif %}</nav>
+  {% endif %}
+</div>
+{% endblock %}

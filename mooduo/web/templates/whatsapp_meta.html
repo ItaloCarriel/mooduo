@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% import '_vazio.html' as vazio %}
+{% block title %}{{ titulo }} · WhatsApp{% endblock %}
+{% block content %}
+<style>
+/* Em telas estreitas o cabeçalho não sobrepõe as linhas na rolagem horizontal. */
+@media (max-width:700px) {
+  .o-wa-list-scroll .o-list thead th {position:static}
+}
+.o-wa-list th,.o-wa-list td {white-space:nowrap}
+</style>
+<div class="o-control-panel" data-control-panel data-lista-celular="1">
+  <div class="o-cp-left">
+    {% if secao != 'mensagens' %}<a class="o-btn o-btn-primary" href="{{ base }}/novo">Novo</a>{% endif %}
+    {{ ui.breadcrumbs([(titulo,none)]) }}
+  </div>
+  <div class="o-cp-center">
+    {% set filtros %}
+    <div class="o-search-col">
+      <h3>{{ ui.icon('filter') }} Situação</h3>
+      {% for k, label in estados.items() %}
+      <a class="o-search-opt{% if estado == k %} on{% endif %}" href="{{ estado_url('' if estado == k else k) }}">
+        <span class="o-check">{% if estado == k %}{{ ui.icon('check') }}{% endif %}</span>{{ label }}
+      </a>
+      {% endfor %}
+    </div>
+    {% endset %}
+    {{ ui.searchview(base, q, facetas, hidden={'estado': estado}, custom_filters=filtros,
+                     placeholder='Buscar ' ~ titulo|lower) }}
+  </div>
+  <div class="o-cp-right">
+    {{ ui.pager(offset, limite, total) }}
+  </div>
+</div>
+<div class="o-content">
+  {% if not registros %}
+    {% set mensagens_vazias = {
+      'modelos': ('Nenhum modelo encontrado.', 'Cadastre um modelo para organizar os avisos do WhatsApp.', 'Novo modelo'),
+      'contas': ('Nenhuma conta encontrada.', 'Cadastre uma conta como rascunho. Isso não conecta o número.', 'Nova conta'),
+      'mensagens': ('Nenhuma mensagem encontrada.', 'As mensagens recebidas e enviadas pela integração aparecem aqui.', none)
+    } %}
+    {% set titulo_vazio, dica_vazia, novo_rotulo = mensagens_vazias[secao] %}
+    {% if q or estado %}
+      {% set titulo_vazio = (titulo_vazio[:-1] ~ ' para "' ~ q ~ '".') if q else titulo_vazio %}
+      {% set dica_vazia = 'Tente outra palavra ou remova os filtros da busca.' %}
+    {% endif %}
+    {{ vazio.vazio(titulo_vazio, dica_vazia, 'whatsapp_meta', base ~ '/novo' if novo_rotulo else none, novo_rotulo) }}
+  {% else %}
+  {% if secao == 'contas' %}
+    <div class="o-alert">Contas extras são rascunhos. Somente a configuração principal existente pode enviar e receber.</div>
+  {% endif %}
+
+  <div class="o-list-rolagem o-wa-list-scroll" data-list-scroll>
+  {% if secao == 'modelos' %}
+    <table class="o-list o-wa-list">
+      <thead><tr><th>Modelo na Meta</th><th>Tipo de aviso</th><th>Idioma</th><th>Situação na Meta</th><th>Uso</th></tr></thead>
+      <tbody>{% for r in registros %}{% set href = base ~ '/' ~ r.id %}
+      <tr data-href="{{ href }}"><td data-label="Modelo"><a href="{{ href }}">{{ r.nome_meta }}</a></td><td data-label="Tipo">{{ r.tipo }}</td>
+      <td data-label="Idioma">{{ r.idioma }}</td><td data-label="Situação">{{ estados.get(r.status_meta, r.status_meta) }}</td>
+      <td data-label="Uso">{{ 'Ativo' if r.ativo else 'Inativo' }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  {% elif secao == 'contas' %}
+    <table class="o-list o-wa-list">
+      <thead><tr><th>Conta</th><th>ID do número</th><th>ID WABA</th><th>ID do aplicativo</th><th>Situação</th></tr></thead>
+      <tbody>{% for r in registros %}{% set href = base ~ '/' ~ r.id %}
+      <tr data-href="{{ href }}"><td data-label="Conta"><a href="{{ href }}">{{ r.nome }}</a></td><td data-label="ID do número">{{ r.phone_number_id }}</td>
+      <td data-label="ID WABA">{{ r.waba_id or '—' }}</td><td data-label="ID do aplicativo">{{ r.app_id or '—' }}</td>
+      <td data-label="Situação">{{ estados.get(r.estado, r.estado) }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  {% else %}
+    <table class="o-list o-wa-list">
+      <thead><tr><th>Contato</th><th>Direção</th><th>Data</th><th>Situação</th></tr></thead>
+      <tbody>{% for r in registros %}{% set href = base ~ '/' ~ r.id ~ '?direcao=' ~ r.direcao %}
+      <tr data-href="{{ href }}"><td data-label="Contato"><a href="{{ href }}">{{ r.destino or 'Abrir mensagem' }}</a></td>
+      <td data-label="Direção">{{ 'Recebida' if r.direcao == 'entrada' else 'Saída do sistema' }}</td>
+      <td data-label="Data">{{ r.data.strftime('%d/%m/%Y %H:%M') if r.data else '—' }}</td>
+      <td data-label="Situação">{{ estados.get(r.estado, r.estado or '—') }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+  {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+

@@ -1,0 +1,19 @@
+{% if portal.documentos %}
+<ul class="site-portal-documentos">
+  {% for doc in portal.documentos %}
+  <li>
+    <h2>{% if doc.url and doc.referencia and doc.url == (portal_nav.conta_url ~ '/documentos/' ~ doc.referencia) %}
+      <a href="{{ doc.url }}">{{ doc.titulo }}</a>
+      {% else %}{{ doc.titulo }}{% endif %}</h2>
+    <dl>
+      {% if doc.numero %}<div><dt>Número</dt><dd>{{ doc.numero }}</dd></div>{% endif %}
+      {% if doc.data %}<div><dt>Data</dt><dd>{{ doc.data }}</dd></div>{% endif %}
+      {% if doc.estado %}<div><dt>Situação</dt><dd>{{ doc.estado }}</dd></div>{% endif %}
+      {% if doc.total is defined and doc.total is not none %}<div><dt>Valor</dt><dd>{{ doc.total }}</dd></div>{% endif %}
+    </dl>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>Nenhum documento disponível para a sua conta.</p>
+{% endif %}

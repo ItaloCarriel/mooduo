@@ -17,14 +17,17 @@ grupo que mostra o tile): quem não tem acesso recebe 403 em qualquer visão.
 from __future__ import annotations
 
 import unicodedata
+from urllib.parse import urlencode
+from uuid import UUID
 from decimal import Decimal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from ..orm import AccessError
+from ..orm import AccessError, Filter
 from .app import brl, eh_celular, env_of, load_context, render, url_with
 from .records import list_page
+from .contas_relatorios_selecao import opcoes_selecao, router as _selecao_router
 
 router = APIRouter()
 
@@ -71,10 +74,32 @@ def _pagina(request: Request, papel: str):
     if "f" not in qp and "pd" not in qp:                      # abre com o filtro padrão; se a pessoa tirar, não volta sozinha
         return RedirectResponse(url_with(request, f=TELAS[papel]["filtro"], pd="1"), status_code=303)
     visao = _visao(request, papel)
+    if visao == "list" and "recorte" in qp:
+        recorte, parceiro, rotulo = _recorte_lista(request)
+        pago = recorte == "baixado_mes"
+        modelo = "fin.movimento" if pago else MODELO
+        titulo = TELAS[papel]["titulo"]
+        filtro_padrao = TELAS[papel]["filtro"]
+        destino_limpo = url_with(request, recorte=None, parceiro=None, offset=None, f=[filtro_padrao])
+        cfg = {"title": titulo, "lista_no_celular": True, "visoes": VISOES, "bulk_buttons": [],
+               "extra_domain": lambda req, env: _dominio_painel(env, papel, recorte, parceiro),
+               "extra_list_facets": [{"label": rotulo, "kind": "filter", "remove": destino_limpo}],
+               "extra_list_hidden": {"recorte": recorte, "parceiro": qp.get("parceiro", ""),
+                                     "view": "list", "pd": "1"},
+               "no_new": True, "no_io_relatorio": True,
+               "report_selected_only": True,
+               "report_options": [] if pago else opcoes_selecao(papel)}
+        # O recorte já define o lado e permite mostrar movimentos de baixa, mesmo com títulos hoje liquidados.
+        filtros = [x for x in qp.getlist("f") if x not in ("contas_pagar", "contas_receber")]
+        return list_page(request, modelo, qp.get("q", ""), filtros, qp.get("g", ""), "list",
+                         _inteiro(qp.get("offset")), base_lista=request.url.path, cfg_extra=cfg)
     if visao == "list":
         return list_page(request, MODELO, qp.get("q", ""), qp.getlist("f"), qp.get("g", ""), "list",
                          _inteiro(qp.get("offset")), base_lista=request.url.path,
-                         cfg_extra={"title": TELAS[papel]["titulo"], "lista_no_celular": True, "visoes": VISOES})
+                         cfg_extra={"title": TELAS[papel]["titulo"], "lista_no_celular": True, "visoes": VISOES,
+                                    "bulk_buttons": [],
+                                    "report_selected_only": True,
+               "report_options": opcoes_selecao(papel)})
     from ..addons.mooduo_fatura.servico import SITUACOES_TITULO, _hoje, painel_contas, situacao_titulo, titulos_contas
 
     with env_of(ctx) as env:
@@ -82,7 +107,7 @@ def _pagina(request: Request, papel: str):
         if visao == "painel":
             dados = painel_contas(env, papel, hoje)
             return render(request, "contas_visoes.html", ctx, modo="painel", papel=papel, tela=TELAS[papel],
-                          view="painel", visoes=VISOES, d=dados, brl=brl)
+                          view="painel", visoes=VISOES, d=dados, brl=brl, detalhe_url=lambda recorte, parceiro=None: _detalhe_url(papel, recorte, parceiro))
         titulos = titulos_contas(env, papel)
     q = _sem_acento(qp.get("q", "").strip())
     if q:
@@ -104,3 +129,73 @@ def contas_a_pagar(request: Request):
 @router.get("/contas/receber", response_class=HTMLResponse)
 def contas_a_receber(request: Request):
     return _pagina(request, "receber")
+
+def _detalhe_url(papel: str, recorte: str, parceiro=None) -> str:
+    p = {"view": "list", "pd": "1", "recorte": recorte}
+    if recorte == "parceiro":
+        p["parceiro"] = str(parceiro) if parceiro else "sem"
+    return f"/contas/{papel}?" + urlencode(p)
+
+
+def _recorte_lista(request: Request):
+    from ..addons.mooduo_fatura.servico import RECORTES_PAINEL_CONTAS
+
+    recorte = request.query_params.get("recorte", "")
+    if recorte not in RECORTES_PAINEL_CONTAS:
+        raise HTTPException(404)
+    parceiro = request.query_params.get("parceiro", "")
+    parceiro_id = None
+    if recorte == "parceiro" and parceiro != "sem":
+        try:
+            parceiro_id = UUID(parceiro)
+        except ValueError as exc:
+            raise HTTPException(404) from exc
+    return recorte, parceiro_id, RECORTES_PAINEL_CONTAS[recorte]
+
+
+def _dominio_painel(env, papel, recorte, parceiro_id):
+    from ..addons.mooduo_fatura.servico import (
+        _hoje, baixas_painel_contas, lado_da_partida, recorte_painel_contas, titulos_contas,
+    )
+
+    hoje = _hoje(env)
+    if recorte == "baixado_mes":
+        # A tabela padrão de movimentos abre os pagamentos/recebimentos (inclusive baixa sem dinheiro,
+        # se contabilizada no KPI). Uma baixa dividida em várias parcelas abre um único movimento.
+        return Filter.in_("id", {b["pagamento_id"] for b in baixas_painel_contas(env, papel, hoje)})
+    titulos = recorte_painel_contas(titulos_contas(env, papel), hoje, recorte, parceiro_id)
+    ids = {t["linha_id"] for t in titulos if t["linha_id"]}
+    # Títulos legados sem linha vinculada abrem a contrapartida correspondente, nunca os produtos/impostos.
+    movimentos = list({t["movimento_id"] for t in titulos if not t["linha_id"]})
+    if movimentos:
+        dados = env.conn.execute(
+            """SELECT l.id, l.debito, l.credito, m.tipo
+                 FROM fin_movimento_linha l
+                 JOIN fin_movimento m ON m.id=l.movimento_id AND m.company_id=l.company_id
+                WHERE l.company_id=%s AND l.movimento_id=ANY(%s)
+                  AND l.tipo_linha='contrapartida' AND l.parcela_id IS NULL""",
+            (env.company_id, movimentos),
+        ).fetchall()
+        ids.update(lid for lid, deb, cred, tipo in dados if lado_da_partida(deb, cred, tipo) == papel)
+    return Filter.in_("id", ids)
+
+
+@router.get("/contas/{papel}/painel/detalhe", response_class=HTMLResponse)
+def detalhe_do_painel(request: Request, papel: str):
+    """Favoritos/links antigos continuam abrindo o mesmo recorte na Lista padrão."""
+    if papel not in TELAS:
+        raise HTTPException(404)
+    recorte, parceiro_id, _ = _recorte_lista(request) if "recorte" in request.query_params else ("aberto", None, "")
+    destino = _detalhe_url(papel, recorte, parceiro_id)
+    complementos = {k: request.query_params[k] for k in ("q", "offset") if k in request.query_params}
+    if complementos:
+        destino += "&" + urlencode(complementos)
+    return RedirectResponse(destino, status_code=303)
+
+
+
+from .contas_relatorios import router as _relatorios_router  # noqa: E402
+
+router.include_router(_relatorios_router)
+router.include_router(_selecao_router)
+

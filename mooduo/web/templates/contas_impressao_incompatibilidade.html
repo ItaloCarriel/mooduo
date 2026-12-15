@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vazio %}
+{% block title %}Seleção não impressa{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Contas a pagar' if lado == 'pagar' else 'Contas a receber', '/contas/' ~ lado ~ '?view=list'), ('Imprimir', none)]) }}
+</div></div>
+<div class="o-content">
+  <section class="o-form-sheet" style="max-width:48rem">
+    <h1>Não foi possível imprimir a seleção</h1>
+    <p>{{ motivo }}{% if documento %} Documento: <strong>{{ documento }}</strong>.{% endif %}</p>
+    <p>Nenhum PDF parcial foi gerado. Volte à aba da lista, onde suas linhas continuam marcadas.</p>
+    {% if documento %}<p>Confira os vínculos das parcelas na ficha do documento. Para imprimir os demais, retire somente essa linha da seleção e tente novamente.</p>{% endif %}
+    <button type="button" class="o-btn o-btn-secondary" onclick="window.close()">Fechar esta aba</button>
+  </section>
+</div>
+{% endblock %}
+

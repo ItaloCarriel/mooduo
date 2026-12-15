@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Avaliação | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Site','/site/sites'),('E-commerce','/site/ecommerce'),('Avaliações',base),(item.produto,none)]) }}</div></div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+      <form action="{{ base }}/{{ item.id }}" method="post">{{ csrf_campo() }}
+        {% if item.estado != 'publicada' %}<button class="o-btn o-btn-primary" name="decisao" value="publicada">Publicar</button>{% endif %}
+        {% if item.estado != 'oculta' %}<button class="o-btn o-btn-secondary" name="decisao" value="oculta">Ocultar</button>{% endif %}
+      </form>
+      <a class="o-btn o-btn-secondary" href="{{ base }}?estado={{ item.estado }}">Voltar</a>
+    </div>{{ ui.statusbar(rotulos.items()|list,item.estado) }}</div>
+    <div class="o-form-sheet"><h1 class="o-title">{{ item.produto }}</h1><div class="o-group">
+      <div class="o-field"><b>Nota</b><span>{{ item.nota }} de 5</span></div>
+      <div class="o-field"><b>Comentário</b><span>{{ item.comentario or 'Sem comentário' }}</span></div>
+      {% if item.tem_foto %}<div class="o-field"><b>Foto</b><a href="{{ base }}/{{ item.id }}/foto" target="_blank" rel="noopener">Ver foto</a></div>{% endif %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}

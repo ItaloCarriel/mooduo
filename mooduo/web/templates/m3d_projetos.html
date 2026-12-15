@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Projetos · Personalizador 3D{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Projetos', None)]) }}
+  </div>
+  <div class="o-cp-right"><a class="o-btn o-btn-primary" href="/3d">Novo projeto</a></div>
+</div>
+<div class="o-content">
+  {% if projetos %}
+  <table class="o-list">
+    <thead><tr><th>Nome</th><th>Modelo</th><th>Atualizado em</th><th>Situação</th></tr></thead>
+    <tbody>
+      {% for p in projetos %}
+      <tr>
+        <td data-label="Nome"><a href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a></td>
+        <td data-label="Modelo">{{ p.modelo }}</td>
+        <td data-label="Atualizado em">{{ p.alterado_em|dt if p.alterado_em else '—' }}</td>
+        <td data-label="Situação"><span class="o-badge {{ {'salvo': 'o-badge-ok', 'baixado': 'o-badge-info', 'rascunho': 'o-badge-wait', 'modelo_arquivado': 'o-badge-muted', 'encomendado': 'o-badge-info'}.get(p.estado, 'o-badge-muted') }}">{{ p.estado_rotulo }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% elif q %}
+  {{ vz.vazio('Nenhum projeto com “' ~ q ~ '”', 'Tente outro nome ou limpe a busca.', url='/3d/projetos', botao='Limpar busca') }}
+  {% else %}
+  {{ vz.vazio('Nenhum projeto ainda', 'Escolha um modelo no catálogo, personalize e salve: o projeto aparece aqui.', url='/3d', botao='Escolher modelo') }}
+  {% endif %}
+</div>
+{% endblock %}

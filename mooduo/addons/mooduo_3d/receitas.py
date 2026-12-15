@@ -98,6 +98,9 @@ MENSAGENS = {
     "valor_fora_do_limite": "Valor fora do limite do campo.",
     "valor_obrigatorio": "Campo obrigatório vazio.",
     "imagem_obrigatoria": "Este modelo precisa de uma imagem.",
+    # do motor (navegador), repetidos aqui para o servidor mostrar o mesmo texto
+    "relevo_sem_face_plana": "O relevo vai na face de cima da peça, e esta forma não tem face plana em cima (esfera). "
+                             "Use outra forma ou tire o relevo.",
 }
 
 

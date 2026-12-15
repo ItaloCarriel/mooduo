@@ -250,6 +250,8 @@ export function criarMotor({ manifold, esquema, fontes = {}, ativos = {}, limite
         }
         case "relevo_texto": case "relevo_imagem": {
           if (a.altura === 0) break;
+          // o relevo vai no topo da caixa da peça: a esfera não tem face plana em cima (ficaria uma ilha solta)
+          if (peca.tipoBase === "esfera") throw new ErroMotor(erro("relevo_sem_face_plana", { campo, forma: "esfera", ...ctx }));
           const cs = op.op === "relevo_texto"
             ? secaoTexto(txt(a.texto), fonte(a.fonte, campo + ".fonte", ctx), a.tamanho, a.ajustar_largura, campo, ctx)
             : (() => { const c = contornos(a.imagem, campo + ".imagem", ctx); return c ? secaoImagem(c, a.largura) : null; })();
@@ -271,6 +273,7 @@ export function criarMotor({ manifold, esquema, fontes = {}, ativos = {}, limite
         const campo = "partes[" + j + "]", ctx = { parte: parte.id };
         if (!ativa(parte, campo, ctx)) { finais.set(parte.id, vazio()); return; }
         const peca = forma(parte.forma, campo + ".forma", ctx);
+        peca.tipoBase = parte.forma ? txt(parte.forma.tipo) : null;
         (parte.operacoes || []).forEach((op, k) => {
           const c = campo + ".operacoes[" + k + "]", cx = { parte: parte.id, operacao: k };
           if (ativa(op, c, cx)) operacao(peca, op, c, cx);

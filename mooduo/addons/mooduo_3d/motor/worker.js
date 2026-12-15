@@ -1,0 +1,62 @@
+// Personalizador 3D: o motor rodando num Web Worker (etapa E3).
+// A tela (static/editor.js) cria este worker como módulo, manda {tipo: "iniciar"} e depois {tipo: "gerar", ...}.
+// O editor encerra o worker (terminate) se uma geração passar do tempo-limite (parecer A5) e cria outro.
+// Mensagens que saem: {tipo: "pronto", ms} | {tipo: "resultado", id, ok, erros, partes, resumo, valores, ms} | {tipo: "falha", id, mensagem}
+import Module from "./vendor/manifold.js";
+import * as opentype from "./vendor/opentype.min.mjs";
+import { criarMotor } from "./interpretador.js";
+
+let manifold = null, esquema = null, motor = null, disponiveis = [];
+const fontes = {};
+
+async function iniciar(msg) {
+  const t0 = performance.now();
+  disponiveis = msg.fontes || [];
+  const [m, esq] = await Promise.all([Module(), fetch(new URL("./esquema_v1.json", import.meta.url)).then((r) => r.json())]);
+  m.setup();
+  manifold = m; esquema = esq;
+  motor = criarMotor({ manifold, esquema, fontes, ativos: {} });
+  postMessage({ tipo: "pronto", ms: performance.now() - t0 });
+}
+
+// Fontes que a geração vai usar: as dos campos "fonte", as escritas na receita e a padrão do esquema.
+function fontesUsadas(receita, valores) {
+  const ids = new Set([esquema.fonte_padrao]);
+  for (const p of receita.parametros || []) if (p.tipo === "fonte" && typeof valores[p.chave] === "string") ids.add(valores[p.chave]);
+  (function andar(o) {
+    if (Array.isArray(o)) o.forEach(andar);
+    else if (o && typeof o === "object") for (const [k, v] of Object.entries(o)) {
+      if (k === "fonte" && typeof v === "string" && !v.startsWith("$")) ids.add(v); else andar(v);
+    }
+  })(receita.partes || []);
+  return [...ids].filter((id) => disponiveis.includes(id) && !fontes[id]);
+}
+
+async function carregarFonte(id) {
+  const r = await fetch(new URL("./fontes/" + encodeURIComponent(id) + ".ttf", import.meta.url));
+  if (!r.ok) return;
+  fontes[id] = opentype.parse(await r.arrayBuffer());
+}
+
+async function gerar(msg) {
+  const t0 = performance.now();
+  await Promise.all(fontesUsadas(msg.receita, msg.valores || {}).map(carregarFonte));
+  const bloqueados = msg.bloqueados || [];
+  const r = motor.gerar(msg.receita, msg.valores || {}, { liberado: bloqueados.length ? (c) => !bloqueados.includes(c) : null });
+  const ms = performance.now() - t0;
+  const partes = (r.partes || []).map((p) => ({ id: p.id, nome: p.nome, cor: p.cor, numProp: p.numProp, ntri: p.ntri, volume: p.volume,
+    caixa: p.caixa, vertices: p.vertices, triangulos: p.triangulos }));
+  const transferir = [];
+  for (const p of partes) transferir.push(p.vertices.buffer, p.triangulos.buffer);
+  postMessage({ tipo: "resultado", id: msg.id, ok: r.ok, erros: r.erros, partes, resumo: r.resumo, valores: r.valores, ms }, transferir);
+}
+
+self.onmessage = async (ev) => {
+  const msg = ev.data || {};
+  try {
+    if (msg.tipo === "iniciar") await iniciar(msg);
+    else if (msg.tipo === "gerar") await gerar(msg);
+  } catch (ex) {
+    postMessage({ tipo: "falha", id: msg.id, mensagem: String((ex && ex.message) || ex).slice(0, 300) });
+  }
+};

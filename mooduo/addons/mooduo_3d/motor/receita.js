@@ -59,6 +59,7 @@ export const MENSAGENS = {
   imagem_obrigatoria: "Este modelo precisa de uma imagem.",
   // Só no motor (dependem da fonte, da imagem ou da malha gerada)
   texto_nao_cabe: "O texto não cabe na peça.",
+  relevo_sem_face_plana: "O relevo vai na face de cima da peça, e esta forma não tem face plana em cima (esfera). Use outra forma ou tire o relevo.",
   letra_sem_desenho: "A fonte não tem desenho para alguma letra.",
   fonte_indisponivel: "Fonte não carregada.",
   imagem_ausente: "Imagem ainda não enviada.",

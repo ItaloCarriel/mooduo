@@ -6,6 +6,7 @@
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Catálogo', None)]) }}
   </div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/3d/projetos">Projetos</a></div>
 </div>
 <div class="o-content">
   {% if modelos %}
@@ -14,7 +15,7 @@
     <tbody>
       {% for m in modelos %}
       <tr>
-        <td data-label="Modelo">{{ m.nome }}{% if m.destaque %} <span class="o-badge o-badge-info">Destaque</span>{% endif %}</td>
+        <td data-label="Modelo"><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-info">Destaque</span>{% endif %}</td>
         <td data-label="Categoria">{{ m.categoria or '—' }}</td>
         <td data-label="Origem">{% if m.global %}<span class="o-badge o-badge-muted">Mooduo</span>{% else %}<span class="o-badge o-badge-ok">Da empresa</span>{% endif %}</td>
       </tr>

@@ -1,20 +1,61 @@
-"""App Personalizador 3D (mooduo_3d), etapa E1: o roteador do módulo, só com o catálogo (/3d).
+"""App Personalizador 3D (mooduo_3d): catálogo (E1), editor, projetos, ajustes salvos e arquivos do motor (E3).
 
-Só existe com o módulo instalado (``ROTAS_SOB_DEMANDA`` em app.py) e ligado na empresa (guarda de módulo do app). O
-editor, os projetos, a exportação e a administração entram nas etapas E3 a E5 (plano do Arquiteto, §5.4).
+Só existe com o módulo instalado (``ROTAS_SOB_DEMANDA`` em app.py) e ligado na empresa (guarda de módulo do app).
+Rotas da `5.4 do plano do Arquiteto. A exportação (STL/OBJ/3MF) e a administração entram nas etapas E4 e E5.
 """
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 
 from ..addons.mooduo_3d import acesso as A3
 from ..addons.mooduo_3d import catalogo as C3
-from ..orm import AccessError
+from ..addons.mooduo_3d import editor as E3
+from ..orm import AccessError, DomainError
 from .app import env_of, load_context, render
 
 router = APIRouter()
+CACHE_LONGO = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
+
+
+def _uuid(v: str) -> str:
+    try:
+        return str(uuid.UUID(str(v)))
+    except ValueError:
+        raise HTTPException(404, "Não encontrado.") from None
+
+
+def _erro_json(status: int, mensagem: str, erros=None) -> JSONResponse:
+    return JSONResponse({"ok": False, "mensagem": mensagem, "erros": erros or []}, status_code=status)
+
+
+def _json_seguro(ctx, fn):
+    """Roda ``fn(env)`` numa transação e traduz os erros do domínio para JSON (422 campo, 403 acesso, 404 não achou,
+    400 regra). O erro sai do ``with``: a transação é desfeita e nada fica pela metade."""
+    try:
+        with env_of(ctx) as env:
+            return fn(env)
+    except E3.ValoresInvalidos as ex:
+        return _erro_json(422, str(ex), ex.erros)
+    except AccessError as ex:
+        return _erro_json(403, str(ex) or "Sem acesso.")
+    except LookupError as ex:
+        return _erro_json(404, str(ex) or "Não encontrado.")
+    except DomainError as ex:
+        return _erro_json(400, str(ex))
+
+
+async def _corpo(request: Request) -> dict:
+    try:
+        d = await request.json()
+    except ValueError:
+        raise HTTPException(400, "JSON inválido.") from None
+    if not isinstance(d, dict):
+        raise HTTPException(400, "JSON inválido.")
+    return d
 
 
 @router.get("/3d", response_class=HTMLResponse)
@@ -27,3 +68,164 @@ def catalogo(request: Request, q: str = ""):
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         admin = A3.e_administrador(env.acesso)
     return render(request, "m3d_catalogo.html", ctx, modelos=modelos, q=(q or "").strip(), admin=admin)
+
+
+# --------------------------------------------------------------------------- arquivos do motor e da tela
+@router.get("/3d/motor/{chave}/{caminho:path}")
+def motor_arquivo(request: Request, chave: str, caminho: str):
+    load_context(request)
+    achado = E3.arquivo_motor(chave, caminho)
+    if not achado:
+        raise HTTPException(404, "Arquivo do motor não encontrado.")
+    return FileResponse(achado[0], media_type=achado[1], headers=CACHE_LONGO)
+
+
+@router.get("/3d/static/{chave}/{nome}")
+def estatico(request: Request, chave: str, nome: str):
+    load_context(request)
+    achado = E3.arquivo_estatico(chave, nome)
+    if not achado:
+        raise HTTPException(404, "Arquivo não encontrado.")
+    return FileResponse(achado[0], media_type=achado[1], headers=CACHE_LONGO)
+
+
+@router.get("/3d/api/modelos/{modelo_id}/versao/{numero}")
+def receita_api(request: Request, modelo_id: str, numero: int):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, "receita": E3.receita_da_versao(env, mid, numero)}))
+
+
+# --------------------------------------------------------------------------- editor
+def _contexto_editor(env, modelo: dict, valores: dict, projeto: dict | None, variante: dict | None) -> dict:
+    receita = modelo["receita"]
+    admin = A3.e_administrador(env.acesso)
+    ajustes = E3.ajustes(env, modelo["id"])
+    casa = next((a for a in ajustes if a["padrao_da_casa"]), None)
+    chave = E3.chave_arquivos()
+    boot = {
+        "modelo": {"id": str(modelo["id"]), "nome": modelo["nome"], "versao": modelo["versao"]},
+        "receita": receita, "valores": valores, "padroes": E3.padroes_da_receita(receita),
+        "casa": casa["valores"] if casa else None, "ajustes": ajustes, "admin": admin,
+        "projeto": projeto, "variante_id": str(variante["id"]) if variante else (projeto or {}).get("variante_id"),
+        "bloqueados": E3.bloqueados(env, receita), "variantes": E3.variantes(env, modelo["id"]), "fontes": list(E3.fontes_disponiveis()),
+        "geracao": receita.get("geracao") or "auto", "tempo_limite_ms": E3.TEMPO_LIMITE_MS,
+        "limite_auto_ms": E3.LIMITE_AUTO_MS,
+        "motor": f"/3d/motor/{chave}/", "estatico": f"/3d/static/{chave}/",
+        "urls": {"criar": "/3d/projetos", "projeto": "/3d/projetos/", "presets": f"/3d/modelos/{modelo['id']}/presets",
+                 "excluir_preset": "/3d/presets/", "catalogo": "/3d"},
+    }
+    return {"modelo": modelo, "secoes": E3.secoes(env, receita, valores), "variantes": E3.variantes(env, modelo["id"]),
+            "variante_id": boot["variante_id"], "ajustes": ajustes, "projeto": projeto, "admin": admin, "boot": boot,
+            "chave": chave}
+
+
+@router.get("/3d/editor/{modelo_id}", response_class=HTMLResponse)
+def editor_novo(request: Request, modelo_id: str, variante: str = ""):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    with env_of(ctx) as env:
+        try:
+            modelo = E3.modelo_editor(env, mid)
+        except LookupError:
+            raise HTTPException(404, "Modelo não encontrado no catálogo.") from None
+        except AccessError:
+            raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
+        valores, var = E3.valores_iniciais(env, modelo, variante or None)
+        dados = _contexto_editor(env, modelo, valores, None, var)
+    return render(request, "m3d_editor.html", ctx, **dados)
+
+
+# --------------------------------------------------------------------------- projetos
+@router.get("/3d/projetos", response_class=HTMLResponse)
+def projetos(request: Request, q: str = ""):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        try:
+            lista = E3.lista_projetos(env, q)
+        except AccessError:
+            raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
+    return render(request, "m3d_projetos.html", ctx, projetos=lista, q=(q or "").strip())
+
+
+@router.post("/3d/projetos")
+async def projeto_criar(request: Request):
+    ctx = load_context(request)
+    dados = await _corpo(request)
+    mid = _uuid(dados.get("modelo_id") or "")
+
+    def criar(env):
+        p = E3.criar_projeto(env, E3.modelo_editor(env, mid), dados)
+        return JSONResponse({"ok": True, "id": str(p.id), "url": f"/3d/projetos/{p.id}", "estado": "salvo",
+                             "estado_rotulo": E3.ESTADOS["salvo"]})
+    return _json_seguro(ctx, criar)
+
+
+@router.get("/3d/projetos/{projeto_id}", response_class=HTMLResponse)
+def projeto_abrir(request: Request, projeto_id: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    with env_of(ctx) as env:
+        try:
+            projeto, modelo = E3.projeto_editor(env, pid)
+        except LookupError:
+            raise HTTPException(404, "Projeto não encontrado.") from None
+        except AccessError:
+            raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
+        valores = {**E3.padroes_da_receita(modelo["receita"]), **projeto["valores"]}
+        dados = _contexto_editor(env, modelo, valores, projeto, None)
+    return render(request, "m3d_editor.html", ctx, **dados)
+
+
+@router.post("/3d/projetos/{projeto_id}")
+async def projeto_salvar(request: Request, projeto_id: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    dados = await _corpo(request)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_projeto(env, pid, dados)}))
+
+
+@router.post("/3d/projetos/{projeto_id}/duplicar")
+def projeto_duplicar(request: Request, projeto_id: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    with env_of(ctx) as env:
+        try:
+            novo = E3.duplicar_projeto(env, pid)
+        except LookupError:
+            raise HTTPException(404, "Projeto não encontrado.") from None
+        except AccessError:
+            raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
+        nid = novo.id
+    return RedirectResponse(f"/3d/projetos/{nid}", status_code=303)
+
+
+# --------------------------------------------------------------------------- ajustes salvos (D22)
+@router.get("/3d/modelos/{modelo_id}/presets")
+def presets(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, "ajustes": E3.ajustes(env, mid)}))
+
+
+@router.post("/3d/modelos/{modelo_id}/presets")
+async def preset_salvar(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    dados = await _corpo(request)
+
+    def salvar(env):
+        r = E3.salvar_ajuste(env, E3.modelo_editor(env, mid), dados)
+        return JSONResponse({"ok": True, "ajuste": r, "ajustes": E3.ajustes(env, mid)})
+    return _json_seguro(ctx, salvar)
+
+
+@router.post("/3d/presets/{preset_id}/excluir")
+def preset_excluir(request: Request, preset_id: str):
+    ctx = load_context(request)
+    pid = _uuid(preset_id)
+
+    def excluir(env):
+        E3.arquivar_ajuste(env, pid)
+        return JSONResponse({"ok": True})
+    return _json_seguro(ctx, excluir)

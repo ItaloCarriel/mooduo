@@ -85,8 +85,10 @@ Só a partir de `main` (ou da sua branch, avisando) em `C:\PROJETOS\mooduo`:
 
 1. Backup do banco (`pg_dump -Fc`) em `C:\Users\comer\`.
 2. Confira em `pg_stat_activity` que não há operação longa e que nenhum outro `docker build` está rodando.
-3. `docker compose up --build -d app`
+3. Build e subida numa tag de release fixa (`MOODUO_IMAGEM=mooduo:prod-AAAAMMDD`), com o `checar-fiscal` antes do `up -d`: roteiro em `deploy/README.md`, seção "Tag da imagem". Nunca `docker compose up --build` com a tag padrão `mooduo:dev`: os testes dos worktrees usam o mesmo projeto do compose.
 4. `curl http://127.0.0.1:8180/health`
+
+Testes no Docker: `scripts\test.ps1` (ou `scripts/test.sh`), que usam a tag `mooduo:teste-<pasta>`. Rodando o compose à mão, defina antes `$env:MOODUO_IMAGEM = "mooduo:teste-<tema>"` e use `run -T --rm --no-deps`.
 
 ## 8. Interface
 

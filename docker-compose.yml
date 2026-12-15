@@ -35,7 +35,10 @@ services:
       args:
         # Ambiente local: a imagem leva o pytest (scripts/test.ps1 roda os testes nela). Produção: 0.
         MOODUO_INSTALL_DEV: ${MOODUO_INSTALL_DEV:-1}
-    image: mooduo:dev
+    # Tag da imagem: produção usa uma tag de release fixa (MOODUO_IMAGEM=mooduo:prod-AAAAMMDD) e os testes uma tag
+    # própria (mooduo:teste-<tema>, definida por scripts/test.*), para um build de teste nunca trocar a imagem da produção.
+    # Ver deploy/README.md, seção "Tag da imagem".
+    image: ${MOODUO_IMAGEM:-mooduo:dev}
     restart: unless-stopped
     depends_on:
       db:
@@ -147,7 +150,7 @@ services:
 
   cloud:
     build: .
-    image: mooduo:dev
+    image: ${MOODUO_IMAGEM:-mooduo:dev}
     restart: unless-stopped
     depends_on:
       db:

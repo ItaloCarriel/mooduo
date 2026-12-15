@@ -4,6 +4,7 @@
 # O papel do banco é o de teste (MOODUO_TEST_DB_USER/MOODUO_TEST_DB_PASSWORD do ambiente ou do .env), nunca mooduo_app.
 # Uso: sh scripts/test_docker.sh [args do pytest]
 . "$(dirname "$0")/_papel_teste.sh"
+. "$(dirname "$0")/_imagem_teste.sh"
 MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -v "$(pwd -W 2>/dev/null || pwd):/app" \
   -e MOODUO_TEST_DB_NAME=${QA_DB:-mooduo_test_qa} \
   -e MOODUO_TEST_DB_USER -e MOODUO_TEST_DB_PASSWORD \

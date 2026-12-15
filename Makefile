@@ -14,7 +14,7 @@ logs:
 	$(COMPOSE) logs -f app cloud
 
 test:
-	. scripts/_papel_teste.sh && $(COMPOSE) up -d db && \
+	. scripts/_papel_teste.sh && . scripts/_imagem_teste.sh && $(COMPOSE) up -d db && \
 		$(COMPOSE) run --rm --no-deps -e MOODUO_TEST_DB_USER -e MOODUO_TEST_DB_PASSWORD \
 		app sh -c 'MOODUO_TEST_ADMIN_DATABASE_URL="$$MOODUO_ADMIN_DATABASE_URL" exec python -m pytest -q'
 

@@ -17,6 +17,13 @@ from fastapi.testclient import TestClient
 from mooduo.seed import ADMIN_PASSWORD  # senha descartável dos testes (tests/conftest.py)
 from tests.test_contas_tiles import FILTRO, TELAS, _contrapartida, _pagar, _receber
 
+
+def _ativo(rotulo, html):
+    """Botão da visão marcado: com o painel no seletor (três modos, PRs #302/#323) o ativo usa aria-current="page";
+    sem o painel, aria-pressed="true" (produção)."""
+    return any(f'aria-label="Ver como {rotulo}" {a}' in html for a in ('aria-pressed="true"', 'aria-current="page"'))
+
+
 RE_COLUNA = re.compile(r'data-situacao="([a-z_]+)"')
 
 
@@ -80,7 +87,7 @@ def test_tres_visoes_com_alternancia_no_topo(web):
             html = web.get(f"{base}&view={visao}").text
             for outra in ("lista", "kanban", "painel"):
                 assert f'aria-label="Ver como {outra}"' in html, (papel, visao, outra)
-            assert f'aria-label="Ver como {rotulo}" aria-pressed="true"' in html, (papel, visao)
+            assert _ativo(rotulo, html), (papel, visao)
             assert 'data-lista-celular="1"' in html, (papel, visao)   # alternância visível também no celular
         kanban = web.get(f"{base}&view=kanban").text
         assert RE_COLUNA.findall(kanban) == ["vencido", "vence_hoje", "parcial", "a_vencer"], papel
@@ -94,7 +101,7 @@ def test_ultima_visao_e_lembrada_por_tela(web):
     assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
     web.get("/contas/receber?f=contas_receber&pd=1&view=painel")
     html = web.get("/contas/receber?f=contas_receber&pd=1").text     # sem view: volta ao painel
-    assert 'aria-label="Ver como painel" aria-pressed="true"' in html
+    assert _ativo("painel", html)
     web.get("/contas/receber?f=contas_receber&pd=1&view=list")
     html = web.get("/contas/receber?f=contas_receber&pd=1").text
-    assert 'aria-label="Ver como lista" aria-pressed="true"' in html
+    assert _ativo("lista", html)

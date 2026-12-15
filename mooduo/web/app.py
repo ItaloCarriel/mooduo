@@ -206,12 +206,25 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
         except Exception:  # noqa: BLE001
             log.exception("fila de e-mail falhou")
         try:
-            if _modulos_ativos is not None and "mooduo_infinitepay" in _modulos_ativos:
+            # A instalação do módulo pode acontecer depois da partida do agendador.
+            with db.init_pool().connection() as conn:
+                infinitepay_ativo = "mooduo_infinitepay" in installed_modules(conn)
+            if infinitepay_ativo:
                 from ..addons.mooduo_infinitepay.servico import tick as tick_infinitepay
 
                 tick_infinitepay()
         except Exception:  # noqa: BLE001
             log.error("Fila InfinitePay pendente de processamento")
+        try:
+            if _modulos_ativos is not None and "mooduo_ecommerce" in _modulos_ativos:
+                from ..addons.mooduo_ecommerce.online import tick as tick_checkout
+                from ..addons.mooduo_ecommerce.mercadopago import tick as tick_mercado_pago
+
+                if "mooduo_infinitepay" in _modulos_ativos:
+                    tick_checkout()
+                tick_mercado_pago()
+        except Exception:  # noqa: BLE001
+            log.error("Fila de checkout da loja pendente de processamento")
         try:                                   # restaurante: busca os pedidos do iFood (a cada 30 s por empresa)
             if _modulos_ativos is None or "mooduo_pos_restaurant" in _modulos_ativos:
                 from ..addons.mooduo_pos_restaurant.ifood import tick_ifood
@@ -470,6 +483,54 @@ def env_of(ctx: dict):
     return db.pooled_env(user_id=ctx["user"]["id"], company_id=ctx["company_id"], company_ids=ctx["company_ids"])
 
 
+def _foto_da_conta(ctx: dict, *, apenas_existe: bool = False):
+    """Foto da conta autenticada; se ausente, usa o parceiro vinculado."""
+    with env_of(ctx) as env:
+        from .renderer import image_type
+
+        if ctx["user"].get("tem_foto"):
+            campo_usuario = "substring(foto from 1 for 12)" if apenas_existe else "foto"
+            foto = env.conn.execute(
+                f"SELECT {campo_usuario} FROM core_user WHERE id=%s AND ativo",
+                (ctx["user"]["id"],),
+            ).fetchone()
+            if foto and image_type(bytes(foto[0] or b"")):
+                return True if apenas_existe else foto[0]
+        if "mooduo_clientes" not in installed_modules(env.conn):
+            return None
+        if "core.parceiro" not in env or "foto" not in env["core.parceiro"]._fields:
+            return None
+        campos = "substring(p.foto from 1 for 12)" if apenas_existe else "p.foto"
+        linha = env.conn.execute(
+            f"""SELECT {campos} FROM core_user u JOIN core_parceiro p ON p.id = u.parceiro_id
+                  WHERE u.id=%s AND u.ativo AND p.ativo AND octet_length(p.foto)>0
+                    AND (p.company_id IS NULL OR p.company_id = ANY(%s))""",
+            (ctx["user"]["id"], ctx["company_ids"]),
+        ).fetchone()
+        if not linha:
+            return None
+        if apenas_existe:
+            from .renderer import image_type
+
+            return bool(image_type(bytes(linha[0])))
+        return linha[0]
+
+
+@app.get("/conta/foto")
+def foto_da_conta(request: Request):
+    from fastapi.responses import Response
+
+    from .renderer import image_type
+
+    data = bytes(_foto_da_conta(load_context(request)) or b"")
+    tipo = image_type(data)
+    if not tipo:
+        return Response(status_code=404)
+    return Response(data, media_type=tipo, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })
+
+
 def sync_status(ctx: dict) -> dict:
     """Texto calmo para o indicador de sincronização (sempre visível)."""
     with db.init_pool().connection() as conn:
@@ -540,7 +601,7 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
                 for a in apps if a["key"] == "chat"]
     # Apps (instalar e desinstalar módulos) só para o administrador do sistema, como no Odoo 19 (base.group_system):
     # os grupos "Usuário" do app são dados a todos, então o filtro é explícito. Nenhum grupo é apagado.
-    apps = [a for a in apps if a["key"] != "apps"]
+    apps = [a for a in apps if a["key"] not in {"apps", "whatsapp_meta"}]
     base = _hrefs_por_modelo()
 
     def pode(href) -> bool:
@@ -635,6 +696,7 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
             continue
         alvo = saida[i]
         menus = list(alvo.get("menus", []))
+        grupo_config = "Configurações" if alvo_key == "compras" else "Configuração"
         itens, config = [], []
         for label, href in a["menus"]:
             (config if isinstance(href, (list, tuple)) else itens).extend(href if isinstance(href, (list, tuple))
@@ -648,19 +710,19 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
         pos = next((n for n, m in enumerate(menus) if m[0] == a.get("antes_de")), None)
         if pos is None:
             pos = next((n for n, m in enumerate(menus) if isinstance(m[1], (list, tuple)) and m[0] not in ja
-                        and m[0] != "Configuração"), None)
+                        and m[0] != grupo_config), None)
         if pos is None:
-            pos = next((n for n, m in enumerate(menus) if m[0] == "Configuração"), len(menus))
+            pos = next((n for n, m in enumerate(menus) if m[0] == grupo_config), len(menus))
         if itens:
             nome = a.get("no_grupo") or a["name"]    # sem o submenu de ``no_grupo`` à vista, ele nasce com estes itens
             menus.insert(pos, (nome, itens))
             ja.add(nome)
         if config:
-            n = next((n for n, m in enumerate(menus) if m[0] == "Configuração" and isinstance(m[1], (list, tuple))), None)
+            n = next((n for n, m in enumerate(menus) if m[0] == grupo_config and isinstance(m[1], (list, tuple))), None)
             if n is None:
-                menus.append(("Configuração", config))
+                menus.append((grupo_config, config))
             else:
-                menus[n] = ("Configuração", list(menus[n][1]) + config)
+                menus[n] = (grupo_config, list(menus[n][1]) + config)
         saida[i] = {**alvo, "menus": menus, "prefixes": tuple(alvo.get("prefixes", ())) + tuple(a.get("prefixes", ()))}
     return saida
 
@@ -686,6 +748,21 @@ def apps_visiveis(ctx: dict) -> list:
             # salão, barbearia, oficina e refrigeração: o tile Serviços não aparece; o módulo continua por trás do
             # aplicativo do ramo
             apps = [x for x in apps if x["key"] != "servicos"]
+        if ctx["user"].get("is_admin") and ctx.get("company_id") and "mooduo_ecommerce" in installed_modules(conn):
+            from .ecommerce_web import CONFIG
+
+            _base_ecommerce = "/site/ecommerce"
+            _loja_menus = [
+                ("E-commerce", [
+                    ("Pedidos", _base_ecommerce + "/pedidos"),
+                    ("Pedidos não pagos", _base_ecommerce + "/pedidos-nao-pagos"),
+                    ("Produtos", _base_ecommerce + "/produtos"),
+                    ("Avaliações", _base_ecommerce + "/avaliacoes"),
+                    ("Categorias do e-commerce", _base_ecommerce + "/categorias")]),
+                ("Relatórios", [("E-commerce", _base_ecommerce + "/relatorios")]),
+                ("Configuração", [(rotulo, _base_ecommerce + "/config/" + slug) for rotulo, slug in CONFIG]),
+            ]
+            apps = [{**a, "menus": a["menus"] + _loja_menus} if a["key"] == "site" else a for a in apps]
         apps = _restringir_apps(conn, ctx["user"]["id"], apps)
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
@@ -730,6 +807,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         data["debug"] = devtools.ligado(request, ctx)
         data["debug_value"] = request.session.get("debug") or ("1" if ctx["user"].get("developer_mode") else "")
         data["sync"] = sync_status(ctx)
+        data["tem_foto_usuario"] = _foto_da_conta(ctx, apenas_existe=True)
         _tz.set(company_setting(ctx, "geral.fuso") or "America/Manaus")
         data["apps"] = apps_visiveis(ctx)
         data["current_app"] = current_app(request.url.path, data["apps"])
@@ -745,7 +823,9 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         # leva ?app=<módulo atual>. O módulo de origem vale nas telas de registro; na lista ou no início ele solta.
         import re as _re
 
-        param = request.query_params.get("app")
+        # As telas da central Meta mantem o menu proprio tambem nas fichas.
+        central_whatsapp = (data["current_app"] or {}).get("key") == "whatsapp_meta"
+        param = None if central_whatsapp else request.query_params.get("app")
         if param and any(a["key"] == param for a in data["apps"]):
             if request.session.get("app_origem") != param:
                 request.session.pop("crumb_origem", None)
@@ -754,7 +834,10 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
         origem = request.session.get("app_origem")
         # o módulo de origem vale em qualquer tela de registro (abrir outro produto pela seta do cabeçalho, voltar
         # pela trilha, salvar…) e só solta na lista ou no início, como o menu raiz do Odoo
-        valido = bool(param) or (origem and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path))
+        etiquetas_no_app = origem in ("vendas", "compras") and request.url.path in (
+            "/cadastros/etiquetas", "/cadastros/etiquetas/novo")
+        valido = not central_whatsapp and (bool(param) or etiquetas_no_app
+                                           or (origem and _re.search(r"/[0-9a-f]{8}-[0-9a-f]{4}-", request.url.path)))
         if origem and valido:
             data["current_app"] = next((a for a in data["apps"] if a["key"] == origem), data["current_app"])
             if request.url.path.startswith("/financeiro/movimentos") and origem in ("vendas", "compras"):
@@ -1285,19 +1368,21 @@ APPS: list[dict] = [
     {"key": "vendas", "name": "Vendas", "href": "/vendas", "module": "mooduo_fatura",
      "prefixes": ("/vendas", "/carrinhos", "/devolucao-venda"), "menus": [("Pedidos de venda", "/vendas"),
                                                     ("Entregas", "/carrinhos?f=entrega&app=vendas"),
-                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas")]},
+                                                    ("Devolução de Venda", "/financeiro/movimentos?f=devolucoes_venda&app=vendas"),
+                                                    ("Configurações", [("Configuração de etiqueta", "/cadastros/etiquetas")])]},
     {"key": "compras", "name": "Compras", "href": "/compras", "module": "mooduo_fatura",
      "prefixes": ("/compras", "/devolucao-compra"), "menus": [("Pedidos de compra", "/compras"),
                                         ("Recebimentos", "/carrinhos?f=recebimento&app=compras"),
-                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras")]},
+                                        ("Devoluções de compra", "/financeiro/movimentos?f=devolucoes_compra&app=compras"),
+                                        ("Configurações", [("Configuração de etiqueta", "/cadastros/etiquetas")])]},
     # Entregas (opcional, por empresa): com o app ligado, /carrinhos passa a ser dele e Entregas/Recebimentos saem de
     # Vendas e Compras (_entregas_assume_carrinhos). O prefixo /carrinhos não entra aqui: sem o app, a guarda de módulo
     # (que lê APPS) e o menu continuam tratando a lista como de Vendas.
     {"key": "entregas", "name": "Entregas", "href": "/entregas", "module": "mooduo_entregas", "prefixes": ("/entregas",),
-     "menus": [("Painel", "/entregas"), ("Entregas", "/carrinhos?f=entrega"), ("Recebimentos", "/carrinhos?f=recebimento"),
-               ("Todos", "/carrinhos"), ("Métodos de entrega", "/entregas/metodos"),
-               ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta"),
-               ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta")]},
+     "menus": [("Todos", "/entregas"), ("Envios", "/entregas?f=entrega"), ("Recebimentos", "/entregas?f=recebimento"),
+               ("Notas em conferência", "/entrada/conferencias/lista?f=est_aberta"),
+               ("Configuração", [("Métodos de entrega", "/entregas/metodos"),
+                                 ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta")])]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
          ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
@@ -1362,13 +1447,13 @@ APPS: list[dict] = [
                ("Tabelas de frete", "/frete/tabelas"), ("Trechos (roteirização)", "/frete/trechos"),
                ("Praças de pedágio", "/frete/pracas"),
                ("Frete recebido (CT-e)", "/dfe?aba=cte"), ("Documentos fiscais emitidos", "/fiscal?aba=documentos")]},
-    {"key": "site", "name": "Site", "href": "/site", "module": "mooduo_website",
-     "prefixes": ("/site", "/s/"), "menus": [("Meu site", "/site"), ("Mensagens", "/site/envios")]},
+    {"key": "site", "name": "Site", "href": "/site/sites", "module": "mooduo_website",
+     "prefixes": ("/site", "/s/"), "menus": [("Sites", "/site/sites"), ("Meu site", "/site"), ("Mensagens", "/site/envios")]},
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
-     "prefixes": ("/whatsapp",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
+     "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um
@@ -1429,6 +1514,16 @@ APPS: list[dict] = [
     {"key": "estoque", "name": "Estoque", "href": "/estoque", "module": "mooduo_estoque", "prefixes": ("/estoque",),
      "dentro_de": "catalogo",
      "menus": [("Saldo", "/estoque"), ("Movimentos", "/estoque/movimentos")]},
+    {"key": "whatsapp_meta", "name": "WhatsApp", "href": "/whatsapp-meta",
+     "module": "mooduo_whatsapp", "prefixes": ("/whatsapp-meta",),
+     "menus": [("Modelos", "/whatsapp-meta/modelos"), ("Mensagens", "/whatsapp-meta/mensagens"), ("Contas", "/whatsapp-meta/contas")]},
+    {"key": "mcp", "name": "Conexões MCP", "href": "/integracoes/mcp", "module": "mooduo_mcp",
+     "prefixes": ("/integracoes/mcp",),
+     "menus": [("Operação", [("Conexões", "/integracoes/mcp"),
+                              ("Emitir token", "/integracoes/mcp/novo"),
+                              ("Testar conexão", "/integracoes/mcp/testar"),
+                              ("Requisições", "/integracoes/mcp/requisicoes")]),
+               ("Configuração", [("Servidor", "/integracoes/mcp/servidor")])]},
 ]
 # Menus que só administradores veem (as telas também recusam quem não é).
 ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
@@ -1436,7 +1531,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
 MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
-                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes"})
+                   "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_mcp": "mcp", "mooduo_whatsapp": "whatsapp_meta"})
 
 
 def installed_modules(conn) -> set[str]:
@@ -1468,6 +1563,8 @@ def apps_for(installed: set[str], conn=None) -> list[dict]:
     out = []
     for a in APPS:
         ready = bool(a.get("href")) and a["module"] in installed
+        if a["key"] == "whatsapp_evolution" or (a["key"] == "whatsapp_meta" and not ready):
+            continue
         if a['key'] == 'financeiro' and 'mooduo_infinitepay' in installed:
             a = {**a, 'menus': [*a['menus'], ('InfinitePay', [('Cobranças', '/infinitepay'),
                                                             ('Conta recebedora', '/infinitepay/contas')])]}
@@ -2260,6 +2357,9 @@ app.include_router(_2fa_router)
 app.include_router(_google_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
+from .painel_modulos import router as _paineis_router  # noqa: E402
+
+app.include_router(_paineis_router)
 app.include_router(_studio_router)
 app.include_router(_automacao_router)
 app.include_router(_tecnico_router)
@@ -2303,10 +2403,13 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_refrigeracao": ["refrigeracao_web"],            # painel inicial da refrigeração (/refrigeracao)
     "mooduo_petshop": ["petshop_web"],                       # telas de pacotes: as genéricas (records); o guarda vale pelo prefixo /petshop
     "mooduo_website": ["site_web"],
+    "mooduo_ecommerce": ["ecommerce_web", "ecommerce_pagamentos_web", "ecommerce_mercadopago_web", "ecommerce_config_web", "ecommerce_avaliacoes_web"],
     "mooduo_loja_roupas": ["loja_web"],                     # guarda de instalação; a da empresa é o ramo (guarda_modulos)
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
+    "mooduo_mcp": ["mcp_web"],
+    "mooduo_whatsapp": ["whatsapp_meta_web"],
 }
 _rotas_carregadas: set[str] = set()
 _modulos_ativos: set[str] | None = None            # None: sem banco para consultar, tudo vale (ferramentas, documentação)

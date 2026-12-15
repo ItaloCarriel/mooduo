@@ -96,6 +96,23 @@ def test_cancelamento_rejeitado_levanta_com_codigo(assinador):
     assert e.value.cstat == 573
 
 
+def test_cancelamento_por_substituicao_110112_valida_no_xsd_oficial_e_assina(assinador):
+    soap, visto = soap_de(135, "retEvento")
+    cstat, _motivo, nprot, xml = E.cancelar_por_substituicao(
+        soap, assinador, uf="RO", ambiente=2, cnpj="12345678000195", chave=CHAVE, protocolo="111260000000001",
+        chave_substituta="11261112345678000195650010000000029123456781",
+        justificativa="Cancelamento por substituicao: NFC-e emitida em contingencia offline com novo numero",
+        confirmado=True, em=HOJE)
+    env = etree.fromstring(xml)
+    assert (cstat, nprot) == (135, "911260000000009") and assinatura.verificar(env) == []
+    assert env.xpath("string(//*[local-name()='tpEvento'])") == "110112"
+    assert env.xpath("string(//*[local-name()='chNFeRef'])") == "11261112345678000195650010000000029123456781"
+    assert env.xpath("string(//*[local-name()='descEvento'])") == "Cancelamento por substituicao"
+    assert len(visto) == 1
+    with pytest.raises(ErroConfiguracao, match="irrevers"):
+        E.cancelar_por_substituicao(soap, assinador, uf="RO", ambiente=2, cnpj="12345678000195", chave=CHAVE,
+                                    protocolo="1", chave_substituta=CHAVE, justificativa="x" * 20, em=HOJE)
+
 def test_cce_usa_texto_fixo_do_xsd_oficial(assinador):
     soap, visto = soap_de(135, "retEvento")
     E.carta_correcao(soap, assinador, chave=CHAVE, correcao="Correcao do endereco de entrega do destinatario", seq=1, **KW)

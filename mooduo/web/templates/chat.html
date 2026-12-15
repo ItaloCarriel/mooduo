@@ -151,6 +151,15 @@
   <nav class="ch-lista" aria-label="Conversas">
     <h2>{{ 'Suas conversas' if portal else 'Mensagens diretas' }}</h2>
     <ul>
+      {% for wa in whatsapp %}
+      <li><a class="ch-conversa" href="/chat/whatsapp/{{ wa.id }}">
+        <span class="ch-avatar-wrap"><span class="ch-avatar" aria-hidden="true">W</span></span>
+        <span class="ch-conversa-corpo">
+          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome }}</span><span class="o-badge o-badge-ok">WhatsApp</span></span>
+          <span class="ch-conversa-baixo"><span class="ch-previa">{{ wa.previa }}</span></span>
+        </span>
+      </a></li>
+      {% endfor %}
       {% for d in diretos %}
       <li><a class="ch-conversa" href="/chat/{{ d.id }}"{% if atual and atual.id == d.id %} aria-current="page"{% endif %}>
         <span class="ch-avatar-wrap"><span class="ch-avatar" aria-hidden="true">{{ (d.nome or '?')|initials }}</span>
@@ -162,7 +171,7 @@
             {%- if d.silenciado %}<span class="ch-silenciado" title="Avisos desligados">{{ icone('silencio') }}</span>{% endif %}{{ selo_nao_lidas(d) }}</span>
         </span></a></li>
       {% else %}
-      <li class="ch-vazio">{{ 'Nenhuma conversa ainda. Escolha uma pessoa da equipe abaixo.' if portal else 'Nenhuma conversa direta ainda.' }}</li>
+      {% if not whatsapp %}<li class="ch-vazio">{{ 'Nenhuma conversa ainda. Escolha uma pessoa da equipe abaixo.' if portal else 'Nenhuma conversa direta ainda.' }}</li>{% endif %}
       {% endfor %}
     </ul>
     {% if portal %}

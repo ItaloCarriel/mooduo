@@ -195,7 +195,7 @@ def test_botao_emitir_nfe_fica_na_fatura_so_se_habilitada(make_env):
         assert "Abrir NF-e" not in r and r["Ver NF-e"]["url"] == f"/fiscal/{doc.id}" and r["DANFE"]["target"] == "_blank"
         env.conn.execute("UPDATE core_company SET fiscal_emite_nfce = true WHERE id=%s", (env.company_id,))
         r = _rotulos(env["fin.movimento"].browse([fat.id]))
-        assert r["Abrir cupom"]["url"] == f"/fiscal/fatura/{fat.id}?documento=nfce" and r["Ver NF-e"]
+        assert r["Conferir cupom"]["url"] == f"/fiscal/fatura/{fat.id}?documento=nfce" and r["Ver NF-e"]
 
 
 def test_emite_a_fatura_ligada_a_ela_e_nao_duplica(make_env, monkeypatch, assinador):

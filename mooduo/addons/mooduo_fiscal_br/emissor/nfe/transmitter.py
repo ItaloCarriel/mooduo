@@ -292,7 +292,7 @@ CANCELADA_NA_SEFAZ = {101, 151, 155}
 
 
 def adotar_da_consulta(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, ambiente: int, modelo: int = 65,
-                       em: dt.date | None = None) -> Resultado | None:
+                       em: dt.date | None = None, retorno: dict | None = None) -> Resultado | None:
     """Antes de (re)enviar um XML já assinado, consulta a chave na SEFAZ (``NfeConsultaProtocolo``).
 
     * já autorizada ou denegada (o retorno de uma tentativa anterior se perdeu): adota o protocolo, grava o procNFe e
@@ -300,7 +300,8 @@ def adotar_da_consulta(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, am
     * a SEFAZ não tem a nota (217 ou qualquer outro código sem protocolo): devolve ``None`` e o envio pode seguir;
     * cancelada na SEFAZ (101/151/155): ``ErroRejeicao``, porque alguém mexeu na nota por fora e o envio tem de parar.
 
-    Falha de rede sobe como ``ErroTransporte`` (a nota continua na fila)."""
+    Falha de rede sobe como ``ErroTransporte`` (a nota continua na fila). ``retorno`` (dict) recebe o ``cstat`` da
+    consulta: só o 217 prova que a SEFAZ não tem a nota (R4-a do Fiscal, antes de inutilizar)."""
     from types import SimpleNamespace
 
     if isinstance(xml, str):
@@ -312,6 +313,8 @@ def adotar_da_consulta(xml, soap: ClienteSoap, repo: Repositorio, *, uf: str, am
     cstat = int(_q(c.corpo, "cStat") or 0)
     motivo = _q(c.corpo, "xMotivo") or ""
     repo.registrar_tentativa(chave, "consulta", cstat=cstat, motivo=motivo, http=c.tentativas)
+    if retorno is not None:
+        retorno["cstat"] = cstat
     if cstat in CANCELADA_NA_SEFAZ:
         raise ErroRejeicao(cstat, motivo or "a nota já está cancelada na SEFAZ", etree.tostring(c.corpo, encoding="unicode"))
     pc = c.corpo.xpath(".//*[local-name()='protNFe']")

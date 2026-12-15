@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% from '_vazio.html' import vazio as estado_vazio %}
+{% block title %}Servidor MCP{% endblock %}
+{% block content %}
+<style>
+.o-mcp-servidor .o-field-widget code { overflow-wrap: anywhere; }
+.o-mcp-servidor .o-mcp-orientacoes { margin-top: 12px; }
+.o-mcp-servidor .o-mcp-orientacoes > p + p { margin-top: 8px; }
+</style>
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}
+    <div class="o-form-buttons">
+      <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-gerar-ferramentas"{% if not opcoes %} disabled{% endif %}>Gerar ferramenta</button>
+    </div>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    {% if gerado %}<div class="o-alert o-alert-info" role="status"><div>Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo.</div></div>{% endif %}
+    <div class="o-form-sheet o-mcp-servidor">
+      <div class="o-title"><h1>Servidor MCP</h1></div>
+      <div class="o-notebook" data-tabs>
+        <div class="o-notebook-headers" role="tablist" aria-label="Configuração do servidor MCP">
+          {% for id,rotulo in [('conexao','Conexão'),('permissoes','Permissões'),('ferramentas','Ferramentas geradas')] %}
+          <button type="button" class="o-tab{% if (gerado and id == 'ferramentas') or (not gerado and id == 'conexao') %} active{% endif %}" role="tab"
+                  id="mcp-aba-{{ id }}" data-tab="{{ id }}" aria-controls="mcp-painel-{{ id }}"
+                  aria-selected="{{ 'true' if (gerado and id == 'ferramentas') or (not gerado and id == 'conexao') else 'false' }}">{{ rotulo }}</button>
+          {% endfor %}
+        </div>
+        <div class="o-notebook-page" role="tabpanel" id="mcp-painel-conexao" data-tab-page="conexao" aria-labelledby="mcp-aba-conexao"{% if gerado %} hidden{% endif %}>
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Servidor</div>
+              <div class="o-field"><span class="o-label">Situação</span><div class="o-field-widget">Habilitado nesta empresa</div></div>
+              <div class="o-field"><span class="o-label">Endpoint</span><div class="o-field-widget"><code>/mcp</code><small class="o-field-help">Use o domínio HTTPS oficial da empresa seguido deste caminho.</small></div></div>
+              <div class="o-field"><span class="o-label">Transporte</span><div class="o-field-widget">Streamable HTTP</div></div>
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Autenticação e protocolos</div>
+              <div class="o-field"><span class="o-label">Autenticação</span><div class="o-field-widget">Chave por conexão (Bearer) ou OAuth com PKCE</div></div>
+              <div class="o-field"><span class="o-label">URL OAuth</span><div class="o-field-widget"><code>{{ recurso_oauth }}</code></div></div>
+              <div class="o-field"><span class="o-label">Protocolos</span><div class="o-field-widget">{{ versoes|join(', ') }}</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="o-notebook-page" role="tabpanel" id="mcp-painel-permissoes" data-tab-page="permissoes" aria-labelledby="mcp-aba-permissoes" hidden>
+          <div class="o-inner-group">
+            <div class="o-group">
+              <div class="o-group-title">Acesso às ferramentas</div>
+              <div class="o-field"><span class="o-label">Somente leitura</span><div class="o-field-widget"><code>search, read</code></div></div>
+              <div class="o-field"><span class="o-label">Todas</span><div class="o-field-widget">Leitura e propostas de criação e edição, se disponíveis no módulo. Nenhum modo permite excluir.</div></div>
+              <div class="o-field"><span class="o-label">Por conexão</span><div class="o-field-widget">Cada conexão só recebe as ferramentas que foi autorizada a usar nesta empresa.</div></div>
+            </div>
+            <div class="o-group">
+              <div class="o-group-title">Produtos</div>
+              <div class="o-field"><span class="o-label">Leitura</span><div class="o-field-widget"><code>produtos.ler</code><small class="o-field-help">Busca nome e SKU. A leitura da ficha comercial depende de autorização adicional.</small></div></div>
+              <div class="o-field"><span class="o-label">Catálogo</span><div class="o-field-widget"><code>produtos.catalogo</code><small class="o-field-help">Permite apenas as operações selecionadas por conexão. Criar e editar são propostas e exigem aprovação no Mooduo.</small></div></div>
+            </div>
+          </div>
+          <div class="o-mcp-orientacoes">
+            <p>Para habilitar propostas no ChatGPT, gere Produtos no modo Todas, reconecte o app como administrador e selecione as permissões na nova autorização. Conexões antigas não ganham permissões automaticamente.</p>
+            <p><code>produtos.importacao.previa</code>: gere Produtos em Todas para validar lotes de cadastro. <code>loja.publicacao.proposta</code>: gere E-commerce em Todas para propor publicar rascunhos. A importação e a publicação são propostas separadas; reconecte e marque cada permissão desejada.</p>
+          </div>
+        </div>
+        <div class="o-notebook-page" role="tabpanel" id="mcp-painel-ferramentas" data-tab-page="ferramentas" aria-labelledby="mcp-aba-ferramentas"{% if not gerado %} hidden{% endif %}>
+          <div class="o-group">
+            <div class="o-group-title">Ferramentas por módulo</div>
+            {% for codigo,nome,modo in modulos if modo %}
+            <div class="o-field"><span class="o-label">{{ nome }}</span><div class="o-field-widget">{{ 'Somente leitura' if modo == 'leitura' else 'Todas' }}</div></div>
+            {% else %}
+            {{ estado_vazio('Nenhuma ferramenta gerada', 'Use “Gerar ferramenta” para começar.', compacto=True) }}
+            {% endfor %}
+          </div>
+          <div class="o-mcp-orientacoes"><a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<dialog id="mcp-gerar-ferramentas" class="o-modal" aria-labelledby="mcp-gerar-titulo">
+  <form action="/integracoes/mcp/servidor/gerar-ferramentas" method="post">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <header><h2 id="mcp-gerar-titulo">Gerar ferramenta</h2></header>
+    <div class="o-modal-body">
+      <div class="o-field"><label for="mcp-modulo-gerar">Módulo</label>
+        <div class="o-field-widget"><select id="mcp-modulo-gerar" name="modulo" required>
+          <option value="">Selecione o módulo</option>
+          {% for codigo,nome,motivo in opcoes %}
+          <option value="{{ codigo }}"{% if motivo %} disabled{% endif %}>{{ nome }}{% if motivo %} ({{ motivo }}){% endif %}</option>
+          {% endfor %}
+        </select></div>
+      </div>
+      <div class="o-field"><label for="mcp-modo-gerar">Operações</label>
+        <div class="o-field-widget"><select id="mcp-modo-gerar" name="modo" required>
+          <option value="leitura" selected>Somente leitura</option>
+          <option value="todas">Todas</option>
+        </select></div>
+      </div>
+      <p class="o-muted">A lista mostra todos os módulos do Mooduo. Só é possível gerar ferramentas para módulos ativos nesta empresa e com suporte MCP.</p>
+      <p class="o-muted">Somente leitura: search e read. Todas: inclui propostas de create e write, quando o módulo oferecer essas operações. Nenhum modo permite excluir.</p>
+      <p class="o-muted">Apenas conexões autorizadas nesta empresa recebem as ferramentas. Criação e edição exigem aprovação.</p>
+    </div>
+    <footer>
+      <button type="submit" class="o-btn o-btn-primary"{% if not (opcoes|rejectattr("2")|list) %} disabled{% endif %}>Gerar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+{% endblock %}

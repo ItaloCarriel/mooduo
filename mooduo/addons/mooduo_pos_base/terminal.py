@@ -109,6 +109,13 @@ if "emitir_nfce" not in Caixa._fields:
              "botão Emitir NFC-e do cupom. Como na empresa: segue Configurações › PDV."))
 
 
+if "nfce_contingencia_manual" not in Caixa._fields:
+    Caixa._add_field("nfce_contingencia_manual", fields.Boolean(
+        "Permitir NFC-e em contingência pelo cupom", default=False,
+        help="Mostra a ação no cupom de uma venda recente quando o servidor local detectar falha na SEFAZ. "
+             "Não altera a emissão automática nem funciona sem acesso ao servidor local."))
+
+
 # ------------------------------------------------------------------ identificação do computador
 def novo_token() -> str:
     return secrets.token_urlsafe(32)

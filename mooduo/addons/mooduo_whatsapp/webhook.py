@@ -26,7 +26,7 @@ from mooduo.uuid7 import uuid7
 
 from .cloud_api import normalizar_numero
 from .credenciais import instalar_ganchos
-from .envio_wa import modulo_instalado
+from .envio_wa import modulo_instalado, telefone_proprio
 
 instalar_ganchos()  # tela de Configurações grava/lê o token em wa_credencial
 
@@ -61,22 +61,17 @@ def verificar_get(modo: str | None, token: str | None, challenge: str | None) ->
 
 # ------------------------------------------------------------------ empresa pelo número
 def empresas_do_numero(phone_number_id: str) -> list:
-    """Empresas cujo ``servicos.wa_phone_number_id`` é este. Percorre empresa por empresa no contexto RLS dela."""
+    """Somente configuração explícita de empresa ativa; filial não herda ID de recebimento."""
     from mooduo import db
-    from ..mooduo_settings.models import get_value
 
     if not phone_number_id:
         return []
     with db.init_pool().connection() as conn:
-        ids = [r[0] for r in conn.execute("SELECT id FROM core_company").fetchall()]
+        ids = [r[0] for r in conn.execute("SELECT id FROM core_company WHERE ativo").fetchall()]
     achadas = []
     for cid in ids:
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-            try:
-                v = get_value(env, "servicos.wa_phone_number_id")
-            except Exception:  # noqa: BLE001
-                v = None
-            if v and str(v).strip() == str(phone_number_id).strip():
+            if telefone_proprio(env) == str(phone_number_id).strip():
                 achadas.append(cid)
     return achadas
 
@@ -192,6 +187,16 @@ def _itens(payload: dict):
             yield mud.get("field") or "", mud.get("value") or {}
 
 
+def _vincular_chat(env, phone_number_id, item):
+    from . import chat_ponte
+
+    try:
+        with env.conn.transaction():
+            chat_ponte.vincular_entrada(env, phone_number_id, item)
+    except Exception:  # noqa: BLE001 - o savepoint preserva o evento autenticado e seus dados
+        log.exception("webhook whatsapp: falha na ponte do Chat (evento preservado)")
+
+
 def processar(payload: dict, resolver=empresas_do_numero) -> dict:
     """Grava e processa os eventos do payload já autenticado. Devolve contagem por resultado."""
     from mooduo import db
@@ -232,6 +237,8 @@ def processar(payload: dict, resolver=empresas_do_numero) -> dict:
             for tipo, chave, item in partes:
                 novo = _gravar_evento(env, cid, phone_number_id, tipo, chave, {"campo": campo, "item": item})
                 if not novo:
+                    if tipo == "mensagem":
+                        _vincular_chat(env, phone_number_id, item)
                     resumo["repetidos"] += 1
                     continue
                 resumo["gravados"] += 1
@@ -240,6 +247,7 @@ def processar(payload: dict, resolver=empresas_do_numero) -> dict:
                         r = aplicar_status(env, item)
                     elif tipo == "mensagem":
                         r = registrar_entrada(env, item)
+                        _vincular_chat(env, phone_number_id, item)
                     elif tipo == "modelo":
                         r = aplicar_modelo(env, item)
                     else:

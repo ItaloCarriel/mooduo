@@ -203,3 +203,135 @@ def test_importa_xlsx_e_grava_modelo(web):
 def uuid_curto() -> str:
     import uuid
     return uuid.uuid4().hex[:8]
+
+
+
+def test_importa_produtos_com_codigos_e_nomes_de_unidades(web):
+    tag = uuid_curto()
+    url = "/produtos/importar"
+    arquivo = ("ID,Código,Descrição,Unidade,Preço\n"
+               f"123,{tag}A,Item um,Unidade,\"84,9\"\n"
+               f"124,{tag}B,Item dois,Peça,10\n"
+               f"125,{tag}C,Item três,UNI,20\n"
+               f"126,{tag}D,Item quatro,PC,30\n"
+               f"127,{tag}E,Item inválido,Balde,40\n")
+    passo = web.post(url, files={"arquivo": ("produtos.csv", arquivo.encode(), "text/csv")})
+    mapa = _escolhidos(passo.text)
+    assert mapa == ["", "sku", "nome", "uom", "preco_base"]
+    fim = web.post(url, data={"token": _token(passo.text), "campo": mapa})
+    assert "4 registros criados" in fim.text
+    assert "Balde" in fim.text and "Peça (pç)" not in fim.text
+    comp = web.post("/produtos/exportar?q=" + tag, data={
+        "formato": "csv", "compativel": "1", "campos": ["sku", "uom", "preco_base"],
+    })
+    cab, *linhas = _csv(comp)
+    indices = [cab.index(campo) for campo in ("sku", "uom", "preco_base")]
+    registros = {row[indices[0]]: (row[indices[1]], Decimal(row[indices[2]])) for row in linhas}
+    assert registros == {f"{tag.upper()}{k}": (un, Decimal(v)) for k, un, v in (
+        ("A", "un", "84.9"), ("B", "pc", "10"), ("C", "un", "20"), ("D", "pc", "30"),
+    )}
+
+
+
+def test_importacao_relacoes_e_opcoes_preservam_identidade(monkeypatch):
+    from types import SimpleNamespace
+
+    from mooduo.orm import fields
+    from mooduo.web import io_dados
+
+    escolhas = fields.Selection([("a", "São José"), ("b", "Sao  Jose")], "Opção")
+    assert io_dados._parsear(None, escolhas, "SÃO JOSÉ", {}) == "a"
+    with pytest.raises(ValueError, match="ambíguo"):
+        io_dados._parsear(None, escolhas, "sao jose", {})
+
+    ids = {"Fábrica, Norte": 1, "Loja Sul": 2}
+    monkeypatch.setattr(io_dados, "_resolver", lambda _env, _model, valor, _cache, _rotulo: ids[valor])
+    tags = fields.Many2many("etiqueta.gerencial", "rel", "Etiquetas")
+    assert io_dados._parsear(None, tags, "Fábrica, Norte | Loja Sul | Loja Sul", {}) == [1, 2]
+
+    for modelo, valor in (("fiscal.ncm", "3916.90.10 — Descrição"),
+                          ("fiscal.cest", "10.005.00")):
+        filtros = []
+        def buscar(filtro, limit):
+            filtros.append(filtro)
+            return SimpleNamespace(ids=[77])
+        classe = SimpleNamespace(_name=modelo, _rec_name="codigo", _fields={"codigo": SimpleNamespace(column=True)})
+
+        assert io_dados._buscar_relacionado({modelo: SimpleNamespace(search=buscar)}, classe, valor) == [77]
+        esperado = "39169010" if modelo == "fiscal.ncm" else "1000500"
+        assert filtros == [io_dados.Filter.eq("codigo", esperado)]
+
+
+
+def test_produtos_cadastram_marcas_e_linhas_sem_duplicar(web):
+    tag = uuid_curto()
+    url = "/produtos/importar"
+    colunas = ["sku", "nome", "marca_id", "linha_id", "uom"]
+    marca, linha = f"Marca {tag}", f"Linha {tag}"
+    orfa = f"Sem produto {tag}"
+    arquivo = io.StringIO()
+    csv.writer(arquivo).writerows([
+        colunas,
+        [f"{tag}A", "Produto A", marca, linha, "Unidade"],
+        [f"{tag}B", "Produto B", marca.upper().replace(" ", "   "), linha.lower(), "Peça"],
+        [f"{tag}C", "", orfa, linha, "un"],
+    ])
+    passo = web.post(url, files={"arquivo": ("produtos.csv", arquivo.getvalue().encode(), "text/csv")})
+    assert _escolhidos(passo.text) == colunas
+    fim = web.post(url, data={"token": _token(passo.text), "campo": colunas})
+    assert "2 registros criados" in fim.text
+    assert "Preencha o nome e o código do produto." in fim.text
+    for recurso, esperado in (("marcas", marca), ("linhas", linha)):
+        exp = web.post(f"/catalogo/{recurso}/exportar?q={tag}", data={"formato": "csv", "campos": "nome"})
+        assert _csv(exp)[1:] == [[esperado]]
+    comp = web.post(f"/produtos/exportar?q={tag}", data={
+        "formato": "csv", "compativel": "1", "campos": ["sku", "marca_id", "linha_id"],
+    })
+    cab, *linhas = _csv(comp)
+    assert len(linhas) == 2
+    assert all(row[cab.index("marca_id")] == marca and row[cab.index("linha_id")] == linha for row in linhas)
+
+
+
+def test_saldo_inicial_por_deposito_so_com_opcao_e_sem_repetir(web):
+    tag = uuid_curto()
+    produto = f"Saldo #{tag}"
+    ponto = f"Depósito {tag}"
+    url = "/produtos/importar"
+    cab = ["Código", "Descrição", "Unidade", "Estoque", "Localização", "Preço de custo"]
+    mapa = ["sku", "nome", "uom", "_saldo_inicial", "_saldo_deposito", "_saldo_custo"]
+
+    def importar(registros, *, estoque=False, padrao=""):
+        arquivo = io.StringIO()
+        csv.writer(arquivo).writerows([cab, *registros])
+        passo = web.post(url, files={"arquivo": ("saldo.csv", arquivo.getvalue().encode(), "text/csv")})
+        assert _escolhidos(passo.text) == mapa
+        assert 'name="importar_estoque"' in passo.text
+        dados = {"token": _token(passo.text), "campo": mapa, "deposito_padrao": padrao}
+        if estoque:
+            dados["importar_estoque"] = "1"
+        return web.post(url, data=dados).text
+
+    linha = [tag, produto, "UN", "3,125", ponto, "10,25"]
+    assert "1 registro criado" in importar([linha])
+    assert produto not in web.get("/estoque/movimentos").text
+    primeira = importar([linha], estoque=True)
+    assert "Depósitos criados: 1" in primeira and "Saldos lançados: 1" in primeira
+    assert produto in web.get("/estoque/movimentos").text
+    repetida = importar([[*linha[:4], ponto.upper(), linha[5]]], estoque=True)
+    assert "Depósitos criados: 0" in repetida and "Saldos já importados: 1" in repetida
+    assert "Saldos lançados: 0" in repetida
+    assert web.get("/estoque/movimentos").text.count(produto) == 1
+
+    divergente = importar([[tag, "Nome que não deve sobrescrever", "UN", "8", ponto, "10,25"]], estoque=True)
+    assert "Já existe saldo inicial diferente" in divergente
+    assert produto in web.get(f"/produtos?q={tag}").text
+    assert "Nome que não deve sobrescrever" not in web.get(f"/produtos?q={tag}").text
+
+    com_padrao = importar([[tag + "B", f"Outro {tag}", "PC", "5", "", ""]], estoque=True, padrao=ponto)
+    assert "Depósitos criados: 0" in com_padrao and "Saldos lançados: 1" in com_padrao
+    sem_ponto = importar([[tag + "C", f"Sem depósito {tag}", "PC", "5", "", ""]], estoque=True)
+    assert "Informe o depósito da linha" in sem_ponto
+    assert f"Sem depósito {tag}" not in web.get(f"/produtos?q={tag}").text
+    invalido = importar([[tag + "D", f"Inválido {tag}", "PC", "1.2,5", f"Outro depósito {tag}", ""]], estoque=True)
+    assert "Saldo inicial:" in invalido and "Depósitos criados: 0" in invalido

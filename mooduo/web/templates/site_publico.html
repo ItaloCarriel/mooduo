@@ -42,8 +42,31 @@
       --site-raio: {{ css.raio }};
     }
   </style>
+{% if loja %}
+{% if loja.tela == "sucesso" and loja.checkout and loja.checkout.estado in ("fila","enviando","preparando","pendente_criacao") %}<meta http-equiv="refresh" content="5">{% endif %}
+<link rel="stylesheet" href="/static/ecommerce_catalogo.css">
+{% if loja.tela == 'catalogo' %}
+<link rel="stylesheet" href="/static/ecommerce_vitrine.css">
+<script defer src="/static/ecommerce_vitrine.js"></script>
+{% endif %}
+<script defer src="/static/ecommerce_detalhe.js"></script>
+<style>
+.shop-wrap{padding-block:2rem 4rem}.shop-nav,.shop-filtros,.shop-inline{display:flex;flex-wrap:wrap;gap:1rem;align-items:end;margin-block:1rem}
+.shop-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:1rem;margin-block:1.5rem}
+.shop-badge{display:inline-block;margin:0 .4rem .4rem 0;padding:.15rem .5rem;border-radius:.3rem;background:#e5e7eb;color:#18232b;font-size:.85rem;font-weight:700}
+.shop-badge-verde{background:#c6ecd8;color:#124b30}.shop-badge-azul{background:#dbeafe;color:#173f75}.shop-badge-amarelo{background:#fef0be;color:#614000}
+.shop-badge-vermelho{background:#fce2e4;color:#801e30}.shop-badge-roxo{background:#ece1ff;color:#4b2479}
+.shop-card h2{font-size:1.25rem}.shop-description{white-space:pre-line}.shop-form label{display:grid;gap:.25rem}
+.shop-form :is(input:not([type=radio]),select,textarea){font:inherit;padding:.5rem;border:1px solid #737c78;border-radius:.35rem;max-width:100%}
+.shop-form label.shop-radio{display:flex;align-items:center;gap:.6rem;margin-block:.5rem}.shop-checkout{display:grid;gap:1rem;max-width:44rem}
+.shop-line{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;border-bottom:1px solid #96a39d;padding-block:.65rem}
+.shop-inline input[type=number]{width:5rem}.shop-error{font-weight:600;border-inline-start:.25rem solid currentColor;padding:.7rem}
+</style>
+{% endif %}
+<link rel="stylesheet" href="/static/site_comercio.css">
+<script src="/static/site_comercio.js" defer></script>
 </head>
-<body class="site-pagina">
+<body class="site-pagina{% if loja %} site-pagina-loja{% if loja.tela == 'produto' %} site-pagina-produto{% endif %}{% endif %}">
 {% macro link(u) %}{% if links and u in links %}{{ links[u] }}{% elif u and u.startswith('/') %}{{ base }}{{ u }}{% else %}{{ u or '#' }}{% endif %}{% endmacro %}
 {% macro foto_vazia(rotulo) %}{% if preview %}<div class="site-foto-vazia"><span>{{ rotulo }}</span></div>{% endif %}{% endmacro %}
 {% macro bloco(n) %}
@@ -247,30 +270,100 @@
         {% endfor %}
       </nav>
     </details>
+    {% if carrinho_header %}
+    <a class="site-carrinho-topo" href="{{ carrinho_header.url }}"
+       aria-label="Carrinho: {{ carrinho_header.qtd }} {{ 'item' if carrinho_header.qtd == 1 else 'itens' }}, subtotal {{ carrinho_header.subtotal }}">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+        <path d="M2 3h3l2.3 11.5a2 2 0 0 0 2 1.5h8.4a2 2 0 0 0 2-1.5L22 7H6"/>
+        <circle cx="10" cy="21" r="1"/><circle cx="18" cy="21" r="1"/>
+      </svg>
+      <span class="site-carrinho-qtd" aria-hidden="true">{{ carrinho_header.qtd }}</span>
+      <span class="site-carrinho-subtotal" aria-hidden="true">{{ carrinho_header.subtotal }}</span>
+    </a>
+    {% endif %}
+    {% if portal_nav %}
+    <nav class="site-conta-nav" aria-label="Área do Cliente">
+      {% if portal_nav.autenticado %}
+      <a href="{{ portal_nav.conta_url }}">Minha Conta</a>
+      <form action="{{ portal_nav.sair_url }}" method="post">
+        <input type="hidden" name="csrf" value="{{ portal_nav.csrf }}">
+        <button type="submit">Sair</button>
+      </form>
+      {% else %}
+      <a href="{{ portal_nav.conta_url }}">Entrar</a>
+      {% endif %}
+    </nav>
+    {% endif %}
     {% if whatsapp_url %}<a class="site-botao site-topo-cta" href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
   </div>
+  {% if loja or carrinho_header %}
+  <div class="site-miolo shop-header-busca">
+    <form id="catalogo-filtros" method="get" action="{{ loja.url if loja else carrinho_header.catalogo_url }}" role="search" aria-label="Buscar na loja">
+      <input id="catalogo-q" type="search" name="q" maxlength="120" value="{{ loja.q|default('') if loja else '' }}" aria-label="Buscar produto por nome ou código" placeholder="Buscar produto por nome ou código">
+      {% if loja and loja.apenas_favoritos %}<input type="hidden" name="favoritos" value="1">{% endif %}
+      <button class="site-botao" type="submit">Buscar</button>
+    </form>
+  </div>
+  {% endif %}
 </header>
 <main>
+  {% if portal %}{% include "_site_portal_conteudo.html" %}{% elif loja %}{% include "_ecommerce_publico.html" %}{% else %}
   {% for n in cabecalho %}{{ bloco(n) }}{% endfor %}
   {% for n in arvore %}{{ bloco(n) }}{% endfor %}
   {% for n in rodape %}{{ bloco(n) }}{% endfor %}
+  {% endif %}
 </main>
-<footer class="site-rodape">
+<footer class="site-rodape site-rodape-compacto">
+  {% set politicas = namespace(links=[], urls=[]) %}
+  {% for item in menu recursive %}
+    {% set titulo_link = item.rotulo|lower %}
+    {% if item.url not in politicas.urls and ('privacidade' in titulo_link or 'política' in titulo_link or 'politica' in titulo_link or 'termos' in titulo_link or 'troca' in titulo_link or 'devolu' in titulo_link or 'contato' in titulo_link or 'atendimento' in titulo_link or 'entrega' in titulo_link) %}
+      {% set politicas.links = politicas.links + [item] %}
+      {% set politicas.urls = politicas.urls + [item.url] %}
+    {% endif %}
+    {% if item.filhos %}{{ loop(item.filhos) }}{% endif %}
+  {% endfor %}
   <div class="site-miolo site-rodape-miolo">
-    <div>
+    <div class="site-rodape-identidade">
       <strong class="site-rodape-marca">{{ marca }}</strong>
       {% for l in empresa.linhas %}<p>{{ l }}</p>{% endfor %}
     </div>
-    <div>
-      {% if empresa.telefone %}<p><a href="tel:{{ empresa.telefone }}">{{ empresa.telefone }}</a></p>{% endif %}
-      {% if empresa.email %}<p><a href="mailto:{{ empresa.email }}">{{ empresa.email }}</a></p>{% endif %}
-      {% if whatsapp_url %}<p><a href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a></p>{% endif %}
-    </div>
-    <nav aria-label="Páginas do rodapé">
-      {% for item in menu %}<a href="{{ item.url }}">{{ item.rotulo }}</a>{% for filho in item.filhos %}<a href="{{ filho.url }}">{{ filho.rotulo }}</a>{% endfor %}{% endfor %}
-    </nav>
+    {% if empresa.telefone or empresa.email or whatsapp_url %}
+    <details data-rodape-secao open>
+      <summary>Atendimento</summary>
+      <div>
+        {% if empresa.telefone %}<a href="tel:{{ empresa.telefone }}">{{ empresa.telefone }}</a>{% endif %}
+        {% if empresa.email %}<a href="mailto:{{ empresa.email }}">{{ empresa.email }}</a>{% endif %}
+        {% if whatsapp_url %}<a href="{{ whatsapp_url }}" target="_blank" rel="noopener">WhatsApp</a>{% endif %}
+      </div>
+    </details>
+    {% endif %}
+    {% if loja or carrinho_header or portal_nav or politicas.links %}
+    <details data-rodape-secao open>
+      <summary>Links úteis</summary>
+      <nav aria-label="Links essenciais">
+        {% if loja or carrinho_header %}
+        <a href="{{ loja.url if loja else carrinho_header.catalogo_url }}">Catálogo</a>
+        <a href="{{ loja.url ~ '/carrinho' if loja else carrinho_header.url }}">Carrinho</a>
+        {% endif %}
+        {% if portal_nav %}<a href="{{ portal_nav.conta_url }}">Minha conta</a>{% endif %}
+        {% for item in politicas.links %}<a href="{{ item.url }}">{{ item.rotulo }}</a>{% endfor %}
+      </nav>
+    </details>
+    {% endif %}
+    {% if loja %}
+    {% set meios = loja.pagamentos|default([]) or loja.pagamentos_produto|default([]) %}
+    {% if meios %}
+    <details data-rodape-secao open>
+      <summary>Pagamento</summary>
+      <ul>{% for meio in meios %}<li>{{ meio.nome }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+    {% endif %}
   </div>
 </footer>
 {% if whatsapp_url %}<a class="site-whats-flutuante" href="{{ whatsapp_url }}" target="_blank" rel="noopener" aria-label="Conversar no WhatsApp">WhatsApp</a>{% endif %}
+{% if carrinho_header %}{% include "_site_carrinho_gaveta.html" %}{% endif %}
 </body>
 </html>

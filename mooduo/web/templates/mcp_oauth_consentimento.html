@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Autorizar conexão MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Autorizar conexão',None)]) }}
+  <div class="o-form-buttons">
+    <button class="o-btn o-btn-primary" type="submit" form="mcp-consent" name="decisao" value="aceitar">{{ "Autorizar conexão" if tem_escrita else "Autorizar leitura" }}</button>
+    <button class="o-btn o-btn-secondary" type="submit" form="mcp-consent" name="decisao" value="negar">Cancelar</button>
+  </div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-consent" class="o-form-sheet" method="post" action="/mcp/oauth/consent">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <input type="hidden" name="rid" value="{{ rid }}">
+    <div class="o-title"><h1>Autorizar conexão MCP</h1></div>
+    <p><strong>{{ destino }}</strong> solicita acesso à empresa <strong>{{ empresa_nome }}</strong>. A administração dos módulos e das ferramentas é feita no Mooduo.</p>
+    <div class="o-group" role="group" aria-label="Permissões da conexão">
+      <div class="o-field">
+        <label class="o-label" for="mcp-leitura">Leitura</label>
+        <div class="o-field-widget">
+          <label><input type="checkbox" id="mcp-leitura" checked disabled aria-describedby="mcp-leitura-ajuda"> Acesso de consulta</label>
+          <small class="o-field-help" id="mcp-leitura-ajuda">Consulta apenas os dados autorizados para esta conexão.</small>
+        </div>
+      </div>
+      <div class="o-field">
+        <label class="o-label" for="mcp-escrita">Escrita</label>
+        <div class="o-field-widget">
+          <label><input type="checkbox" name="escrita" value="1" id="mcp-escrita" aria-describedby="mcp-escrita-ajuda"{% if not tem_escrita %} disabled{% endif %}> Permitir propostas</label>
+          <small class="o-field-help" id="mcp-escrita-ajuda">{% if tem_escrita %}A conexão pode propor alterações nas ferramentas autorizadas. Um administrador precisa aprovar; não é possível excluir registros.{% else %}Indisponível no pedido atual ou nas ferramentas liberadas para esta empresa.{% endif %}</small>
+        </div>
+      </div>
+    </div>
+  </form>
+</div></div>
+{% endblock %}

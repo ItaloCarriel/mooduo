@@ -16,3 +16,6 @@ cryptography>=44
 brazilfiscalreport>=1.0
 weasyprint==63.1
 qrcode>=7
+
+# Valida e decodifica vídeos locais do e-commerce; wheels incluem as bibliotecas necessárias.
+av==19.0.2

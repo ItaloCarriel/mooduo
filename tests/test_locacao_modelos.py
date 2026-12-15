@@ -74,7 +74,8 @@ def test_tres_modelos_prontos_em_empresa_nova(make_env):
         feitos = MP.garantir_modelos(env)
         assert feitos == {"modelos": 3, "secoes": 16, "clausulas": 20}
 
-        modelos = list(env["loc.modelo"].search(Filter.TRUE, limit=50))
+        # outros testes de Locação deixam modelos próprios (sem código) na empresa de teste: só os prontos contam
+        modelos = [m for m in env["loc.modelo"].search(Filter.TRUE, limit=50) if m.codigo]
         assert {m.codigo for m in modelos} == CODIGOS_MODELOS
         for m in modelos:
             assert "MODELO DE PARTIDA" in m.observacao and "contador ou advogado" in m.observacao
@@ -106,7 +107,11 @@ def test_garantia_duas_vezes_nao_duplica(make_env):
         assert MP.garantir_modelos(env) == {"modelos": 0, "secoes": 0, "clausulas": 0}
         depois = {t: _contagem(env, t) for t in antes}
         assert antes == depois
-        assert antes["loc_modelo"] == 3 and antes["loc_clausula"] == 20
+        prontos = env.conn.execute("SELECT count(*) FROM loc_modelo WHERE company_id = %s AND codigo IS NOT NULL",
+                                   (env.company_id,)).fetchone()[0]
+        clausulas = env.conn.execute("SELECT count(*) FROM loc_clausula WHERE company_id = %s AND codigo IS NOT NULL",
+                                     (env.company_id,)).fetchone()[0]
+        assert prontos == 3 and clausulas == 20
 
 
 def test_edicao_da_empresa_nao_e_sobrescrita(make_env):
@@ -158,7 +163,8 @@ def test_garantia_e_tudo_ou_nada_sem_permissao_de_criar_secao(make_env):
         e_u = _como(env, u)
         with pytest.raises(AccessError):
             MP.garantir_modelos(e_u)
-        assert env.conn.execute("SELECT count(*) FROM loc_modelo WHERE company_id = %s", (env.company_id,)).fetchone()[0] == 0
+        assert env.conn.execute("SELECT count(*) FROM loc_modelo WHERE company_id = %s AND codigo IS NOT NULL",
+                                (env.company_id,)).fetchone()[0] == 0
 
 
 # --------------------------------------------------------------------------- o modelo pronto vira contrato

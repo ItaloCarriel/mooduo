@@ -140,10 +140,12 @@ def save_automation(env, *, module: str, name: str, model: str, trigger: str, ac
     if automation_id:
         conn.execute(
             """UPDATE studio_automation SET module=%s, name=%s, model=%s, trigger=%s, trigger_fields=%s, pre_domain=%s,
-                 domain=%s, time_field=%s, delay_number=%s, delay_unit=%s, delay_direction=%s, active=%s WHERE id=%s""",
+                 domain=%s, time_field=%s, delay_number=%s, delay_unit=%s, delay_direction=%s,
+                 last_run=CASE WHEN NOT active AND %s AND %s='por_tempo' THEN %s ELSE last_run END,
+                 active=%s WHERE id=%s""",
             (module, row["name"], model, trigger, Jsonb(row["trigger_fields"]), Jsonb(row["pre_domain"]),
              Jsonb(row["domain"]), row["time_field"], row["delay_number"], row["delay_unit"], row["delay_direction"],
-             row["active"], automation_id))
+             row["active"], trigger, clock.now(), row["active"], automation_id))
         audit(env, "regra alterada", row["name"], {"modelo": model, "gatilho": trigger})
     else:
         automation_id = uuid7()
@@ -267,27 +269,56 @@ def run_time_automations(conn, *, now: dt.datetime | None = None, company_ids=No
         from mooduo.addons.mooduo_sync.models import node_company_ids
 
         company_ids = node_company_ids(conn)
-    for a in pend:
-        ini, fim = a["last_run"], now
-        sign = -1 if a["delay_direction"] == "depois" else 1
-        # campo + atraso (depois) cai em (ini, fim]  =>  campo em (ini - atraso, fim - atraso]
-        lo = add_interval(ini, a["delay_number"], a["delay_unit"], sign)
-        hi = add_interval(fim, a["delay_number"], a["delay_unit"], sign)
-        fld = registry.get(a["model"])._fields[a["time_field"]]
-        if isinstance(fld, F.Date) and not isinstance(fld, F.Datetime):
-            lo, hi = lo.date(), hi.date()
+    # Keep business writes and the cursor in one transaction. A failing rule
+    # must not discard its pending window or interrupt the other rules.
+    for candidato in pend:
         try:
-            for cid in company_ids:
-                with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
-                    model = env[a["model"]]
-                    recs = model.search(Filter.and_(Filter.gt(a["time_field"], lo), Filter.le(a["time_field"], hi)),
-                                        limit=MAX_RECORDS)
-                    total += run_automation(env, a, recs, origem="tempo")
-        except Exception:  # noqa: BLE001 — uma regra com problema não pode parar as outras
-            log.exception("regra por tempo %s falhou", a["name"])
-        conn.execute("UPDATE studio_automation SET last_run=%s WHERE id=%s", (now, a["id"]))
+            with conn.transaction():
+                current = _rows(conn, """SELECT a.*, coalesce(
+                    (SELECT array_agg(x.action_id ORDER BY x.sequence) FROM studio_automation_action x
+                     WHERE x.automation_id=a.id), '{}') AS action_ids
+                    FROM studio_automation a WHERE a.id=%s AND a.active AND a.trigger='por_tempo'
+                    FOR UPDATE OF a SKIP LOCKED""", (candidato["id"],))
+                if not current or current[0]["last_run"] >= now or not company_ids:
+                    continue
+                a = current[0]
+                done = _run_time_window(conn, a, company_ids, now, db)
+                conn.execute("UPDATE studio_automation SET last_run=%s WHERE id=%s", (now, a["id"]))
+            total += done
+        except Exception:  # noqa: BLE001 - leave the failed window available for a retry
+            log.exception("regra por tempo %s falhou", candidato["name"])
     _cache["auto"] = None
     return total
+
+
+def _run_time_window(conn, a, company_ids, now, db):
+    sign = -1 if a["delay_direction"] == "depois" else 1
+    lo = add_interval(a["last_run"], a["delay_number"], a["delay_unit"], sign)
+    hi = add_interval(now, a["delay_number"], a["delay_unit"], sign)
+    campo = a["time_field"]
+    fld = registry.get(a["model"])._fields[campo]
+    if isinstance(fld, F.Date) and not isinstance(fld, F.Datetime):
+        lo, hi = lo.date(), hi.date()
+    janela = Filter.and_(Filter.gt(campo, lo), Filter.le(campo, hi))
+    n = 0
+    for cid in company_ids:
+        with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
+            model = env[a["model"]]
+            ultimo = model.search(janela, limit=1, order="id desc")
+            if not ultimo:
+                continue
+            janela_lote = Filter.and_(janela, Filter.le("id", ultimo.ids[0]))
+            cursor = None
+            while True:
+                dom = janela_lote if cursor is None else Filter.and_(janela_lote, Filter.gt("id", cursor))
+                recs = model.search(dom, limit=MAX_RECORDS, order="id")
+                if not recs:
+                    break
+                cursor = recs.ids[-1]
+                n += run_automation(env, a, recs, origem="tempo")
+                if len(recs) < MAX_RECORDS:
+                    break
+    return n
 
 
 # --------------------------------------------------------------------------- ações programadas
@@ -377,6 +408,9 @@ def run_cron(conn, cron_id, *, forced: bool = False, now: dt.datetime | None = N
         if row is None:
             return {"status": "ocupada", "erro": "Esta ação programada já está rodando.", "n": 0, "log": []}
         cron = _rows(conn, "SELECT * FROM studio_cron WHERE id=%s", (cron_id,))[0]
+        # Another scheduler may have already advanced this row after the first scan.
+        if not forced and (not cron["active"] or cron["next_run"] > now):
+            return {"status": "ignorada", "erro": None, "n": 0, "log": []}
         try:
             with conn.transaction():  # savepoint: se a ação falhar, nada dela fica gravado
                 res = _execute_cron(conn, cron)

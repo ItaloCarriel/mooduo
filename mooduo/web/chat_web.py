@@ -161,7 +161,9 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
             vistos = CH.online(env, [u["id"] for u in usuarios if not u["portal"]])
             equipe = [{**u, "online": u["id"] in vistos} for u in usuarios
                       if not u["portal"] and u["id"] != env.user_id]
-        dados = dict(canais=meus, outros=[c for c in canais if not c["membro"]],
+        from ..addons.mooduo_whatsapp import chat_ponte as WA
+
+        dados = dict(whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
                      hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
@@ -193,6 +195,112 @@ def presenca(request: Request):
         CH.marcar_presenca(env)
         vistos = CH.online(env, [u["id"] for u in CH.usuarios_da_empresa(env)])
     return JSONResponse({"online": sorted(str(u) for u in vistos)})
+
+
+@router.get("/chat/recentes")
+def recentes(request: Request, tipo: str = "tudo", q: str = ""):
+    """Resultados privados e sem cache; abrir a barra não altera a conversa."""
+    env_of, _fe, load_context, _render, _toast = _web()
+    if tipo not in {"tudo", "direto", "canal"}:
+        raise HTTPException(422)
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        _exigir_chat(env)
+        try:
+            conversas = _ch().recentes(env, tipo, q)
+            if tipo != "canal":
+                from ..addons.mooduo_whatsapp import chat_ponte as WA
+
+                conversas = sorted(conversas + WA.recentes(env, ctx, q),
+                                   key=lambda item: item["quando"], reverse=True)[:40]
+        except AccessError as exc:
+            raise HTTPException(403) from exc
+    return JSONResponse({"conversas": conversas}, headers={"Cache-Control": "private, no-store"})
+
+
+
+def _pagina_whatsapp(request, conversa_id, *, texto="", erro=None, status_code=200):
+    from ..addons.mooduo_whatsapp import chat_envio_manual as ENV
+    from ..addons.mooduo_whatsapp import chat_ponte as WA
+    from ..uuid7 import uuid7
+
+    env_of, _fe, load_context, render, _toast = _web()
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        _exigir_chat(env)
+        registro = WA.ficha(env, ctx, conversa_id)
+        if not registro:
+            raise HTTPException(404)
+        mensagens = WA.mensagens(env, conversa_id)
+        bloqueio = WA.erro_resposta(env, registro)
+    resposta = render(request, "chat_whatsapp.html", ctx, registro=registro, mensagens=mensagens,
+                      bloqueio=bloqueio, chave=uuid7(), erro=erro, texto=texto,
+                      simula=WA.simulacao_ligada(), real=ENV.habilitado())
+    resposta.status_code = status_code
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
+
+
+@router.get("/chat/whatsapp/{conversa_id}")
+def whatsapp_conversa(request: Request, conversa_id: uuid.UUID):
+    return _pagina_whatsapp(request, conversa_id)
+
+
+@router.post("/chat/whatsapp/{conversa_id}/rascunho")
+async def whatsapp_rascunho(request: Request, conversa_id: uuid.UUID):
+    from ..addons.mooduo_whatsapp import chat_ponte as WA
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    chave, texto = _uuid(form.get("chave")), str(form.get("corpo", ""))
+    with env_of(ctx) as env:
+        _exigir_chat(env)
+        if not WA.ficha(env, ctx, conversa_id):
+            raise HTTPException(404)
+        operacao = WA.simular_resposta if form.get("acao") == "simular" else WA.salvar_rascunho
+        ok, erro = operacao(env, ctx, conversa_id, chave, texto) if chave else (
+            False, "Abra a conversa novamente antes de salvar.",
+        )
+    if not ok:
+        return _pagina_whatsapp(request, conversa_id, texto=texto[:4096], erro=erro, status_code=422)
+    return RedirectResponse(f"/chat/whatsapp/{conversa_id}", 303)
+
+
+
+@router.post("/chat/whatsapp/{conversa_id}/responder")
+async def whatsapp_responder(request: Request, conversa_id: uuid.UUID):
+    from starlette.concurrency import run_in_threadpool
+
+    from ..addons.mooduo_whatsapp import chat_envio_manual as ENV
+    from ..addons.mooduo_whatsapp import chat_ponte as WA
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    if not ENV.habilitado():
+        raise HTTPException(404)
+    form = await request.form()
+    chave, texto = _uuid(form.get("chave")), str(form.get("corpo", ""))
+
+    def responder():
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            if not WA.ficha(env, ctx, conversa_id):
+                raise HTTPException(404)
+            rid, aviso = ENV.reservar(env, ctx, conversa_id, chave, texto) if chave else (
+                None, "Abra a conversa novamente antes de responder.",
+            )
+        # The first transaction committed before a request leaves this process.
+        if not rid:
+            return aviso
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            return ENV.despachar(env, ctx, conversa_id, rid)
+
+    aviso = await run_in_threadpool(responder)
+    if aviso:
+        toast(request, "warning", aviso)
+    return RedirectResponse(f"/chat/whatsapp/{conversa_id}", 303)
 
 
 @router.get("/chat/{cid}", response_class=HTMLResponse)

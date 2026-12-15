@@ -12,7 +12,13 @@ Não há tabela nova de resumo. O dia vai da meia-noite do relógio local do ser
 from __future__ import annotations
 
 import datetime as dt
+from urllib.parse import urlencode
+from uuid import UUID
 from decimal import Decimal
+
+from ...orm import Filter
+from ...orm.domain import Raw, compile_domain
+from .acesso import papel_do_usuario
 
 ZERO = Decimal("0")
 ESTADOS = ("agendado", "chegou", "concluido", "cancelado", "faltou")
@@ -47,6 +53,68 @@ def _barras(linhas: list[dict], campo: str = "valor") -> list[dict]:
     return linhas
 
 
+PARAMS = ("dp_svc", "dp_svc_de", "dp_svc_ate", "dp_svc_tipo", "dp_svc_prof", "dp_svc_metrica")
+
+
+def link(app, *, modelo="ordem", de, ate, estado="", tipo="", prof="", metrica=""):
+    base = "/servicos" if modelo == "ordem" else "/servicos/agendamentos"
+    params = {"view": "list", "pd": "1", "dp_svc": "1", "app": app,
+              "dp_svc_de": de.isoformat(), "dp_svc_ate": ate.isoformat()}
+    params.update({k: str(v) for k, v in {
+        "dp_svc_tipo": tipo, "dp_svc_prof": prof, "dp_svc_metrica": metrica, "f": estado,
+    }.items() if v})
+    return base + "?" + urlencode(params)
+
+
+def filtro_lista(env, model, p):
+    """Mesmo período e recorte do painel, sem acessar registros fora das regras da lista."""
+    if model not in ("svc.ordem", "svc.agendamento") or p.get("dp_svc") != "1":
+        return Filter.TRUE
+    try:
+        de = dt.date.fromisoformat(p.get("dp_svc_de", ""))
+        ate = dt.date.fromisoformat(p.get("dp_svc_ate", ""))
+        if ate < de or (ate - de).days > 31 or ate == dt.date.max:
+            raise ValueError("período inválido")
+    except (ValueError, TypeError):
+        return Filter.in_("id", [])
+    papel, tecnico = papel_do_usuario(env.conn, env.user_id, env.company_id, env.acesso.e_super())
+    dom = [Filter.eq("company_id", env.company_id)]
+    campo_prof = "funcionario_id" if model == "svc.ordem" else "tecnico_id"
+    if papel == "tecnico":
+        dom.append(Filter.eq(campo_prof, tecnico) if tecnico else Filter.in_("id", []))
+    if model == "svc.agendamento":
+        dom.extend((Filter.ge("inicio", dt.datetime.combine(de, dt.time.min).astimezone()),
+                    Filter.lt("inicio", dt.datetime.combine(ate + dt.timedelta(days=1), dt.time.min).astimezone())))
+    else:
+        dom.extend((
+            Filter.eq("estado", "fechada"),
+            Raw("EXISTS (SELECT 1 FROM fin_movimento m WHERE m.id = t.movimento_id "
+                "AND m.company_id = t.company_id AND m.estado = 'lancado' AND m.data BETWEEN %s AND %s)", (de, ate)),
+        ))
+        for key, field in (("dp_svc_tipo", "tipo_id"), ("dp_svc_prof", campo_prof)):
+            value = p.get(key)
+            if value == "sem":
+                dom.append(Filter.is_null(field))
+            elif value:
+                try:
+                    dom.append(Filter.eq(field, UUID(value)))
+                except (ValueError, TypeError):
+                    return Filter.in_("id", [])
+        metrica = p.get("dp_svc_metrica", "")
+        if metrica == "cliente":
+            if papel != "gerente":
+                return Filter.in_("id", [])
+            dom.append(Filter.not_null("parceiro_id"))
+        elif metrica == "comissao":
+            if papel not in ("gerente", "tecnico"):
+                return Filter.in_("id", [])
+            dom.append(Raw("EXISTS (SELECT 1 FROM svc_item i WHERE i.ordem_id = t.id "
+                           "AND i.comissao_percentual > 0)"))
+        elif metrica:
+            return Filter.in_("id", [])
+    return Filter.and_(*dom)
+
+
 def painel(env, *, periodo: str = "hoje", papel: str = "gerente", tecnico_id=None, agora: dt.datetime | None = None) -> dict:
     """Todos os números do painel da empresa ativa para o período e o papel de quem olha."""
     periodo = "mes" if periodo == "mes" else "hoje"
@@ -57,10 +125,19 @@ def painel(env, *, periodo: str = "hoje", papel: str = "gerente", tecnico_id=Non
     conn = env.conn
 
     def tec(col: str):
-        """Recorte do técnico: só o que é dele. Técnico sem cadastro de funcionário não vê nada."""
-        if not so_dele:
-            return "", []
-        return (f" AND {col} = %s", [tecnico_id]) if tecnico_id else (" AND false", [])
+        """Mesmo recorte do perfil e do ORM; aliases são fixos, não vêm da requisição."""
+        alias = col.split(".", 1)[0]
+        chave = "svc.agendamento" if alias == "a" else "svc.ordem"
+        if not env.acesso.pode(chave, "read") or (so_dele and not tecnico_id):
+            return " AND false", []
+        modelo = env[chave]
+        dominio = Filter.and_(modelo._regra_final("read"), modelo._base_domain())
+        sql, pars = compile_domain(dominio, modelo._column_types(), alias=alias)
+        extra = f" AND ({sql})"
+        if so_dele:
+            extra += f" AND {col} = %s"
+            pars.append(tecnico_id)
+        return extra, pars
 
     # ----------------------------------------------------------------- agenda do período
     t_sql, t_par = tec("a.tecnico_id")
@@ -106,14 +183,14 @@ def painel(env, *, periodo: str = "hoje", papel: str = "gerente", tecnico_id=Non
     # ----------------------------------------------------------------- serviços (OS fechadas no período)
     d_ini, d_fim = lim["inicio"].date(), lim["hoje"].date()
     t_sql, t_par = tec("o.funcionario_id")
-    base_fechadas = (" FROM svc_ordem o JOIN fin_movimento m ON m.id = o.movimento_id"
+    base_fechadas = (" FROM svc_ordem o JOIN fin_movimento m ON m.id = o.movimento_id AND m.company_id = o.company_id"
                      " WHERE o.company_id = %s AND o.estado = 'fechada' AND m.estado = 'lancado'"
                      " AND m.data >= %s AND m.data <= %s" + t_sql)
-    servicos = [{"nome": nome, "qtd": int(qtd), "valor": Decimal(str(valor)) if gerente else None}
-                for nome, qtd, valor in conn.execute(
-                    "SELECT coalesce(t.nome, 'Sem tipo de atendimento'), count(*), coalesce(sum(m.valor_total), 0)"
+    servicos = [{"tipo_id": tipo_id, "nome": nome, "qtd": int(qtd), "valor": Decimal(str(valor)) if gerente else None}
+                for tipo_id, nome, qtd, valor in conn.execute(
+                    "SELECT o.tipo_id, coalesce(t.nome, 'Sem tipo de atendimento'), count(*), coalesce(sum(m.valor_total), 0)"
                     + base_fechadas.replace("FROM svc_ordem o", "FROM svc_ordem o LEFT JOIN svc_tipo t ON t.id = o.tipo_id", 1)
-                    + " GROUP BY 1 ORDER BY 2 DESC, 3 DESC LIMIT 6", [cid, d_ini, d_fim] + t_par).fetchall()]
+                    + " GROUP BY 1, 2 ORDER BY 3 DESC, 4 DESC, 1 LIMIT 6", [cid, d_ini, d_fim] + t_par).fetchall()]
     maximo = max((s["qtd"] for s in servicos), default=0)
     for s in servicos:
         s["pct"] = _pct(s["qtd"], maximo)
@@ -122,17 +199,17 @@ def painel(env, *, periodo: str = "hoje", papel: str = "gerente", tecnico_id=Non
     financeiro = None
     if gerente:
         n_os, faturamento = conn.execute("SELECT count(*), coalesce(sum(m.valor_total), 0)" + base_fechadas,
-                                         [cid, d_ini, d_fim]).fetchone()
+                                         [cid, d_ini, d_fim] + t_par).fetchone()
         faturamento = Decimal(str(faturamento))
         clientes = conn.execute("SELECT count(DISTINCT o.parceiro_id)" + base_fechadas + " AND o.parceiro_id IS NOT NULL",
-                                [cid, d_ini, d_fim]).fetchone()[0]
+                                [cid, d_ini, d_fim] + t_par).fetchone()[0]
         novos = conn.execute(
             """SELECT count(*) FROM (SELECT o.parceiro_id FROM svc_ordem o
                                       WHERE o.company_id = %s AND o.parceiro_id IS NOT NULL AND o.estado <> 'cancelada'
                                       GROUP BY o.parceiro_id HAVING min(o.data_entrada) >= %s) x""", [cid, d_ini]).fetchone()[0]
         serie_ini = d_fim - dt.timedelta(days=SERIE_DIAS - 1)
         por_dia = {d: Decimal(str(v)) for d, v in conn.execute(
-            "SELECT m.data, coalesce(sum(m.valor_total), 0)" + base_fechadas + " GROUP BY m.data", [cid, serie_ini, d_fim]).fetchall()}
+            "SELECT m.data, coalesce(sum(m.valor_total), 0)" + base_fechadas + " GROUP BY m.data", [cid, serie_ini, d_fim] + t_par).fetchall()}
         serie = [{"dia": serie_ini + dt.timedelta(days=i), "rotulo": DIAS[(serie_ini + dt.timedelta(days=i)).weekday()],
                   "valor": por_dia.get(serie_ini + dt.timedelta(days=i), ZERO)} for i in range(SERIE_DIAS)]
         _barras(serie)
@@ -143,18 +220,18 @@ def painel(env, *, periodo: str = "hoje", papel: str = "gerente", tecnico_id=Non
     comissao = None
     if gerente or so_dele:
         t_sql, t_par = tec("o.funcionario_id")
-        comissao = [{"nome": nome, "valor": Decimal(str(valor))} for nome, valor in conn.execute(
-            """SELECT coalesce(p.nome, 'Sem profissional'), sum(i.subtotal * i.comissao_percentual / 100)
+        comissao = [{"prof_id": prof_id, "nome": nome, "valor": Decimal(str(valor))} for prof_id, nome, valor in conn.execute(
+            """SELECT o.funcionario_id, coalesce(p.nome, 'Sem profissional'), sum(i.subtotal * i.comissao_percentual / 100)
                  FROM svc_item i
                  JOIN svc_ordem o ON o.id = i.ordem_id
-                 JOIN fin_movimento m ON m.id = o.movimento_id
+                 JOIN fin_movimento m ON m.id = o.movimento_id AND m.company_id = o.company_id
                  LEFT JOIN core_parceiro p ON p.id = o.funcionario_id
                 WHERE o.company_id = %s AND o.estado = 'fechada' AND m.estado = 'lancado'
                   AND m.data >= %s AND m.data <= %s AND i.comissao_percentual > 0""" + t_sql +
-            " GROUP BY 1 HAVING sum(i.subtotal * i.comissao_percentual / 100) > 0 ORDER BY 2 DESC LIMIT 8",
+            " GROUP BY 1, 2 HAVING sum(i.subtotal * i.comissao_percentual / 100) > 0 ORDER BY 3 DESC, 1 LIMIT 8",
             [cid, d_ini, d_fim] + t_par).fetchall()]
         _barras(comissao)
 
-    return {"periodo": periodo, "papel": papel, "gerente": gerente, "tecnico": so_dele, "agora": lim["agora"],
+    return {"de": d_ini, "ate": d_fim, "agenda_ate": (lim["fim"] - dt.timedelta(days=1)).date(), "periodo": periodo, "papel": papel, "gerente": gerente, "tecnico": so_dele, "agora": lim["agora"],
             "agenda": agenda, "agenda_hoje": agenda_hoje, "proximos": proximos, "servicos": servicos,
             "financeiro": financeiro, "comissao": comissao}

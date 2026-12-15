@@ -1,0 +1,1 @@
+.ec-form-colunas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 32px}.ec-form-totais{text-align:end}.ec-form-colunas .o-field-widget{overflow-wrap:anywhere}@media(max-width:860px){.ec-form-colunas{grid-template-columns:minmax(0,1fr)}}

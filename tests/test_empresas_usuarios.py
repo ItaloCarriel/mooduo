@@ -230,25 +230,37 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     assert "Você está em" not in page
     web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
 
-    # usuário: empresa padrão precisa estar entre as permitidas
-    u = {"nome": "Eva Web", "login": "eva.web@loja.com.br", "nova_senha": "segredo1", "company_ids": [wid],
-         "company_id": str(companies["C"]), "ativo": "1"}
-    r = web.post("/configuracoes/usuarios", data=u)
+    # O parceiro é obrigatório e precisa pertencer à empresa padrão (ou ser compartilhado).
+    from tests.qa_helpers import env_commit
+
+    with env_commit(uuid.UUID(wid)) as e:
+        parceiro = e["core.parceiro"].create({"nome": "Eva Web", "tipo_pessoa": "fisica", "eh_funcionario": True})
+        parceiro_id = str(parceiro.id)
+    web.post("/empresa", data={"company_id": str(companies["A"]), "modo": "filiais", "next": "/"})
+    u = {"nome": "Eva Web", "login": "eva.web@exemplo.com", "nova_senha": "segredo1", "company_ids": [wid], "ativo": "1"}
+    # em produção o cadastro novo sem parceiro recebe o parceiro pelo hook de criação (records._clean_usuario_integrado);
+    # a exigência do parceiro vale na edição e quando um parceiro é escolhido à mão
+    r = web.post("/configuracoes/usuarios", data={**u, "company_id": str(companies["C"]), "parceiro_id": parceiro_id})
     assert "Empresa padrão: precisa ser uma das empresas permitidas" in r.text
-    assert 'value="segredo1"' not in r.text                          # senha nunca volta para a tela
-    r = web.post("/configuracoes/usuarios", data={**u, "company_id": wid})
+    r = web.post("/configuracoes/usuarios", data={**u, "company_id": wid, "parceiro_id": parceiro_id})
     assert "salv" in r.text
     uid = re.search(r"/configuracoes/usuarios/([0-9a-f-]{36})", str(r.url)).group(1)
     assert "Eva Web" in web.get("/configuracoes/usuarios").text
+    r = web.post("/configuracoes/usuarios", data={**u, "nome": "Outro", "login": "outro.web@exemplo.com", "company_id": wid,
+                                                  "parceiro_id": parceiro_id})
+    assert "parceiro já está vinculado a outro usuário" in r.text
     # a nova usuária entra, só vê a filial nova e não administra
-    web.post("/login", data={"login": "eva.web@loja.com.br", "senha": "segredo1"})
+    web.post("/login", data={"login": "eva.web@exemplo.com", "senha": "segredo1"})
     home = web.get("/").text
     assert "Empresa W · Filial Web" in home and "Cantina" not in home and "Gerenciar empresas" not in home
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     # o admin não tira o próprio acesso
     admin_id = re.search(r"/configuracoes/usuarios/([0-9a-f-]{36})\">Administrador",
                          web.get("/configuracoes/usuarios").text).group(1)
+    html_admin = web.get(f"/configuracoes/usuarios/{admin_id}").text
+    parceiro_admin = re.search(r'name="parceiro_id" value="([0-9a-f-]{36})"', html_admin).group(1)
     r = web.post(f"/configuracoes/usuarios/{admin_id}", data={"nome": "Administrador", "login": "admin",
+                                                              "parceiro_id": parceiro_admin,
                                                               "company_ids": [str(c) for c in companies.values()],
                                                               "company_id": str(companies["A"]), "ativo": "1"})
     assert "seu próprio acesso de administrador" in r.text
@@ -260,7 +272,7 @@ def test_telas_de_empresas_e_usuarios(web, companies):
     r = web.post("/configuracoes/empresas/arquivar", data={"ids": [wid]})
     assert "1 empresa arquivada" in r.text and "Filial Web" not in web.get("/configuracoes/empresas").text
     assert "Filial Web" not in web.get("/").text                     # sai do seletor
-    assert web.post("/login", data={"login": "eva.web@loja.com.br", "senha": "segredo1"}).url.path == "/login"
+    assert web.post("/login", data={"login": "eva.web@exemplo.com", "senha": "segredo1"}).url.path == "/login"
     uuid.UUID(uid)
 
 

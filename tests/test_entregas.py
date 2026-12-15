@@ -158,8 +158,11 @@ def test_modulo_opcional_com_app_e_rotas():
     assert MODULO in SEG.OPCIONAIS and SEG.validar_mapa() == []
     app = next(a for a in A.APPS if a["key"] == "entregas")
     assert app["module"] == MODULO and app["href"] == "/entregas"
-    assert [m[0] for m in app["menus"]] == ["Painel", "Entregas", "Recebimentos", "Todos", "Métodos de entrega",
-                                            "Simular frete", "Minha conta", "Notas em conferência"]
+    # menus de produção: listas do próprio app (/entregas?f=...) e um grupo Configuração
+    assert [m[0] for m in app["menus"]] == ["Todos", "Envios", "Recebimentos", "Notas em conferência", "Configuração"]
+    assert dict(app["menus"])["Configuração"] == [("Métodos de entrega", "/entregas/metodos"),
+                                                  ("Simular frete", "/entregas/simular"),
+                                                  ("Minha conta", "/entregas/minha-conta")]
     assert "/carrinhos" not in app["prefixes"]            # sem o app, a lista continua de Vendas (guarda e menu)
     assert A.ROTAS_SOB_DEMANDA[MODULO] == ["entregas_web"]
     assert A.current_app("/carrinhos/1")["key"] == "vendas"
@@ -219,9 +222,9 @@ def test_lista_filtra_em_aberto_atrasados_e_transportadora(app_ligado, carrinhos
         assert atrasado in t and futuro in t and feito not in t
         t = c.get("/carrinhos?g=transportadora_id").text
         assert f"Transp Rápida {sufixo}" in t
-        painel = c.get("/entregas")
+        painel = c.get("/entregas?view=painel&pd=1")          # /entregas abre a lista; o painel é a visão "painel"
         assert painel.status_code == 200
-        assert 'data-entregas-card="atrasados"' in painel.text and 'href="/carrinhos?f=atrasados"' in painel.text
+        assert "Em atraso" in painel.text and "Em aberto com previsão já vencida" in painel.text
     finally:
         c.__exit__(None, None, None)
 
@@ -236,7 +239,7 @@ def test_com_o_app_vendas_e_compras_perdem_entregas_e_a_lista_abre_no_app(app_li
         r = c.get("/carrinhos?f=entrega")
         assert re.search(r'class="o-menu-brand"[^>]*>Entregas<', r.text)
         nav = _nav(r.text)
-        for href in ('href="/entregas"', 'href="/carrinhos?f=entrega"', 'href="/carrinhos?f=recebimento"', 'href="/carrinhos"'):
+        for href in ('href="/entregas"', 'href="/entregas?f=entrega"', 'href="/entregas?f=recebimento"'):
             assert href in nav, href
     finally:
         c.__exit__(None, None, None)

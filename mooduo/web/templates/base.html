@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/static/mooduo.css?v={{ version }}">
   <link rel="stylesheet" href="/static/tokens.css?v={{ version }}">
   <link rel="stylesheet" href="/static/apple.css?v={{ version }}">
-  <link rel="stylesheet" href="/static/menu_topo.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/menu_topo.css?v={{ version }}-mensagens">
   <script>
   /* O servidor não enxerga a tela: o cookie o_cel (1 = largura até 700 px) faz as listas virarem kanban no celular. */
   (function () {
@@ -39,7 +39,9 @@
   <script src="/static/spa.js?v={{ version }}" defer></script>
   <script src="/static/python-editor.js?v={{ version }}" defer></script>
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
-  <script src="/static/menu_topo.js?v={{ version }}" defer></script>
+  <link rel="stylesheet" href="/static/produto_ecommerce.css?v={{ version }}">
+  <script src="/static/produto_ecommerce.js?v={{ version }}" defer></script>
+  <script src="/static/menu_topo.js?v={{ version }}-mensagens-wa" defer></script>
   <script src="/static/frete.js?v={{ version }}" defer></script>
   <script src="/static/home_busca.js?v={{ version }}" defer></script>
 </head>
@@ -112,10 +114,44 @@
       </div>
     </details>
     {% endif %}
-    <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
-      <span class="o-sync-dot" aria-hidden="true"></span>
-      <span class="sync-text">{{ sync.title }}</span>
-    </a>
+    {% set chat_app = apps|selectattr('key', 'equalto', 'chat')|first %}
+    {% if chat_app %}
+    <details class="o-dropdown o-topbar-chat-menu" data-dropdown data-chat-recentes>
+      <summary class="o-topbar-icon o-topbar-chat" aria-label="Mensagens" title="Mensagens" aria-controls="mo-chat-recentes">
+        {{ ui.icon('message-circle') }}
+      </summary>
+      <section id="mo-chat-recentes" class="o-dropdown-menu o-dropdown-end" aria-label="Mensagens recentes">
+        <div class="o-chat-recentes-barra">
+          <div role="group" aria-label="Tipo de conversa" class="o-chat-recentes-filtros">
+            <button type="button" data-chat-tipo="tudo" aria-pressed="true">Tudo</button>
+            <button type="button" data-chat-tipo="direto" aria-pressed="false">Chats</button>
+            <button type="button" data-chat-tipo="canal" aria-pressed="false">Canais</button>
+          </div>
+          <a href="{{ chat_app.href }}#ch-direto-pessoa" data-spa="off">Nova mensagem</a>
+        </div>
+        <label class="o-chat-recentes-busca">{{ ui.icon('search') }}
+          <input type="search" data-chat-busca placeholder="Buscar conversas" aria-label="Buscar conversas" maxlength="120">
+        </label>
+        <p class="o-chat-recentes-aviso" role="status" data-chat-aviso></p>
+        <ul class="o-chat-recentes-lista" data-chat-lista aria-label="Conversas"></ul>
+        <a class="o-chat-recentes-rodape" href="{{ chat_app.href }}">Abrir o Chat</a>
+        <noscript><p class="o-chat-recentes-aviso">Abra o Chat para ver suas conversas.</p></noscript>
+      </section>
+    </details>
+    {% endif %}
+    <details class="o-dropdown o-topbar-notify" data-dropdown>
+      <summary class="o-topbar-icon" aria-label="Notificações" title="Notificações">{{ ui.icon('bell') }}</summary>
+      <div class="o-dropdown-menu o-dropdown-end" role="menu">
+        <div class="o-dropdown-header">Notificações</div>
+        {% if apps|selectattr('key', 'in', ('servicos','salao','barbearia','oficina','refrigeracao'))|list %}
+        <a class="o-dropdown-item" href="/servicos/atividades" role="menuitem">{{ ui.icon('clock') }} Minhas atividades</a>
+        {% endif %}
+        <a class="o-sync o-sync-{{ sync.kind }}" href="/sincronizacao" id="sync-pill" title="{{ sync.detail }}" aria-live="polite">
+          <span class="o-sync-ico" aria-hidden="true">{{ ui.icon({'ok': 'cloud-check', 'syncing': 'refresh-cw', 'local': 'cloud-off'}.get(sync.kind, 'alert')) }}</span>
+          <span class="sync-text">{{ sync.title }}</span>
+        </a>
+      </div>
+    </details>
 
     <details class="o-dropdown o-company" data-dropdown>
       <summary title="Empresa ativa: é nela que os cadastros novos são criados">
@@ -171,10 +207,13 @@
     </details>
 
     <details class="o-dropdown o-user" data-dropdown>
-      <summary aria-label="Conta de {{ ctx.user.nome }}">{% if ctx.user.tem_foto %}<img class="o-avatar o-avatar-img o-avatar-round" src="/imagem/core.user/{{ ctx.user.id }}/foto" alt="">{% else %}<span class="o-avatar o-avatar-round">{{ ctx.user.nome|initials }}</span>{% endif %}</summary>
+      <summary aria-label="Conta de {{ ctx.user.nome }}" title="{{ ctx.user.nome }}">
+        {% if tem_foto_usuario %}<img class="o-avatar o-avatar-img o-avatar-round" src="/conta/foto" alt="" width="30" height="30">{% else %}<span class="o-avatar" aria-hidden="true">{{ ctx.user.nome|initials }}</span>{% endif %}
+        <span class="o-topbar-user-name">{{ ctx.user.nome }}</span>
+      </summary>
       <div class="o-dropdown-menu o-dropdown-end" role="menu">
         <div class="o-user-card">
-          {% if ctx.user.tem_foto %}<img class="o-avatar o-avatar-lg o-avatar-img o-avatar-round" src="/imagem/core.user/{{ ctx.user.id }}/foto" alt="">{% else %}<span class="o-avatar o-avatar-lg o-avatar-round">{{ ctx.user.nome|initials }}</span>{% endif %}
+          {% if tem_foto_usuario %}<img class="o-avatar o-avatar-lg o-avatar-img o-avatar-round" src="/conta/foto" alt="" width="40" height="40">{% else %}<span class="o-avatar o-avatar-lg" aria-hidden="true">{{ ctx.user.nome|initials }}</span>{% endif %}
           <div><b>{{ ctx.user.nome }}</b><small>{{ ctx.user.login }}</small></div>
         </div>
         <div class="o-user-cel" id="o-user-cel">
@@ -192,7 +231,6 @@
             </div>
           </details>
           {% endif %}
-          <div id="o-user-cel-slot"></div>
         </div>
         <hr>
         <a class="o-dropdown-item" href="/conta/menus{% if current_app %}?app={{ current_app.key }}{% endif %}" role="menuitem">{{ ui.icon('menu') }}<span>Personalizar menus</span></a>

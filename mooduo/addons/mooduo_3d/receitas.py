@@ -7,6 +7,9 @@ navegador executa (motor/interpretador.js). A lista fechada de formas, operaçõ
 o mesmo corpo de receitas inválidas e o mesmo fuzz (motor/testes/).
 
 Formato de erro (igual nos dois lados): {chave, parte, operacao, codigo, mensagem, valores}.
+
+Regra do "se" (parte ou operação): vale quando o valor é diferente de zero exato (booleano vira 0/1; resto de
+ponto flutuante conta como verdadeiro). Espelho de motor/interpretador.js.
 """
 
 from __future__ import annotations
@@ -120,10 +123,11 @@ def _vazio(v: str) -> bool:
 
 
 class _Validador:
-    def __init__(self, receita):
+    def __init__(self, receita, limites_empresa=None):
         self.r = receita
         self.e = esquema()
         self.L = self.e["limites"]
+        self.emp = limites_empresa if isinstance(limites_empresa, dict) else {}
         self.erros: list[dict] = []
         self.params: dict[str, dict] = {}
         self.partes: list[str] = []
@@ -195,14 +199,16 @@ class _Validador:
             t = lim["triangulos_max"]
             if not _inteiro(t) or t < 1:
                 self.add("tipo_errado", campo="limites.triangulos_max", esperado="inteiro")
-            elif t > self.L["triangulos_teto"]:
-                self.add("limite_acima_do_teto", campo="limites.triangulos_max", max=self.L["triangulos_teto"])
+            elif t > (teto := teto_triangulos(self.L, self.emp)):
+                self.add("limite_acima_do_teto", campo="limites.triangulos_max", max=teto)
         if "caixa_max_mm" in lim:
             c = lim["caixa_max_mm"]
             if not isinstance(c, list) or len(c) != 3 or any(not _num(x) or x <= 0 for x in c):
                 self.add("tipo_errado", campo="limites.caixa_max_mm", esperado="[x, y, z]")
-            elif any(x > self.L["caixa_teto_mm"] for x in c):
-                self.add("limite_acima_do_teto", campo="limites.caixa_max_mm", max=self.L["caixa_teto_mm"])
+            elif any(x > t for x, t in zip(c, teto_caixa(self.L, self.emp), strict=True)):
+                tetos = teto_caixa(self.L, self.emp)
+                self.add("limite_acima_do_teto", campo="limites.caixa_max_mm",
+                         max=tetos[0] if len(set(tetos)) == 1 else tetos)
 
     # ------------------------------------------------------------------ parâmetros
     def parametro(self, i: int, p):
@@ -563,13 +569,31 @@ def _parametro_numerico(p: dict) -> bool:
     return p.get("tipo") == "escolha" and all(_num(o.get("valor")) for o in p.get("opcoes") or [])
 
 
-def validar_receita(receita) -> list[dict]:
-    """Lista de erros (vazia = receita válida). Não levanta exceção para receita malformada."""
-    return _Validador(receita).rodar()
+def teto_triangulos(L: dict, emp: dict | None = None) -> int:
+    """Teto de triângulos: o do esquema, ou o da empresa se for menor (gancho limites_empresa)."""
+    t = (emp or {}).get("triangulos_max")
+    return min(L["triangulos_teto"], t) if _inteiro(t) and t > 0 else L["triangulos_teto"]
 
 
-def exigir_receita_valida(receita) -> None:
-    erros = validar_receita(receita)
+def teto_caixa(L: dict, emp: dict | None = None) -> list:
+    """Teto da caixa [x, y, z] em mm (D26). Sem limite da empresa: 250 (caixa_teto_mm). Com ele: o da empresa, até
+    caixa_teto_empresa_mm (350). A receita só baixa: o efetivo é o menor entre receita, empresa e 350."""
+    c = (emp or {}).get("caixa_max_mm")
+    if isinstance(c, list) and len(c) == 3 and all(_num(x) and x > 0 for x in c):
+        return [min(L["caixa_teto_empresa_mm"], x) for x in c]
+    return [L["caixa_teto_mm"]] * 3
+
+
+def validar_receita(receita, limites_empresa=None) -> list[dict]:
+    """Lista de erros (vazia = receita válida). Não levanta exceção para receita malformada.
+
+    limites_empresa (opcional, ainda sem uso; D26 entra na E4/E5): {"caixa_max_mm": [x, y, z], "triangulos_max": n}
+    da empresa. Sem ele vale o esquema (250 mm, 500 mil triângulos)."""
+    return _Validador(receita, limites_empresa).rodar()
+
+
+def exigir_receita_valida(receita, limites_empresa=None) -> None:
+    erros = validar_receita(receita, limites_empresa)
     if erros:
         raise ReceitaInvalida(erros)
 

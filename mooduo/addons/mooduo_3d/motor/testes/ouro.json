@@ -154,18 +154,17 @@
    ]
   },
   "todas_operacoes {\"logo\":\"logo_teste\",\"rotulo\":\"Ação\"}": {
-   "hash": "3dd814d723319a9a",
-   "triangulos": 3952,
-   "volume_mm3": 33541.31,
+   "hash": "41faa46aba85cd8b",
+   "triangulos": 3960,
+   "volume_mm3": 33473.55,
    "medidas_mm": [
-    100.7,
-    80,
+    102.539,
+    60,
     31.46
    ],
    "partes": [
     "corpo:#FFFFFF",
     "selo:#E53935",
-    "recorte:#43A047",
     "pronta:#3949AB"
    ]
   }

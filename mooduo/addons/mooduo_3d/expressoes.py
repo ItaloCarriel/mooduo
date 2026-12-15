@@ -169,9 +169,15 @@ def avaliar_arvore(no, valores: dict) -> float:
         v = valores[no[1]]
         if isinstance(v, bool):
             return 1.0 if v else 0.0
-        if not isinstance(v, (int, float)) or not math.isfinite(v):
+        if not isinstance(v, (int, float)):
             raise ErroExpressao("parametro_desconhecido", no[1], ref=no[1])
-        return float(v)
+        try:                                   # inteiro gigante (ex.: 10**400) não vira float: mesmo erro do JS (Infinity)
+            f = float(v)
+        except OverflowError:
+            raise ErroExpressao("parametro_desconhecido", no[1], ref=no[1]) from None
+        if not math.isfinite(f):
+            raise ErroExpressao("parametro_desconhecido", no[1], ref=no[1])
+        return f
     if tipo == "neg":
         return -avaliar_arvore(no[1], valores)
     if tipo in ("min", "max"):

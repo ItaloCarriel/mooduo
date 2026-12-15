@@ -136,6 +136,28 @@ function esperaErro(nome, r, codigo) {
   const bloq = motor.gerar(exemplos.placa_nome, { cor_texto: "#000000" }, { liberado: () => false });
   const livre = motor.gerar(exemplos.placa_nome, { cor_texto: "#000000" });
   if (!bloq.ok || bloq.valores.cor_texto !== "#C62828" || livre.valores.cor_texto !== "#000000") falha("plano bloqueado", "valor não voltou ao padrão");
+  // partes_max = 4 (D15) e gancho limitesEmpresa (D26: só com a empresa a caixa passa de 250, até 350)
+  const cinco = copia(exemplos.placa_nome);
+  cinco.partes = [0, 1, 2, 3, 4].map((i) => ({ id: "p" + i, cor: "#FFFFFF", forma: { tipo: "caixa", largura: 5, profundidade: 5, altura: 2 }, operacoes: [{ op: "mover", x: i * 10 }] }));
+  conta("limites");
+  if (!validarReceita(cinco, esquema).some((e) => e.codigo === "limite_excedido" && e.valores.campo === "partes")) falha("partes_max", "5 partes deviam ser recusadas");
+  const grande = copia(exemplos.placa_nome); grande.limites.caixa_max_mm = [300, 300, 300];
+  conta("limites");
+  if (!validarReceita(grande, esquema).some((e) => e.codigo === "limite_acima_do_teto")) falha("caixa 300 sem empresa", "devia recusar (teto 250)");
+  conta("limites");
+  if (validarReceita(grande, esquema, { limitesEmpresa: { caixa_max_mm: [350, 350, 350] } }).length) falha("caixa 300 com empresa 350", "devia aceitar");
+  conta("limites");
+  const g400 = copia(exemplos.placa_nome); g400.limites.caixa_max_mm = [349, 349, 360];
+  conta("limites");
+  if (!validarReceita(g400, esquema, { limitesEmpresa: { caixa_max_mm: [400, 400, 400] } }).some((e) => e.codigo === "limite_acima_do_teto")) falha("teto 350", "empresa não passa de 350");
+  const motorEmpresa = criarMotor({ manifold, esquema, fontes: { "Inter-Bold": fonte }, ativos, limitesEmpresa: { caixa_max_mm: [40, 40, 40] } });
+  const semLimite = copia(exemplos.placa_nome); delete semLimite.limites;
+  esperaErro("caixa da empresa menor", motorEmpresa.gerar(semLimite, {}), "caixa_grande_demais");
+  // texto_escala_min vem do esquema
+  const esqApertado = copia(esquema); esqApertado.limites.texto_escala_min = 0.99;
+  const motorApertado = criarMotor({ manifold, esquema: esqApertado, fontes: { "Inter-Bold": fonte }, ativos });
+  const placaApertada = copia(exemplos.placa_nome); placaApertada.partes[1].forma.tamanho = 30;
+  esperaErro("escala mínima do esquema", motorApertado.gerar(placaApertada, {}), "texto_nao_cabe");
   const nv = normalizarValores(exemplos.placa_nome, { largura: "60" });
   conta("limites");
   if (!nv.erros.length || nv.valores.largura !== 60) falha("valor em texto", "largura em texto devia ser recusada");

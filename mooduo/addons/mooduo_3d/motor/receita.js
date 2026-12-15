@@ -95,8 +95,9 @@ function parametroNumerico(p) {
 }
 
 class Validador {
-  constructor(receita, esquema) {
+  constructor(receita, esquema, limitesEmpresa = null) {
     this.r = receita; this.e = esquema; this.L = esquema.limites;
+    this.emp = ehObj(limitesEmpresa) ? limitesEmpresa : {};
     this.erros = []; this.params = new Map(); this.partes = []; this.expressoes = [];
   }
   add(codigo, kw = {}) { this.erros.push(erro(codigo, kw)); }
@@ -142,12 +143,15 @@ class Validador {
     if (tem(lim, "triangulos_max")) {
       const t = lim.triangulos_max;
       if (!inteiro(t) || t < 1) this.add("tipo_errado", { campo: "limites.triangulos_max", esperado: "inteiro" });
-      else if (t > L.triangulos_teto) this.add("limite_acima_do_teto", { campo: "limites.triangulos_max", max: L.triangulos_teto });
+      else if (t > tetoTriangulos(L, this.emp)) this.add("limite_acima_do_teto", { campo: "limites.triangulos_max", max: tetoTriangulos(L, this.emp) });
     }
     if (tem(lim, "caixa_max_mm")) {
       const c = lim.caixa_max_mm;
       if (!Array.isArray(c) || c.length !== 3 || c.some((x) => !num(x) || x <= 0)) this.add("tipo_errado", { campo: "limites.caixa_max_mm", esperado: "[x, y, z]" });
-      else if (c.some((x) => x > L.caixa_teto_mm)) this.add("limite_acima_do_teto", { campo: "limites.caixa_max_mm", max: L.caixa_teto_mm });
+      else {
+        const tetos = tetoCaixa(L, this.emp);
+        if (c.some((x, i) => x > tetos[i])) this.add("limite_acima_do_teto", { campo: "limites.caixa_max_mm", max: new Set(tetos).size === 1 ? tetos[0] : tetos });
+      }
     }
   }
 
@@ -390,8 +394,21 @@ class Validador {
   }
 }
 
-export function validarReceita(receita, esquema) {
-  return new Validador(receita, esquema).rodar();
+// Gancho limitesEmpresa (opcional, ainda sem uso; D26 entra na E4/E5): { caixa_max_mm: [x, y, z], triangulos_max }.
+// Caixa: sem empresa, 250 (caixa_teto_mm); com empresa, o dela até caixa_teto_empresa_mm (350). Triângulos: só baixa.
+// Espelho de teto_triangulos/teto_caixa em receitas.py.
+export function tetoTriangulos(L, emp) {
+  const t = emp && emp.triangulos_max;
+  return inteiro(t) && t > 0 ? Math.min(L.triangulos_teto, t) : L.triangulos_teto;
+}
+export function tetoCaixa(L, emp) {
+  const c = emp && emp.caixa_max_mm;
+  if (Array.isArray(c) && c.length === 3 && c.every((x) => num(x) && x > 0)) return c.map((x) => Math.min(L.caixa_teto_empresa_mm, x));
+  return [L.caixa_teto_mm, L.caixa_teto_mm, L.caixa_teto_mm];
+}
+
+export function validarReceita(receita, esquema, { limitesEmpresa = null } = {}) {
+  return new Validador(receita, esquema, limitesEmpresa).rodar();
 }
 
 export function padroes(receita) {

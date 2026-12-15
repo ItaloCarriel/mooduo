@@ -167,24 +167,18 @@
           "junta": "quadrada"
         },
         {
-          "op": "mover",
-          "x": 30
-        }
-      ]
-    },
-    {
-      "id": "recorte",
-      "cor": "#43A047",
-      "forma": {
-        "tipo": "contorno_de_imagem",
-        "imagem": "$logo",
-        "largura": 20,
-        "espessura": 2
-      },
-      "operacoes": [
+          "op": "unir",
+          "forma": {
+            "tipo": "contorno_de_imagem",
+            "imagem": "$logo",
+            "largura": 20,
+            "espessura": 2
+          },
+          "y": 15
+        },
         {
           "op": "mover",
-          "y": 35
+          "x": 30
         }
       ]
     },

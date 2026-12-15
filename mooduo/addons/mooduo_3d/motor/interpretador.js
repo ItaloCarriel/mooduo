@@ -9,7 +9,7 @@
 //   imagem vetorizada -> {contornos: [[[x, y], ...], ...]} (E6) ; malha pronta -> {malha: {vertices: [...], triangulos: [...]}} (E5)
 
 import * as X from "./expressoes.js";
-import { erro, normalizarValores, validarReceita } from "./receita.js";
+import { erro, normalizarValores, validarReceita, tetoTriangulos, tetoCaixa } from "./receita.js";
 import { arred, hashMalha } from "./malha.js";
 
 class ErroMotor extends Error {
@@ -24,11 +24,11 @@ export function segmentos(diametro) {
   return Math.min(128, Math.max(24, 4 * Math.ceil((Math.PI * diametro) / 2.4)));
 }
 
-export function criarMotor({ manifold, esquema, fontes = {}, ativos = {} }) {
+export function criarMotor({ manifold, esquema, fontes = {}, ativos = {}, limitesEmpresa = null }) {
   const { Manifold, CrossSection, Mesh } = manifold;
 
   function gerar(receita, valoresCliente = {}, { liberado = null } = {}) {
-    const errosReceita = validarReceita(receita, esquema);
+    const errosReceita = validarReceita(receita, esquema, { limitesEmpresa });
     if (errosReceita.length) return { ok: false, erros: errosReceita, partes: [], resumo: null, valores: null };
     const { valores, erros: errosValores } = normalizarValores(receita, valoresCliente, liberado);
     const bloqueantes = errosValores.filter((e) => e.codigo !== "imagem_obrigatoria");
@@ -42,8 +42,11 @@ export function criarMotor({ manifold, esquema, fontes = {}, ativos = {} }) {
     const lixo = [];
     const g = (obj) => { lixo.push(obj); return obj; };
     const lim = receita.limites || {};
-    const triMax = lim.triangulos_max ?? esquema.limites.triangulos_padrao;
-    const caixaMax = lim.caixa_max_mm ?? esquema.limites.caixa_padrao_mm;
+    // efetivo = menor entre receita, empresa (gancho limitesEmpresa, D26) e teto; sem empresa, o padrão do esquema
+    const triMax = Math.min(lim.triangulos_max ?? esquema.limites.triangulos_padrao, tetoTriangulos(esquema.limites, limitesEmpresa));
+    const caixaTeto = limitesEmpresa ? tetoCaixa(esquema.limites, limitesEmpresa) : esquema.limites.caixa_padrao_mm;
+    const caixaMax = lim.caixa_max_mm ? lim.caixa_max_mm.map((x, i) => Math.min(x, caixaTeto[i])) : caixaTeto;
+    const escalaMin = esquema.limites.texto_escala_min ?? 0.5;
 
     // ---------------------------------------------------------------- valores dos argumentos
     function n(spec, v, campo, ctx) {
@@ -90,6 +93,7 @@ export function criarMotor({ manifold, esquema, fontes = {}, ativos = {} }) {
       }
       return out;
     }
+    // regra do se: vale quando o valor é diferente de zero exato (booleano = 0/1; resto de ponto flutuante conta como verdadeiro)
     const ativa = (obj, campo, ctx) => !tem(obj, "se") || n({ t: "num" }, obj.se, campo + ".se", ctx) !== 0;
 
     // ---------------------------------------------------------------- 2D
@@ -105,10 +109,10 @@ export function criarMotor({ manifold, esquema, fontes = {}, ativos = {} }) {
       let escala = 1;
       if (ajustar !== undefined && largura > ajustar) {
         escala = ajustar / largura;
-        if (escala < 0.5) {
+        if (escala < escalaMin) {
           const letras = [...str].length;
-          throw new ErroMotor(erro("texto_nao_cabe", { campo, letras_max: Math.max(1, Math.floor((letras * ajustar) / (largura * 0.5))),
-            largura_mm: arred(largura * 0.5, 1), largura_max_mm: arred(ajustar, 1), ...ctx }));
+          throw new ErroMotor(erro("texto_nao_cabe", { campo, letras_max: Math.max(1, Math.floor((letras * ajustar) / (largura * escalaMin))),
+            largura_mm: arred(largura * escalaMin, 1), largura_max_mm: arred(ajustar, 1), ...ctx }));
         }
       }
       const upm = f.unitsPerEm || 1000;

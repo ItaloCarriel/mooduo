@@ -1,10 +1,12 @@
 {
- "_doc": "Esquema v1 da receita do Personalizador 3D. Lido pelo validador Python (receitas.py) e pelo motor JS (motor/receita.js): a mesma lista fechada de formas, operações e limites nos dois lados. Tipos de argumento: num (número ou expressão), int (número inteiro ou expressão), texto (texto ou $parametro texto), cor (#RRGGBB ou $parametro cor), fonte (identificador ou $parametro fonte), imagem ($parametro imagem), malha (identificador de arquivo), enum (lista fixa), forma (forma aninhada), parte (id de parte anterior).",
+ "_doc": "Esquema v1 da receita do Personalizador 3D. Lido pelo validador Python (receitas.py) e pelo motor JS (motor/receita.js): a mesma lista fechada de formas, operações e limites nos dois lados. Tipos de argumento: num (número ou expressão), int (número inteiro ou expressão), texto (texto ou $parametro texto), cor (#RRGGBB ou $parametro cor), fonte (identificador ou $parametro fonte), imagem ($parametro imagem), malha (identificador de arquivo), enum (lista fixa), forma (forma aninhada), parte (id de parte anterior). Regra do se (na parte ou na operação): vale quando o resultado é diferente de zero exato (booleano vira 0/1; resto de ponto flutuante conta como verdadeiro). partes_max = 4 (D15: até 4 partes/cores, AMS). texto_escala_min: o texto encolhe até esta fração para caber em ajustar_largura; abaixo disso, erro texto_nao_cabe. Caixa (D26): padrão e teto 250 mm sem limite da empresa; o gancho opcional limites_empresa (ainda sem uso) deixa a empresa subir até caixa_teto_empresa_mm (350); o efetivo é o menor entre receita, empresa e 350, e a receita só baixa.",
  "schema": 1,
  "motor_versao": "1.0.0",
  "limites": {
   "parametros_max": 40,
-  "partes_max": 12,
+  "partes_max": 4,
+  "texto_escala_min": 0.5,
+  "caixa_teto_empresa_mm": 350,
   "operacoes_por_parte_max": 20,
   "operacoes_max": 60,
   "expressao_len_max": 200,

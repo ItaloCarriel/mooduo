@@ -146,6 +146,7 @@ def test_a20_situacao_arquivada_por_subconsulta_no_banco():
 # =========================================================================== E5a: construtor de modelos
 from mooduo.addons.mooduo_3d import construtor as K3  # noqa: E402
 from mooduo.orm import DomainError  # noqa: E402
+from tests.test_mooduo_3d_editor import APP, _como  # noqa: E402
 
 MIGRACAO_CONSTRUTOR = ADDON / "migrations" / "0003_construtor.sql"
 REVERSO_CONSTRUTOR = ADDON / "migrations_reverso" / "0003_reverso.sql"
@@ -153,6 +154,20 @@ REVERSO_CONSTRUTOR = ADDON / "migrations_reverso" / "0003_reverso.sql"
 
 def _novo(env, nome="Placa da porta", forma="placa_nome", codigo=""):
     return K3.criar(env, {"nome": nome, "forma": forma, "codigo": codigo})
+
+
+def _curador(env, login):
+    """Usuário só no grupo Curador Mooduo (não é Administrador do 3D)."""
+    from mooduo.addons.mooduo_settings.acesso_padrao import garantir
+
+    garantir(env.conn, [(APP, "Personalizador 3D")])
+    u = env["core.user"].create({"login": login, "nome": "Curador 3D", "company_ids": [env.company_id],
+                                 "company_id": env.company_id, "is_admin": False, "nova_senha": "senha123"})
+    env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id = %s", (u.id,))
+    env.conn.execute("""INSERT INTO acesso_usuario_grupo (grupo_id, user_id)
+                        SELECT id, %s FROM acesso_grupo WHERE categoria = %s AND nome = 'Curador Mooduo'""",
+                     (u.id, APP))
+    return _como(env, u.id)
 
 
 def _versoes(env, mid):
@@ -171,12 +186,23 @@ def test_migracao_0003_aplica_reverte_e_aplica_de_novo(web):
     def colunas():
         return {r[0] for r in conn.execute("SELECT column_name FROM information_schema.columns"
                                            " WHERE table_name = 'm3d_modelo_versao'").fetchall()}
-    assert {"rascunho", "rascunho_alterado_em", "rascunho_por"} <= colunas()
+    assert "rascunho" in colunas() and not {"rascunho_alterado_em", "rascunho_por"} & colunas()
     conn.execute(REVERSO_CONSTRUTOR.read_text(encoding="utf-8"))
-    assert not {"rascunho", "rascunho_alterado_em", "rascunho_por"} & colunas()
+    assert "rascunho" not in colunas()
     assert conn.execute("SELECT to_regclass('m3d_modelo_versao_uma_em_preparo')").fetchone()[0] is None
     conn.execute(MIGRACAO_CONSTRUTOR.read_text(encoding="utf-8"))
-    assert {"rascunho", "rascunho_alterado_em", "rascunho_por"} <= colunas()
+    assert "rascunho" in colunas() and not {"rascunho_alterado_em", "rascunho_por"} & colunas()
+
+
+def test_migracao_0003_so_adiciona_rascunho_e_o_indice():
+    """Q1: a migração não cria outra coluna, não grava modelo e não publica os exemplos."""
+    texto = MIGRACAO_CONSTRUTOR.read_text(encoding="utf-8")
+    sql = "\n".join(x for x in texto.lower().splitlines() if x.strip() and not x.strip().startswith("--"))
+    assert sql.count("add column") == 1 and "add column rascunho jsonb" in sql
+    assert "rascunho_alterado_em" not in sql and "rascunho_por" not in sql
+    assert "create unique index m3d_modelo_versao_uma_em_preparo" in sql
+    assert "insert into" not in sql and "update " not in sql
+    assert "m3d_modelo_versao_rascunho_chk" in sql                                          # rascunho só na versão em preparo
 
 
 def test_uma_versao_em_preparo_por_modelo_e_rascunho_so_nela(web):
@@ -351,6 +377,13 @@ def test_so_o_administrador_entra_no_construtor_q2(web, monkeypatch):
     assert c.post(f"/3d/admin/modelos/{mid}/rascunho", json={"rascunho": {}}).status_code == 403
     assert c.post(f"/3d/admin/modelos/{mid}/publicar", json={}).status_code == 403
     assert "/3d/admin/modelos" not in c.get("/3d/modelos").text                           # sem o link
+    cur = _curador(env, "cur.e5a")
+    monkeypatch.setattr(m3d_web, "env_of", lambda ctx: nullcontext(cur))
+    assert c.get("/3d/admin/modelos").status_code == 403                                  # Curador não publica da empresa
+    assert c.post(f"/3d/admin/modelos/{mid}/publicar", json={}).status_code == 403
+    assert "/3d/admin/modelos" not in c.get("/3d/modelos").text
+    with pytest.raises(AccessError):
+        K3.exigir_administrador(cur)
 
 
 def test_lista_da_administracao_e_link_no_catalogo(web):
@@ -394,13 +427,18 @@ def test_pacote_exporta_e_importa_como_rascunho_q5(web):
         K3.ler_pacote(json.dumps({"formato": "outro", "versao": 1, "modelos": [{}]}).encode())
 
 
-def test_miniatura_do_modelo_no_catalogo(web):
+def test_miniatura_do_modelo_no_catalogo(web, monkeypatch):
     c, env = web
+    chamadas = []
+    monkeypatch.setattr(E3, "apagar_do_disco_depois_do_commit", lambda e, a, k: chamadas.append((a, k)) or True)
     mid = _novo(env)["id"]
     K3.publicar(env, mid, 0)
     assert c.get(f"/3d/modelos/{mid}/miniatura").status_code == 404
     r = c.post(f"/3d/admin/modelos/{mid}/miniatura", content=_png(), headers={"Content-Type": "image/png"})
+    assert r.status_code == 200 and "_apagar" not in r.json() and chamadas == []
+    r = c.post(f"/3d/admin/modelos/{mid}/miniatura", content=_png(cor=(200, 30, 30)), headers={"Content-Type": "image/png"})
     assert r.status_code == 200, r.text
+    assert len(chamadas) == 1 and chamadas[0][0] in ("banco", "disco")                     # A18, depois do commit
     img = c.get(f"/3d/modelos/{mid}/miniatura")
     assert img.status_code == 200 and img.content[8:12] == b"WEBP"
     assert f"/3d/modelos/{mid}/miniatura" in c.get("/3d/modelos").text

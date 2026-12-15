@@ -1,9 +1,10 @@
 """Personalizador 3D, etapa E5a: construtor de modelos da empresa (design-e5.md e revisão do Arquiteto, Q1 a Q6).
 
 * Q1: o trabalho em andamento mora na versão ainda não publicada (``m3d_modelo_versao`` com ``publicado_em`` nulo, no
-  máximo uma por modelo, migração 0003). ``receita`` guarda sempre a última receita válida; ``rascunho`` guarda o que
-  está sendo editado e pode estar inválido. Publicar valida no servidor, copia para ``receita``, projeta os parâmetros
-  em ``m3d_parametro``, grava ``publicado_em``/``publicado_por`` e limpa o rascunho, numa transação.
+  máximo uma por modelo). A migração 0003 só adiciona ``rascunho jsonb`` e o índice. ``receita`` guarda sempre a última
+  receita válida; ``rascunho`` guarda o que está sendo editado e pode estar inválido. Publicar valida no servidor, copia
+  para ``receita``, projeta os parâmetros em ``m3d_parametro``, grava ``publicado_em``/``publicado_por`` e limpa o
+  rascunho, numa transação. Quem alterou e quando voltam na resposta do salvar, sem coluna extra.
 * Q2: modelo da empresa: quem cria, edita, valida, publica e arquiva é o Administrador do Personalizador 3D. O Usuário
   não entra no construtor. Modelo global (empresa vazia) é só leitura aqui: gravar global exige o caminho do Curador na
   central, que depende do núcleo (RLS e papéis) e não faz parte da E5a.
@@ -51,9 +52,10 @@ def _agora():
 
 
 def exigir_administrador(env) -> None:
-    """Q2: só o Administrador do Personalizador 3D (e o sistema) entra no construtor."""
+    """Q2: só o Administrador do Personalizador 3D (e o sistema) entra no construtor da empresa. O Curador Mooduo não:
+    publicar global pede o RLS do núcleo e fica fora da E5a."""
     env.acesso.exigir("m3d.modelo", "read")
-    if env.user_id is not None and not A3.e_administrador(env.acesso):
+    if env.user_id is not None and not A3.e_admin_empresa(env.acesso):
         raise AccessError("Só o Administrador do Personalizador 3D cria e publica modelos.")
 
 
@@ -94,11 +96,10 @@ def _linha_modelo(env, modelo_id, travar: bool = False) -> dict:
     pub = env.conn.execute("SELECT id, numero, receita FROM m3d_modelo_versao WHERE id = %s",
                            (str(m["versao_publicada_id"]),)).fetchone() if m["versao_publicada_id"] else None
     prep = env.conn.execute(
-        """SELECT id, numero, receita, rascunho, rascunho_alterado_em FROM m3d_modelo_versao
+        """SELECT id, numero, receita, rascunho FROM m3d_modelo_versao
             WHERE modelo_id = %s AND publicado_em IS NULL""", (m["id"],)).fetchone()
     m["publicada"] = {"id": str(pub[0]), "numero": pub[1], "receita": pub[2]} if pub else None
-    m["preparo"] = ({"id": str(prep[0]), "numero": prep[1], "receita": prep[2], "rascunho": prep[3],
-                     "alterado_em": prep[4]} if prep else None)
+    m["preparo"] = ({"id": str(prep[0]), "numero": prep[1], "receita": prep[2], "rascunho": prep[3]} if prep else None)
     return m
 
 
@@ -124,7 +125,7 @@ def lista(env, aba: str = "", q: str = "") -> list[dict]:
     termo = "%" + (q or "").strip() + "%"
     rows = env.conn.execute(
         """SELECT m.id, m.codigo, m.nome, m.estado, v.numero, p.rascunho IS NOT NULL OR (p.id IS NOT NULL AND v.id IS NULL),
-                  coalesce(p.rascunho_alterado_em, v.publicado_em, m.criado_em)
+                  coalesce(v.publicado_em, m.criado_em)
              FROM m3d_modelo m
              LEFT JOIN m3d_modelo_versao v ON v.id = m.versao_publicada_id
              LEFT JOIN m3d_modelo_versao p ON p.modelo_id = m.id AND p.publicado_em IS NULL
@@ -185,8 +186,7 @@ def criar(env, dados: dict) -> dict:
 def _criar_rascunho(env, nome: str, codigo: str, receita: dict, extra: dict | None = None) -> dict:
     m = env["m3d.modelo"].create({"codigo": codigo, "nome": nome, "estado": "rascunho", "criado_por": env.user_id,
                                   "criado_em": _agora(), **(extra or {})})
-    env["m3d.modelo_versao"].create({"modelo_id": m.id, "numero": 1, "receita": receita, "rascunho": receita,
-                                     "rascunho_alterado_em": _agora(), "rascunho_por": env.user_id})
+    env["m3d.modelo_versao"].create({"modelo_id": m.id, "numero": 1, "receita": receita, "rascunho": receita})
     return {"id": str(m.id), "codigo": codigo}
 
 
@@ -204,19 +204,19 @@ def salvar_rascunho(env, modelo_id, rascunho, base: int | None = None, nome: str
         raise DomainError(f"Rascunho grande demais (máximo {RASCUNHO_BYTES_MAX // 1024} KB).")
     m = _linha_modelo(env, modelo_id, travar=True)
     _conferir_base(m, base)
-    vals = {"rascunho": rascunho, "rascunho_alterado_em": _agora(), "rascunho_por": env.user_id}
+    agora = _agora()
     if m["preparo"]:
-        env["m3d.modelo_versao"].browse([m["preparo"]["id"]]).write(vals)
+        env["m3d.modelo_versao"].browse([m["preparo"]["id"]]).write({"rascunho": rascunho})
     else:
         if not m["publicada"]:   # pragma: no cover - modelo sem versão nenhuma (só por SQL)
             raise DomainError("Modelo sem versão: crie de novo pelo construtor.")
         env["m3d.modelo_versao"].create({"modelo_id": m["id"], "numero": m["publicada"]["numero"] + 1,
-                                         "receita": m["publicada"]["receita"], **vals})
+                                         "receita": m["publicada"]["receita"], "rascunho": rascunho})
     if nome is not None:
         nome = str(nome).strip()[:NOME_MAX]
         if nome and nome != m["nome"]:
             env["m3d.modelo"].browse([m["id"]]).write({"nome": nome})
-    return {"salvo_em": vals["rascunho_alterado_em"].isoformat(), "bytes": _tamanho(rascunho)}
+    return {"salvo_em": agora.isoformat(), "bytes": _tamanho(rascunho)}
 
 
 def _conferir_base(m: dict, base) -> None:
@@ -234,8 +234,7 @@ def descartar(env, modelo_id) -> None:
     if m["publicada"]:
         env.conn.execute("DELETE FROM m3d_modelo_versao WHERE id = %s AND publicado_em IS NULL", (m["preparo"]["id"],))
     else:
-        env["m3d.modelo_versao"].browse([m["preparo"]["id"]]).write({"rascunho": None, "rascunho_alterado_em": _agora(),
-                                                                    "rascunho_por": env.user_id})
+        env["m3d.modelo_versao"].browse([m["preparo"]["id"]]).write({"rascunho": None})
 
 
 # --------------------------------------------------------------------------- validar e publicar
@@ -404,8 +403,9 @@ def desativar_variante(env, modelo_id, variante_id) -> None:
 
 # --------------------------------------------------------------------------- miniatura do modelo
 def salvar_miniatura_modelo(env, modelo_id, dados: bytes) -> dict:
-    """Miniatura do modelo (catálogo), tirada pelo construtor depois de publicar, com a mesma função do visor. A antiga
-    sai como a do projeto (A7/A17 do #362); no modo disco o arquivo fica para a limpeza geral do armazenamento."""
+    """Miniatura do modelo (catálogo), tirada pelo construtor depois de publicar, com a mesma função do visor. A linha
+    antiga sai como a do projeto (A7/A17). ``_apagar`` é (armazenamento, chave) para a rota apagar o arquivo do disco
+    depois do commit (A18); não vai para o JSON."""
     from mooduo.addons.mooduo_mensagens import armazenamento
 
     from .editor import _apagar_miniatura_orfa, recodificar_miniatura
@@ -415,9 +415,8 @@ def salvar_miniatura_modelo(env, modelo_id, dados: bytes) -> dict:
     arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
     anterior = env.conn.execute("SELECT miniatura_arquivo_id FROM m3d_modelo WHERE id = %s", (m["id"],)).fetchone()[0]
     env["m3d.modelo"].browse([m["id"]]).write({"miniatura_arquivo_id": arquivo_id})
-    if anterior and str(anterior) != str(arquivo_id):
-        _apagar_miniatura_orfa(env, anterior)
-    return {"miniatura": True, "bytes": len(webp)}
+    apagar = _apagar_miniatura_orfa(env, anterior) if anterior and str(anterior) != str(arquivo_id) else None
+    return {"miniatura": True, "bytes": len(webp), "_apagar": tuple(apagar) if apagar else None}
 
 
 def miniatura_modelo(env, modelo_id) -> tuple[bytes, str] | None:

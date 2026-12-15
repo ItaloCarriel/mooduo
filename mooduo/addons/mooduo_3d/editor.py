@@ -744,7 +744,7 @@ def apagar_do_disco_depois_do_commit(env, armazenamento_: str, chave: str) -> bo
     return True
 
 
-def _apagar_miniatura_orfa(env, arquivo_id) -> None:
+def _apagar_miniatura_orfa(env, arquivo_id) -> tuple | None:
     """A7/A17 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
     conteúdo idêntico): confere msg_anexo e todas as FKs do 3D para msg_arquivo (projeto, modelo, variante, ativo e
     exportação). Num SAVEPOINT: se ainda assim houver outra referência (violação de FK), não apaga e o salvar segue;

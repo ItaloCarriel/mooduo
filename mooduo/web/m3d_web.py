@@ -102,7 +102,7 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
             modelos = C3.modelos_visiveis(env, q)
         except AccessError:
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
-        admin = A3.e_administrador(env.acesso)
+        admin = A3.e_admin_empresa(env.acesso)
     view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
     view = view or "kanban"
     familias: dict[str, int] = {}
@@ -270,15 +270,7 @@ async def projeto_miniatura_salvar(request: Request, projeto_id: str):
         apagar.append(r.pop("_apagar", None))
         return JSONResponse({"ok": True, **r})
 
-    resp = _json_seguro(ctx, salvar)
-    # A18 do #364: só depois do commit (o env_of do _json_seguro já fechou), numa transação nova.
-    if resp.status_code == 200 and apagar and apagar[0]:
-        try:
-            with env_of(ctx) as env:
-                E3.apagar_do_disco_depois_do_commit(env, *apagar[0])
-        except Exception:   # noqa: BLE001 - a miniatura já foi trocada; arquivo que sobrar vai para a limpeza geral
-            pass
-    return resp
+    return _apagar_disco_depois(ctx, _json_seguro(ctx, salvar), apagar)
 
 
 MINIATURA_CORPO_MAX = 64 * 1024   # A3 do #362: acima disto, 413 sem ler o corpo inteiro (a regra de 50 KB fica no editor.py)
@@ -541,7 +533,26 @@ async def construtor_miniatura(request: Request, modelo_id: str):
     ctx = load_context(request)
     mid = _uuid(modelo_id)
     dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
-    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **K3.salvar_miniatura_modelo(env, mid, dados)}))
+    apagar: list = []
+
+    def salvar(env):
+        r = K3.salvar_miniatura_modelo(env, mid, dados)
+        apagar.append(r.pop("_apagar", None))
+        return JSONResponse({"ok": True, **r})
+
+    return _apagar_disco_depois(ctx, _json_seguro(ctx, salvar), apagar)
+
+
+def _apagar_disco_depois(ctx, resp, apagar: list):
+    """A18: o arquivo em disco sai numa transação nova, só depois do commit da troca e só se a rota devolveu 200.
+    Se o commit tivesse falhado, ``_json_seguro`` nem devolveria 200. Falha aqui não desfaz a miniatura já gravada."""
+    if getattr(resp, "status_code", 0) == 200 and apagar and apagar[0]:
+        try:
+            with env_of(ctx) as env:
+                E3.apagar_do_disco_depois_do_commit(env, *apagar[0])
+        except Exception:   # noqa: BLE001 - a miniatura já foi trocada; o arquivo que sobrar fica no disco
+            pass
+    return resp
 
 
 @router.get("/3d/modelos/{modelo_id}/miniatura")

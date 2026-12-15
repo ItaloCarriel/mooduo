@@ -428,3 +428,4 @@
 .m3d-relevo [data-imagem-nome], .m3d-relevo [data-imagem-aviso] { max-width: 100%; overflow-wrap: anywhere; }
 .m3d-relevo [data-imagem-aviso]:empty { display: none; }
 .m3d-relevo p.m3d-relevo-erro { color: var(--mooduo-danger); }
+.m3d-relevo [data-imagem-miniatura] { color: var(--mooduo-text); background: transparent; }

@@ -59,7 +59,7 @@
   {%- if not c.bloqueado %}
   <div class="m3d-drop m3d-relevo" data-relevo="{{ c.chave }}">
     <input type="file" accept="image/png,image/jpeg,image/webp" aria-labelledby="l-{{ c.chave }}" hidden>
-    <canvas width="72" height="72" role="img" aria-label="Miniatura do relevo" hidden></canvas>
+    <svg data-imagem-miniatura width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="Miniatura do relevo" hidden><path fill="currentColor" fill-rule="evenodd"/></svg>
     <p data-imagem-nome hidden></p>
     <p>PNG, JPEG ou WebP até 4 MB. Lado maior: pelo menos 400 px.</p>
     <div class="m3d-drop-acts"><button type="button" class="o-btn o-btn-secondary" data-imagem-abrir>Escolher imagem</button>

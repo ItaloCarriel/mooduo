@@ -528,7 +528,7 @@ $("m3d-salvar").addEventListener("click", salvar);
 const btnBaixar = $("m3d-baixar");
 // A imagem pertence ao projeto, não aos ajustes ou ao catálogo.
 for (const box of form.querySelectorAll("[data-relevo]")) {
-  const chave = box.dataset.relevo, entrada = box.querySelector("input"), quadro = box.querySelector("canvas");
+  const chave = box.dataset.relevo, entrada = box.querySelector("input"), quadro = box.querySelector("[data-imagem-miniatura]");
   const abrir = box.querySelector("[data-imagem-abrir]"), remover = box.querySelector("[data-imagem-remover]");
   const rotulo = box.querySelector("[data-imagem-nome]"), aviso = box.querySelector("[data-imagem-aviso]");
   function mensagemImagem(texto, erro = false) {
@@ -541,18 +541,14 @@ for (const box of form.querySelectorAll("[data-relevo]")) {
     rotulo.textContent = a?.nome || "";
     abrir.textContent = a ? "Trocar imagem" : "Escolher imagem";
     if (!a) return;
-    const c = quadro.getContext("2d");
-    if (!c) return;
     const pts = a.contornos.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     const x0 = Math.min(...xs), y1 = Math.max(...ys), w = Math.max(...xs) - x0, h = y1 - Math.min(...ys);
     const esc = 58 / Math.max(w, h);
-    c.clearRect(0, 0, 72, 72);
-    c.beginPath();
-    for (const linha of a.contornos) {
-      linha.forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"]((72 - w * esc) / 2 + (x - x0) * esc, (72 - h * esc) / 2 + (y1 - y) * esc));
-      c.closePath();
-    }
-    c.fill("evenodd");
+    // SVG acompanha a cor do tema inclusive se ela mudar com o editor aberto.
+    const d = a.contornos.map(linha => linha.map(([x, y], i) =>
+      (i ? "L" : "M") + ((72 - w * esc) / 2 + (x - x0) * esc).toFixed(2) + " " +
+      ((72 - h * esc) / 2 + (y1 - y) * esc).toFixed(2)).join(" ") + " Z").join(" ");
+    quadro.querySelector("path").setAttribute("d", d);
   }
   async function atualizar(file) {
     if (alterandoImagem) return;

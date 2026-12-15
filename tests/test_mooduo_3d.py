@@ -26,7 +26,7 @@ MODULO = "mooduo_3d"
 APP = "personalizador_3d"
 TABELAS = ["m3d_categoria", "m3d_modelo", "m3d_modelo_versao", "m3d_parametro", "m3d_preset", "m3d_modelo_oculto",
            "m3d_variante", "m3d_projeto", "m3d_ativo", "m3d_exportacao"]
-RECEITA = {"schema": 1, "unidade": "mm", "parametros": [], "partes": [], "geracao": "auto", "saidas": ["stl", "obj", "3mf"]}
+RECEITA = {"schema": 1, "unidade": "mm", "parametros": [], "partes": [{"id": "base", "cor": "#FFFFFF", "forma": {"tipo": "caixa", "largura": 10, "profundidade": 10, "altura": 2}}], "geracao": "auto", "saidas": ["stl", "obj", "3mf"]}
 
 
 # --------------------------------------------------------------------------- apoio

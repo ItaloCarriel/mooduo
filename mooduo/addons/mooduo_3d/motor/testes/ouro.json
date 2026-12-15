@@ -1,0 +1,173 @@
+{
+ "_doc": "Valores de ouro do motor 1.0.0 (node rodar.mjs --atualizar-ouro).",
+ "motor_versao": "1.0.0",
+ "casos": {
+  "placa_nome {}": {
+   "hash": "25bce8482860ea01",
+   "triangulos": 932,
+   "volume_mm3": 3579.79,
+   "medidas_mm": [
+    60,
+    20,
+    4.2
+   ],
+   "partes": [
+    "base:#FFFFFF",
+    "texto:#C62828"
+   ]
+  },
+  "placa_nome {\"nome\":\"Mooduo\",\"largura\":90}": {
+   "hash": "abb8a9a602628e97",
+   "triangulos": 2124,
+   "volume_mm3": 5450.67,
+   "medidas_mm": [
+    90,
+    20,
+    4.2
+   ],
+   "partes": [
+    "base:#FFFFFF",
+    "texto:#C62828"
+   ]
+  },
+  "chaveiro_nome {}": {
+   "hash": "6e9f5c7887d11c4d",
+   "triangulos": 1704,
+   "volume_mm3": 2003.17,
+   "medidas_mm": [
+    57,
+    16,
+    3.5
+   ],
+   "partes": [
+    "corpo:#1565C0",
+    "nome:#FFFFFF"
+   ]
+  },
+  "chaveiro_nome {\"argola\":false}": {
+   "hash": "d557bebefd0e84c3",
+   "triangulos": 1480,
+   "volume_mm3": 1914.94,
+   "medidas_mm": [
+    50,
+    16,
+    3.5
+   ],
+   "partes": [
+    "corpo:#1565C0",
+    "nome:#FFFFFF"
+   ]
+  },
+  "enfeite_natal {}": {
+   "hash": "f2568fd8df37b355",
+   "triangulos": 1426,
+   "volume_mm3": 8697.63,
+   "medidas_mm": [
+    78.082,
+    80.355,
+    4.2
+   ],
+   "partes": [
+    "estrela:#F9A825",
+    "nome:#B71C1C"
+   ]
+  },
+  "enfeite_natal {\"pontas\":7,\"tamanho\":100}": {
+   "hash": "5af77e698df85364",
+   "triangulos": 1716,
+   "volume_mm3": 13918.07,
+   "medidas_mm": [
+    99.483,
+    103.038,
+    4.2
+   ],
+   "partes": [
+    "estrela:#F9A825",
+    "nome:#B71C1C"
+   ]
+  },
+  "medalhao_texto {}": {
+   "hash": "f95ad69c782c5441",
+   "triangulos": 2812,
+   "volume_mm3": 7762.55,
+   "medidas_mm": [
+    50,
+    50,
+    4
+   ],
+   "partes": [
+    "medalhao:#9E9E9E"
+   ]
+  },
+  "medalhao_texto {\"texto\":\"1º Lugar\"}": {
+   "hash": "6dbd3fc6b8aa52f3",
+   "triangulos": 1848,
+   "volume_mm3": 7777.76,
+   "medidas_mm": [
+    50,
+    50,
+    4
+   ],
+   "partes": [
+    "medalhao:#9E9E9E"
+   ]
+  },
+  "tag_pet {}": {
+   "hash": "41a52554ff1682b9",
+   "triangulos": 914,
+   "volume_mm3": 2195.91,
+   "medidas_mm": [
+    35,
+    31.997,
+    3
+   ],
+   "partes": [
+    "tag:#E91E63"
+   ]
+  },
+  "tag_pet {\"formato\":\"poligono_regular\"}": {
+   "hash": "c8317ba8d0cb5bd1",
+   "triangulos": 672,
+   "volume_mm3": 2332.99,
+   "medidas_mm": [
+    30.311,
+    35,
+    3
+   ],
+   "partes": [
+    "tag:#E91E63"
+   ]
+  },
+  "todas_operacoes {}": {
+   "hash": "428b27ddb361f45c",
+   "triangulos": 3044,
+   "volume_mm3": 32860.06,
+   "medidas_mm": [
+    100.7,
+    57.539,
+    31.46
+   ],
+   "partes": [
+    "corpo:#FFFFFF",
+    "selo:#E53935",
+    "pronta:#3949AB"
+   ]
+  },
+  "todas_operacoes {\"logo\":\"logo_teste\",\"rotulo\":\"Ação\"}": {
+   "hash": "3dd814d723319a9a",
+   "triangulos": 3952,
+   "volume_mm3": 33541.31,
+   "medidas_mm": [
+    100.7,
+    80,
+    31.46
+   ],
+   "partes": [
+    "corpo:#FFFFFF",
+    "selo:#E53935",
+    "recorte:#43A047",
+    "pronta:#3949AB"
+   ]
+  }
+ }
+}

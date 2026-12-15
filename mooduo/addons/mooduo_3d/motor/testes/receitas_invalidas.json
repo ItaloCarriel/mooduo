@@ -1,0 +1,4622 @@
+{
+ "_doc": "Receitas inválidas: o Python e o JS precisam devolver a mesma lista de códigos, e 'espera' precisa estar nela.",
+ "base": {
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+   {
+    "chave": "largura",
+    "rotulo": "Largura",
+    "tipo": "numero",
+    "padrao": 60,
+    "min": 30,
+    "max": 120,
+    "unidade": "mm",
+    "ajuda": "Largura."
+   },
+   {
+    "chave": "nome",
+    "rotulo": "Nome",
+    "tipo": "texto",
+    "padrao": "Ana",
+    "max_len": 16,
+    "ajuda": "Nome."
+   },
+   {
+    "chave": "cor",
+    "rotulo": "Cor",
+    "tipo": "cor",
+    "padrao": "#FFFFFF",
+    "ajuda": "Cor."
+   }
+  ],
+  "partes": [
+   {
+    "id": "base",
+    "cor": "$cor",
+    "forma": {
+     "tipo": "placa_arredondada",
+     "largura": "$largura",
+     "altura": 20,
+     "espessura": 3,
+     "raio": 4
+    },
+    "operacoes": [
+     {
+      "op": "furo",
+      "diametro": 4,
+      "x": "-$largura/2 + 5"
+     }
+    ]
+   }
+  ],
+  "geracao": "auto",
+  "saidas": [
+   "stl",
+   "obj",
+   "3mf"
+  ]
+ },
+ "casos": [
+  {
+   "nome": "não é objeto",
+   "espera": "receita_invalida",
+   "receita": [
+    1,
+    2
+   ]
+  },
+  {
+   "nome": "esquema 2",
+   "espera": "schema_desconhecido",
+   "receita": {
+    "schema": 2,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "esquema ausente",
+   "espera": "schema_desconhecido",
+   "receita": {
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "chave extra no topo",
+   "espera": "chave_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ],
+    "script": "x"
+   }
+  },
+  {
+   "nome": "unidade cm",
+   "espera": "unidade_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "cm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "geração errada",
+   "espera": "geracao_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "sempre",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "saída repetida",
+   "espera": "saidas_invalidas",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "stl"
+    ]
+   }
+  },
+  {
+   "nome": "saída desconhecida",
+   "espera": "saidas_invalidas",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "gcode"
+    ]
+   }
+  },
+  {
+   "nome": "triângulos acima do teto",
+   "espera": "limite_acima_do_teto",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ],
+    "limites": {
+     "triangulos_max": 900000
+    }
+   }
+  },
+  {
+   "nome": "caixa acima do teto",
+   "espera": "limite_acima_do_teto",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ],
+    "limites": {
+     "caixa_max_mm": [
+      300,
+      100,
+      100
+     ]
+    }
+   }
+  },
+  {
+   "nome": "caixa malformada",
+   "espera": "tipo_errado",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ],
+    "limites": {
+     "caixa_max_mm": [
+      100,
+      100
+     ]
+    }
+   }
+  },
+  {
+   "nome": "parâmetros demais",
+   "espera": "limite_excedido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "p0",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p1",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p2",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p3",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p4",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p5",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p6",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p7",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p8",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p9",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p10",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p11",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p12",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p13",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p14",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p15",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p16",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p17",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p18",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p19",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p20",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p21",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p22",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p23",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p24",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p25",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p26",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p27",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p28",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p29",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p30",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p31",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p32",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p33",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p34",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p35",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p36",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p37",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p38",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     },
+     {
+      "chave": "p39",
+      "rotulo": "P",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "chave inválida",
+   "espera": "chave_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "Largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "chave repetida",
+   "espera": "chave_repetida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "largura",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "tipo de parâmetro desconhecido",
+   "espera": "tipo_parametro_desconhecido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "data",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "campo sem ajuda",
+   "espera": "ajuda_ausente",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm"
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "ajuda em branco",
+   "espera": "ajuda_ausente",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "  "
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "número sem unidade",
+   "espera": "unidade_ausente",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "número sem máximo",
+   "espera": "faixa_ausente",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "mínimo maior que máximo",
+   "espera": "faixa_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 200,
+      "min": 200,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "padrão fora da faixa",
+   "espera": "padrao_fora_da_faixa",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 10,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "inteiro quebrado",
+   "espera": "nao_inteiro",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "pontas",
+      "rotulo": "Pontas",
+      "tipo": "inteiro",
+      "padrao": 5.5,
+      "min": 3,
+      "max": 8,
+      "unidade": "—",
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "texto sem tamanho máximo",
+   "espera": "faixa_ausente",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "texto padrão longo",
+   "espera": "padrao_fora_da_faixa",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "xxxxxxxxxxxxxxxxx",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "cor inválida",
+   "espera": "cor_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "vermelho",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "plano com espaço",
+   "espera": "plano_invalido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura.",
+      "plano": "Plano Pro"
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "campo desconhecido no parâmetro",
+   "espera": "chave_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura.",
+      "onclick": "x"
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "escolha sem opções",
+   "espera": "opcoes_invalidas",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "e",
+      "rotulo": "E",
+      "tipo": "escolha",
+      "padrao": 1,
+      "opcoes": [],
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "forma com opção desconhecida",
+   "espera": "opcoes_invalidas",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "f",
+      "rotulo": "F",
+      "tipo": "forma",
+      "padrao": "cubo",
+      "opcoes": [
+       "cubo"
+      ],
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "imagem com padrão",
+   "espera": "valor_invalido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "img",
+      "rotulo": "Img",
+      "tipo": "imagem",
+      "padrao": "x.png",
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "sem partes",
+   "espera": "campo_obrigatorio",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "partes demais",
+   "espera": "limite_excedido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "p0",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p1",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p2",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p3",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p4",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p5",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p6",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p7",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p8",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p9",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p10",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     },
+     {
+      "id": "p11",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "operações demais na parte",
+   "espera": "limite_excedido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "operações demais no total",
+   "espera": "limite_excedido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "q0",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      },
+      "operacoes": [
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       }
+      ]
+     },
+     {
+      "id": "q1",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      },
+      "operacoes": [
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       }
+      ]
+     },
+     {
+      "id": "q2",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      },
+      "operacoes": [
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       }
+      ]
+     },
+     {
+      "id": "q3",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 5
+      },
+      "operacoes": [
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       },
+       {
+        "op": "mover",
+        "x": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "id de parte inválido",
+   "espera": "parte_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "Base 1",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "id de parte repetido",
+   "espera": "parte_repetida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "parte sem cor",
+   "espera": "campo_obrigatorio",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "forma desconhecida",
+   "espera": "forma_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "toro",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "forma sem medida obrigatória",
+   "espera": "campo_obrigatorio",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "campo estranho na forma",
+   "espera": "chave_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4,
+       "codigo": "x"
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "operação desconhecida",
+   "espera": "operacao_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "executar",
+        "codigo": "rm -rf"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "unir sem forma nem parte",
+   "espera": "forma_ou_parte",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "unir",
+        "x": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "unir com forma e parte",
+   "espera": "forma_ou_parte",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "unir",
+        "parte": "base",
+        "forma": {
+         "tipo": "esfera",
+         "diametro": 3
+        }
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "parte citada antes de existir",
+   "espera": "parte_desconhecida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "subtrair",
+        "parte": "furo2"
+       }
+      ]
+     },
+     {
+      "id": "furo2",
+      "auxiliar": true,
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 3
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "borda depois de 3D",
+   "espera": "borda_depois_de_3d",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "borda",
+        "distancia": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "borda em esfera",
+   "espera": "borda_em_forma_3d",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 10
+      },
+      "operacoes": [
+       {
+        "op": "borda",
+        "distancia": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "expressão com função proibida",
+   "espera": "expressao_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "eval('1')",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "expressão com parâmetro inexistente",
+   "espera": "parametro_desconhecido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$comprimento",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "expressão com parâmetro de texto",
+   "espera": "parametro_nao_numerico",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$nome * 2",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "texto citando parâmetro numérico",
+   "espera": "referencia_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "t",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "texto",
+       "texto": "$largura",
+       "tamanho": 8,
+       "espessura": 1
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "cor citando parâmetro de texto",
+   "espera": "referencia_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$nome",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "medida literal acima do limite",
+   "espera": "medida_fora_do_limite",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 400,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "medida por expressão acima do limite",
+   "espera": "medida_fora_do_limite",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": "$largura * 5",
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "divisão por zero com os padrões",
+   "espera": "divisao_por_zero",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "z",
+      "rotulo": "Z",
+      "tipo": "numero",
+      "padrao": 0,
+      "min": 0,
+      "max": 5,
+      "unidade": "mm",
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": "$largura / $z",
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "inteiro por expressão quebrada",
+   "espera": "nao_inteiro",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "s",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "estrela",
+       "pontas": "$largura / 7",
+       "diametro_externo": 40,
+       "diametro_interno": 20,
+       "espessura": 2
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "texto literal longo demais",
+   "espera": "texto_longo_demais",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "t",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "texto",
+       "texto": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+       "tamanho": 8,
+       "espessura": 1
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "enum inválido",
+   "espera": "valor_invalido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "espelhar",
+        "eixo": "w"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "número booleano",
+   "espera": "tipo_errado",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": true,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "malha com caminho",
+   "espera": "valor_invalido",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     },
+     {
+      "id": "m",
+      "cor": "#000000",
+      "forma": {
+       "tipo": "modelo_base",
+       "malha": "../../etc/passwd"
+      }
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "imagem sem parâmetro",
+   "espera": "referencia_invalida",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "placa_arredondada",
+       "largura": "$largura",
+       "altura": 20,
+       "espessura": 3,
+       "raio": 4
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       },
+       {
+        "op": "relevo_imagem",
+        "imagem": "logo.png",
+        "largura": 10,
+        "altura": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "forma por parâmetro sem medida de uma opção",
+   "espera": "campo_obrigatorio",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "fmt",
+      "rotulo": "Formato",
+      "tipo": "forma",
+      "padrao": "coracao",
+      "opcoes": [
+       "coracao",
+       "estrela"
+      ],
+      "ajuda": "x"
+     }
+    ],
+    "partes": [
+     {
+      "id": "base",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "$fmt",
+       "largura": 30,
+       "espessura": 3
+      },
+      "operacoes": [
+       {
+        "op": "furo",
+        "diametro": 4,
+        "x": "-$largura/2 + 5"
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  }
+ ]
+}

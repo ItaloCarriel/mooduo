@@ -120,13 +120,36 @@ export async function criarVisor(canvas, baseMotor) {
   // guarda o quadro (preserveDrawingBuffer: false). Devolve um Blob WebP (ou PNG, se o navegador não gerar WebP) ou null.
   // M9 do #362: sempre na vista padrão enquadrada (a do "Centralizar"), não no zoom e giro da pessoa, que volta logo depois.
   // Quadrada (256 × 256), recortada do centro do canvas e com o fundo do quadro da miniatura (#F5F5F7): nítida em 2×.
+  // Rev2 do #362 (revisão de design do #364, item 2): só na miniatura, sem a grade, mirando o centro da caixa da peça na
+  // direção da vista padrão e com a distância ajustada para a peça ocupar 84% do recorte quadrado (8% de margem de cada
+  // lado), em duas passadas (a perspectiva converge), sem chegar mais perto que raio × 1,2. Vale para projeto e modelo.
+  function enquadrarMiniatura() {
+    const cx = new T.Box3().setFromObject(grupo);
+    if (cx.isEmpty()) return;
+    const centro = cx.getCenter(new T.Vector3());
+    const az = -Math.PI / 4, el = 0.75, ce = Math.cos(el);
+    const dir = new T.Vector3(ce * Math.cos(az), ce * Math.sin(az), Math.sin(el));
+    const aspecto = (canvas.width || 1) / (canvas.height || 1);
+    const k = aspecto >= 1 ? aspecto : 1, kk = aspecto >= 1 ? 1 : 1 / aspecto;
+    let dist = orb.raio * 3.2;
+    const cantos = [];
+    for (const x of [cx.min.x, cx.max.x]) for (const y of [cx.min.y, cx.max.y]) for (const z of [cx.min.z, cx.max.z]) cantos.push(new T.Vector3(x, y, z));
+    for (let passada = 0; passada < 2; passada++) {
+      camera.position.copy(centro).addScaledVector(dir, dist);
+      camera.lookAt(centro);
+      camera.updateMatrixWorld();
+      let ex = 0;
+      for (const c of cantos) { const v = c.clone().project(camera); ex = Math.max(ex, Math.abs(v.x) * k, Math.abs(v.y) * kk); }
+      if (ex > 0) dist = Math.max(orb.raio * 1.2, dist * ex / 0.84);
+    }
+    camera.position.copy(centro).addScaledVector(dir, dist);
+    camera.lookAt(centro);
+  }
   function miniatura(lado = 256) {
     const antes = { az: orb.az, el: orb.el, dist: orb.dist };
     try {
-      orb.az = -Math.PI / 4; orb.el = 0.75; orb.dist = orb.raio * 3.2;
-      const ce = Math.cos(orb.el);
-      camera.position.set(orb.alvo.x + orb.dist * ce * Math.cos(orb.az), orb.alvo.y + orb.dist * ce * Math.sin(orb.az), orb.alvo.z + orb.dist * Math.sin(orb.el));
-      camera.lookAt(orb.alvo);
+      if (grade) grade.visible = false;
+      enquadrarMiniatura();
       renderer.render(cena, camera);
       const c = document.createElement("canvas");
       c.width = lado; c.height = lado;
@@ -136,6 +159,7 @@ export async function criarVisor(canvas, baseMotor) {
       g.drawImage(canvas, (canvas.width - q) / 2, (canvas.height - q) / 2, q, q, 0, 0, lado, lado);
       return new Promise((ok) => c.toBlob((b) => (b && b.type === "image/webp" ? ok(b) : c.toBlob(ok, "image/png")), "image/webp", 0.8));
     } catch (_e) { return Promise.resolve(null); } finally {
+      if (grade) grade.visible = true;
       orb.az = antes.az; orb.el = antes.el; orb.dist = antes.dist;
       posicionar();
     }

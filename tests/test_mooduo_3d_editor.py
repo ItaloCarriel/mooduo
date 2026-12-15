@@ -1,6 +1,6 @@
 """Personalizador 3D, etapa E3: editor, projetos, ajustes salvos pela rota e arquivos do motor.
 
-Plano do Arquiteto `5.3 a `5.5 e `6; decisões D21 (plano bloqueado volta ao padrão) e D22 (quem salva ajustes).
+Plano do Arquiteto §5.3 a §5.5 e §6; decisões D21 (plano bloqueado volta ao padrão) e D22 (quem salva ajustes).
 """
 
 from __future__ import annotations
@@ -215,6 +215,31 @@ def test_usuario_so_ve_os_proprios_projetos(web):
     assert E3.projeto(env, dela.id).id == dela.id
 
 
+def test_regra_dos_projetos_fica_no_modelo_e_vale_pela_rota(web, monkeypatch):
+    """D27 no próprio m3d.projeto (A11): pelo ORM e pelas rotas, o Usuário não abre, salva nem duplica o de outra pessoa."""
+    from mooduo.orm import AccessError
+    from mooduo.orm.domain import Filter
+    from mooduo.web import m3d_web
+
+    c, env = web
+    m = _publicado(env, "placa-d27")
+    do_admin = E3.criar_projeto(env, E3.modelo_editor(env, m.id), {"nome": "Do admin", "valores": {}})
+    usr = _usuario(env, "usc.m3d")
+    assert do_admin.id not in usr["m3d.projeto"].search(Filter.TRUE).ids                 # o ORM já filtra
+    with pytest.raises(AccessError):
+        usr["m3d.projeto"].create({"modelo_id": m.id, "versao_id": do_admin.versao_id, "nome": "x",
+                                   "usuario_id": _admin_id(env)})
+    monkeypatch.setattr(m3d_web, "env_of", lambda ctx: nullcontext(usr))
+    assert c.get(f"/3d/projetos/{do_admin.id}").status_code == 404
+    assert c.post(f"/3d/projetos/{do_admin.id}", json={"nome": "Meu agora", "valores": {}}).status_code == 404
+    assert c.post(f"/3d/projetos/{do_admin.id}/duplicar", follow_redirects=False).status_code == 404
+    assert "Do admin" not in c.get("/3d/projetos").text
+    r = c.post("/3d/projetos", json={"modelo_id": str(m.id), "nome": "Da usc", "valores": {}})
+    assert r.status_code == 200
+    assert c.get(r.json()["url"]).status_code == 200
+    assert env.conn.execute("SELECT nome FROM m3d_projeto WHERE id = %s", (do_admin.id,)).fetchone()[0] == "Do admin"
+
+
 # --------------------------------------------------------------------------- ajustes salvos (D22) pela rota
 def test_ajustes_salvos_pela_rota_seguem_a_d22(web, monkeypatch):
     from mooduo.web import m3d_web
@@ -248,6 +273,20 @@ def test_ajustes_salvos_pela_rota_seguem_a_d22(web, monkeypatch):
 
 
 # --------------------------------------------------------------------------- JavaScript da tela
+def test_editor_js_pelo_teste_de_unidade():
+    """Roda o static/editor.js com DOM, worker e fetch de mentira (motor/testes/editor_unidade.mjs, parecer A9):
+    estouro de tempo sem laço (B1), regra dos 1,5 s, fontes no iniciar (A8), falha de rede no Salvar (A7) e A14."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sem Node neste ambiente (o CI tem)")
+    r = subprocess.run([node, str(ADDON / "motor" / "testes" / "editor_unidade.mjs")], capture_output=True, text=True,
+                       timeout=180, encoding="utf-8")
+    assert r.returncode == 0, r.stderr[-800:]
+    saida = json.loads(r.stdout.strip().splitlines()[-1])
+    assert saida["ok"], saida["cenarios"]
+    assert set(saida["cenarios"]) == {"estouro", "lenta", "rede", "restaurar"}
+
+
 def test_js_do_editor_sem_eval_e_com_sintaxe_valida(tmp_path):
     arquivos = [ADDON / "static" / "editor.js", ADDON / "static" / "visor.js", ADDON / "motor" / "worker.js"]
     for a in arquivos:

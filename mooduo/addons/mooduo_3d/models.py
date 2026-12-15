@@ -12,6 +12,7 @@ do motor saem da própria receita.
 from __future__ import annotations
 
 from mooduo.orm import AccessError, Model, fields
+from mooduo.orm.domain import Filter
 
 from . import acesso as A3
 from . import receitas as R3
@@ -241,6 +242,24 @@ class Projeto(_Empresa):
     criado_em = fields.Datetime("Criado em")
     alterado_em = fields.Datetime("Alterado em")
     ativo = fields.Boolean("Ativo", default=True)
+
+    def _rule_domain(self):
+        """D27: o Usuário vê, altera e duplica só os próprios projetos; o Administrador do Personalizador 3D (e o
+        sistema) vê todos os da empresa. A regra fica no modelo para valer em qualquer rota, no MCP e nas etapas
+        seguintes (venda, exportação), como a D22 faz com os ajustes salvos."""
+        dom = super()._rule_domain()
+        env = self.env
+        if env.user_id is None or A3.e_administrador(env.acesso):
+            return dom
+        return Filter.and_(dom, Filter.eq("usuario_id", str(env.user_id)))
+
+    def create_batch(self, rows):
+        env = self.env
+        if env.user_id is not None and not A3.e_administrador(env.acesso):
+            for r in rows if isinstance(rows, list) else []:
+                if str(r.get("usuario_id") or "") != str(env.user_id):
+                    raise AccessError("Você só cria projetos para você mesmo.")
+        return super().create_batch(rows)
 
 
 class Ativo(_Global):

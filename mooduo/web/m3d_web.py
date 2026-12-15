@@ -1,7 +1,7 @@
 """App Personalizador 3D (mooduo_3d): catálogo (E1), editor, projetos, ajustes salvos e arquivos do motor (E3).
 
 Só existe com o módulo instalado (``ROTAS_SOB_DEMANDA`` em app.py) e ligado na empresa (guarda de módulo do app).
-Rotas da `5.4 do plano do Arquiteto. A exportação (STL/OBJ/3MF) e a administração entram nas etapas E4 e E5.
+Rotas da §5.4 do plano do Arquiteto. A exportação (STL/OBJ/3MF) e a administração entram nas etapas E4 e E5.
 """
 
 from __future__ import annotations

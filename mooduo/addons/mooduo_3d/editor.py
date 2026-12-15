@@ -1,4 +1,4 @@
-"""Editor e projetos do Personalizador 3D (etapa E3; plano do Arquiteto `5.3 a `5.5 e `6).
+"""Editor e projetos do Personalizador 3D (etapa E3; plano do Arquiteto §5.3 a §5.5 e §6).
 
 * O navegador gera a peça (motor em ``motor/``, num Web Worker com tempo-limite); o servidor guarda receita, valores e
   projetos.
@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mooduo.orm import AccessError, DomainError
+from mooduo.orm.domain import Filter
 
 from . import acesso as A3
 from . import planos as P3
@@ -171,13 +172,11 @@ def variantes(env, modelo_id) -> list[dict]:
 
 
 def paleta(env) -> list[tuple[str, str]]:
-    try:
-        row = env.conn.execute(
-            """SELECT value FROM settings_value WHERE key = %s AND (company_id = %s OR company_id IS NULL)
-                 AND deleted_at IS NULL AND value IS NOT NULL ORDER BY company_id NULLS LAST LIMIT 1""",
-            (CHAVE_PALETA, env.company_id)).fetchone()
-    except Exception:  # noqa: BLE001 — banco sem a tabela de configurações
-        row = None
+    # settings_value existe em todo banco (mooduo_settings): sem try, para um erro não abortar a transação da tela (A12)
+    row = env.conn.execute(
+        """SELECT value FROM settings_value WHERE key = %s AND (company_id = %s OR company_id IS NULL)
+             AND deleted_at IS NULL AND value IS NOT NULL ORDER BY company_id NULLS LAST LIMIT 1""",
+        (CHAVE_PALETA, env.company_id)).fetchone()
     if row and isinstance(row[0], list):
         cores = [(str(c.get("nome") or c.get("cor")), str(c["cor"]).upper()) for c in row[0]
                  if isinstance(c, dict) and R.RE_COR.match(str(c.get("cor", "")))]
@@ -347,20 +346,17 @@ def _agora():
     return datetime.now(timezone.utc)
 
 
-def _pode_ver_todos(env) -> bool:
-    return env.user_id is None or A3.e_administrador(env.acesso)
-
-
 def _id(v):
     return getattr(v, "id", v)
 
 
 def projeto(env, projeto_id):
-    """O registro do projeto (ativo, da empresa, e meu, ou de qualquer um para o Administrador). LookupError se não."""
-    row = env.conn.execute("SELECT id, usuario_id FROM m3d_projeto WHERE id = %s AND ativo", (str(projeto_id),)).fetchone()
-    if not row or not (_pode_ver_todos(env) or str(row[1] or "") == str(env.user_id)):
+    """O registro do projeto, ativo e visível pela regra do próprio modelo (D27: o Usuário só os seus; o Administrador
+    todos da empresa). LookupError se não."""
+    p = env["m3d.projeto"].browse([projeto_id])
+    if len(p) != 1 or not p.ativo:
         raise LookupError("Projeto não encontrado.")
-    return env["m3d.projeto"].browse([row[0]])
+    return p
 
 
 def projeto_editor(env, projeto_id) -> tuple[dict, dict]:
@@ -422,15 +418,17 @@ def duplicar_projeto(env, projeto_id):
 
 
 def lista_projetos(env, q: str = "", limite: int = 200) -> list[dict]:
-    env.acesso.exigir("m3d.projeto", "read")
+    """Projetos que a pessoa enxerga (a regra D27 vem do modelo, pelo ORM), do mais recente para o mais antigo."""
     termo = (q or "").strip()
-    rows = env.conn.execute(
-        """SELECT p.id, p.nome, m.nome, p.alterado_em, p.estado
-             FROM m3d_projeto p JOIN m3d_modelo m ON m.id = p.modelo_id
-            WHERE p.ativo AND p.company_id = %(cid)s AND (%(todos)s OR p.usuario_id = %(uid)s)
-              AND (%(termo)s = '' OR p.nome ILIKE %(like)s OR m.nome ILIKE %(like)s)
-            ORDER BY p.alterado_em DESC, p.id DESC LIMIT %(lim)s""",
-        {"cid": env.company_id, "todos": _pode_ver_todos(env), "uid": str(env.user_id) if env.user_id else None,
-         "termo": termo, "like": "%" + termo.replace("%", r"\%").replace("_", r"\_") + "%", "lim": limite}).fetchall()
-    return [{"id": r[0], "nome": r[1], "modelo": r[2], "alterado_em": r[3], "estado": r[4],
-             "estado_rotulo": ESTADOS.get(r[4], r[4])} for r in rows]
+    dom = Filter.eq("ativo", True)
+    if termo:
+        modelos = [r[0] for r in env.conn.execute("SELECT id FROM m3d_modelo WHERE nome ILIKE %s",
+                                                  ("%" + termo + "%",)).fetchall()]
+        busca = Filter.ilike("nome", termo)
+        dom = Filter.and_(dom, Filter.or_(busca, Filter.in_("modelo_id", modelos)) if modelos else busca)
+    recs = env["m3d.projeto"].search(dom, limit=limite)
+    ids_modelo = list({str(_id(p.modelo_id)) for p in recs})
+    nomes = dict(env.conn.execute("SELECT id::text, nome FROM m3d_modelo WHERE id = ANY(%s::uuid[])",
+                                  (ids_modelo,)).fetchall()) if ids_modelo else {}
+    return [{"id": p.id, "nome": p.nome, "modelo": nomes.get(str(_id(p.modelo_id)), ""), "alterado_em": p.alterado_em,
+             "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado)} for p in recs]

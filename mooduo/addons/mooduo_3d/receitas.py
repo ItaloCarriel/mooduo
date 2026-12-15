@@ -386,6 +386,11 @@ class _Validador:
         so_borda = True
         for k, op in enumerate(ops):
             so_borda = self.operacao(k, op, campo + f".operacoes[{k}]", plana, so_borda, pid)
+        if self.oferece_esfera(p.get("forma")):   # relevo na esfera ficaria solto (parecer A6): recusa já na receita
+            for k, op in enumerate(ops):
+                if isinstance(op, dict) and op.get("op") in ("relevo_texto", "relevo_imagem") and op.get("altura") != 0:
+                    self.add("relevo_sem_face_plana", campo=campo + f".operacoes[{k}]", forma="esfera", parte=pid,
+                             operacao=k)
         if pid_ok:
             self.partes.append(pid)
 
@@ -411,6 +416,18 @@ class _Validador:
             self.arg({"t": "num"}, op["se"], campo + ".se", ctx)
         self.args(spec["args"], op, campo, ctx)
         return so_borda and bool(spec.get("plana"))
+
+    def oferece_esfera(self, f) -> bool:
+        """A forma da parte é esfera, ou um parâmetro de forma que oferece esfera (espelho em motor/receita.js)."""
+        tipo = f.get("tipo") if isinstance(f, dict) else None
+        if not isinstance(tipo, str):
+            return False
+        m = RE_REF.match(tipo)
+        if not m:
+            return tipo == "esfera"
+        p = self.params.get(m.group(1))
+        return isinstance(p, dict) and p.get("tipo") == "forma" and isinstance(p.get("opcoes"), list) \
+            and "esfera" in p["opcoes"]
 
     def forma(self, f, campo, ctx) -> bool:
         if not isinstance(f, dict):

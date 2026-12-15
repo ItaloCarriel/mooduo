@@ -1,7 +1,7 @@
 // Personalizador 3D: o motor rodando num Web Worker (etapa E3).
 // A tela (static/editor.js) cria este worker como módulo, manda {tipo: "iniciar"} e depois {tipo: "gerar", ...}.
 // O editor encerra o worker (terminate) se uma geração passar do tempo-limite (parecer A5) e cria outro.
-// Mensagens que saem: {tipo: "pronto", ms} | {tipo: "resultado", id, ok, erros, partes, resumo, valores, ms} | {tipo: "falha", id, mensagem}
+// Mensagens que saem: {tipo: "pronto", ms, etapas, recursos, origem} | {tipo: "resultado", id, ok, erros, partes, resumo, valores, ms} | {tipo: "falha", id, mensagem}
 import Module from "./vendor/manifold.js";
 import * as opentype from "./vendor/opentype.min.mjs";
 import { criarMotor } from "./interpretador.js";
@@ -12,11 +12,21 @@ const fontes = {};
 async function iniciar(msg) {
   const t0 = performance.now();
   disponiveis = msg.fontes || [];
-  const [m, esq] = await Promise.all([Module(), fetch(new URL("./esquema_v1.json", import.meta.url)).then((r) => r.json())]);
-  m.setup();
-  manifold = m; esquema = esq;
+  const etapas = {};
+  const marca = (nome) => { etapas[nome] = Math.round(performance.now() - t0); };
+  // A8: wasm, esquema e as fontes da primeira geração baixam ao mesmo tempo (antes, as fontes esperavam o 1º "gerar")
+  const pWasm = Module().then((m) => { m.setup(); marca("wasm_pronto_ms"); return m; });
+  const pEsquema = fetch(new URL("./esquema_v1.json", import.meta.url)).then((r) => r.json())
+    .then((esq) => { esquema = esq; marca("esquema_ms"); return esq; });
+  const pFontes = pEsquema.then(() => Promise.all(fontesUsadas(msg.receita || {}, msg.valores || {}).map(carregarFonte)))
+    .then(() => marca("fontes_ms"));
+  const [m] = await Promise.all([pWasm, pEsquema, pFontes]);
+  manifold = m;
   motor = criarMotor({ manifold, esquema, fontes, ativos: {} });
-  postMessage({ tipo: "pronto", ms: performance.now() - t0 });
+  // tempos dos arquivos que o worker baixou (para decompor a primeira prévia; relativos ao t0 deste "iniciar")
+  const recursos = performance.getEntriesByType("resource").map((e) => ({ nome: e.name.split("/").pop(),
+    inicio_ms: Math.round(e.startTime - t0), fim_ms: Math.round(e.responseEnd - t0), bytes: e.transferSize || e.encodedBodySize || 0 }));
+  postMessage({ tipo: "pronto", ms: performance.now() - t0, etapas, recursos, origem: performance.timeOrigin + t0 });
 }
 
 // Fontes que a geração vai usar: as dos campos "fonte", as escritas na receita e a padrão do esquema.
@@ -41,14 +51,15 @@ async function carregarFonte(id) {
 async function gerar(msg) {
   const t0 = performance.now();
   await Promise.all(fontesUsadas(msg.receita, msg.valores || {}).map(carregarFonte));
+  const t1 = performance.now();
   const bloqueados = msg.bloqueados || [];
   const r = motor.gerar(msg.receita, msg.valores || {}, { liberado: bloqueados.length ? (c) => !bloqueados.includes(c) : null });
-  const ms = performance.now() - t0;
+  const ms = performance.now() - t1; // A8: só o motor; baixar fonte numa rede lenta não conta para a regra dos 1,5 s
   const partes = (r.partes || []).map((p) => ({ id: p.id, nome: p.nome, cor: p.cor, numProp: p.numProp, ntri: p.ntri, volume: p.volume,
     caixa: p.caixa, vertices: p.vertices, triangulos: p.triangulos }));
   const transferir = [];
   for (const p of partes) transferir.push(p.vertices.buffer, p.triangulos.buffer);
-  postMessage({ tipo: "resultado", id: msg.id, ok: r.ok, erros: r.erros, partes, resumo: r.resumo, valores: r.valores, ms }, transferir);
+  postMessage({ tipo: "resultado", id: msg.id, ok: r.ok, erros: r.erros, partes, resumo: r.resumo, valores: r.valores, ms, ms_fontes: t1 - t0 }, transferir);
 }
 
 self.onmessage = async (ev) => {

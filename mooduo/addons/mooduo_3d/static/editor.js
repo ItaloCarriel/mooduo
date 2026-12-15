@@ -13,6 +13,8 @@ const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 let modo = D.geracao === "botao" ? "botao" : "auto";
 let worker = null, prontoMotor = false, seq = 0, emAndamento = null, pendente = false, lentas = 0, timer = 0, limiteTimer = 0;
 let visor = null, semWebgl = false, ultimo = null, ultimosValoresGerados = null;
+// visorPronto: three.js carrega em paralelo com o worker (A8); autoNoPronto: só a primeira carga gera sozinha (B1)
+let visorPronto = Promise.resolve(null), autoNoPronto = true, primeiroQuadro = false;
 let salvo = !!D.projeto, projeto = D.projeto;
 let historico = [], futuro = [];
 
@@ -77,6 +79,8 @@ function sobreposicao(html, papel = "status") {
   over.hidden = false; over.setAttribute("role", papel); over.innerHTML = html;
 }
 function ligarVistas(sim) { for (const b of document.querySelectorAll("[data-view]")) b.disabled = !sim; }
+// Marcas de tempo da primeira prévia (mini-E0): performance.getEntriesByType("mark") mostra as etapas.
+function marcar(nome, detalhe) { try { performance.mark(nome, { detail: detalhe || null }); } catch (_e) { /* navegador antigo */ } }
 function hora() { return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -137,7 +141,8 @@ function criarWorker() {
   prontoMotor = false;
   worker.onmessage = (ev) => receber(ev.data);
   worker.onerror = (ev) => { ev.preventDefault && ev.preventDefault(); falhaMotor("O motor 3D parou com um erro" + (ev.message ? ": " + ev.message : ".")); };
-  worker.postMessage({ tipo: "iniciar", fontes: D.fontes });
+  // A8: o worker já recebe a receita e os valores para baixar as fontes da primeira geração junto com o wasm
+  worker.postMessage({ tipo: "iniciar", fontes: D.fontes, receita: D.receita, valores: lerValores() });
 }
 function falhaMotor(texto) {
   clearTimeout(limiteTimer);
@@ -149,7 +154,10 @@ function receber(m) {
   if (m.tipo === "pronto") {
     prontoMotor = true;
     btnGerar.disabled = false;
-    gerar();
+    marcar("m3d:motor-pronto", { etapas: m.etapas, recursos: m.recursos, origem: m.origem });
+    // B1: só a primeira carga da página gera sozinha. Depois de um estouro de tempo o worker novo só libera o botão:
+    // a mesma receita pesada não é repetida sem a pessoa pedir.
+    if (autoNoPronto) { autoNoPronto = false; gerar(); }
     return;
   }
   if (m.tipo === "falha") { falhaMotor("Não deu para gerar: " + m.mensagem); return; }
@@ -166,6 +174,10 @@ function receber(m) {
   if (!m.ok) { mostrarErros(m.erros || []); return; }
   limparErros();
   ultimo = m; ultimosValoresGerados = JSON.stringify(pedido.valores);
+  if (!primeiroQuadro) marcar("m3d:primeira-geracao", { ms: m.ms, ms_fontes: m.ms_fontes });
+  visorPronto.then(() => mostrarResultado(m));
+}
+function mostrarResultado(m) {
   const med = m.resumo.medidas_mm.map((x) => fmt1.format(x)).join(" × ") + " mm";
   dims.textContent = med;
   const resumo = m.partes.length + (m.partes.length > 1 ? " partes" : " parte") + " · " + fmt.format(m.resumo.triangulos) + " triângulos";
@@ -173,6 +185,11 @@ function receber(m) {
   sobreposicao(null);
   canvas.hidden = false; $("m3d-hint").hidden = false;
   if (visor) { visor.ajustarTamanho(); visor.mostrar(m.partes); ligarVistas(true); }
+  if (!primeiroQuadro) {
+    primeiroQuadro = true;
+    const fim = () => marcar("m3d:primeiro-quadro");
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(fim); else fim();
+  }
   if (modo === "auto") status("Prévia automática · atualizada às " + hora() + " · " + resumo, "ok");
   else status("Pronto · " + resumo + " · gerado às " + hora(), "ok");
 }
@@ -193,7 +210,10 @@ function gerar(auto = false) {
     worker.terminate();
     mudarModo("botao", null);
     falhaMotor("A geração passou de " + Math.round(D.tempo_limite_ms / 1000) + " s e foi interrompida. Ajuste as medidas ou o texto e toque em Gerar 3D.");
+    // B1: nada volta a gerar sozinho; o botão volta quando o worker novo avisar que está pronto
+    autoNoPronto = false; pendente = false; clearTimeout(timer);
     criarWorker();
+    btnGerar.disabled = true;
   }, D.tempo_limite_ms);
 }
 function agendar(ms = 250) {
@@ -307,7 +327,12 @@ function preencherPresets(selecionar) {
   D.casa = casa ? casa.valores : null;
 }
 async function postJson(url, corpo) {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo || {}), credentials: "same-origin" });
+  let r;
+  try {
+    r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo || {}), credentials: "same-origin" });
+  } catch (_e) { // A7: sem conexão com o servidor (o fetch lança TypeError): mensagem e o botão volta
+    return { ok: false, rede: true, mensagem: "Sem conexão com o servidor: nada foi salvo. Seus ajustes continuam na tela; tente de novo." };
+  }
   let dados = {};
   try { dados = await r.json(); } catch (_e) { dados = { ok: false, mensagem: "Resposta inesperada do servidor (" + r.status + ")." }; }
   if (!r.ok && dados.ok === undefined) dados.ok = false;
@@ -334,19 +359,23 @@ $("m3d-preset-excluir").addEventListener("click", async () => {
   status("Ajuste excluído.", "ok");
 });
 $("m3d-restaurar").addEventListener("click", () => {
-  escreverValores({ ...D.padroes, ...(D.casa || {}) });
+  // A14: mesma ordem da abertura (receita, Padrão da empresa, variante padrão) e o seletor de variante volta junto
+  const vp = (D.variantes || []).find((v) => v.padrao) || null;
+  escreverValores({ ...D.padroes, ...(D.casa || {}), ...((vp && vp.valores) || {}) });
   $("f-preset").value = "";
+  const sv = $("f-variante");
+  if (sv) sv.value = vp ? vp.id : "";
+  D.variante_id = vp ? vp.id : null;
   mudou(true);
 });
 
 // ------------------------------------------------------------------ salvar projeto
 async function salvar() {
-  if (!navigator.onLine) { status("Sem internet: o projeto não foi salvo. Tente de novo quando a conexão voltar.", "err"); return; }
   const corpo = { nome: $("f-projeto").value, valores: lerValores(), variante_id: ($("f-variante") || {}).value || null, modelo_id: D.modelo.id };
   for (const [k, v] of Object.entries(corpo.valores)) if (typeof v === "number" && !Number.isFinite(v)) { mostrarErros([{ chave: k, codigo: "valor_invalido", mensagem: "Valor inválido." }]); return; }
   const btn = $("m3d-salvar"); btn.disabled = true;
-  const r = await postJson(projeto ? D.urls.projeto + encodeURIComponent(projeto.id) : D.urls.criar, corpo);
-  btn.disabled = false;
+  let r;
+  try { r = await postJson(projeto ? D.urls.projeto + encodeURIComponent(projeto.id) : D.urls.criar, corpo); } finally { btn.disabled = false; }
   if (!r.ok) { if (r.erros && r.erros.length) mostrarErros(r.erros); else status(r.mensagem || "Não deu para salvar.", "err"); return; }
   if (!projeto) { projeto = { id: r.id, estado: r.estado }; history.replaceState(history.state, "", r.url); }
   marcarSalvo(true, r.estado_rotulo || "Salvo");
@@ -382,9 +411,11 @@ async function iniciar() {
     return;
   }
   status("Carregando o motor 3D… Só demora assim na primeira vez.", "wait");
-  try { visor = await (await import(D.estatico + "visor.js")).criarVisor(canvas, D.motor); } catch (_ex) { visor = null; }
-  semWebgl = !visor;
+  marcar("m3d:inicio");
+  // A8: o worker (wasm, esquema e fontes) e a prévia (three.js) carregam em paralelo; o resultado espera o visor
   criarWorker();
+  visorPronto = import(D.estatico + "visor.js").then((mod) => mod.criarVisor(canvas, D.motor)).catch(() => null)
+    .then((v) => { visor = v; semWebgl = !v; marcar("m3d:visor-pronto"); return v; });
 }
 iniciar();
 

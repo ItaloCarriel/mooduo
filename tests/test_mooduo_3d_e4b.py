@@ -51,14 +51,18 @@ def test_abas_de_situacao_e_padrao_rascunhos_ou_todos(web):
     r = c.get("/3d")
     assert r.status_code == 200 and 'class="m3d-tab active"' in r.text and "Rascunho 1" in r.text
     assert "o-alert" not in r.text                                       # sem faixa explicativa
-    assert r.cookies.get("m3d_projetos_aba") == "rascunhos" and r.cookies.get("m3d_projetos_visao") == "kanban"
+    sufixo = "_" + str(env.user_id).replace("-", "")                     # M8: cookie por usuário
+    assert r.cookies.get("m3d_projetos_aba" + sufixo) == "rascunhos" and r.cookies.get("m3d_projetos_visao" + sufixo) == "kanban"
+    assert r.cookies.get("m3d_projetos_aba") is None
     todos = c.get("/3d/projetos?aba=todos&view=kanban").text
     assert "o-kanban-grouped" in todos and 'aria-label="Rascunho"' in todos and 'aria-label="Baixado"' in todos
     lista = c.get("/3d/projetos?aba=todos&view=list").text
     assert "o-list-group" in lista and "o-group-header" in lista and "m3d-ptable" in lista
     salvos = c.get("/3d/projetos?aba=salvos&view=list").text
     assert "o-list-group" not in salvos and "Salva 1" in salvos and "Baixada 1" not in salvos
-    c.cookies.set("m3d_projetos_visao", "list", path="/3d")
+    c.cookies.set("m3d_projetos_visao_outra", "list", path="/3d")
+    assert "m3d-ptable" not in c.get("/3d/projetos?aba=salvos").text   # a escolha de outra pessoa não vale
+    c.cookies.set("m3d_projetos_visao" + sufixo, "list", path="/3d")
     assert "m3d-ptable" in c.get("/3d/projetos?aba=salvos").text       # lembra a última visão
 
 
@@ -106,6 +110,21 @@ def test_modelo_arquivado_editavel_sem_projeto_novo(web):
     with pytest.raises(DomainError):
         E3.duplicar_projeto(env, salvo.id)
     assert f'/3d/editor/{m.id}"' not in c.get("/3d/modelos").text          # fora do catálogo
+    ed = c.get(f"/3d/projetos/{rasc.id}").text                            # B1 do Arquiteto: etiqueta, não faixa
+    assert "o-alert" not in ed and '<span class="o-badge o-badge-muted">Modelo arquivado</span>' in ed
+    assert 'id="m3d-offline"' in ed and 'href="/3d/modelos"' in ed      # Sem internet vira selo; Trocar vai ao catálogo
+
+
+def test_contagem_das_abas_no_banco_sem_o_teto_da_lista(web, monkeypatch):
+    _c, env = web
+    m = _publicado(env, "placa-conta")
+    for k in range(3):
+        _proj(env, m, f"R{k}", "rascunho")
+    _proj(env, m, "S1")
+    monkeypatch.setattr(E3, "ITENS_MAX", 1)                              # A4: a contagem não depende dos itens lidos
+    p = E3.painel_projetos(env, aba="todos")
+    assert p["contagem"]["rascunhos"] == 3 and p["contagem"]["salvos"] == 1 and p["contagem"]["todos"] == 4
+    assert len(p["itens"]) == 1 and p["total"] == 4
 
 
 # --------------------------------------------------------------------------- miniatura
@@ -125,6 +144,11 @@ def test_miniatura_guardada_ao_salvar_e_recodificada(web, monkeypatch):
     assert c.post(f"/3d/projetos/{p.id}/miniatura", content=b"GIF89a" + b"0" * 50).status_code == 400
     assert c.post(f"/3d/projetos/{p.id}/miniatura", content=_png(600)).status_code == 400          # lado > 512
     assert c.post(f"/3d/projetos/{p.id}/miniatura", content=b"\x89PNG\r\n\x1a\n" + b"x" * 60000).status_code == 400
+    assert c.post(f"/3d/projetos/{p.id}/miniatura", content=b"\x89PNG\r\n\x1a\n" + b"x" * 70000).status_code == 413   # A3
+    antes = E3.projeto(env, p.id).miniatura_arquivo_id                  # A7: a miniatura trocada não fica órfã
+    assert c.post(f"/3d/projetos/{p.id}/miniatura", content=_png(cor=(200, 30, 30))).status_code == 200
+    assert E3.projeto(env, p.id).miniatura_arquivo_id != antes
+    assert env.conn.execute("SELECT count(*) FROM msg_arquivo WHERE id = %s", (str(antes),)).fetchone()[0] == 0
     usr = _usuario(env, "usa.mini")
     monkeypatch.setattr(m3d_web, "env_of", lambda ctx: nullcontext(usr))
     assert c.get(f"/3d/projetos/{p.id}/miniatura").status_code == 404     # D27
@@ -146,7 +170,7 @@ def test_catalogo_de_modelos_kanban_e_lista(web):
     k = c.get("/3d/modelos").text
     assert "m3d-card" in k and f'href="/3d/editor/{m.id}"' in k and "Personalizar" in k and "o-alert" not in k
     lista = c.get("/3d/modelos?view=list")
-    assert "m3d-mtable" in lista.text and lista.cookies.get("m3d_modelos_visao") == "list"
+    assert "m3d-mtable" in lista.text and any(k.startswith("m3d_modelos_visao_") and v == "list" for k, v in lista.cookies.items())
     assert "Nada encontrado" in c.get("/3d/modelos?origem=mooduo").text   # o modelo do teste é da empresa
 
 

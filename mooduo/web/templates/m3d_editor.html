@@ -76,8 +76,7 @@
 <div class="m3d-editor">
   <form class="m3d-col" id="m3d-form" onsubmit="return false" aria-label="Ajustes do modelo" novalidate>
     <div class="m3d-col-head">
-      <div class="m3d-model"><div><b>{{ modelo.nome }}</b><small>{{ modelo.categoria or 'Sem categoria' }} · {{ 'Mooduo' if modelo.global else 'Da empresa' }} · versão {{ modelo.versao }}</small></div><a class="o-btn o-btn-secondary" href="/3d">Trocar</a></div>
-      {% if modelo.arquivado %}<div class="o-alert o-alert-warning" role="status">Este modelo foi arquivado. O projeto continua abrindo e gerando com a versão {{ modelo.versao }}.</div>{% endif %}
+      <div class="m3d-model"><div><b>{{ modelo.nome }}</b><small>{{ modelo.categoria or 'Sem categoria' }} · {{ 'Mooduo' if modelo.global else 'Da empresa' }} · versão {{ modelo.versao }}{% if modelo.arquivado %} <span class="o-badge o-badge-muted">Modelo arquivado</span>{% endif %}</small></div><a class="o-btn o-btn-secondary" href="/3d/modelos" title="Catálogo de modelos">Trocar</a></div>
       <div class="m3d-row">
         {% if variantes %}<div class="m3d-f"><div class="m3d-f-head"><label for="f-variante">Variante</label></div><select id="f-variante" name="__variante">{% for v in variantes %}<option value="{{ v.id }}"{% if v.id == variante_id %} selected{% endif %}>{{ v.nome }}{% if v.padrao %} (padrão){% endif %}</option>{% endfor %}</select></div>{% endif %}
         <div class="m3d-f"><div class="m3d-f-head"><label for="f-projeto">Nome do projeto</label></div><input type="text" id="f-projeto" name="__nome" value="{{ projeto.nome if projeto else modelo.nome }}" maxlength="120" autocomplete="off"></div>
@@ -111,14 +110,13 @@
         {% for v, t in [('esq', 'Girar para a esquerda'), ('dir', 'Girar para a direita'), ('cima', 'Vista de cima (C)'), ('frente', 'Vista de frente (F)'), ('centro', 'Centralizar (0)'), ('mais', 'Aproximar (+)'), ('menos', 'Afastar (−)')] %}<button type="button" data-view="{{ v }}" title="{{ t }}" aria-label="{{ t }}" disabled>{{ ico(v) }}</button>{% endfor %}
       </div>
     </div>
-    <div class="o-alert o-alert-warning" id="m3d-offline" role="status" hidden><b>Sem internet.</b> O editor continua gerando a prévia neste computador. Para salvar, a conexão precisa voltar.</div>
     <div class="m3d-view" id="m3d-view">
       <div class="m3d-over" id="m3d-over" role="status"><span class="m3d-spinner lg" aria-hidden="true"></span><b>Carregando o motor 3D…</b><p>Só demora assim na primeira vez.</p></div>
       <canvas class="m3d-canvas" id="m3d-canvas" tabindex="0" role="img" aria-label="Prévia 3D" hidden></canvas>
       <span class="m3d-hint" id="m3d-hint" hidden>Arraste para girar · role para aproximar</span>
     </div>
     <div class="m3d-stage-foot">
-      <div class="m3d-status" role="status" aria-live="polite" id="m3d-status"><span class="m3d-dot wait"></span><span>Carregando o motor 3D…</span></div>
+      <div class="m3d-status" role="status" aria-live="polite" id="m3d-status"><span class="m3d-dot wait"></span><span>Carregando o motor 3D…</span></div><span class="o-badge o-badge-wait m3d-offline" id="m3d-offline" role="status" hidden>Sem internet</span>
       <span class="m3d-autotag" id="m3d-autotag" title="A prévia gera sozinha 250 ms depois da última mudança" hidden>Gera sozinha</span>
       <button type="button" class="o-btn o-btn-secondary" id="m3d-gerar" disabled>Gerar 3D</button>
       <button type="button" class="o-btn o-btn-primary" id="m3d-baixar" aria-disabled="true" disabled title="Gere o modelo com os ajustes atuais para baixar">{{ ico('baixar') }} Baixar</button>

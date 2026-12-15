@@ -11,7 +11,7 @@
 {% macro icone(m, cls) -%}
 <span class="m3d-model-thumb {{ cls }}"><span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span></span>
 {%- endmacro %}
-{% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-ok">Da empresa</span>{% endif %}{%- endmacro %}
+{% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-muted">Da empresa</span>{% endif %}{%- endmacro %}
 {% block content %}
 <div data-lista-celular="1" class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Projetos', '/3d/projetos'), ('Catálogo de modelos', None)]) }}</div>
@@ -44,12 +44,12 @@
   {% if modelos and view == 'kanban' %}
   <div class="m3d-grid m3d-mgrid">
     {% for m in modelos %}<article class="m3d-card"><div class="m3d-thumb">{{ icone(m, 'm3d-cthumb') }}{% if m.destaque %}<span class="o-badge o-badge-ok">Destaque</span>{% endif %}</div>
-      <div class="m3d-card-body"><h2><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a></h2><div class="m3d-card-meta">{{ m.categoria or 'Sem família' }} · {{ origem_selo(m) }}</div><a class="o-btn o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></div></article>{% endfor %}
+      <div class="m3d-card-body"><h2><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a></h2><div class="m3d-card-meta">{% if m.categoria %}<span>{{ m.categoria }}</span>{% endif %}{{ origem_selo(m) }}</div><a class="o-btn o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></div></article>{% endfor %}
   </div>
   {% elif modelos %}
   <table class="o-list m3d-ptable m3d-mtable">
     <thead><tr><th class="c-thumb"><span class="m3d-sr">Miniatura</span></th><th>Nome</th><th class="c-mod">Família</th><th class="c-sit">Origem</th><th class="c-acao"><span class="m3d-sr">Ação</span></th></tr></thead>
-    <tbody>{% for m in modelos %}<tr><td class="c-thumb">{{ icone(m, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td><td data-label="Família" class="c-mod">{{ m.categoria or 'Sem família' }}</td><td data-label="Origem" class="c-sit">{{ origem_selo(m) }}</td><td class="c-acao"><a class="o-btn o-btn-sm o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></td></tr>{% endfor %}</tbody>
+    <tbody>{% for m in modelos %}<tr><td class="c-thumb">{{ icone(m, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td><td data-label="Família" class="c-mod">{{ m.categoria or '' }}</td><td data-label="Origem" class="c-sit">{{ origem_selo(m) }}{% if m.categoria %}<span class="m3d-sit-data">{{ m.categoria }}</span>{% endif %}</td><td class="c-acao"><a class="o-btn o-btn-sm o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></td></tr>{% endfor %}</tbody>
   </table>
   {% elif q or origem or familia %}
   {{ vz.vazio('Nada encontrado' ~ (' para “' ~ q ~ '”' if q else ''), 'Confira a grafia ou procure por outra palavra.', url='/3d/modelos?view=' ~ view, botao='Limpar a busca') }}

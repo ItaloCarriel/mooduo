@@ -63,8 +63,15 @@ async def _corpo(request: Request) -> dict:
 VISOES = ("kanban", "list")
 
 
+def _ck(ctx: dict, nome: str) -> str:
+    """Nome do cookie da última escolha com o id do usuário (M8 do Design e A8 do Arquiteto no #362). O cookie continua
+    sendo do navegador: num computador de caixa usado por várias pessoas, cada uma tem o seu (não vaza dado, só a
+    preferência). Desvio aceito no MVP até o núcleo ter preferência por usuário no servidor."""
+    return f"{nome}_{str(ctx['user']['id']).replace('-', '')}"
+
+
 def _lembrar(request: Request, nome: str, valor: str, validos) -> tuple[str, bool]:
-    """A URL vence; sem ela, a última escolha (cookie por navegador). (valor, veio da URL)."""
+    """A URL vence; sem ela, a última escolha (cookie por usuário, ver _ck). (valor, veio da URL)."""
     if valor in validos:
         return valor, True
     guardado = request.cookies.get(nome, "")
@@ -93,7 +100,7 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
         except AccessError:
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         admin = A3.e_administrador(env.acesso)
-    view, _ = _lembrar(request, "m3d_modelos_visao", view, VISOES)
+    view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
     view = view or "kanban"
     familias: dict[str, int] = {}
     for m in modelos:
@@ -103,7 +110,7 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
                  and (not familia or (m["categoria"] or "Sem família") == familia)]
     resp = render(request, "m3d_catalogo.html", ctx, modelos=filtrados, total=len(modelos), q=(q or "").strip(), admin=admin,
                   view=view, origem=origem, familia=familia, familias=sorted(familias.items()), chave=E3.chave_arquivos())
-    return _guardar(resp, request, m3d_modelos_visao=view)
+    return _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
 
 
 # --------------------------------------------------------------------------- arquivos do motor e da tela
@@ -188,8 +195,8 @@ def projetos(request: Request, q: str = "", escopo: str = "meus", aba: str = "",
     """Projetos (Design rev 1.4): abas de situação, Kanban | Lista. Meus projetos (padrão, também para o Administrador)
     ou, só para o Administrador do 3D, Todos da empresa (D27)."""
     ctx = load_context(request)
-    view, _ = _lembrar(request, "m3d_projetos_visao", view, VISOES)
-    aba, _ = _lembrar(request, "m3d_projetos_aba", aba, tuple(E3.ABAS))
+    view, _ = _lembrar(request, _ck(ctx, "m3d_projetos_visao"), view, VISOES)
+    aba, _ = _lembrar(request, _ck(ctx, "m3d_projetos_aba"), aba, tuple(E3.ABAS))
     with env_of(ctx) as env:
         try:
             admin = A3.e_administrador(env.acesso)
@@ -200,7 +207,7 @@ def projetos(request: Request, q: str = "", escopo: str = "meus", aba: str = "",
     view = view or "kanban"
     resp = render(request, "m3d_projetos.html", ctx, painel=painel, q=(q or "").strip(), escopo=escopo, view=view,
                   pode_empresa=admin, chave=E3.chave_arquivos())
-    return _guardar(resp, request, m3d_projetos_visao=view, m3d_projetos_aba=painel["aba"])
+    return _guardar(resp, request, **{_ck(ctx, "m3d_projetos_visao"): view, _ck(ctx, "m3d_projetos_aba"): painel["aba"]})
 
 
 @router.post("/3d/projetos")
@@ -252,8 +259,27 @@ async def projeto_miniatura_salvar(request: Request, projeto_id: str):
     """Miniatura do canvas do editor, tirada ao salvar (PNG/WebP ≤ 50 KB, recodificada em WebP)."""
     ctx = load_context(request)
     pid = _uuid(projeto_id)
-    dados = await request.body()
+    dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
     return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_miniatura(env, pid, dados)}))
+
+
+MINIATURA_CORPO_MAX = 64 * 1024   # A3 do #362: acima disto, 413 sem ler o corpo inteiro (a regra de 50 KB fica no editor.py)
+
+
+async def _corpo_limitado(request: Request, teto: int) -> bytes:
+    try:
+        declarado = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Content-Length inválido.") from None
+    if declarado > teto:
+        raise HTTPException(413, "Miniatura grande demais.")
+    partes, total = [], 0
+    async for pedaco in request.stream():
+        total += len(pedaco)
+        if total > teto:
+            raise HTTPException(413, "Miniatura grande demais.")
+        partes.append(pedaco)
+    return b"".join(partes)
 
 
 @router.post("/3d/projetos/{projeto_id}")

@@ -17,7 +17,7 @@
   <div class="o-k-foot"><span class="m3d-kdate"><time>{{ p.alterado_em|dt if p.alterado_em else '—' }}</time>{% if escopo == 'empresa' %}<span class="m3d-por">{{ p.por }}</span>{% endif %}</span>{{ acao(p) }}</div></article>
 {%- endmacro %}
 {% macro linha(p) -%}
-<tr><td class="c-thumb">{{ miniatura(p, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a></td><td data-label="Modelo" class="c-mod">{{ p.modelo }}{% if p.versao %} <small class="o-muted">v{{ p.versao }}</small>{% endif %}</td>{% if escopo == 'empresa' %}<td data-label="Por" class="c-por">{{ p.por }}</td>{% endif %}<td data-label="Situação" class="c-sit"><span class="o-badge {{ p.cor }}">{{ p.situacao_rotulo }}</span></td><td class="num c-data" data-label="Atualizado em">{{ p.alterado_em|dt if p.alterado_em else '—' }}</td><td class="c-acao">{{ acao(p, 'o-btn-sm') }}</td></tr>
+<tr><td class="c-thumb">{{ miniatura(p, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a></td><td data-label="Modelo" class="c-mod">{{ p.modelo }}{% if p.versao %} <small class="o-muted">v{{ p.versao }}</small>{% endif %}</td>{% if escopo == 'empresa' %}<td data-label="Por" class="c-por">{{ p.por }}</td>{% endif %}<td data-label="Situação" class="c-sit"><span class="o-badge {{ p.cor }}">{{ p.situacao_rotulo }}</span><time class="m3d-sit-data">{{ p.alterado_em|dt if p.alterado_em else '—' }}</time></td><td class="num c-data" data-label="Atualizado em">{{ p.alterado_em|dt if p.alterado_em else '—' }}</td><td class="c-acao">{{ acao(p, 'o-btn-sm') }}</td></tr>
 {%- endmacro %}
 {% block content %}
 <div data-lista-celular="1" class="o-control-panel">
@@ -30,7 +30,7 @@
       <input type="search" name="q" value="{{ q }}" placeholder="Buscar projetos…" aria-label="Buscar projetos" autocomplete="off">
     </form>
     {% if pode_empresa %}
-    <details class="o-dropdown m3d-mostrar"><summary class="o-btn o-btn-secondary o-btn-sm" aria-label="Filtros">Mostrar</summary>
+    <details class="o-dropdown m3d-mostrar"><summary class="o-btn o-btn-secondary o-btn-sm">Mostrar</summary>
       <div class="o-dropdown-menu" role="menu">
         <a class="o-dropdown-item{% if escopo != 'empresa' %} active{% endif %}" href="/3d/projetos?aba={{ P.aba }}{{ '&q=' ~ q|urlencode if q }}" role="menuitemradio" aria-checked="{{ 'true' if escopo != 'empresa' else 'false' }}">Meus projetos</a>
         <a class="o-dropdown-item{% if escopo == 'empresa' %} active{% endif %}" href="/3d/projetos?escopo=empresa&aba={{ P.aba }}{{ '&q=' ~ q|urlencode if q }}" role="menuitemradio" aria-checked="{{ 'true' if escopo == 'empresa' else 'false' }}">Todos da empresa</a>
@@ -72,4 +72,5 @@
   {% endif %}
   {% endif %}
 </div>
+<script type="module" src="/3d/static/{{ chave }}/catalogo.js"></script>
 {% endblock %}

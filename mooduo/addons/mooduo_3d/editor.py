@@ -670,8 +670,30 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
     from mooduo.addons.mooduo_mensagens import armazenamento
 
     arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
+    anterior = p.miniatura_arquivo_id
     p.write({"miniatura_arquivo_id": arquivo_id})
+    if anterior and str(anterior) != str(arquivo_id):
+        _apagar_miniatura_orfa(env, anterior)
     return {"miniatura": True, "bytes": len(webp)}
+
+
+def _apagar_miniatura_orfa(env, arquivo_id) -> None:
+    """A7 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
+    conteúdo idêntico, então outro projeto, modelo, versão ou anexo pode apontar para ele)."""
+    from mooduo.addons.mooduo_mensagens import armazenamento
+
+    linha = env.conn.execute(
+        """DELETE FROM msg_arquivo q WHERE q.id = %s
+              AND NOT EXISTS (SELECT 1 FROM msg_anexo x WHERE x.arquivo_id = q.id)
+              AND NOT EXISTS (SELECT 1 FROM m3d_projeto t WHERE t.miniatura_arquivo_id = q.id)
+              AND NOT EXISTS (SELECT 1 FROM m3d_modelo t WHERE t.miniatura_arquivo_id = q.id)
+              AND NOT EXISTS (SELECT 1 FROM m3d_modelo_versao t WHERE t.miniatura_arquivo_id = q.id)
+        RETURNING armazenamento, chave""", (str(arquivo_id),)).fetchone()
+    if linha and linha[0] == "disco" and linha[1]:
+        try:
+            (armazenamento.pasta() / linha[1]).unlink(missing_ok=True)
+        except OSError:   # pragma: no cover - o registro já saiu; o arquivo em disco fica para a limpeza geral
+            pass
 
 
 def miniatura(env, projeto_id) -> tuple[bytes, str] | None:
@@ -692,18 +714,54 @@ def lista_projetos(env, q: str = "", limite: int = 200, escopo: str = "meus", es
     """Projetos da lista, do mais recente para o mais antigo. A regra D27 vem do modelo (ORM). Além dela, "Meus
     projetos" mostra só os da própria pessoa também para o Administrador do 3D (parecer do Arquiteto à §11 da E4b); o
     escopo "empresa" (Todos da empresa) só vale para o Administrador e, para os outros, cai em "meus"."""
+    dom = _dominio_projetos(env, q, escopo)
+    if estado in ESTADOS:
+        dom = Filter.and_(dom, Filter.eq("estado", estado))
+    recs = env["m3d.projeto"].search(dom, limit=limite)
+    return _linhas_projetos(env, recs)
+
+
+def _dominio_projetos(env, q: str = "", escopo: str = "meus"):
     termo = (q or "").strip()
     dom = Filter.eq("ativo", True)
     if env.user_id is not None and (escopo != "empresa" or not A3.e_administrador(env.acesso)):
         dom = Filter.and_(dom, Filter.eq("usuario_id", str(env.user_id)))
-    if estado in ESTADOS:
-        dom = Filter.and_(dom, Filter.eq("estado", estado))
     if termo:
         modelos = [r[0] for r in env.conn.execute("SELECT id FROM m3d_modelo WHERE nome ILIKE %s",
                                                   ("%" + termo + "%",)).fetchall()]
         busca = Filter.ilike("nome", termo)
         dom = Filter.and_(dom, Filter.or_(busca, Filter.in_("modelo_id", modelos)) if modelos else busca)
-    recs = env["m3d.projeto"].search(dom, limit=limite)
+    return dom
+
+
+def _versoes_arquivadas(env) -> list[str]:
+    # A5 do #362: "arquivado" = modelo que não está ativo e publicado. A E5 não pode passar um modelo publicado para
+    # rascunho enquanto edita uma versão nova; senão todos os projetos dele aparecem como "Modelo arquivado".
+    return [r[0] for r in env.conn.execute(
+        """SELECT v.id::text FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id
+            WHERE NOT (m.ativo AND m.estado = 'publicado')""").fetchall()]
+
+
+def contagem_projetos(env, q: str = "", escopo: str = "meus") -> dict:
+    """A4 do #362: contagem das abas no banco (sem o teto de itens da lista), com a mesma regra D27 e a mesma busca."""
+    dom = _dominio_projetos(env, q, escopo)
+    arq = _versoes_arquivadas(env)
+    P = env["m3d.projeto"]
+    no_arquivado = Filter.or_(Filter.eq("estado", "modelo_arquivado"), Filter.in_("versao_id", arq)) if arq \
+        else Filter.eq("estado", "modelo_arquivado")
+    contagem = {}
+    for chave, (sit, _r) in ABAS.items():
+        if sit is None:
+            contagem[chave] = P.search_count(dom)
+        elif sit == "modelo_arquivado":
+            contagem[chave] = P.search_count(Filter.and_(dom, no_arquivado))
+        else:
+            vivos = Filter.and_(dom, Filter.eq("estado", sit))
+            contagem[chave] = P.search_count(Filter.and_(vivos, Filter.not_in("versao_id", arq)) if arq else vivos)
+    return contagem
+
+
+def _linhas_projetos(env, recs) -> list[dict]:
     ids_versao = list({str(_id(p.versao_id)) for p in recs})
     info = {r[0]: r[1:] for r in env.conn.execute(
         """SELECT v.id::text, m.nome, v.numero, NOT (m.ativo AND m.estado = 'publicado')
@@ -729,6 +787,9 @@ COR_SITUACAO = {"rascunho": "o-badge-wait", "salvo": "o-badge-ok", "baixado": "o
                 "encomendado": "o-badge-info"}
 
 
+ITENS_MAX = 500
+
+
 def situacao_efetiva(p: dict) -> str:
     return "modelo_arquivado" if p["modelo_arquivado"] else p["estado"]
 
@@ -736,7 +797,12 @@ def situacao_efetiva(p: dict) -> str:
 def painel_projetos(env, q: str = "", escopo: str = "meus", aba: str = "") -> dict:
     """Dados da tela de Projetos: itens da aba, contagem por aba e grupos (para Todos). A aba pedida que não existe (ou
     Arquivados vazia) cai no padrão: Rascunhos se houver rascunho, senão Todos. D27: lista_projetos já filtra."""
-    todos = lista_projetos(env, q, limite=500, escopo=escopo)
+    contagem = contagem_projetos(env, q, escopo)
+    if aba not in ABAS or (aba == "arquivados" and not contagem["arquivados"]):
+        aba = "rascunhos" if contagem["rascunhos"] else "todos"
+    sit = ABAS[aba][0]
+    # Itens: só os da aba, filtrados no banco pela situação gravada (o modelo arquivado é conferido depois). Teto de 500.
+    todos = lista_projetos(env, q, limite=ITENS_MAX, escopo=escopo, estado=sit if sit in ESTADOS and sit != "modelo_arquivado" else "")
     meu = str(env.user_id) if env.user_id else None
     nomes = {}
     if escopo == "empresa":
@@ -750,16 +816,12 @@ def painel_projetos(env, q: str = "", escopo: str = "meus", aba: str = "") -> di
         p["dono"] = meu is not None and str(p.get("usuario_id")) == meu
         p["continuar"] = p["estado"] == "rascunho" and p["dono"]     # Continuar só no rascunho próprio
         p["por"] = "Você" if p["dono"] else nomes.get(str(p.get("usuario_id")), "")
-    contagem = {k: sum(1 for p in todos if s is None or p["situacao"] == s) for k, (s, _r) in ABAS.items()}
-    if aba not in ABAS or (aba == "arquivados" and not contagem["arquivados"]):
-        aba = "rascunhos" if contagem["rascunhos"] else "todos"
-    sit = ABAS[aba][0]
     itens = [p for p in todos if sit is None or p["situacao"] == sit]
     abas = [{"chave": k, "rotulo": r, "n": contagem[k]} for k, (_s, r) in ABAS.items()
             if k != "arquivados" or contagem[k]]
     grupos = [{"chave": s, "rotulo": r, "itens": [p for p in itens if p["situacao"] == s]} for s, r in GRUPOS]
     grupos = [g for g in grupos if g["itens"] or g["chave"] in ("rascunho", "salvo", "baixado")]
-    return {"aba": aba, "abas": abas, "itens": itens, "grupos": grupos, "total": len(todos), "contagem": contagem}
+    return {"aba": aba, "abas": abas, "itens": itens, "grupos": grupos, "total": contagem["todos"], "contagem": contagem}
 
 
 if __name__ == "__main__":   # implantação: python -m mooduo.addons.mooduo_3d.editor --pre-comprimir

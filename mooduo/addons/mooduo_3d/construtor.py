@@ -82,7 +82,7 @@ def _linha_modelo(env, modelo_id, travar: bool = False) -> dict:
     if not row or not row[6]:
         raise LookupError("Modelo não encontrado.")
     if row[1] is None:
-        raise AccessError("Modelo do catálogo Mooduo: só leitura nesta empresa.")
+        raise AccessError("Modelo Mooduo só se grava na central.")
     if str(row[1]) != str(env.company_id):
         raise LookupError("Modelo não encontrado.")
     if travar:   # depois de saber que é da empresa (o FOR UPDATE esconderia o global, que é só leitura)

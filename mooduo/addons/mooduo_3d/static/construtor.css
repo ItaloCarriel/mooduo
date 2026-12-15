@@ -80,7 +80,8 @@
   .m3d-ops td.ac { width: auto; }
   .m3d-ops td .m3d-iconbtn, .m3d-part-head .m3d-iconbtn { width: 44px; height: 44px; }
   .m3d-link { min-height: 44px; }
-  .o-notebook-headers { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-  .o-statusbar-buttons { flex-wrap: wrap; }
+  .m3d-adm .o-notebook-headers { overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .m3d-adm .o-statusbar-buttons { flex-wrap: wrap; }
+  .m3d-adm-lista .m3d-hide-sm { display: none; }
   .m3d-pacote-menu { min-width: 0; width: calc(100vw - 32px); }
 }

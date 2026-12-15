@@ -596,10 +596,21 @@ def pacote_exportar(request: Request, ids: str = "", aba: str = ""):
                     headers={"Content-Disposition": f'attachment; filename="{nome}"', "X-Content-Type-Options": "nosniff"})
 
 
+# A26: folga do envelope multipart (boundary, campos) acima do JSON do pacote. O Content-Length é conferido
+# antes de request.form(), que leria o corpo inteiro.
+PACOTE_CORPO_MAX = K3.PACOTE_BYTES_MAX + 64 * 1024
+
+
 @router.post("/3d/admin/pacote/importar")
 async def pacote_importar(request: Request):
     from urllib.parse import quote
 
+    try:
+        declarado = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Content-Length inválido.") from None
+    if declarado > PACOTE_CORPO_MAX:
+        raise HTTPException(413, "Pacote grande demais.")
     ctx = load_context(request)
     form = await request.form()
     arquivo = form.get("arquivo")

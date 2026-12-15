@@ -366,7 +366,9 @@ def test_so_o_administrador_entra_no_construtor_q2(web, monkeypatch):
     _com_rls_desligado(env.conn, "m3d_modelo")                                              # semeia um global (Curador)
     env.conn.execute("INSERT INTO m3d_modelo (id, company_id, codigo, nome) VALUES (%s, NULL, 'global-e5a', 'Global')", (gid,))
     _com_rls_ligado(env.conn, "m3d_modelo")
-    assert c.get(f"/3d/admin/modelos/{gid}").status_code == 403                            # global: só leitura
+    assert c.get(f"/3d/admin/modelos/{gid}").status_code == 403
+    with pytest.raises(AccessError, match="só se grava na central"):                      # A28
+        K3.abrir(env, gid)
     assert c.post(f"/3d/admin/modelos/{gid}/publicar", json={}).status_code == 403
     assert gid not in c.get("/3d/admin/modelos").text
     usr = _usuario(env, "usa.e5a")
@@ -425,6 +427,27 @@ def test_pacote_exporta_e_importa_como_rascunho_q5(web):
         K3.ler_pacote(b"nao e json")
     with pytest.raises(DomainError):
         K3.ler_pacote(json.dumps({"formato": "outro", "versao": 1, "modelos": [{}]}).encode())
+
+
+def test_a26_importar_recusa_pelo_content_length_antes_de_ler_o_corpo(web, monkeypatch):
+    """A26: Content-Length acima do teto devolve 413 sem chamar o leitor do multipart."""
+    from starlette.requests import Request
+
+    from mooduo.web import m3d_web
+
+    c, env = web
+    chamadas = []
+    original = Request.form
+
+    async def vigia(self, *args, **kwargs):
+        chamadas.append(1)
+        return await original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Request, "form", vigia)
+    r = c.post("/3d/admin/pacote/importar", content=b"x" * (m3d_web.PACOTE_CORPO_MAX + 1),
+               headers={"content-type": "multipart/form-data; boundary=----x"})
+    assert r.status_code == 413 and chamadas == []
+    assert env.conn.execute("SELECT count(*) FROM m3d_modelo WHERE codigo LIKE 'a26-%'").fetchone()[0] == 0
 
 
 def test_miniatura_do_modelo_no_catalogo(web, monkeypatch):

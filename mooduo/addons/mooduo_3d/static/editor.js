@@ -79,11 +79,16 @@ function status(texto, tipo = "ok", html = false) {
   if (html) s.innerHTML = texto; else s.textContent = texto;
   statusEl.append(dot, s);
 }
-function marcarSalvo(sim, rotulo) {
+// Mesmo mapa de cores da lista de Projetos (COR_SITUACAO em editor.py): Rascunho âmbar, Salvo verde, Baixado azul,
+// Modelo arquivado cinza. "Não salvo" (mudança ainda não gravada) fica âmbar.
+const COR_SITUACAO = { rascunho: "o-badge-wait", salvo: "o-badge-ok", baixado: "o-badge-info", modelo_arquivado: "o-badge-muted", encomendado: "o-badge-info" };
+function marcarSalvo(sim, rotulo, estado) {
   salvo = sim;
-  savestate.textContent = sim ? (rotulo || "Salvo") : "Não salvo";
-  savestate.classList.toggle("o-badge-ok", sim);
-  savestate.classList.toggle("o-badge-wait", !sim);
+  const arquivado = savestate.dataset.estado === "modelo_arquivado";
+  const efetivo = sim ? (arquivado ? "modelo_arquivado" : (estado || "salvo")) : null;
+  savestate.textContent = sim ? (arquivado ? "Modelo arquivado" : (rotulo || "Salvo")) : "Não salvo";
+  for (const c of new Set(Object.values(COR_SITUACAO))) savestate.classList.remove(c);
+  savestate.classList.add(efetivo ? (COR_SITUACAO[efetivo] || "o-badge-muted") : "o-badge-wait");
 }
 function sobreposicao(html, papel = "status") {
   if (!html) { over.hidden = true; return; }
@@ -505,7 +510,7 @@ async function salvar() {
   try { r = await postJson(projeto ? D.urls.projeto + encodeURIComponent(projeto.id) : D.urls.criar, corpo); } finally { btn.disabled = false; }
   if (!r.ok) { if (r.erros && r.erros.length) mostrarErros(r.erros); else status(r.mensagem || "Não deu para salvar.", "err"); return; }
   if (!projeto) { projeto = { id: r.id, estado: r.estado }; history.replaceState(history.state, "", r.url); }
-  marcarSalvo(true, r.estado_rotulo || "Salvo");
+  marcarSalvo(true, r.estado_rotulo || "Salvo", r.estado);
   status("Projeto salvo às " + hora() + ".", "ok");
   enviarMiniatura(projeto.id);
 }

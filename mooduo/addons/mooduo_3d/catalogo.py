@@ -11,7 +11,8 @@ def modelos_visiveis(env, q: str = "", limite: int = 200) -> list[dict]:
     env.acesso.exigir("m3d.modelo", "read")
     termo = (q or "").strip()
     rows = env.conn.execute(
-        """SELECT m.id, m.nome, m.company_id IS NULL AS global, c.nome AS categoria, m.destaque
+        """SELECT m.id, m.nome, m.company_id IS NULL AS global, c.nome AS categoria, m.destaque,
+                  m.miniatura_arquivo_id IS NOT NULL AS miniatura
              FROM m3d_modelo m
              LEFT JOIN m3d_categoria c ON c.id = m.categoria_id
             WHERE m.ativo AND m.estado = 'publicado'
@@ -23,4 +24,4 @@ def modelos_visiveis(env, q: str = "", limite: int = 200) -> list[dict]:
             LIMIT %(lim)s""",
         {"cid": env.company_id, "termo": termo, "like": "%" + termo.replace("%", r"\%").replace("_", r"\_") + "%",
          "lim": limite}).fetchall()
-    return [{"id": r[0], "nome": r[1], "global": r[2], "categoria": r[3], "destaque": r[4]} for r in rows]
+    return [{"id": r[0], "nome": r[1], "global": r[2], "categoria": r[3], "destaque": r[4], "miniatura": r[5]} for r in rows]

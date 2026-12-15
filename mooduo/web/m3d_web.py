@@ -1,8 +1,9 @@
 """App Personalizador 3D (mooduo_3d): catálogo (E1), editor, projetos, ajustes salvos e arquivos do motor (E3).
 
 Só existe com o módulo instalado (``ROTAS_SOB_DEMANDA`` em app.py) e ligado na empresa (guarda de módulo do app).
-Rotas da §5.4 do plano do Arquiteto. Exportação (E4a): o navegador gera o arquivo e a rota só registra; a administração
-entra na E5. Os arquivos do motor saem pré-comprimidos (br/gzip) conforme o Accept-Encoding.
+Rotas da §5.4 do plano do Arquiteto. Exportação (E4a): o navegador gera o arquivo e a rota só registra. Administração
+(E5a): o construtor de modelos da empresa em /3d/admin/modelos (só o Administrador do 3D; link no Catálogo de modelos,
+fora do menu do app.py) e o pacote JSON. Os arquivos do motor saem pré-comprimidos (br/gzip) conforme o Accept-Encoding.
 """
 
 from __future__ import annotations
@@ -16,8 +17,10 @@ from starlette.concurrency import run_in_threadpool
 
 from ..addons.mooduo_3d import acesso as A3
 from ..addons.mooduo_3d import catalogo as C3
+from ..addons.mooduo_3d import construtor as K3
 from ..addons.mooduo_3d import editor as E3
 from ..addons.mooduo_3d import relevo as L3
+from ..addons.mooduo_3d import receitas as R3
 from ..orm import AccessError, DomainError
 from .app import env_of, load_context, render
 
@@ -102,7 +105,7 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
             modelos = C3.modelos_visiveis(env, q)
         except AccessError:
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
-        admin = A3.e_administrador(env.acesso)
+        admin = A3.e_admin_empresa(env.acesso)
     view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
     view = view or "kanban"
     familias: dict[str, int] = {}
@@ -265,7 +268,14 @@ async def projeto_miniatura_salvar(request: Request, projeto_id: str):
     ctx = load_context(request)
     pid = _uuid(projeto_id)
     dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
-    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_miniatura(env, pid, dados)}))
+    apagar: list = []
+
+    def salvar(env):
+        r = E3.salvar_miniatura(env, pid, dados)
+        apagar.append(r.pop("_apagar", None))
+        return JSONResponse({"ok": True, **r})
+
+    return _apagar_disco_depois(ctx, _json_seguro(ctx, salvar), apagar)
 
 
 MINIATURA_CORPO_MAX = 64 * 1024   # A3 do #362: acima disto, 413 sem ler o corpo inteiro (a regra de 50 KB fica no editor.py)
@@ -428,3 +438,254 @@ def preset_excluir(request: Request, preset_id: str):
         E3.arquivar_ajuste(env, pid)
         return JSONResponse({"ok": True})
     return _json_seguro(ctx, excluir)
+
+
+# --------------------------------------------------------------------------- administração: construtor (E5a)
+def _admin(ctx, fn):
+    """Tela da administração: 403 para quem não é Administrador do 3D, 404 para modelo que não é da empresa."""
+    with env_of(ctx) as env:
+        try:
+            return fn(env)
+        except AccessError as ex:
+            raise HTTPException(403, str(ex) or "Sem acesso.") from None
+        except LookupError:
+            raise HTTPException(404, "Modelo não encontrado.") from None
+
+
+@router.get("/3d/admin/modelos", response_class=HTMLResponse)
+def admin_modelos(request: Request, aba: str = "", q: str = "", erro: str = "", aviso: str = ""):
+    ctx = load_context(request)
+    aba = aba if aba in dict(K3.ABAS) else ""
+
+    def tela(env):
+        return render(request, "m3d_admin_modelos.html", ctx, itens=K3.lista(env, aba, q), contagem=K3.contagem(env, q),
+                      abas=K3.ABAS, aba=aba, q=(q or "").strip(), erro=erro[:300], aviso=aviso[:300],
+                      chave=E3.chave_arquivos())
+    return _admin(ctx, tela)
+
+
+@router.get("/3d/admin/modelos/novo", response_class=HTMLResponse)
+def admin_novo(request: Request):
+    ctx = load_context(request)
+
+    def tela(env):
+        K3.exigir_administrador(env)
+        return render(request, "m3d_admin_novo.html", ctx, formas=K3.formas_base(), dados={}, erros={},
+                      chave=E3.chave_arquivos())
+    return _admin(ctx, tela)
+
+
+@router.post("/3d/admin/modelos/novo")
+async def admin_criar(request: Request):
+    ctx = load_context(request)
+    form = await request.form()
+    dados = {k: str(form.get(k) or "") for k in ("nome", "codigo", "forma")}
+
+    def criar(env):
+        try:
+            novo = K3.criar(env, dados)
+        except E3.ValoresInvalidos as ex:
+            erros = {e.get("chave"): e.get("mensagem") for e in ex.erros}
+            if "nome" in erros:
+                erros["nome"] = "Dê um nome ao modelo."
+            if "codigo" in erros and "Já existe" not in str(erros["codigo"]):
+                erros["codigo"] = "Use letras minúsculas, números e hífen (ex.: placa-de-porta)."
+            resp = render(request, "m3d_admin_novo.html", ctx, formas=K3.formas_base(), dados=dados, erros=erros,
+                          chave=E3.chave_arquivos())
+            resp.status_code = 422
+            return resp
+        except DomainError as ex:
+            resp = render(request, "m3d_admin_novo.html", ctx, formas=K3.formas_base(), dados=dados,
+                          erros={"forma": str(ex)}, chave=E3.chave_arquivos())
+            resp.status_code = 422
+            return resp
+        return RedirectResponse(f"/3d/admin/modelos/{novo['id']}", status_code=303)
+    return _admin(ctx, criar)
+
+
+@router.get("/3d/admin/modelos/{modelo_id}", response_class=HTMLResponse)
+def construtor(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+
+    def tela(env):
+        m = K3.abrir(env, mid)
+        esq = R3.esquema()
+        chave = E3.chave_arquivos()
+        boot = {
+            "modelo": {"id": m["id"], "nome": m["nome"], "codigo": m["codigo"], "estado": m["estado"], "base": m["base"],
+                       "publicada": bool(m["publicada"])},
+            "rascunho": m["rascunho"], "variantes": m["variantes"],
+            "esquema": {k: esq[k] for k in ("formas", "operacoes", "limites", "tipos_parametro", "unidades", "secoes",
+                                            "chaves_parametro", "fonte_padrao")},
+            "fontes": list(E3.fontes_disponiveis()), "limites_empresa": E3.limites_empresa(env),
+            "caixa_efetiva": R3.caixa_efetiva(m["rascunho"], E3.limites_empresa(env)) if isinstance(m["rascunho"], dict) else None,
+            "tempo_limite_ms": E3.TEMPO_LIMITE_MS, "motor": f"/3d/motor/{chave}/", "estatico": f"/3d/static/{chave}/",
+            "urls": {"base": f"/3d/admin/modelos/{m['id']}", "lista": "/3d/admin/modelos"},
+        }
+        return render(request, "m3d_construtor.html", ctx, m=m, boot=boot, chave=chave)
+    return _admin(ctx, tela)
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/rascunho")
+async def construtor_rascunho(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    corpo = await _corpo_json_limitado(request, K3.RASCUNHO_BYTES_MAX + 16 * 1024)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **K3.salvar_rascunho(
+        env, mid, corpo.get("rascunho"), corpo.get("base"), corpo.get("nome"))}))
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/validar")
+def construtor_validar(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    return _json_seguro(ctx, lambda env: JSONResponse(K3.validar(env, mid)))
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/publicar")
+async def construtor_publicar(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    corpo = await _corpo(request)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **K3.publicar(env, mid, corpo.get("base"))}))
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/descartar")
+def construtor_descartar(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    return _json_seguro(ctx, lambda env: (K3.descartar(env, mid), JSONResponse({"ok": True}))[1])
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/arquivar")
+async def construtor_arquivar(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    form = await request.form()
+    arquivado = str(form.get("arquivado") or "1") != "0"
+    _admin(ctx, lambda env: K3.arquivar(env, mid, arquivado))
+    return RedirectResponse(f"/3d/admin/modelos/{mid}", status_code=303)
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/variantes")
+async def construtor_variante(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    corpo = await _corpo(request)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, "variante": K3.salvar_variante(env, mid, corpo),
+                                                       "variantes": K3.variantes(env, mid)}))
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/variantes/{variante_id}/desativar")
+def construtor_variante_desativar(request: Request, modelo_id: str, variante_id: str):
+    ctx = load_context(request)
+    mid, vid = _uuid(modelo_id), _uuid(variante_id)
+    return _json_seguro(ctx, lambda env: (K3.desativar_variante(env, mid, vid),
+                                          JSONResponse({"ok": True, "variantes": K3.variantes(env, mid)}))[1])
+
+
+@router.post("/3d/admin/modelos/{modelo_id}/miniatura")
+async def construtor_miniatura(request: Request, modelo_id: str):
+    """Miniatura do modelo tirada pelo construtor depois de publicar (a mesma função do visor, enquadrada pela peça)."""
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
+    apagar: list = []
+
+    def salvar(env):
+        r = K3.salvar_miniatura_modelo(env, mid, dados)
+        apagar.append(r.pop("_apagar", None))
+        return JSONResponse({"ok": True, **r})
+
+    return _apagar_disco_depois(ctx, _json_seguro(ctx, salvar), apagar)
+
+
+def _apagar_disco_depois(ctx, resp, apagar: list):
+    """A18: o arquivo em disco sai numa transação nova, só depois do commit da troca e só se a rota devolveu 200.
+    Se o commit tivesse falhado, ``_json_seguro`` nem devolveria 200. Falha aqui não desfaz a miniatura já gravada."""
+    if getattr(resp, "status_code", 0) == 200 and apagar and apagar[0]:
+        try:
+            with env_of(ctx) as env:
+                E3.apagar_do_disco_depois_do_commit(env, *apagar[0])
+        except Exception:   # noqa: BLE001 - a miniatura já foi trocada; o arquivo que sobrar fica no disco
+            pass
+    return resp
+
+
+@router.get("/3d/modelos/{modelo_id}/miniatura")
+def modelo_miniatura(request: Request, modelo_id: str):
+    ctx = load_context(request)
+    mid = _uuid(modelo_id)
+    with env_of(ctx) as env:
+        achado = K3.miniatura_modelo(env, mid)
+    if not achado:
+        raise HTTPException(404, "Modelo sem miniatura.")
+    return Response(achado[0], media_type=achado[1], headers={"Cache-Control": "private, max-age=300",
+                                                              "X-Content-Type-Options": "nosniff"})
+
+
+async def _corpo_json_limitado(request: Request, teto: int) -> dict:
+    import json as _json
+
+    bruto = await _corpo_limitado(request, teto)
+    try:
+        d = _json.loads(bruto.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise HTTPException(400, "JSON inválido.") from None
+    if not isinstance(d, dict):
+        raise HTTPException(400, "JSON inválido.")
+    return d
+
+
+@router.get("/3d/admin/pacote/exportar")
+def pacote_exportar(request: Request, ids: str = "", aba: str = ""):
+    ctx = load_context(request)
+
+    def gerar(env):
+        escolhidos = [_uuid(x) for x in ids.split(",") if x.strip()] if ids else \
+            [m["id"] for m in K3.lista(env, aba if aba in dict(K3.ABAS) else "")]
+        return K3.exportar_pacote(env, escolhidos)
+    pacote = _admin(ctx, gerar)
+    import json as _json
+
+    nome = "mooduo-3d-pacote.json" if len(pacote["modelos"]) != 1 else f"mooduo-3d-{pacote['modelos'][0]['codigo']}.json"
+    return Response(_json.dumps(pacote, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{nome}"', "X-Content-Type-Options": "nosniff"})
+
+
+# A26: folga do envelope multipart (boundary, campos) acima do JSON do pacote. O Content-Length é conferido
+# antes de request.form(), que leria o corpo inteiro.
+PACOTE_CORPO_MAX = K3.PACOTE_BYTES_MAX + 64 * 1024
+
+
+@router.post("/3d/admin/pacote/importar")
+async def pacote_importar(request: Request):
+    from urllib.parse import quote
+
+    try:
+        declarado = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Content-Length inválido.") from None
+    if declarado > PACOTE_CORPO_MAX:
+        raise HTTPException(413, "Pacote grande demais.")
+    ctx = load_context(request)
+    form = await request.form()
+    arquivo = form.get("arquivo")
+    como_copia = str(form.get("como_copia") or "") == "1"
+    dados = b""
+    if arquivo is not None and hasattr(arquivo, "read"):
+        dados = await arquivo.read(K3.PACOTE_BYTES_MAX + 1)
+    try:
+        with env_of(ctx) as env:
+            r = K3.importar_pacote(env, K3.ler_pacote(dados), como_copia)
+    except AccessError as ex:
+        raise HTTPException(403, str(ex) or "Sem acesso.") from None
+    except E3.ValoresInvalidos as ex:
+        msg = "Pacote recusado: " + "; ".join(str(e.get("mensagem")) for e in ex.erros[:5])
+        return RedirectResponse("/3d/admin/modelos?erro=" + quote(msg[:300]), status_code=303)
+    except DomainError as ex:
+        return RedirectResponse("/3d/admin/modelos?erro=" + quote(str(ex)[:300]), status_code=303)
+    n = len(r["criados"])
+    aviso = f"{n} modelo{'s' if n != 1 else ''} importado{'s' if n != 1 else ''} como rascunho."
+    return RedirectResponse("/3d/admin/modelos?aba=rascunho&aviso=" + quote(aviso), status_code=303)

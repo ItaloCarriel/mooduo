@@ -80,7 +80,10 @@
   </div>
   <div class="o-cp-center"></div>
   <div class="o-cp-right m3d-cp-actions">
-    <span class="o-badge {{ 'o-badge-ok' if projeto else 'o-badge-wait' }} m3d-savestate" role="status" id="m3d-savestate">{{ projeto.estado_rotulo if projeto else 'Não salvo' }}</span>
+    {% set cor_situacao = {'rascunho': 'o-badge-wait', 'salvo': 'o-badge-ok', 'baixado': 'o-badge-info', 'modelo_arquivado': 'o-badge-muted', 'encomendado': 'o-badge-info'} %}
+    {% if projeto and modelo.arquivado %}<span class="o-badge o-badge-muted m3d-savestate" role="status" id="m3d-savestate" data-estado="modelo_arquivado">Modelo arquivado</span>
+    {% elif projeto %}<span class="o-badge {{ cor_situacao.get(projeto.estado, 'o-badge-muted') }} m3d-savestate" role="status" id="m3d-savestate" data-estado="{{ projeto.estado }}">{{ projeto.estado_rotulo }}</span>
+    {% else %}<span class="o-badge o-badge-wait m3d-savestate" role="status" id="m3d-savestate">Não salvo</span>{% endif %}
     {% if projeto %}<form method="post" action="/3d/projetos/{{ projeto.id }}/duplicar" class="m3d-hide-sm"><button type="submit" class="o-btn o-btn-secondary">Duplicar</button></form>{% endif %}
     <a class="o-btn o-btn-secondary m3d-hide-sm" href="{{ voltar }}" data-descartar>Descartar</a>
     <button type="button" class="o-btn o-btn-primary" id="m3d-salvar">Salvar</button>

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{# Administração do Personalizador 3D, E5a: os modelos da empresa (Rascunho | Publicado | Arquivado), Novo modelo e o
+   pacote JSON. Só o Administrador do 3D (conferido na rota). Os modelos do catálogo Mooduo não aparecem aqui (Q2). #}
+{% block title %}Modelos · Administração do Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css"><link rel="stylesheet" href="/3d/static/{{ chave }}/construtor.css">{% endblock %}
+{% set rotulo_estado = {'rascunho': 'Rascunho', 'publicado': 'Publicado', 'arquivado': 'Arquivado'} %}
+{% set cor_estado = {'rascunho': 'o-badge-wait', 'publicado': 'o-badge-ok', 'arquivado': 'o-badge-muted'} %}
+{% block content %}
+<div class="o-control-panel m3d-cp-nocenter">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', '/3d/modelos'), ('Modelos da empresa', None)]) }}</div>
+  <div class="o-cp-center">
+    <form class="o-search-input m3d-busca" role="search" method="get" action="/3d/admin/modelos">
+      <svg class="o-icon o-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      {% if aba %}<input type="hidden" name="aba" value="{{ aba }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar modelos…" aria-label="Buscar modelos" autocomplete="off">
+    </form>
+  </div>
+  <div class="o-cp-right m3d-cp-actions">
+    <details class="o-dropdown m3d-adm-pacote"><summary class="o-btn o-btn-secondary">Pacote</summary>
+      <div class="o-dropdown-menu o-dropdown-end m3d-pacote-menu">
+        <form method="post" action="/3d/admin/pacote/importar" enctype="multipart/form-data" class="m3d-pacote-form">
+          <label for="f-pacote"><b>Importar pacote JSON</b><small>Os modelos entram como rascunho da empresa. Nada é publicado.</small></label>
+          <input type="file" id="f-pacote" name="arquivo" accept="application/json,.json" required>
+          <label class="m3d-check"><input type="checkbox" name="como_copia" value="1"> Se o código já existir, importar como cópia</label>
+          <button type="submit" class="o-btn o-btn-secondary">Importar</button>
+        </form>
+        {% if itens %}<a class="o-dropdown-item" href="/3d/admin/pacote/exportar{% if aba %}?aba={{ aba }}{% endif %}">Exportar {{ 'estes modelos' if aba else 'todos os modelos' }}</a>{% endif %}
+      </div>
+    </details>
+    <a class="o-btn o-btn-primary" href="/3d/admin/modelos/novo">Novo modelo</a>
+  </div>
+</div>
+<div class="o-content m3d-p3d">
+  {% if erro %}<p class="m3d-f-err m3d-adm-erro" role="alert" id="m3d-adm-erro">{{ erro }}</p>{% endif %}
+  {% if aviso %}<p class="m3d-adm-ok" role="status">{{ aviso }}</p>{% endif %}
+  <nav class="m3d-tabs" aria-label="Situação dos modelos">
+    <a class="m3d-tab{% if not aba %} active{% endif %}" href="/3d/admin/modelos{% if q %}?q={{ q|urlencode }}{% endif %}"{% if not aba %} aria-current="page"{% endif %}>Todos <span class="o-count">{{ contagem.values()|sum }}</span></a>
+    {% for chave_, rot in abas %}<a class="m3d-tab{% if aba == chave_ %} active{% endif %}" href="/3d/admin/modelos?aba={{ chave_ }}{% if q %}&q={{ q|urlencode }}{% endif %}"{% if aba == chave_ %} aria-current="page"{% endif %}>{{ rot }} <span class="o-count">{{ contagem[chave_] }}</span></a>{% endfor %}
+  </nav>
+  {% if not itens %}
+  <div class="m3d-vazio"><span class="m3d-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>
+    {% if q %}{{ vz.vazio('Nenhum modelo com “' ~ q ~ '”', 'Confira a grafia ou procure por outra palavra.', url='/3d/admin/modelos', botao='Limpar a busca') }}
+    {% else %}{{ vz.vazio('Nenhum modelo da empresa' ~ (' nesta situação' if aba else ''), 'Comece de uma forma-base (placa, medalhão, chaveiro, tag ou enfeite) e publique quando estiver pronto.', url='/3d/admin/modelos/novo', botao='Novo modelo') }}{% endif %}
+  </div>
+  {% else %}
+  <table class="o-list m3d-adm-lista">
+    <thead><tr><th>Nome</th><th class="m3d-hide-sm">Código</th><th>Situação</th><th class="num m3d-hide-sm">Versão</th><th class="num m3d-hide-sm">Alterado em</th></tr></thead>
+    <tbody>
+    {% for m in itens %}<tr>
+      <td><a href="/3d/admin/modelos/{{ m.id }}">{{ m.nome }}</a></td>
+      <td class="m3d-hide-sm m3d-cod">{{ m.codigo }}</td>
+      <td><span class="o-badge {{ cor_estado.get(m.estado, 'o-badge-muted') }}">{{ rotulo_estado.get(m.estado, m.estado) }}</span>{% if m.em_edicao and m.estado != 'rascunho' %} <span class="o-badge o-badge-info">Em edição</span>{% endif %}</td>
+      <td class="num m3d-hide-sm">{{ ('v' ~ m.versao) if m.versao else '—' }}</td>
+      <td class="num m3d-hide-sm">{{ m.alterado_em|dt if m.alterado_em else '—' }}</td>
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

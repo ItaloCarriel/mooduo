@@ -429,3 +429,12 @@
 .m3d-relevo [data-imagem-aviso]:empty { display: none; }
 .m3d-relevo p.m3d-relevo-erro { color: var(--mooduo-danger); }
 .m3d-relevo [data-imagem-miniatura] { color: var(--mooduo-text); background: transparent; }
+/* PR B (revisão de design do #364, ressalva 3): Desfazer/Refazer do tamanho dos botões também em telas largas. */
+.m3d-row .m3d-undo { justify-self: start; }
+/* PR B (revisão de design do #364, item 3): no celular a migalha do editor mostra só o passo atual (o nome do projeto ou
+   do modelo), com reticências; a volta para Projetos fica no menu do app. */
+@media (max-width: 760px) {
+  .m3d-cp-nocenter .o-cp-left { min-width: 0; }
+  .m3d-cp-nocenter .o-breadcrumb li:not(.active) { display: none; }
+  .m3d-cp-nocenter .o-breadcrumb li.active::before { content: none; }
+}

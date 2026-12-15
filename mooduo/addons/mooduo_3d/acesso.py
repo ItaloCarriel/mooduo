@@ -21,6 +21,13 @@ def e_administrador(acesso) -> bool:
     return acesso.tem_grupo(APP, GRUPO_ADMIN) or acesso.tem_grupo(APP, GRUPO_CURADOR)
 
 
+def e_admin_empresa(acesso) -> bool:
+    """Q2: quem cria e publica modelo da empresa é o grupo Administrador do 3D (e o superusuário, para quem
+    ``tem_grupo`` devolve verdadeiro). O Curador Mooduo não entra: modelo global só na central, e gravar global
+    pede o RLS do núcleo."""
+    return acesso.tem_grupo(APP, GRUPO_ADMIN)
+
+
 def e_curador(acesso) -> bool:
     return acesso.e_super() or acesso.tem_grupo(APP, GRUPO_CURADOR)
 

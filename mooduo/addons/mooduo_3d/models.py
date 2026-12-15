@@ -11,8 +11,10 @@ do motor saem da própria receita.
 
 from __future__ import annotations
 
+import uuid
+
 from mooduo.orm import AccessError, Model, fields
-from mooduo.orm.domain import Filter
+from mooduo.orm.domain import Filter, Raw
 
 from . import acesso as A3
 from . import receitas as R3
@@ -307,9 +309,13 @@ class Exportacao(_Empresa):
     gerado_por = fields.UUID("Gerado por")
     gerado_em = fields.Datetime("Gerado em")
 
-    def _projetos_do_usuario(self) -> list[str]:
-        rows = self.env.conn.execute("SELECT id FROM m3d_projeto WHERE usuario_id = %s", (str(self.env.user_id),)).fetchall()
-        return [str(r[0]) for r in rows]
+    def _projetos_do_usuario(self, ids: list[str]) -> set[str]:
+        """Dos ids pedidos, os projetos que são do usuário (consulta só esses ids, não a lista inteira dele)."""
+        if not ids:
+            return set()
+        rows = self.env.conn.execute("SELECT id::text FROM m3d_projeto WHERE usuario_id = %s AND id = ANY(%s::uuid[])",
+                                     (str(self.env.user_id), ids)).fetchall()
+        return {r[0] for r in rows}
 
     def _rule_domain(self):
         """D27 também na exportação (A3 do #361): o Usuário vê só as exportações dos próprios projetos; o Administrador
@@ -318,13 +324,22 @@ class Exportacao(_Empresa):
         env = self.env
         if env.user_id is None or A3.e_administrador(env.acesso):
             return dom
-        return Filter.and_(dom, Filter.in_("projeto_id", self._projetos_do_usuario()))
+        # A15 do #362: subconsulta no banco em vez de carregar a lista de projetos do usuário para o Python.
+        return Filter.and_(dom, Raw("t.projeto_id IN (SELECT p.id FROM m3d_projeto p WHERE p.usuario_id = %s)",
+                                    (str(env.user_id),)))
 
     def create_batch(self, rows):
         env = self.env
         if env.user_id is not None and not A3.e_administrador(env.acesso):
-            meus = set(self._projetos_do_usuario())
-            for r in rows if isinstance(rows, list) else []:
-                if str(r.get("projeto_id") or "") not in meus:
+            lista = rows if isinstance(rows, list) else []
+            pedidos = []
+            for r in lista:
+                try:
+                    pedidos.append(str(uuid.UUID(str(r.get("projeto_id") or ""))))
+                except ValueError:
+                    raise AccessError("Você só registra exportação dos seus projetos.") from None
+            meus = self._projetos_do_usuario(sorted(set(pedidos)))
+            for pid in pedidos:
+                if pid not in meus:
                     raise AccessError("Você só registra exportação dos seus projetos.")
         return super().create_batch(rows)

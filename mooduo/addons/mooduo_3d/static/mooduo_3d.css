@@ -409,3 +409,16 @@
 .m3d-offline[hidden] { display: none; }
 .m3d-mfilters .m3d-escopo { margin-bottom: 0; }
 .m3d-card-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
+/* PR de acabamentos (parecer E2/E3 e revisão do #362) */
+.m3d-f-head .m3d-lim.m3d-lim-err { color: var(--mooduo-danger); font-weight: 600; }
+.m3d-f-err[hidden], .m3d-flag[hidden] { display: none; }
+.m3d-preset-novo .m3d-f-err { margin-top: 0; }
+.m3d-paraquem .o-choices { display: grid; gap: 6px; }
+.m3d-paraquem .m3d-fmt small { display: block; color: var(--mooduo-text-muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
+.m3d-paraquem .m3d-fmt .m3d-ico, .m3d-paraquem .m3d-fmt svg { width: 12px; height: 12px; vertical-align: -1px; color: var(--mooduo-text-muted); }
+.m3d-status a[data-foco] { color: var(--mooduo-link); text-decoration: underline; text-underline-offset: 2px; }
+.m3d-over p.m3d-code { font-size: 12px; color: var(--mooduo-text-muted); }
+.m3d-vazio { display: flex; flex-direction: column; align-items: center; padding-top: 64px; }
+.m3d-vazio .m3d-empty-ico { margin: 0; }
+.m3d-vazio > .o-nocontent { padding-top: 12px; }
+@media (max-width: 760px) { .m3d-paraquem .m3d-fmt { min-height: 44px; } .m3d-vazio { padding-top: 40px; } }

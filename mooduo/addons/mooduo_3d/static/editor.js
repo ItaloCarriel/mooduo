@@ -12,6 +12,7 @@ const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 let modo = D.geracao === "botao" ? "botao" : "auto";
 let worker = null, prontoMotor = false, seq = 0, emAndamento = null, pendente = false, lentas = 0, timer = 0, limiteTimer = 0;
+let avisoPesado = false;   // o aviso de modelo pesado fica no status junto com o resultado que o causou
 let visor = null, semWebgl = false, ultimo = null, ultimosValoresGerados = null;
 // visorPronto: three.js carrega em paralelo com o worker (A8); autoNoPronto: só a primeira carga gera sozinha (B1)
 let visorPronto = Promise.resolve(null), autoNoPronto = true, primeiroQuadro = false;
@@ -55,10 +56,17 @@ function escreverValores(vals) {
     contar(chave);
   }
 }
+// Parecer E3 A3: com o erro "texto não cabe", o contador passa a "16/15" (letras que cabem) em vermelho até caber.
+const limLetras = new Map();
 function contar(chave) {
   const c = form.querySelector('[data-contador="' + chave + '"]'), p = params.get(chave), el = form.elements[chave];
-  if (c && p && el) c.textContent = [...(el.value || "")].length + "/" + p.max_len;
+  if (!c || !p || !el) return;
+  const n = [...(el.value || "")].length, lim = limLetras.get(chave);
+  const passou = lim != null && n > lim;
+  c.textContent = n + "/" + (passou ? lim : p.max_len);
+  c.classList.toggle("m3d-lim-err", passou);
 }
+function recontarTodos() { for (const [k, p] of params) if (p.tipo === "texto") contar(k); }
 
 // ------------------------------------------------------------------ situação na barra de baixo
 function status(texto, tipo = "ok", html = false) {
@@ -82,11 +90,19 @@ function ligarVistas(sim) { for (const b of document.querySelectorAll("[data-vie
 // Marcas de tempo da primeira prévia (mini-E0): performance.getEntriesByType("mark") mostra as etapas.
 function marcar(nome, detalhe) { try { performance.mark(nome, { detail: detalhe || null }); } catch (_e) { /* navegador antigo */ } }
 function hora() { return new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); }
+// Parecer E3 D4: no celular (≤ 760 px) o status não leva a hora, para caber numa linha.
+function estreito() { return typeof matchMedia === "function" && matchMedia("(max-width: 760px)").matches; }
+// Parecer E3 A4: prévia desatualizada (erro, ou modo botão com valores diferentes dos da última geração).
+function desatualizada(sim) {
+  const v = $("m3d-view"), f = $("m3d-stale-flag");
+  if (v) v.classList.toggle("m3d-stale", !!sim && !!ultimo);
+  if (f) f.hidden = !(sim && ultimo);
+}
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ------------------------------------------------------------------ erros nos campos
 function limparErros() {
-  for (const e of form.querySelectorAll(".m3d-f-err")) e.remove();
+  for (const e of form.querySelectorAll(".m3d-f-err:not(#m3d-preset-err)")) e.remove();   // o erro do ajuste fica
   for (const e of form.querySelectorAll("[aria-invalid]")) { e.removeAttribute("aria-invalid"); e.removeAttribute("aria-errormessage"); }
 }
 // O erro do motor fala da parte; o campo é o parâmetro de texto (texto que não cabe) ou o citado na expressão.
@@ -103,17 +119,79 @@ function campoDoErro(e) {
   }
   return null;
 }
-function textoDoErro(e, chave) {
-  const v = e.valores || {}, p = chave ? params.get(chave) : null;
-  if (e.codigo === "texto_nao_cabe") {
-    const tem = p ? [...String(lerCampo(chave) || "")].length : null;
-    return "<b>Texto longo demais para esta medida.</b> Cabem até " + v.letras_max + " letras" + (tem ? " (o texto tem " + tem + ")" : "") + ". Encurte o texto, escolha uma fonte mais estreita ou aumente a peça.";
-  }
-  if (e.codigo === "letra_sem_desenho") return "<b>Esta fonte não tem desenho para: " + esc(v.letras || "") + ".</b> Tire esse caractere ou troque a fonte.";
-  if (e.codigo === "valor_fora_do_limite" && p) return "<b>Fora do limite.</b> Use de " + fmt.format(p.min) + " a " + fmt.format(p.max) + (p.unidade && p.unidade !== "—" ? " " + esc(p.unidade) : "") + ".";
-  if (e.codigo === "valor_invalido" && p && (p.tipo === "numero" || p.tipo === "inteiro")) return "<b>Digite um número.</b> De " + fmt.format(p.min) + " a " + fmt.format(p.max) + ".";
-  return "<b>" + esc(e.mensagem || e.codigo) + "</b>";
+// Textos finais dos erros (parecer de design E2/E3, tabela 1b): título curto + dica com os números do erro.
+const ROTULO_OP = { mover: "Mover", girar: "Girar", escalar: "Escalar", espelhar: "Espelhar", unir: "Unir", subtrair: "Subtrair",
+  intersectar: "Intersectar", furo: "Furo", argola: "Argola", relevo_texto: "Relevo de texto", relevo_imagem: "Relevo de imagem", borda: "Borda" };
+const ROTULO_FORMA = { texto: "Relevo de texto", contorno_de_imagem: "Contorno de imagem", modelo_base: "Modelo base", caixa: "Caixa",
+  cilindro: "Cilindro", esfera: "Esfera", poligono_regular: "Polígono", placa_arredondada: "Placa", estrela: "Estrela", coracao: "Coração" };
+function parteDoErro(e) { return e.parte ? (D.receita.partes || []).find((x) => x.id === e.parte) || null : null; }
+// Parecer E3 A2: rótulo da parte ("Nome") e da operação ("Relevo de texto"), não o id.
+function rotulosDoErro(e) {
+  const parte = parteDoErro(e);
+  if (!parte) return { parte: e.parte || null, operacao: null };
+  let op = null;
+  if (typeof e.operacao === "number" && parte.operacoes && parte.operacoes[e.operacao]) op = ROTULO_OP[parte.operacoes[e.operacao].op] || parte.operacoes[e.operacao].op;
+  else if (parte.forma && parte.forma.tipo) op = ROTULO_FORMA[parte.forma.tipo] || null;
+  return { parte: parte.nome || parte.id, operacao: op };
 }
+function unidadeDe(p) { return p && p.unidade && p.unidade !== "—" ? " " + p.unidade : ""; }
+function erroTexto(e, chave) {
+  const v = e.valores || {}, p = chave ? params.get(chave) : null;
+  switch (e.codigo) {
+    case "texto_nao_cabe": {
+      const tem = p ? [...String(lerCampo(chave) || "")].length : null;
+      const largura = params.has("largura") && !(D.bloqueados || []).includes("largura");
+      const mm = v.largura_mm != null && v.largura_max_mm != null ? ": ele precisa de " + fmt1.format(v.largura_mm) + " mm e a peça tem " + fmt1.format(v.largura_max_mm) + " mm" : "";
+      return ["O texto não cabe nesta peça.", "Cabem até " + v.letras_max + " letras" + (tem != null ? " (o seu tem " + tem + ")" : "") + mm +
+        ". Encurte o texto, escolha uma fonte mais estreita (Oswald ou Bebas Neue)" + (largura ? " ou aumente a largura." : ".")];
+    }
+    case "letra_sem_desenho": {
+      const letras = String(v.letras || "");
+      return [[...letras].length > 1 ? "A fonte não tem estas letras: “" + letras + "”." : "A fonte não tem a letra “" + letras + "”.",
+        "Tire essa letra ou escolha outra fonte. Letras com acento do português e pontuação comum funcionam; emoji e símbolos raros, não."];
+    }
+    case "triangulos_demais":
+      return ["A peça ficou detalhada demais.", "Ela tem " + fmt.format(v.triangulos) + " triângulos e o limite é " + fmt.format(v.max) + ", em qualquer formato. Reduza a largura, use um texto mais curto ou troque por uma fonte mais simples, como a Inter."];
+    case "caixa_grande_demais":
+      return ["A peça passou do tamanho máximo.", "Ela mede " + (v.medidas_mm || []).map((x) => fmt1.format(x)).join(" × ") + " mm e o máximo é " + fmt1.format(v.max_mm) + " mm. Diminua a largura ou a espessura."];
+    case "imagem_obrigatoria": case "imagem_ausente":
+      return ["Falta a imagem.", "Este modelo precisa de uma imagem. Envie um PNG, JPG ou WEBP de pelo menos 400 px no lado maior."];
+    case "valor_fora_do_limite":
+      return p ? ["Fora do limite.", "Use de " + fmt.format(p.min) + " a " + fmt.format(p.max) + unidadeDe(p) + "."] : ["Fora do limite.", ""];
+    case "medida_fora_do_limite":
+      return ["Esta combinação passa do limite.", "Uma medida da peça deu " + fmt1.format(v.valor) + " mm e o permitido é de " + fmt1.format(v.min) + " a " + fmt1.format(v.max) + " mm. Reduza a largura, a espessura ou o relevo."];
+    case "texto_longo_demais":
+      return ["Texto longo demais.", "Use até " + (v.max != null ? v.max : (p && p.max_len)) + " letras."];
+    case "valor_obrigatorio":
+      return ["Preencha este campo.", "Este campo não pode ficar vazio."];
+    case "valor_invalido":
+      return p && (p.tipo === "numero" || p.tipo === "inteiro") ? ["Digite um número.", "De " + fmt.format(p.min) + " a " + fmt.format(p.max) + unidadeDe(p) + "."] : ["Valor inválido.", "Escolha uma das opções."];
+    case "fonte_indisponivel":
+      return ["A fonte não carregou.", "Escolha outra fonte ou recarregue a página."];
+    case "malha_vazia":
+      return ["A peça ficou vazia.", "Confira o texto e as medidas: algum valor apagou a peça."];
+    case "medida_incoerente":
+      return ["Medidas incoerentes.", "Diminua o raio ou o furo para caber na peça."];
+    case "falha_geometria":
+      return ["Não deu para gerar.", "Tente de novo; se repetir, mude um pouco as medidas."];
+    default:
+      return [String(e.mensagem || e.codigo), ""];
+  }
+}
+function textoDoErro(e, chave) {
+  const [titulo, dica] = erroTexto(e, chave);
+  return "<b>" + esc(titulo) + "</b>" + (dica ? " " + esc(dica) : "");
+}
+function linhaDoCodigo(e, chave) {
+  const r = rotulosDoErro(e), p = chave ? params.get(chave) : null;
+  const itens = [];
+  if (p) itens.push("Campo <b>" + esc(p.rotulo || chave) + "</b>");
+  if (r.parte) itens.push("parte <b>" + esc(r.parte) + "</b>");
+  if (r.operacao) itens.push("operação <b>" + esc(r.operacao) + "</b>");
+  itens.push("código <code>" + esc(e.codigo) + "</code>");
+  return itens.join(" · ");
+}
+function minuscula(s) { return s ? s.charAt(0).toLowerCase() + s.slice(1) : s; }
 function mostrarErros(erros) {
   limparErros();
   const porCampo = new Map(), gerais = [];
@@ -125,14 +203,32 @@ function mostrarErros(erros) {
     const div = document.createElement("div");
     div.className = "m3d-f-err"; div.id = "err-" + k; div.setAttribute("role", "alert");
     div.innerHTML = '<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4m0 3v.5"/></svg><span>' + textoDoErro(e, k) +
-      '<small class="m3d-code">Campo ' + esc((params.get(k) || {}).rotulo || k) + (e.parte ? " · parte " + esc(e.parte) : "") + " · código " + esc(e.codigo) + "</small></span>";
+      '<small class="m3d-code">' + linhaDoCodigo(e, k) + "</small></span>";
     box.append(div);
+    if (e.codigo === "texto_nao_cabe" && (e.valores || {}).letras_max != null) { limLetras.set(k, e.valores.letras_max); contar(k); }
     for (const inp of box.querySelectorAll("input:not([type=range]), select")) { inp.setAttribute("aria-invalid", "true"); inp.setAttribute("aria-errormessage", div.id); }
   }
-  const nomes = [...porCampo.keys()].filter((k) => form.querySelector('[data-campo="' + k + '"]')).map((k) => "<b>" + esc(params.get(k).rotulo) + "</b>");
+  desatualizada(true);
+  // Parecer E3 A5: o nome do campo no status é link que leva ao campo.
+  const nomes = [...porCampo.keys()].filter((k) => form.querySelector('[data-campo="' + k + '"]')).map((k) => {
+    const alvo = form.querySelector('[data-campo="' + k + '"] input:not([type=range]), [data-campo="' + k + '"] select');
+    return '<a href="#' + esc(alvo ? alvo.id : "") + '" data-foco="' + esc(alvo ? alvo.id : "") + '">' + esc(params.get(k).rotulo) + "</a>";
+  });
   if (nomes.length) status("Corrija " + nomes.length + (nomes.length > 1 ? " campos" : " campo") + " para gerar: " + nomes.join(", ") + ".", "err", true);
-  else if (gerais.length) status("Não deu para gerar: " + (gerais[0].mensagem || gerais[0].codigo) + " (código " + gerais[0].codigo + ")", "err");
+  else if (gerais.length) {
+    // Parecer E3 A6: erro geral no centro da prévia (ícone, título, dica e código), sem faixa; e uma linha curta no status.
+    const [titulo, dica] = erroTexto(gerais[0], null);
+    sobreposicao('<span class="m3d-over-ico m3d-over-err" aria-hidden="true"></span><b>' + esc(titulo) + "</b>" + (dica ? "<p>" + esc(dica) + "</p>" : "") +
+      '<p class="m3d-code">' + linhaDoCodigo(gerais[0], null) + "</p>", "alert");
+    status("Não deu para gerar: " + minuscula(titulo), "err");
+  }
 }
+statusEl.addEventListener("click", (ev) => {
+  const a = ev.target.closest("a[data-foco]");
+  if (!a) return;
+  const alvo = document.getElementById(a.dataset.foco);
+  if (alvo) { ev.preventDefault(); alvo.scrollIntoView({ block: "center" }); alvo.focus(); }
+});
 
 // ------------------------------------------------------------------ motor (worker)
 function suporta() { return typeof WebAssembly === "object" && typeof Worker === "function"; }
@@ -168,11 +264,12 @@ function receber(m) {
   document.getElementById("m3d-view").classList.remove("m3d-gen");
   if (modo === "auto" && pedido.auto) {
     lentas = m.ms > D.limite_auto_ms ? lentas + 1 : 0;
-    if (lentas >= 2) { mudarModo("botao", "A prévia automática ficou lenta neste aparelho: agora ela gera quando você tocar em Gerar 3D."); }
+    if (lentas >= 2) { mudarModo("botao", "Modelo pesado: a prévia agora é pelo botão Gerar"); avisoPesado = true; }
   }
   if (pendente && modo === "auto") { pendente = false; agendar(0); }
   if (!m.ok) { mostrarErros(m.erros || []); return; }
   limparErros();
+  limLetras.clear(); recontarTodos();
   ultimo = m; ultimosValoresGerados = JSON.stringify(pedido.valores);
   if (!primeiroQuadro) marcar("m3d:primeira-geracao", { ms: m.ms, ms_fontes: m.ms_fontes });
   visorPronto.then(() => mostrarResultado(m));
@@ -191,8 +288,10 @@ function mostrarResultado(m) {
     const fim = () => marcar("m3d:primeiro-quadro");
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(fim); else fim();
   }
-  if (modo === "auto") status("Prévia automática · atualizada às " + hora() + " · " + resumo, "ok");
-  else status("Pronto · " + resumo + " · gerado às " + hora(), "ok");
+  desatualizada(false);
+  if (modo === "auto") status("Prévia automática · " + (estreito() ? "" : "atualizada às " + hora() + " · ") + resumo, "ok");
+  else if (avisoPesado) { avisoPesado = false; status("Modelo pesado: a prévia agora é pelo botão Gerar · " + resumo, "info"); }
+  else status("Pronto · " + resumo + (estreito() ? "" : " · gerado às " + hora()), "ok");
 }
 function gerar(auto = false) {
   if (!prontoMotor) return;
@@ -211,7 +310,7 @@ function gerar(auto = false) {
     if (!emAndamento || emAndamento.id !== id) return;
     worker.terminate();
     mudarModo("botao", null);
-    falhaMotor("A geração passou de " + Math.round(D.tempo_limite_ms / 1000) + " s e foi interrompida. Ajuste as medidas ou o texto e toque em Gerar 3D.");
+    falhaMotor("A geração passou de " + Math.round(D.tempo_limite_ms / 1000) + " s e foi interrompida. Ajuste as medidas ou o texto e use o botão Gerar 3D.");
     // B1: nada volta a gerar sozinho; o botão volta quando o worker novo avisar que está pronto
     autoNoPronto = false; pendente = false; clearTimeout(timer);
     criarWorker();
@@ -254,6 +353,7 @@ function mudou(registra = true, chave = null) {
   if (modo === "auto") agendar();
   else if (ultimosValoresGerados && ultimosValoresGerados !== JSON.stringify(lerValores())) {
     const p = chave && params.get(chave);
+    desatualizada(true);
     status((p ? "Você mudou " + p.rotulo.toLowerCase() + ". " : "Você mudou os ajustes. ") + "Gere de novo para ver a versão nova.", "info");
   }
 }
@@ -328,6 +428,8 @@ function preencherPresets(selecionar) {
   $("m3d-preset-excluir").hidden = !(ajustes.find((x) => x.id === sel.value) || {}).pode_editar;
   const casa = ajustes.find((a) => a.padrao_da_casa);
   D.casa = casa ? casa.valores : null;
+  const txt = $("m3d-preset-casa-txt");
+  if (txt) txt.textContent = "É o que abre primeiro e o que “Restaurar padrão” usa. Só existe um" + (casa ? ": este troca “" + casa.nome + "”." : ".");
 }
 async function postJson(url, corpo) {
   let r;
@@ -341,16 +443,34 @@ async function postJson(url, corpo) {
   if (!r.ok && dados.ok === undefined) dados.ok = false;
   return dados;
 }
-$("m3d-preset-salvar").addEventListener("click", () => { $("m3d-preset-novo").hidden = false; $("f-preset-nome").focus(); });
-$("m3d-preset-cancelar").addEventListener("click", () => { $("m3d-preset-novo").hidden = true; });
+// Formulário inline do ajuste (parecer E3, seção C): "Novo ajuste" abre; "Para quem vale" em opções (só o Administrador);
+// o cadeado é consequência da escolha (empresa e padrão: só o Administrador altera); erro dentro do formulário; Esc fecha.
+function erroDoAjuste(texto) {
+  const box = $("m3d-preset-err");
+  if (!texto) { box.hidden = true; box.innerHTML = ""; $("f-preset-nome").removeAttribute("aria-invalid"); return; }
+  box.innerHTML = '<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4m0 3v.5"/></svg><span>' + texto + "</span>";
+  box.hidden = false;
+}
+function fecharAjuste() { $("m3d-preset-novo").hidden = true; erroDoAjuste(null); $("m3d-preset-salvar").focus(); }
+$("m3d-preset-salvar").addEventListener("click", () => { $("m3d-preset-novo").hidden = false; erroDoAjuste(null); $("f-preset-nome").focus(); });
+$("m3d-preset-cancelar").addEventListener("click", fecharAjuste);
+$("m3d-preset-novo").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") { ev.preventDefault(); fecharAjuste(); }
+  else if (ev.key === "Enter" && ev.target.id === "f-preset-nome") { ev.preventDefault(); $("m3d-preset-confirmar").click(); }
+});
 $("m3d-preset-confirmar").addEventListener("click", async () => {
   const nome = $("f-preset-nome").value.trim();
-  if (!nome) { $("f-preset-nome").focus(); return; }
-  const corpo = { nome, valores: lerValores(), escopo: ($("f-preset-escopo") || {}).value || "meu", bloqueado: !!($("f-preset-cadeado") || {}).checked };
-  const r = await postJson(D.urls.presets, corpo);
-  if (!r.ok) { status(r.mensagem || "Não deu para salvar o ajuste.", "err"); return; }
+  if (!nome) { erroDoAjuste("<b>Dê um nome ao ajuste.</b> Por exemplo: Placa padrão da loja."); $("f-preset-nome").setAttribute("aria-invalid", "true"); $("f-preset-nome").focus(); return; }
+  const marcado = form.querySelector('input[name="__preset_escopo"]:checked');
+  const escopo = marcado ? marcado.value : "meu";
+  const corpo = { nome, valores: lerValores(), escopo, bloqueado: escopo !== "meu" };
+  const btn = $("m3d-preset-confirmar"); btn.disabled = true;
+  let r;
+  try { r = await postJson(D.urls.presets, corpo); } finally { btn.disabled = false; }
+  if (!r.ok) { erroDoAjuste("<b>Não deu para salvar o ajuste.</b> " + esc(r.mensagem || "Tente de novo.")); return; }
   ajustes = r.ajustes; preencherPresets(r.ajuste.id);
-  $("m3d-preset-novo").hidden = true; $("f-preset-nome").value = "";
+  $("m3d-preset-novo").hidden = true; $("f-preset-nome").value = ""; erroDoAjuste(null);
+  $("f-preset").focus();
   status("Ajuste “" + nome + "” salvo.", "ok");
 });
 $("m3d-preset-excluir").addEventListener("click", async () => {

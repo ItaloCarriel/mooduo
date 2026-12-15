@@ -106,6 +106,7 @@ def test_manifesto_sob_demanda_e_entradas_do_app():
     assert W.ROTAS_SOB_DEMANDA[MODULO] == ["m3d_web"]
     app = next(a for a in W.APPS if a.get("module") == MODULO)
     assert app["key"] == APP and app["href"] == "/3d" and app["prefixes"] == ("/3d",)
+    assert app["menus"] == [("Projetos", "/3d"), ("Catálogo de modelos", "/3d/modelos")]   # Italo, 15/12 13:57
     assert MODULO in SEG.OPCIONAIS and SEG.OPCIONAIS[MODULO]["dados"] == ["m3d_projeto"]
     assert all(MODULO not in mods for _c, _r, mods, _s in SEG.ATIVIDADES)       # nenhum ramo liga sozinho
 

@@ -14,7 +14,7 @@
 {% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-muted">Da empresa</span>{% endif %}{%- endmacro %}
 {% block content %}
 <div data-lista-celular="1" class="o-control-panel">
-  <div class="o-cp-left">{{ ui.breadcrumbs([('Projetos', '/3d/projetos'), ('Catálogo de modelos', None)]) }}</div>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', None)]) }}</div>
   <div class="o-cp-center">
     <form class="o-search-input m3d-busca" role="search" method="get" action="/3d/modelos">
       <svg class="o-icon o-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>

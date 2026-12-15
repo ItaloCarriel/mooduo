@@ -138,6 +138,17 @@ def test_addon_com_nome_em_portugues_nos_testes():
         "tests/test_restaurante.py", "tests/test_restaurante_mesas.py"]
 
 
+
+def test_alias_do_addon_3d_seleciona_os_testes_do_3d():
+    todos = TODOS + ["tests/test_mooduo_3d.py", "tests/test_mooduo_3d_receita.py", "tests/test_mooduo_mcp_consultas.py"]
+    for arquivo in ("mooduo/addons/mooduo_3d/motor/interpretador.js", "mooduo/addons/mooduo_3d/receitas.py"):
+        sel = cta.selecionar([arquivo], todos)
+        assert sel != todos, arquivo   # não cai em "roda tudo"
+        assert {"tests/test_mooduo_3d.py", "tests/test_mooduo_3d_receita.py"} <= set(sel)
+        assert "tests/test_mooduo_mcp_consultas.py" in sel   # está em SEMPRE
+        assert "tests/test_caixa.py" not in sel
+    assert cta.ALIAS_ADDON["3d"] == "mooduo_3d"
+
 def test_template_puxa_os_testes_que_varrem_as_telas():
     todos = TODOS + list(cta.SEMPRE_TELAS)
     sel = cta.selecionar(["mooduo/web/templates/estoque.html"], todos)

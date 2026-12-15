@@ -75,3 +75,33 @@ async def whatsapp_evento(request: Request):
 
     resumo = await run_in_threadpool(WH.processar, payload)
     return JSONResponse({"ok": True, **resumo})
+
+
+def _admin_config(request: Request, *, testar: bool):
+    from fastapi import HTTPException
+
+    from mooduo.web.app import env_of, load_context, render
+
+    from . import conexao_meta as CM
+
+    ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        raise HTTPException(403, "Somente administradores.")
+    with env_of(ctx) as env:
+        if not WH.instalado(env.conn):
+            raise HTTPException(404, "Módulo não instalado.")
+        dados = CM.config(env)
+        resultado = CM.diagnosticar(env) if testar else None
+    resp = render(request, "whatsapp_conexao.html", ctx, wa=dados, resultado=resultado)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@router.get("/configuracoes/whatsapp/conexao")
+def whatsapp_conexao(request: Request):
+    return _admin_config(request, testar=False)
+
+
+@router.post("/configuracoes/whatsapp/conexao")
+def whatsapp_conexao_testar(request: Request):
+    return _admin_config(request, testar=True)

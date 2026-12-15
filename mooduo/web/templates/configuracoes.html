@@ -75,6 +75,12 @@
         {% if not s.installed %}<span class="o-badge o-badge-muted">Em breve</span><span class="o-muted small">O módulo ainda não está ativo. Estas opções valem quando ele chegar.</span>{% endif %}
       </header>
 
+      {% if s.key == 'whatsapp' and s.installed and can_edit %}
+      <div class="o-setting-group" data-settings-group>
+        <a class="o-btn o-btn-secondary" href="/configuracoes/whatsapp/conexao">Verificar conexão com a Meta</a>
+      </div>
+      {% endif %}
+
       {% if s.key == 'geral' and ctx.user.is_developer %}
       <div class="o-setting-group" data-settings-group>
         <h3>Desenvolvedor</h3>

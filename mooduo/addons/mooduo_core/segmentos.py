@@ -65,6 +65,11 @@ OPCIONAIS: dict[str, dict] = {
                          "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
                                       "da ordem de serviço continuam valendo com o chat desligado.",
                          "dados": ["msg_canal"], "so_a_mao": True},
+    # CRM da Mooduo (base central): leads do site e do teste grátis. Nenhum ramo liga e ``so_a_mao`` o deixa desligado
+    # em toda empresa até o administrador ligar em Apps (na base interna); cliente nenhum vê o app.
+    "mooduo_crm": {"rotulo": "CRM da Mooduo",
+                   "descricao": "Leads do site, do teste grátis e de indicação, com o consentimento registrado.",
+                   "dados": ["crm_lead"], "so_a_mao": True},
     "mooduo_mcp": {"rotulo": "Conexões MCP",
                    "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
                    "so_a_mao": True},

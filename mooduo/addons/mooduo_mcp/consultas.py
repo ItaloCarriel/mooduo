@@ -43,6 +43,9 @@ VIEWS = {
     "mooduo_barbearia": (("servicos_barbearia", "servicos de barbearia", "svc.tipo", "nome", ("codigo", "nome", "duracao_min", "preco", "ativo")),),
     "mooduo_salao": (("servicos_salao", "servicos de salao", "svc.tipo", "nome", ("codigo", "nome", "duracao_min", "preco", "ativo")),),
     "mooduo_refrigeracao": (("servico_refrigeracao", "tipo de atendimento de refrigeracao", "svc.tipo", "nome", ("codigo", "nome", "ativo")),),
+    # CRM da Mooduo: só o funil, sem dado pessoal do lead (nome, e-mail, telefone, mensagem, IP).
+    "mooduo_crm": (("funil_leads", "leads do CRM da Mooduo por etapa e origem, sem dados pessoais", "crm.lead", None,
+                    ("estado", "origem", "ramo", "plano_interesse", "criado_em")),),
     "mooduo_food99": (("pedidos_99food", "pedidos 99Food", "rest.ifood_pedido", "display_id", ("display_id", "estado", "tipo")),),
     # Personalizador 3D: só os metadados do catálogo (sem receita, valores de projeto nem arquivos).
     "mooduo_3d": (("modelos_3d", "modelos do Personalizador 3D", "m3d.modelo", "nome", ("codigo", "nome", "estado")),),

@@ -5,6 +5,10 @@
 {% block title %}Projetos · Personalizador 3D{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
 {% set P = painel %}
+{% macro vazio3d(titulo, texto, url, botao) -%}
+{# R1 do Design (#362): ícone de cubo, título, dica e botão. O _vazio.html só aceita ícone de app; o cubo vai junto. #}
+<div class="m3d-vazio"><span class="m3d-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{{ vz.vazio(titulo, texto, url=url, botao=botao) }}</div>
+{%- endmacro %}
 {% set base_q = ('&q=' ~ q|urlencode if q else '') ~ ('&escopo=empresa' if escopo == 'empresa' else '') %}
 {% macro miniatura(p, cls) -%}
 <span class="m3d-model-thumb {{ cls }}">{% if p.miniatura %}<img src="/3d/projetos/{{ p.id }}/miniatura" alt="Miniatura de {{ p.nome }}" loading="lazy">{% else %}<span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ p.modelo }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{% endif %}</span>
@@ -41,17 +45,17 @@
 </div>
 <div class="o-content m3d-p3d">
   {% if not P.total and not q %}
-  {{ vz.vazio('Nenhum projeto ainda', 'Escolha um modelo no Catálogo de modelos para fazer a sua primeira peça.', url='/3d/modelos', botao='Ver modelos') }}
+  {{ vazio3d('Nenhum projeto ainda', 'Escolha um modelo no Catálogo de modelos para fazer a sua primeira peça.', '/3d/modelos', 'Ver modelos') }}
   {% else %}
   <nav class="m3d-tabs" aria-label="Situação dos projetos">
     {% for a in P.abas %}<a class="m3d-tab{% if a.chave == P.aba %} active{% endif %}" href="/3d/projetos?aba={{ a.chave }}&view={{ view }}{{ base_q }}"{% if a.chave == P.aba %} aria-current="page"{% endif %}>{{ a.rotulo }} <span class="o-count">{{ a.n }}</span></a>{% endfor %}
   </nav>
   {% if not P.itens %}
-    {% if q %}{{ vz.vazio('Nenhum projeto com “' ~ q ~ '”', 'Confira a grafia ou procure por outra palavra.', url='/3d/projetos?aba=' ~ P.aba, botao='Limpar a busca') }}
-    {% elif P.aba == 'rascunhos' %}{{ vz.vazio('Nenhum rascunho', 'O que você começar a personalizar e ainda não salvou fica aqui.', url='/3d/modelos', botao='Ver modelos') }}
-    {% elif P.aba == 'salvos' %}{{ vz.vazio('Nenhum projeto salvo', 'Salve um projeto no editor e ele aparece aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}
-    {% elif P.aba == 'baixados' %}{{ vz.vazio('Nenhum projeto baixado', 'Quando você baixar o STL, OBJ ou 3MF de um projeto, ele aparece aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}
-    {% else %}{{ vz.vazio('Nenhum projeto de modelo arquivado', 'Se um modelo sair do catálogo, os projetos feitos com ele aparecem aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}{% endif %}
+    {% if q %}{{ vazio3d('Nenhum projeto com “' ~ q ~ '”', 'Confira a grafia ou procure por outra palavra.', '/3d/projetos?aba=' ~ P.aba, 'Limpar a busca') }}
+    {% elif P.aba == 'rascunhos' %}{{ vazio3d('Nenhum rascunho', 'O que você começar a personalizar e ainda não salvou fica aqui.', '/3d/modelos', 'Ver modelos') }}
+    {% elif P.aba == 'salvos' %}{{ vazio3d('Nenhum projeto salvo', 'Salve um projeto no editor e ele aparece aqui.', '/3d/projetos?aba=todos', 'Ver todos os projetos') }}
+    {% elif P.aba == 'baixados' %}{{ vazio3d('Nenhum projeto baixado', 'Quando você baixar o STL, OBJ ou 3MF de um projeto, ele aparece aqui.', '/3d/projetos?aba=todos', 'Ver todos os projetos') }}
+    {% else %}{{ vazio3d('Nenhum projeto de modelo arquivado', 'Se um modelo sair do catálogo, os projetos feitos com ele aparecem aqui.', '/3d/projetos?aba=todos', 'Ver todos os projetos') }}{% endif %}
   {% elif view == 'kanban' and P.aba == 'todos' %}
   <div class="o-kanban-grouped m3d-kb">
     {% for g in P.grupos %}<section class="o-kanban-group" aria-label="{{ g.rotulo }}"><header><b>{{ g.rotulo }}</b> <span class="o-count">{{ g.itens|length }}</span></header>

@@ -173,15 +173,23 @@ def versao_comprimida(alvo: Path, accept_encoding: str) -> tuple[Path, str | Non
         marca = f"{chave_arquivos()}/{rel}.{cod}"
         if marca in _NAO_COMPENSA:
             continue
-        destino = pasta_comprimidos() / chave_arquivos() / (rel + (".br" if cod == "br" else ".gz"))
-        if not destino.is_file():
-            dados = alvo.read_bytes()
-            comp = _comprimir(dados, cod)
-            if len(comp) >= len(dados) * 0.95:
-                _NAO_COMPENSA.add(marca)
-                continue
-            destino.parent.mkdir(parents=True, exist_ok=True)
-            _gravar_atomico(destino, comp)
+        try:
+            destino = pasta_comprimidos() / chave_arquivos() / (rel + (".br" if cod == "br" else ".gz"))
+            if not destino.is_file():
+                dados = alvo.read_bytes()
+                comp = _comprimir(dados, cod)
+                if len(comp) >= len(dados) * 0.95:
+                    _NAO_COMPENSA.add(marca)
+                    continue
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                _gravar_atomico(destino, comp)
+        except OSError:
+            # A13 do #361: disco cheio, sem permissão ou volume só leitura não derrubam o motor; serve sem compressão.
+            import logging
+
+            logging.getLogger("mooduo.3d").warning("cache de compressão indisponível; servindo %s sem compressão", rel,
+                                                   exc_info=True)
+            return alvo, None
         return destino, cod
     return alvo, None
 
@@ -213,7 +221,27 @@ def pre_comprimir_tudo() -> dict[str, int]:
         for cod in ("br", "gzip"):
             if versao_comprimida(p, cod)[1] == cod:
                 feitos[cod] += 1
+    feitos["chaves_apagadas"] = limpar_chaves_antigas()
     return feitos
+
+
+RE_CHAVE = re.compile(r"^\d+\.\d+\.\d+-[0-9a-f]{12}$")
+
+
+def limpar_chaves_antigas() -> int:
+    """A12 do #361: apaga, dentro de pasta_comprimidos(), só as pastas de chave (formato "1.0.0-<12 hex>") diferentes
+    da atual. Nada fora dessa pasta nem com outro nome é tocado. Falha de disco só vai para o log."""
+    import shutil
+
+    atual, apagadas = chave_arquivos(), 0
+    try:
+        for d in pasta_comprimidos().iterdir():
+            if d.is_dir() and not d.is_symlink() and d.name != atual and RE_CHAVE.match(d.name):
+                shutil.rmtree(d, ignore_errors=True)
+                apagadas += 1
+    except OSError:
+        return apagadas
+    return apagadas
 
 
 _PRE_COMPRESSAO = {"iniciada": False}
@@ -511,7 +539,11 @@ def projeto_editor(env, projeto_id) -> tuple[dict, dict]:
     dados = {"id": str(p.id), "nome": p.nome, "valores": p.valores or {}, "estado": p.estado,
              "estado_rotulo": ESTADOS.get(p.estado, p.estado),
              "variante_id": str(_id(p.variante_id)) if p.variante_id else None,
-             "alterado_em": p.alterado_em.isoformat() if p.alterado_em else None}
+             "alterado_em": p.alterado_em.isoformat() if p.alterado_em else None, "dono_nome": None}
+    if env.user_id is not None and p.usuario_id and str(p.usuario_id) != str(env.user_id):
+        # R3 do Design (#362): o Administrador que abre o projeto de outra pessoa vê de quem é (texto, sem faixa).
+        linha = env.conn.execute("SELECT nome FROM core_user WHERE id = %s", (str(p.usuario_id),)).fetchone()
+        dados["dono_nome"] = (linha[0] if linha else None) or "outra pessoa"
     return dados, modelo
 
 
@@ -678,22 +710,25 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
 
 
 def _apagar_miniatura_orfa(env, arquivo_id) -> None:
-    """A7 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
-    conteúdo idêntico, então outro projeto, modelo, variante ou anexo pode apontar para ele)."""
-    from mooduo.addons.mooduo_mensagens import armazenamento
-
-    linha = env.conn.execute(
-        """DELETE FROM msg_arquivo q WHERE q.id = %s
-              AND NOT EXISTS (SELECT 1 FROM msg_anexo x WHERE x.arquivo_id = q.id)
-              AND NOT EXISTS (SELECT 1 FROM m3d_projeto t WHERE t.miniatura_arquivo_id = q.id)
-              AND NOT EXISTS (SELECT 1 FROM m3d_modelo t WHERE t.miniatura_arquivo_id = q.id)
-              AND NOT EXISTS (SELECT 1 FROM m3d_variante t WHERE t.miniatura_arquivo_id = q.id)
-        RETURNING armazenamento, chave""", (str(arquivo_id),)).fetchone()
-    if linha and linha[0] == "disco" and linha[1]:
-        try:
-            (armazenamento.pasta() / linha[1]).unlink(missing_ok=True)
-        except OSError:   # pragma: no cover - o registro já saiu; o arquivo em disco fica para a limpeza geral
-            pass
+    """A7/A17 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
+    conteúdo idêntico): confere msg_anexo e todas as FKs do 3D para msg_arquivo (projeto, modelo, variante, ativo e
+    exportação). Num SAVEPOINT: se ainda assim houver outra referência (FK), não apaga e o salvar segue. O arquivo em
+    disco não é apagado aqui (o ORM não tem gancho pós-commit): se a transação voltar atrás, a linha volta e o arquivo
+    ainda está lá; o arquivo sem linha fica para a limpeza geral do armazenamento."""
+    try:
+        with env.conn.transaction():
+            linha = env.conn.execute(
+                """DELETE FROM msg_arquivo q WHERE q.id = %s
+                      AND NOT EXISTS (SELECT 1 FROM msg_anexo x WHERE x.arquivo_id = q.id)
+                      AND NOT EXISTS (SELECT 1 FROM m3d_projeto t WHERE t.miniatura_arquivo_id = q.id)
+                      AND NOT EXISTS (SELECT 1 FROM m3d_modelo t WHERE t.miniatura_arquivo_id = q.id)
+                      AND NOT EXISTS (SELECT 1 FROM m3d_variante t WHERE t.miniatura_arquivo_id = q.id)
+                      AND NOT EXISTS (SELECT 1 FROM m3d_ativo t WHERE t.arquivo_id = q.id)
+                      AND NOT EXISTS (SELECT 1 FROM m3d_exportacao t WHERE t.arquivo_id = q.id)
+                RETURNING armazenamento, chave""", (str(arquivo_id),)).fetchone()
+    except Exception:   # noqa: BLE001 - outra FK que não conhecemos: a miniatura antiga fica, o salvar não cai
+        return None
+    return linha
 
 
 def miniatura(env, projeto_id) -> tuple[bytes, str] | None:
@@ -710,13 +745,15 @@ def miniatura(env, projeto_id) -> tuple[bytes, str] | None:
 ESCOPOS_PROJETOS = ("meus", "empresa")
 
 
-def lista_projetos(env, q: str = "", limite: int = 200, escopo: str = "meus", estado: str = "") -> list[dict]:
+def lista_projetos(env, q: str = "", limite: int = 200, escopo: str = "meus", estado: str = "", situacao: str = "") -> list[dict]:
     """Projetos da lista, do mais recente para o mais antigo. A regra D27 vem do modelo (ORM). Além dela, "Meus
     projetos" mostra só os da própria pessoa também para o Administrador do 3D (parecer do Arquiteto à §11 da E4b); o
     escopo "empresa" (Todos da empresa) só vale para o Administrador e, para os outros, cai em "meus"."""
     dom = _dominio_projetos(env, q, escopo)
     if estado in ESTADOS:
         dom = Filter.and_(dom, Filter.eq("estado", estado))
+    if situacao:
+        dom = Filter.and_(dom, _dominio_situacao(situacao, _versoes_arquivadas(env)))
     recs = env["m3d.projeto"].search(dom, limit=limite)
     return _linhas_projetos(env, recs)
 
@@ -742,23 +779,23 @@ def _versoes_arquivadas(env) -> list[str]:
             WHERE NOT (m.ativo AND m.estado = 'publicado')""").fetchall()]
 
 
+def _dominio_situacao(sit: str, arq: list[str]):
+    """Situação efetiva no banco: "modelo_arquivado" = gravado assim ou de versão de modelo arquivado; as outras =
+    estado gravado e versão de modelo vivo. A mesma regra na contagem e na lista (A16 do #362)."""
+    if sit == "modelo_arquivado":
+        return Filter.or_(Filter.eq("estado", "modelo_arquivado"), Filter.in_("versao_id", arq)) if arq \
+            else Filter.eq("estado", "modelo_arquivado")
+    vivos = Filter.eq("estado", sit)
+    return Filter.and_(vivos, Filter.not_in("versao_id", arq)) if arq else vivos
+
+
 def contagem_projetos(env, q: str = "", escopo: str = "meus") -> dict:
     """A4 do #362: contagem das abas no banco (sem o teto de itens da lista), com a mesma regra D27 e a mesma busca."""
     dom = _dominio_projetos(env, q, escopo)
     arq = _versoes_arquivadas(env)
     P = env["m3d.projeto"]
-    no_arquivado = Filter.or_(Filter.eq("estado", "modelo_arquivado"), Filter.in_("versao_id", arq)) if arq \
-        else Filter.eq("estado", "modelo_arquivado")
-    contagem = {}
-    for chave, (sit, _r) in ABAS.items():
-        if sit is None:
-            contagem[chave] = P.search_count(dom)
-        elif sit == "modelo_arquivado":
-            contagem[chave] = P.search_count(Filter.and_(dom, no_arquivado))
-        else:
-            vivos = Filter.and_(dom, Filter.eq("estado", sit))
-            contagem[chave] = P.search_count(Filter.and_(vivos, Filter.not_in("versao_id", arq)) if arq else vivos)
-    return contagem
+    return {chave: P.search_count(dom if sit is None else Filter.and_(dom, _dominio_situacao(sit, arq)))
+            for chave, (sit, _r) in ABAS.items()}
 
 
 def _linhas_projetos(env, recs) -> list[dict]:
@@ -801,8 +838,8 @@ def painel_projetos(env, q: str = "", escopo: str = "meus", aba: str = "") -> di
     if aba not in ABAS or (aba == "arquivados" and not contagem["arquivados"]):
         aba = "rascunhos" if contagem["rascunhos"] else "todos"
     sit = ABAS[aba][0]
-    # Itens: só os da aba, filtrados no banco pela situação gravada (o modelo arquivado é conferido depois). Teto de 500.
-    todos = lista_projetos(env, q, limite=ITENS_MAX, escopo=escopo, estado=sit if sit in ESTADOS and sit != "modelo_arquivado" else "")
+    # Itens: só os da aba, filtrados no banco pela situação efetiva (A16 do #362, também em Arquivados). Teto de 500.
+    todos = lista_projetos(env, q, limite=ITENS_MAX, escopo=escopo, situacao=sit or "")
     meu = str(env.user_id) if env.user_id else None
     nomes = {}
     if escopo == "empresa":

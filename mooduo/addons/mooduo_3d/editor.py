@@ -29,7 +29,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from mooduo.orm import AccessError, DomainError
-from mooduo.orm.domain import Filter
+from mooduo.orm.domain import Filter, Raw
 
 try:   # brotli vem como dependência do servidor web; sem ele, só gzip
     import brotli
@@ -480,13 +480,21 @@ def ajustes(env, modelo_id) -> list[dict]:
 
 
 def salvar_ajuste(env, modelo: dict, dados: dict) -> dict:
-    """Cria ou altera um ajuste salvo. ``dados``: {id?, nome, valores, escopo: meu|empresa|padrao, bloqueado}."""
+    """Cria ou altera um ajuste salvo. ``dados``: {id?, nome, valores, escopo: meu|empresa|padrao, bloqueado}.
+    Escopo empresa ou padrão: só o Administrador do 3D, e o cadeado é forçado (``bloqueado`` do corpo é ignorado);
+    escopo meu: ``bloqueado`` vale como veio (o modelo recusa cadeado de quem não é Administrador)."""
     nome = str(dados.get("nome") or "").strip()[:NOME_MAX]
     if not nome:
         raise ValoresInvalidos([R.erro("valor_obrigatorio", chave="nome_ajuste", campo="nome_ajuste")])
     vals = normalizar(env, modelo["receita"], dados.get("valores"))
     escopo = dados.get("escopo") if dados.get("escopo") in ("meu", "empresa", "padrao") else "meu"
-    row = {"modelo_id": modelo["id"], "nome": nome, "valores": vals, "bloqueado": bool(dados.get("bloqueado")),
+    # A21 do #364 (parecer E3 e D22): o servidor não confia no corpo. Ajuste da empresa ("Para a empresa" ou "Padrão
+    # da empresa") só o Administrador do 3D grava, e sempre com cadeado; o "meu" segue com o cadeado que vier (só o
+    # Administrador põe cadeado, regra do modelo).
+    if escopo != "meu" and env.user_id is not None and not A3.e_administrador(env.acesso):
+        raise AccessError("Só o Administrador do Personalizador 3D salva ajuste para a empresa.")
+    bloqueado = True if escopo != "meu" else bool(dados.get("bloqueado"))
+    row = {"modelo_id": modelo["id"], "nome": nome, "valores": vals, "bloqueado": bloqueado,
            "padrao_da_casa": escopo == "padrao", "usuario_id": env.user_id if escopo == "meu" else None}
     Preset = env["m3d.preset"]
     if dados.get("id"):
@@ -704,17 +712,39 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
     arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
     anterior = p.miniatura_arquivo_id
     p.write({"miniatura_arquivo_id": arquivo_id})
+    apagar = None
     if anterior and str(anterior) != str(arquivo_id):
-        _apagar_miniatura_orfa(env, anterior)
-    return {"miniatura": True, "bytes": len(webp)}
+        apagar = _apagar_miniatura_orfa(env, anterior)
+    # A18 do #364: o par (armazenamento, chave) da linha apagada vai para a rota, que apaga o arquivo do disco só
+    # depois do commit (apagar_do_disco_depois_do_commit). Não vai para o JSON.
+    return {"miniatura": True, "bytes": len(webp), "_apagar": tuple(apagar) if apagar else None}
+
+
+def apagar_do_disco_depois_do_commit(env, armazenamento_: str, chave: str) -> bool:
+    """A18 do #364: chamada pela rota numa transação nova, depois do commit da troca da miniatura. Só no modo disco, e
+    só se nenhuma linha de msg_arquivo com essa chave reapareceu (a guardar reaproveita conteúdo idêntico). Se o
+    commit tivesse falhado, a rota nem chega aqui e o arquivo continua no lugar. Devolve True se apagou."""
+    from mooduo.addons.mooduo_mensagens import armazenamento
+
+    if armazenamento_ != "disco" or not chave:
+        return False
+    if env.conn.execute("SELECT 1 FROM msg_arquivo WHERE chave = %s LIMIT 1", (chave,)).fetchone():
+        return False
+    try:
+        (armazenamento.pasta() / chave).unlink(missing_ok=True)
+    except OSError:   # pragma: no cover - disco só leitura: o arquivo fica, nada quebra
+        return False
+    return True
 
 
 def _apagar_miniatura_orfa(env, arquivo_id) -> None:
     """A7/A17 do #362: a miniatura trocada não fica órfã. Só apaga se nada mais usa o arquivo (a guardar reaproveita
     conteúdo idêntico): confere msg_anexo e todas as FKs do 3D para msg_arquivo (projeto, modelo, variante, ativo e
-    exportação). Num SAVEPOINT: se ainda assim houver outra referência (FK), não apaga e o salvar segue. O arquivo em
-    disco não é apagado aqui (o ORM não tem gancho pós-commit): se a transação voltar atrás, a linha volta e o arquivo
-    ainda está lá; o arquivo sem linha fica para a limpeza geral do armazenamento."""
+    exportação). Num SAVEPOINT: se ainda assim houver outra referência (violação de FK), não apaga e o salvar segue;
+    qualquer outro erro sobe (A19 do #364). Devolve (armazenamento, chave) da linha apagada, ou None. O arquivo em
+    disco não é apagado aqui: a rota apaga depois do commit (A18, apagar_do_disco_depois_do_commit)."""
+    import psycopg.errors
+
     try:
         with env.conn.transaction():
             linha = env.conn.execute(
@@ -726,7 +756,7 @@ def _apagar_miniatura_orfa(env, arquivo_id) -> None:
                       AND NOT EXISTS (SELECT 1 FROM m3d_ativo t WHERE t.arquivo_id = q.id)
                       AND NOT EXISTS (SELECT 1 FROM m3d_exportacao t WHERE t.arquivo_id = q.id)
                 RETURNING armazenamento, chave""", (str(arquivo_id),)).fetchone()
-    except Exception:   # noqa: BLE001 - outra FK que não conhecemos: a miniatura antiga fica, o salvar não cai
+    except psycopg.errors.ForeignKeyViolation:   # outra FK que não conhecemos: a miniatura antiga fica
         return None
     return linha
 
@@ -753,7 +783,7 @@ def lista_projetos(env, q: str = "", limite: int = 200, escopo: str = "meus", es
     if estado in ESTADOS:
         dom = Filter.and_(dom, Filter.eq("estado", estado))
     if situacao:
-        dom = Filter.and_(dom, _dominio_situacao(situacao, _versoes_arquivadas(env)))
+        dom = Filter.and_(dom, _dominio_situacao(situacao))
     recs = env["m3d.projeto"].search(dom, limit=limite)
     return _linhas_projetos(env, recs)
 
@@ -771,30 +801,26 @@ def _dominio_projetos(env, q: str = "", escopo: str = "meus"):
     return dom
 
 
-def _versoes_arquivadas(env) -> list[str]:
-    # A5 do #362: "arquivado" = modelo que não está ativo e publicado. A E5 não pode passar um modelo publicado para
-    # rascunho enquanto edita uma versão nova; senão todos os projetos dele aparecem como "Modelo arquivado".
-    return [r[0] for r in env.conn.execute(
-        """SELECT v.id::text FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id
-            WHERE NOT (m.ativo AND m.estado = 'publicado')""").fetchall()]
+# A5 do #362: "arquivado" = modelo que não está ativo e publicado. A E5 não passa um modelo publicado para rascunho
+# enquanto edita uma versão nova; senão todos os projetos dele apareceriam como "Modelo arquivado". A20 do #364: a
+# regra vai como subconsulta no banco (nada de trazer os ids das versões para o Python).
+_SQL_VERSAO_ARQUIVADA = ("t.versao_id IN (SELECT v.id FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id"
+                         " WHERE NOT (m.ativo AND m.estado = 'publicado'))")
 
 
-def _dominio_situacao(sit: str, arq: list[str]):
+def _dominio_situacao(sit: str):
     """Situação efetiva no banco: "modelo_arquivado" = gravado assim ou de versão de modelo arquivado; as outras =
     estado gravado e versão de modelo vivo. A mesma regra na contagem e na lista (A16 do #362)."""
     if sit == "modelo_arquivado":
-        return Filter.or_(Filter.eq("estado", "modelo_arquivado"), Filter.in_("versao_id", arq)) if arq \
-            else Filter.eq("estado", "modelo_arquivado")
-    vivos = Filter.eq("estado", sit)
-    return Filter.and_(vivos, Filter.not_in("versao_id", arq)) if arq else vivos
+        return Filter.or_(Filter.eq("estado", "modelo_arquivado"), Raw(_SQL_VERSAO_ARQUIVADA, ()))
+    return Filter.and_(Filter.eq("estado", sit), Raw("NOT (" + _SQL_VERSAO_ARQUIVADA + ")", ()))
 
 
 def contagem_projetos(env, q: str = "", escopo: str = "meus") -> dict:
     """A4 do #362: contagem das abas no banco (sem o teto de itens da lista), com a mesma regra D27 e a mesma busca."""
     dom = _dominio_projetos(env, q, escopo)
-    arq = _versoes_arquivadas(env)
     P = env["m3d.projeto"]
-    return {chave: P.search_count(dom if sit is None else Filter.and_(dom, _dominio_situacao(sit, arq)))
+    return {chave: P.search_count(dom if sit is None else Filter.and_(dom, _dominio_situacao(sit)))
             for chave, (sit, _r) in ABAS.items()}
 
 

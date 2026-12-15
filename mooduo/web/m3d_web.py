@@ -260,7 +260,22 @@ async def projeto_miniatura_salvar(request: Request, projeto_id: str):
     ctx = load_context(request)
     pid = _uuid(projeto_id)
     dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
-    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_miniatura(env, pid, dados)}))
+    apagar: list = []
+
+    def salvar(env):
+        r = E3.salvar_miniatura(env, pid, dados)
+        apagar.append(r.pop("_apagar", None))
+        return JSONResponse({"ok": True, **r})
+
+    resp = _json_seguro(ctx, salvar)
+    # A18 do #364: só depois do commit (o env_of do _json_seguro já fechou), numa transação nova.
+    if resp.status_code == 200 and apagar and apagar[0]:
+        try:
+            with env_of(ctx) as env:
+                E3.apagar_do_disco_depois_do_commit(env, *apagar[0])
+        except Exception:   # noqa: BLE001 - a miniatura já foi trocada; arquivo que sobrar vai para a limpeza geral
+            pass
+    return resp
 
 
 MINIATURA_CORPO_MAX = 64 * 1024   # A3 do #362: acima disto, 413 sem ler o corpo inteiro (a regra de 50 KB fica no editor.py)

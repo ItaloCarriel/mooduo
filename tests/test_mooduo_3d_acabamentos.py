@@ -73,7 +73,8 @@ def test_novo_ajuste_com_para_quem_vale_e_erro_dentro_do_form(web, monkeypatch):
     monkeypatch.setattr(m3d_web, "env_of", lambda ctx: nullcontext(usr))
     html = c.get(f"/3d/editor/{m.id}").text
     assert "Para quem vale" not in html and 'id="m3d-preset-err"' in html
-    assert 'bloqueado: escopo !== "meu"' in JS                                # só empresa e padrão levam cadeado
+    assert 'bloqueado: escopo !== "meu"' in JS
+    assert '.m3d-f-err:not(#m3d-preset-err)' in JS                            # limpar erros de campo não apaga o do ajuste                                # só empresa e padrão levam cadeado
 
 
 def test_vazios_com_icone_e_migalhas(web):

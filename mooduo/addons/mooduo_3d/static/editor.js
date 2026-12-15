@@ -12,6 +12,7 @@ const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
 
 let modo = D.geracao === "botao" ? "botao" : "auto";
 let worker = null, prontoMotor = false, seq = 0, emAndamento = null, pendente = false, lentas = 0, timer = 0, limiteTimer = 0;
+let avisoPesado = false;   // o aviso de modelo pesado fica no status junto com o resultado que o causou
 let visor = null, semWebgl = false, ultimo = null, ultimosValoresGerados = null;
 // visorPronto: three.js carrega em paralelo com o worker (A8); autoNoPronto: só a primeira carga gera sozinha (B1)
 let visorPronto = Promise.resolve(null), autoNoPronto = true, primeiroQuadro = false;
@@ -101,7 +102,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 
 // ------------------------------------------------------------------ erros nos campos
 function limparErros() {
-  for (const e of form.querySelectorAll(".m3d-f-err")) e.remove();
+  for (const e of form.querySelectorAll(".m3d-f-err:not(#m3d-preset-err)")) e.remove();   // o erro do ajuste fica
   for (const e of form.querySelectorAll("[aria-invalid]")) { e.removeAttribute("aria-invalid"); e.removeAttribute("aria-errormessage"); }
 }
 // O erro do motor fala da parte; o campo é o parâmetro de texto (texto que não cabe) ou o citado na expressão.
@@ -263,7 +264,7 @@ function receber(m) {
   document.getElementById("m3d-view").classList.remove("m3d-gen");
   if (modo === "auto" && pedido.auto) {
     lentas = m.ms > D.limite_auto_ms ? lentas + 1 : 0;
-    if (lentas >= 2) { mudarModo("botao", "Modelo pesado: a prévia agora é pelo botão Gerar"); }
+    if (lentas >= 2) { mudarModo("botao", "Modelo pesado: a prévia agora é pelo botão Gerar"); avisoPesado = true; }
   }
   if (pendente && modo === "auto") { pendente = false; agendar(0); }
   if (!m.ok) { mostrarErros(m.erros || []); return; }
@@ -289,6 +290,7 @@ function mostrarResultado(m) {
   }
   desatualizada(false);
   if (modo === "auto") status("Prévia automática · " + (estreito() ? "" : "atualizada às " + hora() + " · ") + resumo, "ok");
+  else if (avisoPesado) { avisoPesado = false; status("Modelo pesado: a prévia agora é pelo botão Gerar · " + resumo, "info"); }
   else status("Pronto · " + resumo + (estreito() ? "" : " · gerado às " + hora()), "ok");
 }
 function gerar(auto = false) {

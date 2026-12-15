@@ -387,3 +387,17 @@ async function iniciar() {
   criarWorker();
 }
 iniciar();
+
+// Celular: o rodapé (status e Baixar) fica fixo embaixo; a área do editor ganha folga igual à altura dele.
+(function folgaDoRodape() {
+  const rodape = document.querySelector(".m3d-stage-foot");
+  const area = document.querySelector(".m3d-editor");
+  if (!rodape || !area) return;
+  const medir = () => {
+    const fixo = getComputedStyle(rodape).position === "fixed";
+    area.style.setProperty("--m3d-rodape-h", fixo ? Math.ceil(rodape.getBoundingClientRect().height) + "px" : "0px");
+  };
+  medir();
+  if (typeof ResizeObserver === "function") new ResizeObserver(medir).observe(rodape);
+  window.addEventListener("resize", medir);
+})();

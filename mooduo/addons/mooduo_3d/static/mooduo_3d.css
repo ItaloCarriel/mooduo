@@ -379,3 +379,8 @@
 .m3d-preset-novo .m3d-cp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .m3d-f[aria-disabled=true] { opacity: .6; }
 .m3d-view .m3d-canvas { touch-action: none; }
+
+/* E3: no celular a folga embaixo acompanha a altura do rodapé fixo (medida em editor.js). */
+@media (max-width: 760px) {
+  .m3d-editor { padding-bottom: calc(var(--m3d-rodape-h, 128px) + 16px); }
+}

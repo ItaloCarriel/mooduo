@@ -20,8 +20,8 @@
   // telas com script próprio de tempo real (PDV, restaurante, editor do site): carregamento normal
   var SCRIPT_PROPRIO = /\/static\/(pdv_|restaurante_|site-editor)/;
   // scripts da barra do app que rodam de novo a cada troca de tela (o spa.js e o csrf.js ficam como estão);
-  // home_busca.js é a busca de apps e menus ao digitar, em todas as telas
-  var REINICIAR = /\/static\/(python-editor|mooduo|menu_topo|home_busca)\.js/;
+  // home_busca.js é a busca de apps e menus ao digitar, em todas as telas; chat_janelas.js remonta as janelas do chat
+  var REINICIAR = /\/static\/(python-editor|mooduo|menu_topo|home_busca|chat_janelas)\.js/;
 
   // O mooduo.js e os scripts das telas ligam ouvintes no document/window e criam timers.
   // Anotamos cada um para soltar antes de rodá-los de novo.

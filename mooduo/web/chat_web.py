@@ -218,6 +218,97 @@ def recentes(request: Request, tipo: str = "tudo", q: str = ""):
     return JSONResponse({"conversas": conversas}, headers={"Cache-Control": "private, no-store"})
 
 
+# ------------------------------------------------------------------ janelas flutuantes (balões do menu do topo)
+# Abrir uma conversa pelo menu de mensagens abre uma janela pequena no canto da tela, como no Odoo, em vez do app.
+# Tudo em JSON e sem cache; as mesmas regras da tela: chat ligado, privado só para membro, escrever só membro.
+JANELA_QTD = 30
+_SEM_CACHE = {"Cache-Control": "private, no-store"}
+
+
+def _json_erro(friendly_error, exc, status: int = 400) -> JSONResponse:
+    return JSONResponse({"erro": _erro(friendly_error, exc)}, status_code=status, headers=_SEM_CACHE)
+
+
+def _mensagem_json(cid, m: dict) -> dict:
+    resposta = m.get("responde_a")
+    return {"id": str(m["id"]), "autor": m["autor"], "meu": bool(m["meu"]), "corpo": m["corpo"],
+            "apagada": bool(m["apagada"]), "quando": m["quando"].isoformat() if m["quando"] else "",
+            "editada": bool(m["editada_em"]),
+            "responde_a": {"autor": resposta["autor"], "corpo": resposta["corpo"]} if resposta else None,
+            "anexos": [{"nome": a["nome"], "tipo": a["tipo"], "url": f"/chat/{cid}/anexos/{a['id']}"} for a in m["anexos"]]}
+
+
+@router.get("/chat/pessoas")
+def pessoas(request: Request, q: str = ""):
+    """Quem pode receber mensagem direta (a janela "Nova mensagem"), com online; a própria pessoa fica de fora."""
+    env_of, _fe, load_context, _render, _toast = _web()
+    CH = _ch()
+    q = " ".join(q.split())[:80].casefold()
+    with env_of(load_context(request)) as env:
+        _exigir_chat(env)
+        portal = CH.eh_portal(env)
+        lista = [u for u in CH.usuarios_da_empresa(env) if u["id"] != env.user_id and not (portal and u["portal"])
+                 and (not q or q in (u["nome"] or "").casefold() or q in (u["login"] or "").casefold())][:20]
+        vistos = CH.online(env, [u["id"] for u in lista])
+    return JSONResponse({"pessoas": [{"id": str(u["id"]), "nome": u["nome"], "online": u["id"] in vistos}
+                                     for u in lista]}, headers=_SEM_CACHE)
+
+
+@router.post("/chat/direto/janela")
+async def direto_janela(request: Request):
+    """Como ``/chat/direto``, mas devolve o id da conversa em JSON para abrir a janela flutuante."""
+    form = await request.form()
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    try:
+        with env_of(load_context(request)) as env:
+            _exigir_chat(env)
+            cid = _ch().abrir_direto(env, str(form.get("usuario") or ""))
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        return _json_erro(friendly_error, exc)
+    return JSONResponse({"id": str(cid)}, headers=_SEM_CACHE)
+
+
+@router.get("/chat/{cid}/janela")
+def janela(request: Request, cid: uuid.UUID):
+    """A conversa para a janela flutuante: cabeçalho e as últimas mensagens. Membro: marca como lida até a última."""
+    env_of, _fe, load_context, _render, _toast = _web()
+    CH = _ch()
+    with env_of(load_context(request)) as env:
+        _exigir_chat(env)
+        rec = _canal_ou_404(env, cid)
+        membro = CH.eh_membro(env, rec)
+        direto = rec.tipo == "direto"
+        outro = next((m for m in CH.membros(env, rec.id) if m["usuario_id"] != env.user_id), None) if direto else None
+        conversa = CH.mensagens(env, rec.id, por_pagina=JANELA_QTD)
+        if membro and conversa["mensagens"]:
+            CH.marcar_lido(env, rec, ate=conversa["mensagens"][-1]["quando"])
+        dados = {"id": str(rec.id), "nome": (outro["nome"] if outro else rec.nome) or "Conversa", "direto": direto,
+                 "membro": membro, "online": bool(outro) and bool(CH.online(env, [outro["usuario_id"]])),
+                 "mensagens": [_mensagem_json(rec.id, m) for m in conversa["mensagens"]]}
+    return JSONResponse(dados, headers=_SEM_CACHE)
+
+
+@router.post("/chat/{cid}/janela/mensagens")
+async def janela_postar(request: Request, cid: uuid.UUID):
+    """Envia texto pela janela flutuante (anexos e respostas seguem pela tela do Chat)."""
+    form = await request.form()
+    env_of, friendly_error, load_context, _render, _toast = _web()
+    CH = _ch()
+    try:
+        with env_of(load_context(request)) as env:
+            _exigir_chat(env)
+            rec = _canal_ou_404(env, cid)
+            m = CH.postar(env, rec.id, str(form.get("corpo") or ""))
+            CH.marcar_lido(env, rec)
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        return _json_erro(friendly_error, exc)
+    return JSONResponse({"id": str(m.id)}, headers=_SEM_CACHE)
+
+
 
 def _pagina_whatsapp(request, conversa_id, *, texto="", erro=None, status_code=200):
     from ..addons.mooduo_whatsapp import chat_envio_manual as ENV

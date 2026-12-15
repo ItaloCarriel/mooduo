@@ -775,6 +775,39 @@ def test_rotas_mensagem_direta_e_reacao(web_qa):
         _limpar_usuarios([outro, adm])
 
 
+def test_rotas_da_janela_flutuante(web_qa):
+    """Menu de mensagens do topo: "Nova mensagem" acha a pessoa, abre a direta em JSON, a janela lê e escreve; quem
+    não é membro de direta alheia recebe 404, como na tela do Chat."""
+    cid = web_qa.empresa.id
+    _ligar_http(cid)
+    with env_commit(cid) as env:
+        nome = f"janela{uuid.uuid4().hex[:6]}"
+        outro = usuario(env, nome, cid)
+        adm = usuario(env, f"janadm{uuid.uuid4().hex[:6]}", cid, admin=True)
+        login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
+    try:
+        r = web_qa.get("/chat/pessoas", params={"q": nome})
+        assert r.status_code == 200 and r.headers["cache-control"] == "private, no-store"
+        assert [p["id"] for p in r.json()["pessoas"]] == [str(outro)]
+        r = web_qa.post("/chat/direto/janela", data={"usuario": str(outro)})
+        assert r.status_code == 200
+        canal = r.json()["id"]
+        assert web_qa.post("/chat/direto/janela", data={"usuario": str(outro)}).json()["id"] == canal   # a mesma
+        assert web_qa.post(f"/chat/{canal}/janela/mensagens", data={"corpo": "oi pela janela"}).status_code == 200
+        assert web_qa.post(f"/chat/{canal}/janela/mensagens", data={"corpo": "  "}).status_code == 400
+        d = web_qa.get(f"/chat/{canal}/janela").json()
+        assert d["direto"] and d["membro"] and d["nome"]
+        assert [(m["corpo"], m["meu"]) for m in d["mensagens"]] == [("oi pela janela", True)]
+        c = _logar(login_adm)
+        try:
+            assert c.get(f"/chat/{canal}/janela").status_code == 404           # administrador não lê a direta alheia
+            assert c.post(f"/chat/{canal}/janela/mensagens", data={"corpo": "x"}).status_code == 404
+        finally:
+            c.__exit__(None, None, None)
+    finally:
+        _limpar_usuarios([outro, adm])
+
+
 def test_previa_da_ultima_mensagem_e_leituras(make_env):
     """Lista de conversas (padrão mensageiro): prévia/autor/hora da última mensagem e até onde cada um leu (✓✓)."""
     with make_env("A") as env:

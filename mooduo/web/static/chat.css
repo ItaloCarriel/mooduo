@@ -1,7 +1,7 @@
 /* App Chat (canais da equipe, módulo Mensagens) no padrão de mensageiro (WhatsApp):
    lista de conversas com avatar, prévia, horário e não lidas; conversa em balões (minhas à direita,
    com visto), campo de digitar fixo embaixo. No celular, lista e conversa são telas separadas.
-   Paleta sóbria do Mooduo (tokens), sem marca nem cores do WhatsApp. */
+   Paleta do Mooduo (tokens); no tema claro, a aparência do WhatsApp Web (bloco no fim do arquivo). */
 
 .ch-tela { display: flex; flex-direction: column; height: calc(100dvh - var(--o-navbar-h)); min-height: 420px;
   max-width: 100%; overflow-x: clip; }
@@ -268,4 +268,154 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   .ch-lista, .ch-composer, .ch-abas, .ch-msg-menu { display: none !important; }
   .ch-grade { grid-template-columns: 1fr; }
   .ch-rolagem { overflow: visible; }
+}
+
+/* ---------- aparência do WhatsApp Web (pedido do usuário) ----------
+   Só no tema claro: no escuro (data-theme="dark" ou sistema escuro) continuam as cores do Mooduo.
+   Mesma estrutura e mesmas classes; só cores, sombras e raios. */
+
+:root[data-theme="light"] .ch-tela {
+  --wa-painel: #ffffff; --wa-cabecalho: #f0f2f5; --wa-fundo: #efeae2; --wa-saida: #d9fdd3; --wa-entrada: #ffffff;
+  --wa-verde: #00a884; --wa-verde-escuro: #008069; --wa-texto: #111b21; --wa-cinza: #667781; --wa-linha: #e9edef;
+  --wa-hover: #f5f6f6; --wa-ativa: #f0f2f5; --wa-campo: #ffffff; --wa-sombra: 0 1px 0.5px rgb(11 20 26 / 13%); }
+:root[data-theme="light"] .ch-tela {
+  color: var(--wa-texto); }
+:root[data-theme="light"] .ch-tela .ch-lista {
+  background: var(--wa-painel); border-right: 1px solid var(--wa-linha); }
+:root[data-theme="light"] .ch-tela .ch-conversa:hover {
+  background: var(--wa-hover); }
+:root[data-theme="light"] .ch-tela .ch-conversa[aria-current] {
+  background: var(--wa-ativa); }
+:root[data-theme="light"] .ch-tela .ch-avatar {
+  background: #dfe5e7; color: var(--wa-texto); }
+:root[data-theme="light"] .ch-tela .ch-avatar-canal {
+  background: #dfe5e7; color: var(--wa-cinza); }
+:root[data-theme="light"] .ch-tela .ch-ponto.ch-online {
+  background: var(--wa-verde); }
+:root[data-theme="light"] .ch-tela .ch-ponto {
+  border-color: var(--wa-painel); }
+:root[data-theme="light"] .ch-tela .ch-quando, :root[data-theme="light"] .ch-tela .ch-previa {
+  color: var(--wa-cinza); }
+:root[data-theme="light"] .ch-tela .ch-quando-nova {
+  color: var(--wa-verde); font-weight: 600; }
+:root[data-theme="light"] .ch-tela .ch-nao-lidas {
+  color: #ffffff; background: var(--wa-verde); }
+:root[data-theme="light"] .ch-tela .ch-conversa-tela {
+  background-color: var(--wa-fundo);
+  background-image: radial-gradient(rgb(11 20 26 / 4%) 1px, transparent 1.2px);
+  background-size: 26px 26px; }
+:root[data-theme="light"] .ch-tela .ch-cab {
+  background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
+:root[data-theme="light"] .ch-tela .ch-cab p {
+  color: var(--wa-cinza); }
+:root[data-theme="light"] .ch-tela .ch-abas {
+  background: var(--wa-cabecalho); border-bottom: 1px solid var(--wa-linha); }
+:root[data-theme="light"] .ch-tela .ch-abas > a[aria-current] {
+  color: var(--wa-verde-escuro); box-shadow: inset 0 -2px var(--wa-verde); }
+:root[data-theme="light"] .ch-tela .ch-botao-icone, :root[data-theme="light"] .ch-tela .ch-menu summary {
+  color: var(--wa-cinza); }
+:root[data-theme="light"] .ch-tela .ch-botao-icone:hover, :root[data-theme="light"] .ch-tela .ch-menu summary:hover {
+  background: var(--wa-ativa); color: var(--wa-texto); }
+:root[data-theme="light"] .ch-tela .ch-balao {
+  background: var(--wa-entrada); border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-texto);
+  font-size: 14.2px; }
+:root[data-theme="light"] .ch-tela .ch-outro .ch-balao {
+  border-top-left-radius: 0; }
+:root[data-theme="light"] .ch-tela .ch-meu .ch-balao {
+  background: var(--wa-saida); border-top-right-radius: 0; }
+:root[data-theme="light"] .ch-tela .ch-autor {
+  color: var(--wa-verde-escuro); }
+:root[data-theme="light"] .ch-tela .ch-meta {
+  color: rgb(17 27 33 / 60%); }
+:root[data-theme="light"] .ch-tela .ch-dia span {
+  background: #ffffff; border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-cinza); }
+:root[data-theme="light"] .ch-tela .ch-citacao {
+  background: rgb(0 0 0 / 5%); border-left-color: var(--wa-verde); border-radius: 6px; }
+:root[data-theme="light"] .ch-tela .ch-citacao b {
+  color: var(--wa-verde-escuro); }
+:root[data-theme="light"] .ch-tela .ch-composer {
+  background: var(--wa-cabecalho); }
+:root[data-theme="light"] .ch-tela .ch-composer-linha {
+  background: var(--wa-campo); border: 0; border-radius: 8px; padding: 6px 8px; box-shadow: none; }
+:root[data-theme="light"] .ch-tela .ch-composer-linha:focus-within {
+  border-color: transparent; }
+:root[data-theme="light"] .ch-tela .ch-composer-linha textarea {
+  color: var(--wa-texto); font-size: 15px; }
+:root[data-theme="light"] .ch-tela .ch-enviar {
+  background: var(--wa-verde); color: #ffffff; border-radius: 50%; }
+:root[data-theme="light"] .ch-tela .ch-enviar:hover {
+  background: var(--wa-verde-escuro); }
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .ch-tela {
+    --wa-painel: #ffffff; --wa-cabecalho: #f0f2f5; --wa-fundo: #efeae2; --wa-saida: #d9fdd3; --wa-entrada: #ffffff;
+  --wa-verde: #00a884; --wa-verde-escuro: #008069; --wa-texto: #111b21; --wa-cinza: #667781; --wa-linha: #e9edef;
+  --wa-hover: #f5f6f6; --wa-ativa: #f0f2f5; --wa-campo: #ffffff; --wa-sombra: 0 1px 0.5px rgb(11 20 26 / 13%); }
+  :root:not([data-theme]) .ch-tela {
+    color: var(--wa-texto); }
+  :root:not([data-theme]) .ch-tela .ch-lista {
+    background: var(--wa-painel); border-right: 1px solid var(--wa-linha); }
+  :root:not([data-theme]) .ch-tela .ch-conversa:hover {
+    background: var(--wa-hover); }
+  :root:not([data-theme]) .ch-tela .ch-conversa[aria-current] {
+    background: var(--wa-ativa); }
+  :root:not([data-theme]) .ch-tela .ch-avatar {
+    background: #dfe5e7; color: var(--wa-texto); }
+  :root:not([data-theme]) .ch-tela .ch-avatar-canal {
+    background: #dfe5e7; color: var(--wa-cinza); }
+  :root:not([data-theme]) .ch-tela .ch-ponto.ch-online {
+    background: var(--wa-verde); }
+  :root:not([data-theme]) .ch-tela .ch-ponto {
+    border-color: var(--wa-painel); }
+  :root:not([data-theme]) .ch-tela .ch-quando, :root:not([data-theme]) .ch-tela .ch-previa {
+    color: var(--wa-cinza); }
+  :root:not([data-theme]) .ch-tela .ch-quando-nova {
+    color: var(--wa-verde); font-weight: 600; }
+  :root:not([data-theme]) .ch-tela .ch-nao-lidas {
+    color: #ffffff; background: var(--wa-verde); }
+  :root:not([data-theme]) .ch-tela .ch-conversa-tela {
+    background-color: var(--wa-fundo);
+  background-image: radial-gradient(rgb(11 20 26 / 4%) 1px, transparent 1.2px);
+  background-size: 26px 26px; }
+  :root:not([data-theme]) .ch-tela .ch-cab {
+    background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
+  :root:not([data-theme]) .ch-tela .ch-cab p {
+    color: var(--wa-cinza); }
+  :root:not([data-theme]) .ch-tela .ch-abas {
+    background: var(--wa-cabecalho); border-bottom: 1px solid var(--wa-linha); }
+  :root:not([data-theme]) .ch-tela .ch-abas > a[aria-current] {
+    color: var(--wa-verde-escuro); box-shadow: inset 0 -2px var(--wa-verde); }
+  :root:not([data-theme]) .ch-tela .ch-botao-icone, :root:not([data-theme]) .ch-tela .ch-menu summary {
+    color: var(--wa-cinza); }
+  :root:not([data-theme]) .ch-tela .ch-botao-icone:hover, :root:not([data-theme]) .ch-tela .ch-menu summary:hover {
+    background: var(--wa-ativa); color: var(--wa-texto); }
+  :root:not([data-theme]) .ch-tela .ch-balao {
+    background: var(--wa-entrada); border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-texto);
+  font-size: 14.2px; }
+  :root:not([data-theme]) .ch-tela .ch-outro .ch-balao {
+    border-top-left-radius: 0; }
+  :root:not([data-theme]) .ch-tela .ch-meu .ch-balao {
+    background: var(--wa-saida); border-top-right-radius: 0; }
+  :root:not([data-theme]) .ch-tela .ch-autor {
+    color: var(--wa-verde-escuro); }
+  :root:not([data-theme]) .ch-tela .ch-meta {
+    color: rgb(17 27 33 / 60%); }
+  :root:not([data-theme]) .ch-tela .ch-dia span {
+    background: #ffffff; border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-cinza); }
+  :root:not([data-theme]) .ch-tela .ch-citacao {
+    background: rgb(0 0 0 / 5%); border-left-color: var(--wa-verde); border-radius: 6px; }
+  :root:not([data-theme]) .ch-tela .ch-citacao b {
+    color: var(--wa-verde-escuro); }
+  :root:not([data-theme]) .ch-tela .ch-composer {
+    background: var(--wa-cabecalho); }
+  :root:not([data-theme]) .ch-tela .ch-composer-linha {
+    background: var(--wa-campo); border: 0; border-radius: 8px; padding: 6px 8px; box-shadow: none; }
+  :root:not([data-theme]) .ch-tela .ch-composer-linha:focus-within {
+    border-color: transparent; }
+  :root:not([data-theme]) .ch-tela .ch-composer-linha textarea {
+    color: var(--wa-texto); font-size: 15px; }
+  :root:not([data-theme]) .ch-tela .ch-enviar {
+    background: var(--wa-verde); color: #ffffff; border-radius: 50%; }
+  :root:not([data-theme]) .ch-tela .ch-enviar:hover {
+    background: var(--wa-verde-escuro); }
 }

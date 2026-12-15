@@ -1,0 +1,434 @@
+"""Editor e projetos do Personalizador 3D (etapa E3; plano do Arquiteto §5.3 a §5.5 e §6).
+
+* O navegador gera a peça (motor em ``motor/``, num Web Worker com tempo-limite); o servidor guarda receita, valores e
+  projetos.
+* Os arquivos do motor e da tela saem por rotas do módulo com a "chave" no caminho (versão do motor + resumo do
+  conteúdo): cache longo (immutable) sem servir arquivo velho depois de uma atualização.
+* Valores salvos passam por ``receitas.normalizar_valores`` com o plano da empresa (D21: campo bloqueado volta ao padrão).
+* Ajustes salvos seguem a D22 (``acesso.conferir_preset``, no próprio modelo); excluir = arquivar.
+* Projeto: o Usuário mexe nos seus; o Administrador do Personalizador 3D vê e mexe em todos da empresa. Editar um
+  projeto "Baixado" o devolve a "Salvo" (Design, rev. 1.1).
+"""
+
+from __future__ import annotations
+
+import functools
+import hashlib
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+
+from mooduo.orm import AccessError, DomainError
+from mooduo.orm.domain import Filter
+
+from . import acesso as A3
+from . import planos as P3
+from . import receitas as R
+
+AQUI = Path(__file__).resolve().parent
+MOTOR = AQUI / "motor"
+ESTATICOS = AQUI / "static"
+
+# Só estes tipos e pastas saem pelas rotas (os testes do motor, motor/testes/, ficam de fora).
+TIPOS = {".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm",
+         ".ttf": "font/ttf", ".json": "application/json", ".css": "text/css; charset=utf-8"}
+PASTAS_MOTOR = ("", "vendor", "fontes")
+EXT_MOTOR = (".js", ".mjs", ".wasm", ".ttf", ".json")
+EXT_ESTATICO = (".js", ".css")
+RE_NOME_ARQUIVO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
+
+# Paleta fixa do MVP (Design, respostas rev. 1.1). A empresa pode trocar pela configuração "personalizador_3d.paleta"
+# (lista de {"nome", "cor"}); o editor mostra também a cor atual e a padrão do modelo, se estiverem fora dela.
+CHAVE_PALETA = "personalizador_3d.paleta"
+PALETA_PADRAO = [("Branco", "#FFFFFF"), ("Preto", "#1D1D1F"), ("Cinza", "#A1A1A6"), ("Vermelho", "#B42318"),
+                 ("Azul", "#0062CC"), ("Verde", "#0B6B57"), ("Dourado", "#C9A227")]
+# As 8 fontes OFL da resposta 7 ao Design (arquivos em motor/fontes/, origem em ORIGEM.txt).
+ROTULOS_FONTE = {"Inter-Bold": "Inter Negrito", "Nunito-Bold": "Nunito Arredondada", "Fredoka-Bold": "Fredoka",
+                 "Montserrat-Bold": "Montserrat", "Poppins-Bold": "Poppins", "Oswald-Bold": "Oswald Condensada",
+                 "BebasNeue-Regular": "Bebas Neue Letreiro", "Pacifico-Regular": "Pacifico Cursiva"}
+ROTULOS_FORMA = {"estrela": "Estrela", "esfera": "Bola", "coracao": "Coração", "placa_arredondada": "Placa",
+                 "caixa": "Caixa", "cilindro": "Cilindro", "poligono_regular": "Polígono"}
+SECOES = [("essencial", "Essencial"), ("cores", "Cores"), ("forma", "Forma"), ("avancado", "Avançado")]
+ESTADOS = {"rascunho": "Rascunho", "salvo": "Salvo", "baixado": "Baixado", "modelo_arquivado": "Modelo arquivado",
+           "encomendado": "Encomendado"}
+NOME_MAX = 120
+TEMPO_LIMITE_MS = 20000      # o editor encerra o worker que passar disto (parecer A5)
+LIMITE_AUTO_MS = 1500        # prévia automática acima disto duas vezes seguidas -> modo botão (adendo rev. 1.2)
+
+
+class ValoresInvalidos(DomainError):
+    """Valores recusados ao salvar; "erros" no formato comum ({chave, parte, operacao, codigo, mensagem, valores})."""
+
+    def __init__(self, erros: list[dict]):
+        self.erros = erros
+        super().__init__("Corrija os campos marcados: " + ", ".join(sorted({str(e.get("chave")) for e in erros})))
+
+
+# --------------------------------------------------------------------------- arquivos do motor e da tela
+def _arquivos_servidos() -> list[Path]:
+    out = [p for pasta in PASTAS_MOTOR for p in sorted((MOTOR / pasta).glob("*")) if p.is_file() and p.suffix in EXT_MOTOR]
+    out += [p for p in sorted(ESTATICOS.glob("*")) if p.is_file() and p.suffix in EXT_ESTATICO]
+    return out
+
+
+@functools.lru_cache(maxsize=1)
+def chave_arquivos() -> str:
+    """"1.0.0-<12 hex>": versão do motor + resumo de todos os arquivos servidos (muda a cada atualização deles)."""
+    h = hashlib.sha256()
+    for p in _arquivos_servidos():
+        h.update(p.relative_to(AQUI).as_posix().encode())
+        h.update(p.read_bytes())
+    return f"{R.motor_versao()}-{h.hexdigest()[:12]}"
+
+
+def _arquivo(raiz: Path, caminho: str, pastas: tuple[str, ...], exts: tuple[str, ...]) -> tuple[Path, str] | None:
+    partes = (caminho or "").split("/")
+    if not 1 <= len(partes) <= 2 or not all(RE_NOME_ARQUIVO.match(p) for p in partes) or ".." in caminho:
+        return None
+    pasta = "/".join(partes[:-1])
+    ext = Path(partes[-1]).suffix
+    if pasta not in pastas or ext not in exts:
+        return None
+    alvo = (raiz / caminho).resolve()
+    if not alvo.is_relative_to(raiz) or not alvo.is_file():
+        return None
+    return alvo, TIPOS[ext]
+
+
+def arquivo_motor(chave: str, caminho: str) -> tuple[Path, str] | None:
+    """Arquivo do motor pedido pelo navegador, ou None (chave velha, pasta/tipo fora da lista, caminho com "..")."""
+    if chave != chave_arquivos():
+        return None
+    return _arquivo(MOTOR, caminho, PASTAS_MOTOR, EXT_MOTOR)
+
+
+def arquivo_estatico(chave: str, nome: str) -> tuple[Path, str] | None:
+    if chave != chave_arquivos():
+        return None
+    return _arquivo(ESTATICOS, nome, ("",), EXT_ESTATICO)
+
+
+def fontes_disponiveis() -> dict[str, str]:
+    """Fontes que o motor tem no servidor: {id: rótulo}."""
+    return {p.stem: ROTULOS_FONTE.get(p.stem, p.stem) for p in sorted((MOTOR / "fontes").glob("*.ttf"))}
+
+
+# --------------------------------------------------------------------------- modelo, paleta e campos
+def _dict(row, nomes):
+    return dict(zip(nomes, row, strict=True))
+
+
+def modelo_editor(env, modelo_id) -> dict:
+    """Modelo publicado e visível no catálogo da empresa, com a versão publicada. LookupError se não houver."""
+    env.acesso.exigir("m3d.modelo", "read")
+    row = env.conn.execute(
+        """SELECT m.id, m.nome, m.company_id IS NULL, c.nome, v.id, v.numero, v.receita
+             FROM m3d_modelo m
+             JOIN m3d_modelo_versao v ON v.id = m.versao_publicada_id
+             LEFT JOIN m3d_categoria c ON c.id = m.categoria_id
+            WHERE m.id = %(id)s AND m.ativo AND m.estado = 'publicado'
+              AND (m.company_id IS NULL OR m.company_id = %(cid)s)
+              AND NOT EXISTS (SELECT 1 FROM m3d_modelo_oculto o
+                               WHERE o.modelo_id = m.id AND o.company_id = %(cid)s AND o.ativo)""",
+        {"id": str(modelo_id), "cid": env.company_id}).fetchone()
+    if not row:
+        raise LookupError("Modelo não encontrado no catálogo.")
+    return _dict(row, ("id", "nome", "global", "categoria", "versao_id", "versao", "receita")) | {"arquivado": False}
+
+
+def _modelo_da_versao(env, versao_id) -> dict:
+    row = env.conn.execute(
+        """SELECT m.id, m.nome, m.company_id IS NULL, c.nome, v.id, v.numero, v.receita,
+                  NOT (m.ativo AND m.estado = 'publicado')
+             FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id
+             LEFT JOIN m3d_categoria c ON c.id = m.categoria_id
+            WHERE v.id = %s""", (str(versao_id),)).fetchone()
+    if not row:
+        raise LookupError("Modelo do projeto não encontrado.")
+    return _dict(row, ("id", "nome", "global", "categoria", "versao_id", "versao", "receita", "arquivado"))
+
+
+def receita_da_versao(env, modelo_id, numero: int) -> dict:
+    """Receita de uma versão: de modelo da empresa, a publicada de um global ou a usada por um projeto da empresa."""
+    env.acesso.exigir("m3d.modelo", "read")
+    row = env.conn.execute(
+        """SELECT v.receita FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id
+            WHERE m.id = %(id)s AND v.numero = %(n)s
+              AND (m.company_id = %(cid)s OR v.id = m.versao_publicada_id
+                   OR EXISTS (SELECT 1 FROM m3d_projeto p WHERE p.versao_id = v.id AND p.company_id = %(cid)s))""",
+        {"id": str(modelo_id), "n": int(numero), "cid": env.company_id}).fetchone()
+    if not row:
+        raise LookupError("Versão não encontrada.")
+    return row[0]
+
+
+def variantes(env, modelo_id) -> list[dict]:
+    rows = env.conn.execute(
+        """SELECT id, nome, valores, padrao FROM m3d_variante
+            WHERE modelo_id = %s AND ativo AND (company_id IS NULL OR company_id = %s)
+            ORDER BY ordem, nome, id""", (str(modelo_id), env.company_id)).fetchall()
+    return [_dict(r, ("id", "nome", "valores", "padrao")) | {"id": str(r[0])} for r in rows]
+
+
+def paleta(env) -> list[tuple[str, str]]:
+    # settings_value existe em todo banco (mooduo_settings): sem try, para um erro não abortar a transação da tela (A12)
+    row = env.conn.execute(
+        """SELECT value FROM settings_value WHERE key = %s AND (company_id = %s OR company_id IS NULL)
+             AND deleted_at IS NULL AND value IS NOT NULL ORDER BY company_id NULLS LAST LIMIT 1""",
+        (CHAVE_PALETA, env.company_id)).fetchone()
+    if row and isinstance(row[0], list):
+        cores = [(str(c.get("nome") or c.get("cor")), str(c["cor"]).upper()) for c in row[0]
+                 if isinstance(c, dict) and R.RE_COR.match(str(c.get("cor", "")))]
+        if cores:
+            return cores
+    return list(PALETA_PADRAO)
+
+
+def _num_br(v) -> str:
+    if isinstance(v, bool) or v is None:
+        return ""
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).replace(".", ",")
+
+
+def bloqueados(env, receita: dict) -> list[str]:
+    """Códigos de plano que a empresa não tem, entre os que a receita cita (MVP: nenhum, D10/D21)."""
+    codigos = {p.get("plano") for p in receita.get("parametros") or [] if p.get("plano")}
+    return sorted(c for c in codigos if not P3.campo_liberado(env, c))
+
+
+def secoes(env, receita: dict, valores: dict) -> list[dict]:
+    """Os campos da receita agrupados como na tela (Essencial, Cores, Forma, Avançado), já com o valor atual."""
+    cores = paleta(env)
+    nomes_cor = {h: n for n, h in cores}
+    fontes = fontes_disponiveis()
+    grupos: dict[str, list[dict]] = {k: [] for k, _ in SECOES}
+    for p in receita.get("parametros") or []:
+        if p["tipo"] == "imagem":            # "Sua imagem" só na etapa E6
+            continue
+        plano = p.get("plano")
+        travado = bool(plano) and not P3.campo_liberado(env, plano)
+        v = valores.get(p["chave"], p.get("padrao"))
+        c = {"chave": p["chave"], "rotulo": p.get("rotulo") or p["chave"], "tipo": p["tipo"], "ajuda": p.get("ajuda") or "",
+             "valor": v, "padrao": p.get("padrao"), "bloqueado": travado,
+             "selo": P3.selo(env.conn, plano) if travado else None}
+        if p["tipo"] in ("numero", "inteiro"):
+            un = p.get("unidade") or ""
+            c |= {"min": p["min"], "max": p["max"], "passo": p.get("passo") or (1 if p["tipo"] == "inteiro" else 0.1),
+                  "unidade": "" if un == "—" else un, "valor_txt": _num_br(v), "min_txt": _num_br(p["min"]),
+                  "max_txt": _num_br(p["max"])}
+        elif p["tipo"] == "texto":
+            c |= {"max_len": p.get("max_len") or 64}
+        elif p["tipo"] == "cor":
+            lista = [(n, h.upper()) for n, h in cores]
+            if isinstance(p.get("paleta"), list):
+                lista = [(nomes_cor.get(str(h).upper(), str(h).upper()), str(h).upper()) for h in p["paleta"]
+                         if R.RE_COR.match(str(h))] or lista
+            for extra, rot in ((str(p.get("padrao") or "").upper(), "Padrão do modelo"), (str(v or "").upper(), "Cor atual")):
+                if R.RE_COR.match(extra) and extra not in {h for _, h in lista}:
+                    lista.append((rot, extra))
+            c |= {"cores": lista, "valor": str(v or "").upper()}
+        elif p["tipo"] == "escolha":
+            c |= {"opcoes": [(json.dumps(o["valor"]), o.get("rotulo") or str(o["valor"]), o["valor"] == v)
+                             for o in p.get("opcoes") or []]}
+        elif p["tipo"] == "fonte":
+            ids = p.get("opcoes") if isinstance(p.get("opcoes"), list) else list(fontes)
+            c |= {"opcoes": [(i, ROTULOS_FONTE.get(i, i), i in fontes) for i in ids]}
+        elif p["tipo"] == "forma":
+            c |= {"opcoes": [(f, ROTULOS_FORMA.get(f, f.replace("_", " ").capitalize())) for f in p.get("opcoes") or []]}
+        grupos.setdefault(p.get("secao") or "essencial", []).append(c)
+    out = []
+    for chave, titulo in SECOES:
+        campos = grupos.get(chave) or []
+        if campos:
+            travado = all(c["bloqueado"] for c in campos)
+            out.append({"chave": chave, "titulo": titulo, "campos": campos, "aberta": chave in ("essencial", "cores"),
+                        "resumo": ", ".join(c["rotulo"].lower() for c in campos[:3]),
+                        "selo": campos[0]["selo"] if travado else None})
+    return out
+
+
+def normalizar(env, receita: dict, valores) -> dict:
+    """Valores conferidos (D21: campo bloqueado volta ao padrão). ValoresInvalidos se algum campo não serve."""
+    vals, erros = R.normalizar_valores(receita, valores if isinstance(valores, dict) else {},
+                                       liberado=lambda c: P3.campo_liberado(env, c))
+    ruins = [e for e in erros if e["codigo"] != "imagem_obrigatoria"]
+    if ruins:
+        raise ValoresInvalidos(ruins)
+    return vals
+
+
+def padroes_da_receita(receita: dict) -> dict:
+    return {p["chave"]: p.get("padrao") for p in receita.get("parametros") or []}
+
+
+def valores_iniciais(env, modelo: dict, variante_id=None) -> tuple[dict, dict | None]:
+    """Receita -> Padrão da empresa -> variante (a escolhida ou a padrão). Devolve (valores, variante)."""
+    receita = modelo["receita"]
+    vals = padroes_da_receita(receita)
+    casa = padrao_da_empresa(env, modelo["id"])
+    if casa:
+        vals |= casa.get("valores") or {}
+    vs = variantes(env, modelo["id"])
+    escolhida = next((v for v in vs if v["id"] == str(variante_id)), None) if variante_id else None
+    escolhida = escolhida or next((v for v in vs if v["padrao"]), None)
+    if escolhida:
+        vals |= escolhida.get("valores") or {}
+    out, _erros = R.normalizar_valores(receita, vals, liberado=lambda c: P3.campo_liberado(env, c))
+    return out, escolhida
+
+
+# --------------------------------------------------------------------------- ajustes salvos (D22)
+def padrao_da_empresa(env, modelo_id) -> dict | None:
+    return next((a for a in ajustes(env, modelo_id) if a["padrao_da_casa"]), None)
+
+
+def ajustes(env, modelo_id) -> list[dict]:
+    """Padrão da empresa, ajustes da empresa (sem dono) e os meus."""
+    env.acesso.exigir("m3d.preset", "read")
+    admin = env.user_id is None or A3.e_administrador(env.acesso)
+    rows = env.conn.execute(
+        """SELECT id, nome, valores, usuario_id, padrao_da_casa, bloqueado FROM m3d_preset
+            WHERE modelo_id = %s AND company_id = %s AND ativo
+              AND (usuario_id IS NULL OR usuario_id = %s)
+            ORDER BY padrao_da_casa DESC, usuario_id NULLS FIRST, nome, id""",
+        (str(modelo_id), env.company_id, str(env.user_id) if env.user_id else None)).fetchall()
+    out = []
+    for r in rows:
+        a = _dict(r, ("id", "nome", "valores", "usuario_id", "padrao_da_casa", "bloqueado"))
+        meu = a["usuario_id"] is not None and str(a["usuario_id"]) == str(env.user_id)
+        a |= {"id": str(a["id"]), "usuario_id": str(a["usuario_id"]) if a["usuario_id"] else None, "meu": meu,
+              "pode_editar": admin or (meu and not a["bloqueado"])}
+        out.append(a)
+    return out
+
+
+def salvar_ajuste(env, modelo: dict, dados: dict) -> dict:
+    """Cria ou altera um ajuste salvo. ``dados``: {id?, nome, valores, escopo: meu|empresa|padrao, bloqueado}."""
+    nome = str(dados.get("nome") or "").strip()[:NOME_MAX]
+    if not nome:
+        raise ValoresInvalidos([R.erro("valor_obrigatorio", chave="nome_ajuste", campo="nome_ajuste")])
+    vals = normalizar(env, modelo["receita"], dados.get("valores"))
+    escopo = dados.get("escopo") if dados.get("escopo") in ("meu", "empresa", "padrao") else "meu"
+    row = {"modelo_id": modelo["id"], "nome": nome, "valores": vals, "bloqueado": bool(dados.get("bloqueado")),
+           "padrao_da_casa": escopo == "padrao", "usuario_id": env.user_id if escopo == "meu" else None}
+    Preset = env["m3d.preset"]
+    if dados.get("id"):
+        rec = _ajuste(env, dados["id"])
+        if str(_id(rec.modelo_id)) != str(modelo["id"]):
+            raise LookupError("Ajuste de outro modelo.")
+        rec.write({k: v for k, v in row.items() if k != "modelo_id"})
+    else:
+        if escopo == "padrao":
+            for velho in ajustes(env, modelo["id"]):
+                if velho["padrao_da_casa"]:
+                    Preset.browse([velho["id"]]).write({"padrao_da_casa": False})
+        rec = Preset.create(row)
+    return {"id": str(rec.id), "nome": nome, "valores": vals}
+
+
+def _ajuste(env, ajuste_id):
+    row = env.conn.execute("SELECT id FROM m3d_preset WHERE id = %s AND ativo", (str(ajuste_id),)).fetchone()
+    if not row:
+        raise LookupError("Ajuste salvo não encontrado.")
+    return env["m3d.preset"].browse([row[0]])
+
+
+def arquivar_ajuste(env, ajuste_id) -> None:
+    """Excluir um ajuste salvo = arquivar (regra D22 conferida pelo próprio modelo)."""
+    _ajuste(env, ajuste_id).archive()
+
+
+# --------------------------------------------------------------------------- projetos
+def _agora():
+    return datetime.now(timezone.utc)
+
+
+def _id(v):
+    return getattr(v, "id", v)
+
+
+def projeto(env, projeto_id):
+    """O registro do projeto, ativo e visível pela regra do próprio modelo (D27: o Usuário só os seus; o Administrador
+    todos da empresa). LookupError se não."""
+    p = env["m3d.projeto"].browse([projeto_id])
+    if len(p) != 1 or not p.ativo:
+        raise LookupError("Projeto não encontrado.")
+    return p
+
+
+def projeto_editor(env, projeto_id) -> tuple[dict, dict]:
+    p = projeto(env, projeto_id)
+    modelo = _modelo_da_versao(env, _id(p.versao_id))
+    dados = {"id": str(p.id), "nome": p.nome, "valores": p.valores or {}, "estado": p.estado,
+             "estado_rotulo": ESTADOS.get(p.estado, p.estado),
+             "variante_id": str(_id(p.variante_id)) if p.variante_id else None,
+             "alterado_em": p.alterado_em.isoformat() if p.alterado_em else None}
+    return dados, modelo
+
+
+def _nome(dados: dict, padrao: str) -> str:
+    return (str(dados.get("nome") or "").strip() or padrao)[:NOME_MAX]
+
+
+def _variante(env, modelo_id, variante_id):
+    if not variante_id:
+        return None
+    if not any(v["id"] == str(variante_id) for v in variantes(env, modelo_id)):
+        raise ValoresInvalidos([R.erro("valor_invalido", chave="variante", campo="variante")])
+    return str(variante_id)
+
+
+def criar_projeto(env, modelo: dict, dados: dict):
+    vals = normalizar(env, modelo["receita"], dados.get("valores"))
+    if env.user_id is None:
+        raise AccessError("Projeto precisa de um usuário.")
+    return env["m3d.projeto"].create({
+        "modelo_id": modelo["id"], "versao_id": modelo["versao_id"],
+        "variante_id": _variante(env, modelo["id"], dados.get("variante_id")),
+        "nome": _nome(dados, modelo["nome"]), "valores": vals, "dono_tipo": "usuario", "usuario_id": env.user_id,
+        "estado": "salvo", "alterado_em": _agora()})
+
+
+def salvar_projeto(env, projeto_id, dados: dict) -> dict:
+    p = projeto(env, projeto_id)
+    if p.estado == "encomendado":
+        raise DomainError("Projeto já encomendado: duplique para fazer outro.")
+    modelo = _modelo_da_versao(env, _id(p.versao_id))
+    vals = normalizar(env, modelo["receita"], dados.get("valores"))
+    estado = "modelo_arquivado" if p.estado == "modelo_arquivado" else "salvo"   # Baixado/Rascunho -> Salvo
+    agora = _agora()
+    p.write({"nome": _nome(dados, p.nome), "valores": vals, "estado": estado, "alterado_em": agora,
+             "variante_id": _variante(env, modelo["id"], dados.get("variante_id"))})
+    return {"id": str(p.id), "estado": estado, "estado_rotulo": ESTADOS[estado], "valores": vals,
+            "alterado_em": agora.isoformat()}
+
+
+def duplicar_projeto(env, projeto_id):
+    p = projeto(env, projeto_id)
+    if env.user_id is None:
+        raise AccessError("Projeto precisa de um usuário.")
+    return env["m3d.projeto"].create({
+        "modelo_id": _id(p.modelo_id), "versao_id": _id(p.versao_id),
+        "variante_id": _id(p.variante_id) if p.variante_id else None,
+        "nome": (p.nome + " (cópia)")[:NOME_MAX], "valores": p.valores or {}, "dono_tipo": "usuario",
+        "usuario_id": env.user_id, "estado": "salvo", "alterado_em": _agora()})
+
+
+def lista_projetos(env, q: str = "", limite: int = 200) -> list[dict]:
+    """Projetos que a pessoa enxerga (a regra D27 vem do modelo, pelo ORM), do mais recente para o mais antigo."""
+    termo = (q or "").strip()
+    dom = Filter.eq("ativo", True)
+    if termo:
+        modelos = [r[0] for r in env.conn.execute("SELECT id FROM m3d_modelo WHERE nome ILIKE %s",
+                                                  ("%" + termo + "%",)).fetchall()]
+        busca = Filter.ilike("nome", termo)
+        dom = Filter.and_(dom, Filter.or_(busca, Filter.in_("modelo_id", modelos)) if modelos else busca)
+    recs = env["m3d.projeto"].search(dom, limit=limite)
+    ids_modelo = list({str(_id(p.modelo_id)) for p in recs})
+    nomes = dict(env.conn.execute("SELECT id::text, nome FROM m3d_modelo WHERE id = ANY(%s::uuid[])",
+                                  (ids_modelo,)).fetchall()) if ids_modelo else {}
+    return [{"id": p.id, "nome": p.nome, "modelo": nomes.get(str(_id(p.modelo_id)), ""), "alterado_em": p.alterado_em,
+             "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado)} for p in recs]

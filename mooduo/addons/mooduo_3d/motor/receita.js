@@ -59,6 +59,7 @@ export const MENSAGENS = {
   imagem_obrigatoria: "Este modelo precisa de uma imagem.",
   // Só no motor (dependem da fonte, da imagem ou da malha gerada)
   texto_nao_cabe: "O texto não cabe na peça.",
+  relevo_sem_face_plana: "O relevo vai na face de cima da peça, e esta forma não tem face plana em cima (esfera). Use outra forma ou tire o relevo.",
   letra_sem_desenho: "A fonte não tem desenho para alguma letra.",
   fonte_indisponivel: "Fonte não carregada.",
   imagem_ausente: "Imagem ainda não enviada.",
@@ -262,6 +263,11 @@ class Validador {
     if (ops.length > L.operacoes_por_parte_max) this.add("limite_excedido", { campo: campo + ".operacoes", max: L.operacoes_por_parte_max, ...ctx });
     let soBorda = true;
     ops.forEach((op, k) => { soBorda = this.operacao(k, op, campo + ".operacoes[" + k + "]", plana, soBorda, pid); });
+    if (this.ofereceEsfera(p.forma)) // relevo na esfera ficaria solto (parecer A6): recusa já na receita
+      ops.forEach((op, k) => {
+        if (ehObj(op) && (op.op === "relevo_texto" || op.op === "relevo_imagem") && op.altura !== 0)
+          this.add("relevo_sem_face_plana", { campo: campo + ".operacoes[" + k + "]", forma: "esfera", parte: pid, operacao: k });
+      });
     if (pidOk) this.partes.push(pid);
   }
 
@@ -279,6 +285,16 @@ class Validador {
     if (tem(op, "se")) this.arg({ t: "num" }, op.se, campo + ".se", ctx);
     this.args(spec.args, op, campo, ctx);
     return soBorda && !!spec.plana;
+  }
+
+  // A forma da parte é esfera, ou um parâmetro de forma que oferece esfera (espelho de oferece_esfera em receitas.py).
+  ofereceEsfera(f) {
+    const tipo = ehObj(f) ? f.tipo : null;
+    if (!ehStr(tipo)) return false;
+    const m = RE_REF.exec(tipo);
+    if (!m) return tipo === "esfera";
+    const p = this.params.get(m[1]);
+    return ehObj(p) && p.tipo === "forma" && Array.isArray(p.opcoes) && p.opcoes.includes("esfera");
   }
 
   forma(f, campo, ctx) {

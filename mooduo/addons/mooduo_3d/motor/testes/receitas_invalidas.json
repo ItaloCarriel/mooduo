@@ -4617,6 +4617,136 @@
      "3mf"
     ]
    }
+  },
+  {
+   "nome": "relevo em esfera",
+   "espera": "relevo_sem_face_plana",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     }
+    ],
+    "partes": [
+     {
+      "id": "bola",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "esfera",
+       "diametro": 30
+      },
+      "operacoes": [
+       {
+        "op": "relevo_texto",
+        "texto": "$nome",
+        "tamanho": 6,
+        "altura": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
+  },
+  {
+   "nome": "relevo em forma que oferece esfera",
+   "espera": "relevo_sem_face_plana",
+   "receita": {
+    "schema": 1,
+    "unidade": "mm",
+    "parametros": [
+     {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 60,
+      "min": 30,
+      "max": 120,
+      "unidade": "mm",
+      "ajuda": "Largura."
+     },
+     {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Ana",
+      "max_len": 16,
+      "ajuda": "Nome."
+     },
+     {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor."
+     },
+     {
+      "chave": "formato",
+      "rotulo": "Formato",
+      "tipo": "forma",
+      "padrao": "cilindro",
+      "opcoes": [
+       "cilindro",
+       "esfera"
+      ],
+      "ajuda": "Cilindro ou bola."
+     }
+    ],
+    "partes": [
+     {
+      "id": "peca",
+      "cor": "$cor",
+      "forma": {
+       "tipo": "$formato",
+       "diametro": 30,
+       "altura": 5
+      },
+      "operacoes": [
+       {
+        "op": "relevo_texto",
+        "texto": "$nome",
+        "tamanho": 6,
+        "altura": 1
+       }
+      ]
+     }
+    ],
+    "geracao": "auto",
+    "saidas": [
+     "stl",
+     "obj",
+     "3mf"
+    ]
+   }
   }
  ]
 }

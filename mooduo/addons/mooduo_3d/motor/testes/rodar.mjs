@@ -157,6 +157,23 @@ function esperaErro(nome, r, codigo) {
   esperaErro("caixa da empresa menor", motorEmpresa.gerar(semLimite, {}), "caixa_grande_demais");
   const comLimite = copia(exemplos.placa_nome); comLimite.limites.caixa_max_mm = [300, 300, 300];
   esperaErro("receita 300 com empresa 40: gera com o menor", motorEmpresa.gerar(comLimite, {}), "caixa_grande_demais");
+  // relevo em esfera: recusado com código próprio (parecer A3)
+  const bola = copia(exemplos.medalhao_texto);
+  bola.partes = [{ id: "bola", cor: "#FFFFFF", forma: { tipo: "esfera", diametro: 30 }, operacoes: [{ op: "relevo_texto", texto: "Oi", tamanho: 6, altura: 1 }] }];
+  esperaErro("relevo em esfera", motor.gerar(bola, {}), "relevo_sem_face_plana");
+  // as 8 fontes OFL embutidas desenham o português
+  for (const arq of fs.readdirSync(path.join(MOTOR, "fontes")).filter((n) => n.endsWith(".ttf"))) {
+    conta("fontes");
+    const b = fs.readFileSync(path.join(MOTOR, "fontes", arq));
+    const f = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
+    const faltam = [..."ÁÉÍÓÚÂÊÔÃÕÇáéíóúâêôãõçàÀ Ação 0123456789"].filter((ch) => ch !== " " && f.charToGlyphIndex(ch) === 0);
+    if (faltam.length) falha("fonte " + arq, "sem desenho para " + faltam.join(""));
+    const id = arq.replace(/\.ttf$/, "");
+    const m = criarMotor({ manifold, esquema, fontes: { [id]: f }, ativos });
+    const placa = copia(exemplos.placa_nome); placa.parametros[1].opcoes = [id]; placa.parametros[1].padrao = id;
+    const r = m.gerar(placa, { nome: "Ação" });
+    if (!r.ok) falha("fonte " + arq, "não gerou: " + JSON.stringify(r.erros.map((e) => e.codigo)));
+  }
   // texto_escala_min vem do esquema
   const esqApertado = copia(esquema); esqApertado.limites.texto_escala_min = 0.99;
   const motorApertado = criarMotor({ manifold, esquema: esqApertado, fontes: { "Inter-Bold": fonte }, ativos });

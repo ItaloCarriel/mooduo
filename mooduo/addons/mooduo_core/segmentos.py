@@ -83,6 +83,10 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_planos": {"rotulo": "Planos da Mooduo",
                       "descricao": "Catálogo versionado dos planos vendidos pela Mooduo (base central).",
                       "dados": ["pln_plano"], "so_a_mao": True},
+    # Site da Mooduo (base central): dados públicos, ramos, documentos legais e publicações. Cliente nenhum vê o app.
+    "mooduo_institucional": {"rotulo": "Site da Mooduo",
+                             "descricao": "Dados públicos, ramos, documentos legais e as publicações do site (base central).",
+                             "dados": ["inst_dados", "inst_ramo", "inst_documento", "inst_publicacao"], "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

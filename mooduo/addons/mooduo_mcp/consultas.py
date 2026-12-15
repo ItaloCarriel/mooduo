@@ -52,6 +52,9 @@ VIEWS = {
     # Planos da Mooduo: só o resumo da vitrine (sem fiscal, gateways nem ids externos).
     "mooduo_planos": (("planos_mooduo", "planos da Mooduo e a versao vigente", "pln.plano", "nome",
                        ("codigo", "nome", "situacao", "preco_mensal_txt", "preco_anual_txt", "visivel_site")),),
+    # Site da Mooduo: só o registro das publicações (número, data e situação); nada de texto nem caminho de pasta.
+    "mooduo_institucional": (("publicacoes_site", "publicacoes do site da Mooduo", "inst.publicacao", None,
+                              ("numero", "criado_em", "situacao")),),
     "mooduo_entregas": (("entregas_recebimentos", "entregas e recebimentos", "ped.carrinho", "nome", ("nome", "tipo", "estado", "data")),),
 }
 

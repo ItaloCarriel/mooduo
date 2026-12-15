@@ -55,6 +55,7 @@ _TESTE = re.compile(r"tests/(?:.*/)?(?:test_[^/]*|[^/]*_test)\.py")  # o que o p
 # Testes que varrem o código inteiro (trava fiscal, manifestos, ...): entram em toda PR que muda código.
 SEMPRE = (
     "tests/test_fiscal_pl010i.py",
+    "tests/test_mooduo_mcp_consultas.py",
     "tests/test_perfil_mooduo_interno.py",
     "tests/test_qa_pos_manifestos.py",
     "tests/test_trava_fiscal.py",
@@ -67,7 +68,7 @@ SEMPRE_TELAS = (
 )
 
 # Addons cujos testes usam o nome em português (tests/test_restaurante*.py, test_servico*.py, ...).
-ALIAS_ADDON = {"pos_restaurant": "restaurante", "service": "servico", "website": "site", "fiscal_br": "fiscal"}
+ALIAS_ADDON = {"pos_restaurant": "restaurante", "service": "servico", "website": "site", "fiscal_br": "fiscal", "3d": "mooduo_3d"}
 
 
 def arquivos_de_teste(raiz: Path = RAIZ) -> list[str]:

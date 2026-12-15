@@ -795,9 +795,15 @@ def test_rotas_da_janela_flutuante(web_qa):
         assert web_qa.post("/chat/direto/janela", data={"usuario": str(outro)}).json()["id"] == canal   # a mesma
         assert web_qa.post(f"/chat/{canal}/janela/mensagens", data={"corpo": "oi pela janela"}).status_code == 200
         assert web_qa.post(f"/chat/{canal}/janela/mensagens", data={"corpo": "  "}).status_code == 400
+        r = web_qa.post(f"/chat/{canal}/janela/mensagens", data={"corpo": ""},
+                        files=[("arquivo", ("foto.png", PNG, "image/png")), ("arquivo", ("voz.webm", WEBM_AUDIO, "audio/webm"))])
+        assert r.status_code == 200                                              # foto e áudio gravado, sem texto
         d = web_qa.get(f"/chat/{canal}/janela").json()
-        assert d["direto"] and d["membro"] and d["nome"]
-        assert [(m["corpo"], m["meu"]) for m in d["mensagens"]] == [("oi pela janela", True)]
+        assert d["direto"] and d["membro"] and d["nome"] and d["emojis"] and d["max_anexos"]
+        assert [(m["corpo"], m["meu"]) for m in d["mensagens"]] == [("oi pela janela", True), ("", True)]
+        anexos = d["mensagens"][1]["anexos"]
+        assert [(a["nome"], a["tipo"]) for a in anexos] == [("foto.png", "imagem"), ("voz.webm", "audio")]
+        assert web_qa.get(anexos[0]["url"]).status_code == 200
         c = _logar(login_adm)
         try:
             assert c.get(f"/chat/{canal}/janela").status_code == 404           # administrador não lê a direta alheia

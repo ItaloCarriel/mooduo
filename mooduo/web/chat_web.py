@@ -273,6 +273,8 @@ async def direto_janela(request: Request):
 @router.get("/chat/{cid}/janela")
 def janela(request: Request, cid: uuid.UUID):
     """A conversa para a janela flutuante: cabeçalho e as últimas mensagens. Membro: marca como lida até a última."""
+    from ..addons.mooduo_mensagens import armazenamento as ARM
+
     env_of, _fe, load_context, _render, _toast = _web()
     CH = _ch()
     with env_of(load_context(request)) as env:
@@ -286,21 +288,31 @@ def janela(request: Request, cid: uuid.UUID):
             CH.marcar_lido(env, rec, ate=conversa["mensagens"][-1]["quando"])
         dados = {"id": str(rec.id), "nome": (outro["nome"] if outro else rec.nome) or "Conversa", "direto": direto,
                  "membro": membro, "online": bool(outro) and bool(CH.online(env, [outro["usuario_id"]])),
-                 "mensagens": [_mensagem_json(rec.id, m) for m in conversa["mensagens"]]}
+                 "mensagens": [_mensagem_json(rec.id, m) for m in conversa["mensagens"]],
+                 "emojis": list(EMOJIS_TEXTO), "max_anexos": CH.MAX_ANEXOS,
+                 "limite_mb": ARM.limite_bytes(env) // (1024 * 1024)}
     return JSONResponse(dados, headers=_SEM_CACHE)
 
 
 @router.post("/chat/{cid}/janela/mensagens")
 async def janela_postar(request: Request, cid: uuid.UUID):
-    """Envia texto pela janela flutuante (anexos e respostas seguem pela tela do Chat)."""
+    """Envia pela janela flutuante: texto e/ou arquivos (``arquivo``: foto, vídeo, áudio gravado ou documento), com os
+    mesmos limites da tela do Chat. As respostas citando outra mensagem seguem pela tela do Chat."""
+    from ..addons.mooduo_mensagens.acesso import MensagensErro
+
     form = await request.form()
     env_of, friendly_error, load_context, _render, _toast = _web()
     CH = _ch()
     try:
+        with env_of(load_context(request)) as env:            # antes de ler os arquivos: chat ligado e membro
+            _exigir_chat(env)
+            if not CH.eh_membro(env, _canal_ou_404(env, cid)):
+                raise MensagensErro("Entre no canal para escrever.")
+        arquivos = await _arquivos(form)
         with env_of(load_context(request)) as env:
             _exigir_chat(env)
             rec = _canal_ou_404(env, cid)
-            m = CH.postar(env, rec.id, str(form.get("corpo") or ""))
+            m = CH.postar(env, rec.id, str(form.get("corpo") or ""), anexos=arquivos)
             CH.marcar_lido(env, rec)
     except HTTPException:
         raise

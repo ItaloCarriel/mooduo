@@ -1,11 +1,11 @@
 /* Mooduo — janelas flutuantes do chat (chat_janelas.js): embaixo, à direita, como no Odoo; a conversa por dentro
    segue a tela do Chat (chat.css), no estilo do WhatsApp: fundo pontilhado, balão verde à direita para as suas,
    branco à esquerda para as dos outros, hora no canto do balão. Só tokens do tema: claro e escuro. */
-.o-chat-dock { position: fixed; right: 16px; bottom: 0; z-index: 1040; display: flex; flex-direction: row-reverse;
+.o-chat-dock { position: fixed; right: 20px; bottom: 20px; z-index: 1040; display: flex; flex-direction: row-reverse;
   align-items: flex-end; gap: 12px; pointer-events: none; }
-.o-chat-janela { pointer-events: auto; width: 340px; height: 460px; display: flex; flex-direction: column;
+.o-chat-janela { pointer-events: auto; width: 360px; height: min(520px, calc(100vh - 100px)); display: flex; flex-direction: column;
   background: var(--mooduo-surface); color: var(--mooduo-text); border: 1px solid var(--mooduo-border);
-  border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: 0 6px 24px rgb(0 0 0 / 18%); overflow: hidden; }
+  border-radius: 12px; box-shadow: 0 8px 28px rgb(0 0 0 / 20%); overflow: hidden; }
 .o-chat-janela.is-min { height: auto; }
 .o-chat-janela.is-min .o-chat-janela-corpo, .o-chat-janela.is-min .o-chat-janela-envio { display: none; }
 
@@ -66,11 +66,36 @@
 .o-chat-msg-arquivo { display: block; margin: 2px 0; font-size: 13px; }
 
 /* campo de envio */
-.o-chat-janela-envio { display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--mooduo-border);
+.o-chat-janela-envio { position: relative; padding: 8px 10px 10px; border-top: 1px solid var(--mooduo-border);
   background: var(--mooduo-surface); }
+.o-chat-janela-linha, .o-chat-janela-gravacao { display: flex; align-items: flex-end; gap: 2px; }
+.o-chat-janela-linha[hidden], .o-chat-janela-gravacao[hidden], .o-chat-janela-envio [hidden] { display: none; }
+.o-chat-janela-linha textarea { margin: 0 4px; }
+.o-chat-janela-linha > .o-chat-janela-btn:not(.o-chat-janela-enviar) { height: 36px; }
+.o-chat-janela-gravacao { align-items: center; gap: 8px; min-height: 36px; }
+.o-chat-janela-rec { width: 10px; height: 10px; border-radius: 50%; background: #d93025; animation: o-chat-rec 1s infinite; }
+.o-chat-janela-relogio { flex: 1; font-variant-numeric: tabular-nums; color: var(--mooduo-text-muted); }
+@keyframes o-chat-rec { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .o-chat-janela-rec { animation: none; } }
+.o-chat-janela-estado:empty { display: none; }
+.o-chat-janela-estado { margin: 0 0 6px; font-size: 12px; color: var(--mooduo-text-muted); }
+.o-chat-janela-pendentes { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.o-chat-janela-pendentes:empty { display: none; }
+.o-chat-janela-pendente { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 0 2px 0 8px;
+  border: 1px solid var(--mooduo-border); border-radius: 999px; background: var(--mooduo-bg); font-size: 12px; }
+.o-chat-janela-pendente span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 220px; }
+.o-chat-janela-pendente .o-chat-janela-btn { width: 24px; height: 24px; }
+.o-chat-janela-emojis { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); display: grid;
+  grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 6px; background: var(--mooduo-surface);
+  border: 1px solid var(--mooduo-border); border-radius: 10px; box-shadow: 0 4px 16px rgb(0 0 0 / 15%); }
+.o-chat-janela-emoji { border: 0; background: none; font-size: 20px; line-height: 1; padding: 5px 0; border-radius: 6px; cursor: pointer; }
+.o-chat-janela-emoji:hover, .o-chat-janela-emoji:focus-visible { background: var(--mooduo-primary-tint); }
+.o-chat-msg-audio { display: block; width: 240px; max-width: 100%; height: 40px; margin: 2px 0; }
+.o-chat-msg-video { display: block; max-width: 100%; max-height: 200px; border-radius: 6px; margin: 2px 0; }
 .o-chat-janela-envio textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 120px; resize: none; padding: 7px 12px;
   border: 1px solid var(--mooduo-border); border-radius: 18px; background: var(--mooduo-bg); color: var(--mooduo-text);
   font: inherit; font-size: 14px; line-height: 1.4; }
+.o-chat-janela-envio textarea { overflow-y: hidden; }
 .o-chat-janela-envio textarea:focus { outline: 2px solid var(--mooduo-primary); outline-offset: 0; }
 .o-chat-janela-enviar { width: 36px; height: 36px; border-radius: 50%; color: var(--mooduo-on-primary);
   background: var(--mooduo-primary); }
@@ -88,7 +113,7 @@
 .o-chat-janela-pessoa .o-chat-janela-status { position: absolute; left: 27px; top: 25px; }
 
 @media (max-width: 700px) {
-  .o-chat-dock { right: 0; left: 0; gap: 0; }
+  .o-chat-dock { right: 8px; left: 8px; bottom: 8px; gap: 0; }
   .o-chat-janela { width: 100%; height: min(75vh, 560px); }
   .o-chat-janela:not(:first-child) { display: none; }      /* no celular, só a mais nova */
 }

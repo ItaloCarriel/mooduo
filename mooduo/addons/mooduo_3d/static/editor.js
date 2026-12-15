@@ -531,6 +531,10 @@ for (const box of form.querySelectorAll("[data-relevo]")) {
   const chave = box.dataset.relevo, entrada = box.querySelector("input"), quadro = box.querySelector("canvas");
   const abrir = box.querySelector("[data-imagem-abrir]"), remover = box.querySelector("[data-imagem-remover]");
   const rotulo = box.querySelector("[data-imagem-nome]"), aviso = box.querySelector("[data-imagem-aviso]");
+  function mensagemImagem(texto, erro = false) {
+    aviso.textContent = texto;
+    aviso.classList.toggle("m3d-relevo-erro", erro);
+  }
   function desenhar() {
     const a = relevo[chave];
     quadro.hidden = remover.hidden = rotulo.hidden = !a;
@@ -553,33 +557,35 @@ for (const box of form.querySelectorAll("[data-relevo]")) {
   async function atualizar(file) {
     if (alterandoImagem) return;
     entrada.value = "";
-    if (file && file.size > 4 * 1024 * 1024) { aviso.textContent = "O arquivo deve ter até 4 MB."; return; }
+    const foco = document.activeElement;
+    if (file && file.size > 4 * 1024 * 1024) { mensagemImagem("O arquivo deve ter até 4 MB.", true); return; }
     alterandoImagem = true;
     abrir.disabled = remover.disabled = true;
     atualizarBaixar();
-    aviso.textContent = file ? "Preparando relevo…" : "Removendo imagem…";
+    mensagemImagem(file ? "Preparando relevo…" : "Removendo imagem…");
     try {
       if (!projeto && file) await salvar();
-      if (!projeto) { aviso.textContent = "Salve o projeto antes de anexar."; return; }
+      if (!projeto) { mensagemImagem("Salve o projeto antes de anexar.", true); return; }
       $("m3d-salvar").disabled = true;
       const url = D.urls.projeto + encodeURIComponent(projeto.id) + "/relevo/" + encodeURIComponent(chave);
       const headers = { Accept: "application/json", "x-m3d-ativo-anterior": relevo[chave]?.id || "" };
       if (file) Object.assign(headers, { "Content-Type": "application/octet-stream", "x-m3d-arquivo": encodeURIComponent(file.name) });
       const r = await fetch(url, { method: file ? "POST" : "DELETE", body: file || undefined, headers, credentials: "same-origin" });
       const result = await r.json();
-      if (!r.ok || !result.ok) { aviso.textContent = result.mensagem || result.detail || "Não foi possível alterar a imagem."; return; }
+      if (!r.ok || !result.ok) { mensagemImagem(result.mensagem || result.detail || "Não foi possível alterar a imagem.", true); return; }
       if (result.ativo) relevo[chave] = result.ativo; else delete relevo[chave];
-      aviso.textContent = file ? "Imagem salva no projeto." : "Imagem removida do projeto.";
+      mensagemImagem(file ? "Imagem salva no projeto." : "Imagem removida do projeto.");
       desenhar();
       const antes = salvo;
       mudou(false, chave);
       if (antes) marcarSalvo(true, result.estado_rotulo);
     } catch (_erro) {
-      aviso.textContent = "Não consegui confirmar a alteração. Reabra o projeto antes de tentar novamente.";
+      mensagemImagem("Não consegui confirmar a alteração. Reabra o projeto antes de tentar novamente.", true);
     } finally {
       alterandoImagem = false;
       $("m3d-salvar").disabled = false;
       abrir.disabled = remover.disabled = false;
+      if (foco === abrir || foco === remover) (foco.hidden ? abrir : foco).focus();
       atualizarBaixar();
     }
   }

@@ -126,3 +126,72 @@ def test_outro_usuario_nao_le_nem_altera_o_relevo(web, monkeypatch):
         assert c.get(url + trecho).status_code == 404
     assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 404
     assert c.delete(url + "/relevo/logo").status_code == 404
+
+def test_exportacao_exige_referencia_do_mesmo_snapshot_e_rele_estado(web):
+    c, env = web
+    url = _abrir(c, _publicado(env, "concorrencia-e6", receita=_receita()))
+    img = url + "/relevo/logo"
+    primeira = c.post(img, content=_imagem()).json()["ativo"]["id"]
+    # Outra aba altera a imagem depois de a primeira abrir a página de exportação.
+    dados = BytesIO()
+    outra = Image.new("RGB", (400, 400), "white")
+    ImageDraw.Draw(outra).ellipse((60, 60, 300, 300), fill="black")
+    outra.save(dados, format="PNG")
+    segunda = c.post(img, content=dados.getvalue(), headers={"x-m3d-ativo-anterior": primeira}).json()["ativo"]["id"]
+    assert primeira != segunda
+    corpo = {"formato": "stl", "triangulos": 100, "partes": 1, "bytes": 5084, "sha256": "ac" * 32,
+             "medidas_mm": [40, 30, 4]}
+    for valores in ({"logo": primeira}, {}):
+        r = c.post(url + "/exportacoes", json=corpo | {"valores": valores})
+        assert r.status_code == 422, r.text
+    assert _boot(c.get(url))["projeto"]["estado"] == "salvo"
+    r = c.post(url + "/exportacoes", json=corpo | {"valores": {"logo": segunda}})
+    assert r.status_code == 200, r.text
+    pid = url.rsplit("/", 1)[-1]
+    env["m3d.projeto"].browse([pid]).write({"estado": "encomendado"})
+    r = c.post(url + "/exportacoes", json=corpo | {"valores": {"logo": segunda}})
+    assert r.status_code == 400, r.text
+
+def test_visitante_nao_tem_rota_de_relevo(web):
+    from fastapi.testclient import TestClient
+    from mooduo.web import app as W
+
+    c, env = web
+    url = _abrir(c, _publicado(env, "visitante-e6", receita=_receita()))
+    with TestClient(W.app) as visitante:
+        for metodo, trecho in (("GET", ""), ("GET", "/exportar"), ("POST", "/relevo/logo"), ("DELETE", "/relevo/logo")):
+            r = visitante.request(metodo, url + trecho, follow_redirects=False)
+            assert r.status_code in (303, 401, 403)
+    assert _boot(c.get(url))["relevo"] == {}
+
+
+def test_tenant_b_nao_tem_acesso_ao_ativo_de_a(web, make_env, monkeypatch):
+    from contextlib import nullcontext
+    from mooduo.web import m3d_web
+
+    c, admin = web
+    url = _abrir(c, _publicado(admin, "tenant-e6", receita=_receita()))
+    assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 200
+    with make_env("B") as outra:
+        monkeypatch.setattr(m3d_web, "env_of", lambda _ctx: nullcontext(outra))
+        for trecho in ("", "/exportar"):
+            assert c.get(url + trecho).status_code == 404
+        assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 404
+
+
+def test_plano_bloqueia_edicao_e_encomendado_nao_muda(web, monkeypatch):
+    from mooduo.addons.mooduo_3d import editor
+
+    c, admin = web
+    receita = _receita()
+    receita["parametros"][0]["plano"] = "pro"
+    monkeypatch.setattr(editor.P3, "campo_liberado", lambda _e, _plano: False)
+    url = _abrir(c, _publicado(admin, "plano-e6", receita=receita))
+    assert "data-imagem-abrir" not in c.get(url).text
+    assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 403
+    monkeypatch.setattr(editor.P3, "campo_liberado", lambda _e, _plano: True)
+    assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 200
+    admin["m3d.projeto"].browse([url.rsplit("/", 1)[-1]]).write({"estado": "encomendado"})
+    assert "data-imagem-abrir" not in c.get(url).text
+    assert c.post(url + "/relevo/logo", content=_imagem()).status_code == 400
+    assert c.delete(url + "/relevo/logo").status_code == 400

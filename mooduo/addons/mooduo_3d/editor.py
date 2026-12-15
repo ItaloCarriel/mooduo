@@ -572,7 +572,7 @@ def _valores_relevo(receita, valores, mapa, *, estrito=False):
     out = dict(valores) if isinstance(valores, dict) else {}
     for k in _campos_relevo(receita):
         ref = mapa.get(k, {}).get("id")
-        if estrito and k in out and out[k] != ref:
+        if estrito and out.get(k) != ref:
             raise ValoresInvalidos([R.erro("imagem_ausente", chave=k, campo=k)])
         out[k] = ref
     return out
@@ -718,10 +718,15 @@ def registrar_exportacao(env, projeto_id, dados: dict) -> dict:
     lista, mais partes do que a receita exporta (D15: até 4), triângulos acima do efetivo e medidas acima da caixa
     efetiva da empresa (D26). Os valores passam pela mesma normalização do salvar (plano da empresa, D21)."""
     p = projeto(env, projeto_id)
-    if p.estado == "encomendado":
-        raise DomainError("Projeto já encomendado: duplique para baixar de novo com outros ajustes.")
     modelo = _modelo_da_versao(env, _id(p.versao_id))
     receita = modelo["receita"]
+    estado_atual = p.estado
+    mapa = {}
+    if _campos_relevo(receita):
+        ativos, _, estado_atual = _travar_projeto(env, p)
+        mapa = _ativos_relevo(env, receita, p, ativos or {})
+    if estado_atual == "encomendado":
+        raise DomainError("Projeto já encomendado: duplique para baixar de novo com outros ajustes.")
     formato = str(dados.get("formato") or "")
     if formato not in FORMATOS_EXPORTACAO:
         raise ValoresInvalidos([R.erro("valor_invalido", chave="formato", campo="formato")])
@@ -741,15 +746,14 @@ def registrar_exportacao(env, projeto_id, dados: dict) -> dict:
     if any(m > c + 0.05 for m, c in zip(med, caixa, strict=True)):
         raise ValoresInvalidos([R.erro("caixa_grande_demais", chave="medidas_mm", campo="medidas_mm", medidas_mm=med,
                                        max_mm=caixa)])
-    mapa = _ativos_relevo(env, receita, p)
     vals = normalizar(env, receita, _valores_relevo(receita, dados.get("valores") or {}, mapa, estrito=True))
     agora = _agora()
     exp = env["m3d.exportacao"].create({
         "projeto_id": str(p.id), "versao_id": str(_id(p.versao_id)), "formato": formato, "triangulos": tri,
         "partes": partes, "bytes": nbytes, "sha256": sha, "valores_hash": hash_valores(vals),
         "motor_versao": R.motor_versao(), "gerado_por": env.user_id, "gerado_em": agora})
-    estado = p.estado if p.estado == "modelo_arquivado" else "baixado"
-    if estado != p.estado:
+    estado = estado_atual if estado_atual == "modelo_arquivado" else "baixado"
+    if estado != estado_atual:
         p.write({"estado": estado})
     return {"id": str(exp.id), "estado": estado, "estado_rotulo": ESTADOS[estado], "valores_hash": hash_valores(vals)}
 

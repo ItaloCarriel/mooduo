@@ -1,0 +1,766 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-etiqueta-retangular-para-gaveta",
+      "nome": "Etiqueta retangular para gaveta",
+      "descricao": "Personalize o nome e prenda a placa por dois furos.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 74,
+            "min": 68,
+            "max": 80,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 32,
+            "min": 27,
+            "max": 37,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "GAVETA",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": -27
+              },
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": 27
+              },
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-identificador-circular-para-caixas",
+      "nome": "Identificador circular para caixas",
+      "descricao": "Etiqueta circular com furo superior para cordão.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 53,
+            "min": 47,
+            "max": 59,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "CAIXA",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 4,
+                "y": 16
+              },
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-selo-hexagonal-para-presente",
+      "nome": "Selo hexagonal para presente",
+      "descricao": "Personalize o nome do presente em uma peça hexagonal.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 51,
+            "min": 45,
+            "max": 57,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "PARABÉNS",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 6,
+              "diametro": "$largura",
+              "espessura": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 4,
+                "y": 14
+              },
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-plaqueta-octogonal-de-bancada",
+      "nome": "Plaqueta octogonal de bancada",
+      "descricao": "Placa leve para identificar uma bancada.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 57,
+            "min": 51,
+            "max": 63,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "OFICINA",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 8,
+              "diametro": "$largura",
+              "espessura": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": -18
+              },
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": 18
+              },
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-etiqueta-dupla-para-varal-organizador",
+      "nome": "Etiqueta dupla para varal organizador",
+      "descricao": "Dois furos de suspensão na borda superior.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 91,
+            "min": 85,
+            "max": 97,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 48,
+            "min": 43,
+            "max": 53,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "ORDEM",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 4,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 5,
+                "x": -31,
+                "y": 12
+              },
+              {
+                "op": "furo",
+                "diametro": 5,
+                "x": 31,
+                "y": 12
+              },
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-placa-alongada-de-nome-para-porta",
+      "nome": "Placa alongada de nome para porta",
+      "descricao": "Personalizável e preparada para fixação adesiva.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 101,
+            "min": 95,
+            "max": 107,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 41,
+            "min": 36,
+            "max": 46,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "texto",
+            "rotulo": "Texto",
+            "tipo": "texto",
+            "padrao": "ENTRADA",
+            "max_len": 10,
+            "ajuda": "Até dez caracteres; confira a prévia para textos mais largos."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 4,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "relevo_texto",
+                "texto": "$texto",
+                "tamanho": 6,
+                "altura": 0.8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-medalha-de-evento-com-borda",
+      "nome": "Medalha de evento com borda",
+      "descricao": "Disco liso com borda elevada e furo para fita fina.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 70,
+            "min": 64,
+            "max": 76,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": "$largura - 9",
+                  "altura": 2
+                },
+                "z": 4
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "y": 25
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-pendente-coracao-com-ilho",
+      "nome": "Pendente coração com ilhó",
+      "descricao": "Ornamento leve sem identificação de marcas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 52,
+            "min": 46,
+            "max": 58,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "coracao",
+                  "largura": 46,
+                  "espessura": 4
+                },
+                "y": -12
+              },
+              {
+                "op": "furo",
+                "diametro": 5,
+                "y": 16
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-estrela-de-janela",
+      "nome": "Estrela de janela",
+      "descricao": "Ornamento regular para pendurar por um fio.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 77,
+            "min": 71,
+            "max": 83,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "intersectar",
+                "forma": {
+                  "tipo": "estrela",
+                  "pontas": 5,
+                  "diametro_externo": 70,
+                  "diametro_interno": 36,
+                  "espessura": 4
+                }
+              },
+              {
+                "op": "furo",
+                "diametro": 4
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-placa-de-identificacao-de-quatro-cantos",
+      "nome": "Placa de identificação de quatro cantos",
+      "descricao": "Placa lisa com quatro pontos de fixação.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "presentes-e-sinalizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 94,
+            "max": 106,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 55,
+            "min": 50,
+            "max": 60,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": -38,
+                "y": -16
+              },
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": -38,
+                "y": 16
+              },
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": 38,
+                "y": -16
+              },
+              {
+                "op": "furo",
+                "diametro": 4,
+                "x": 38,
+                "y": 16
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

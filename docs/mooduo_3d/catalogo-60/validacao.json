@@ -1,0 +1,1502 @@
+[
+  {
+    "codigo": "studio-bandeja-de-mesa-com-dois-nichos",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 268,
+    "caixa": {
+      "min": [
+        -61,
+        -37.5,
+        0
+      ],
+      "max": [
+        61,
+        37.5,
+        16
+      ],
+      "medidas": [
+        122,
+        75,
+        16
+      ]
+    },
+    "stl_bytes": 13484,
+    "tresmf_bytes": 3335
+  },
+  {
+    "codigo": "studio-porta-clipes-tres-nichos",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 284,
+    "caixa": {
+      "min": [
+        -48,
+        -25,
+        0
+      ],
+      "max": [
+        48,
+        25,
+        18
+      ],
+      "medidas": [
+        96,
+        50,
+        18
+      ]
+    },
+    "stl_bytes": 14284,
+    "tresmf_bytes": 3444
+  },
+  {
+    "codigo": "studio-berco-para-quatro-marcadores",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 1660,
+    "caixa": {
+      "min": [
+        -47,
+        -23,
+        0
+      ],
+      "max": [
+        47,
+        23,
+        36
+      ],
+      "medidas": [
+        94,
+        46,
+        36
+      ]
+    },
+    "stl_bytes": 83084,
+    "tresmf_bytes": 15003
+  },
+  {
+    "codigo": "studio-porta-lapis-em-quincunce",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 1388,
+    "caixa": {
+      "min": [
+        -34,
+        -29,
+        0
+      ],
+      "max": [
+        34,
+        29,
+        31
+      ],
+      "medidas": [
+        68,
+        58,
+        31
+      ]
+    },
+    "stl_bytes": 69484,
+    "tresmf_bytes": 12891
+  },
+  {
+    "codigo": "studio-suporte-de-cartao-inclinado",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 204,
+    "caixa": {
+      "min": [
+        -47.5,
+        -24,
+        0
+      ],
+      "max": [
+        47.5,
+        24,
+        18
+      ],
+      "medidas": [
+        95,
+        48,
+        18
+      ]
+    },
+    "stl_bytes": 10284,
+    "tresmf_bytes": 2802
+  },
+  {
+    "codigo": "studio-guia-de-cabos-quatro-ranhuras",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 254,
+    "caixa": {
+      "min": [
+        -40,
+        -17.5,
+        0
+      ],
+      "max": [
+        40,
+        17.5,
+        10
+      ],
+      "medidas": [
+        80,
+        35,
+        10
+      ]
+    },
+    "stl_bytes": 12784,
+    "tresmf_bytes": 3170
+  },
+  {
+    "codigo": "studio-berco-de-celular-com-passagem-central",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 232,
+    "caixa": {
+      "min": [
+        -43,
+        -36,
+        0
+      ],
+      "max": [
+        43,
+        36,
+        13
+      ],
+      "medidas": [
+        86,
+        72,
+        13
+      ]
+    },
+    "stl_bytes": 11684,
+    "tresmf_bytes": 3027
+  },
+  {
+    "codigo": "studio-porta-carimbos-de-bancada",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 252,
+    "caixa": {
+      "min": [
+        -33,
+        -34.5,
+        0
+      ],
+      "max": [
+        33,
+        34.5,
+        35
+      ],
+      "medidas": [
+        66,
+        69,
+        35
+      ]
+    },
+    "stl_bytes": 12684,
+    "tresmf_bytes": 3199
+  },
+  {
+    "codigo": "studio-guia-de-anotacoes-com-dois-rasgos",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 220,
+    "caixa": {
+      "min": [
+        -53,
+        -30,
+        0
+      ],
+      "max": [
+        53,
+        30,
+        19
+      ],
+      "medidas": [
+        106,
+        60,
+        19
+      ]
+    },
+    "stl_bytes": 11084,
+    "tresmf_bytes": 2948
+  },
+  {
+    "codigo": "studio-passa-cabo-de-bancada-com-tres-furos",
+    "lote": "01-mesa-e-escritorio.json",
+    "casos": 5,
+    "triangulos": 856,
+    "caixa": {
+      "min": [
+        -39,
+        -19.5,
+        0
+      ],
+      "max": [
+        39,
+        19.5,
+        5
+      ],
+      "medidas": [
+        78,
+        39,
+        5
+      ]
+    },
+    "stl_bytes": 42884,
+    "tresmf_bytes": 8517
+  },
+  {
+    "codigo": "studio-porta-bits-em-fila",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 1148,
+    "caixa": {
+      "min": [
+        -45.5,
+        -17.5,
+        0
+      ],
+      "max": [
+        45.5,
+        17.5,
+        18
+      ],
+      "medidas": [
+        91,
+        35,
+        18
+      ]
+    },
+    "stl_bytes": 57484,
+    "tresmf_bytes": 10657
+  },
+  {
+    "codigo": "studio-porta-brocas-em-escada",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 908,
+    "caixa": {
+      "min": [
+        -40.5,
+        -19,
+        0
+      ],
+      "max": [
+        40.5,
+        19,
+        25
+      ],
+      "medidas": [
+        81,
+        38,
+        25
+      ]
+    },
+    "stl_bytes": 45484,
+    "tresmf_bytes": 9200
+  },
+  {
+    "codigo": "studio-bandeja-comprida-de-parafusos",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 44,
+    "caixa": {
+      "min": [
+        -64,
+        -23,
+        0
+      ],
+      "max": [
+        64,
+        23,
+        20
+      ],
+      "medidas": [
+        128,
+        46,
+        20
+      ]
+    },
+    "stl_bytes": 2284,
+    "tresmf_bytes": 1476
+  },
+  {
+    "codigo": "studio-bandeja-de-triagem-de-arruelas",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 60,
+    "caixa": {
+      "min": [
+        -56,
+        -33,
+        0
+      ],
+      "max": [
+        56,
+        33,
+        22
+      ],
+      "medidas": [
+        112,
+        66,
+        22
+      ]
+    },
+    "stl_bytes": 3084,
+    "tresmf_bytes": 1605
+  },
+  {
+    "codigo": "studio-berco-de-tres-soquetes",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 1532,
+    "caixa": {
+      "min": [
+        -56,
+        -29.5,
+        0
+      ],
+      "max": [
+        56,
+        29.5,
+        27
+      ],
+      "medidas": [
+        112,
+        59,
+        27
+      ]
+    },
+    "stl_bytes": 76684,
+    "tresmf_bytes": 14917
+  },
+  {
+    "codigo": "studio-placa-gabarito-de-circulos",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 1344,
+    "caixa": {
+      "min": [
+        -59,
+        -21.5,
+        0
+      ],
+      "max": [
+        59,
+        21.5,
+        5
+      ],
+      "medidas": [
+        118,
+        43,
+        5
+      ]
+    },
+    "stl_bytes": 67284,
+    "tresmf_bytes": 13257
+  },
+  {
+    "codigo": "studio-calco-chanfrado-para-alinhamento-leve",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 12,
+    "caixa": {
+      "min": [
+        -32,
+        -21.5,
+        0
+      ],
+      "max": [
+        32,
+        21.5,
+        13
+      ],
+      "medidas": [
+        64,
+        43,
+        13
+      ]
+    },
+    "stl_bytes": 684,
+    "tresmf_bytes": 1247
+  },
+  {
+    "codigo": "studio-porta-pontas-de-pincel-em-duas-fileiras",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 1532,
+    "caixa": {
+      "min": [
+        -39,
+        -31,
+        0
+      ],
+      "max": [
+        39,
+        31,
+        24
+      ],
+      "medidas": [
+        78,
+        62,
+        24
+      ]
+    },
+    "stl_bytes": 76684,
+    "tresmf_bytes": 13883
+  },
+  {
+    "codigo": "studio-testador-de-folgas-para-encaixes",
+    "lote": "02-oficina-leve.json",
+    "casos": 5,
+    "triangulos": 76,
+    "caixa": {
+      "min": [
+        -39,
+        -20,
+        0
+      ],
+      "max": [
+        39,
+        20,
+        6
+      ],
+      "medidas": [
+        78,
+        40,
+        6
+      ]
+    },
+    "stl_bytes": 3884,
+    "tresmf_bytes": 1703
+  },
+  {
+    "codigo": "studio-suporte-para-rolo-pequeno-de-fita",
+    "lote": "02-oficina-leve.json",
+    "casos": 3,
+    "triangulos": 892,
+    "caixa": {
+      "min": [
+        -38.5,
+        -38.5,
+        0
+      ],
+      "max": [
+        38.5,
+        38.5,
+        38
+      ],
+      "medidas": [
+        77,
+        77,
+        38
+      ]
+    },
+    "stl_bytes": 44684,
+    "tresmf_bytes": 8401
+  },
+  {
+    "codigo": "studio-descarregador-de-bolsos",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 268,
+    "caixa": {
+      "min": [
+        -73,
+        -41,
+        0
+      ],
+      "max": [
+        73,
+        41,
+        15
+      ],
+      "medidas": [
+        146,
+        82,
+        15
+      ]
+    },
+    "stl_bytes": 13484,
+    "tresmf_bytes": 3325
+  },
+  {
+    "codigo": "studio-bandeja-de-bijuterias-tres-nichos",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 284,
+    "caixa": {
+      "min": [
+        -59.5,
+        -32.5,
+        0
+      ],
+      "max": [
+        59.5,
+        32.5,
+        13
+      ],
+      "medidas": [
+        119,
+        65,
+        13
+      ]
+    },
+    "stl_bytes": 14284,
+    "tresmf_bytes": 3459
+  },
+  {
+    "codigo": "studio-bandeja-compacta-de-gaveta",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 252,
+    "caixa": {
+      "min": [
+        -45,
+        -34,
+        0
+      ],
+      "max": [
+        45,
+        34,
+        23
+      ],
+      "medidas": [
+        90,
+        68,
+        23
+      ]
+    },
+    "stl_bytes": 12684,
+    "tresmf_bytes": 3184
+  },
+  {
+    "codigo": "studio-descanso-hexagonal-com-canaletas",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 3,
+    "triangulos": 100,
+    "caixa": {
+      "min": [
+        -41.136207580566406,
+        -47.5,
+        0
+      ],
+      "max": [
+        41.136207580566406,
+        47.5,
+        6
+      ],
+      "medidas": [
+        82.27241516113281,
+        95,
+        6
+      ]
+    },
+    "stl_bytes": 5084,
+    "tresmf_bytes": 1918
+  },
+  {
+    "codigo": "studio-descanso-octogonal-com-anel",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 3,
+    "triangulos": 92,
+    "caixa": {
+      "min": [
+        -49,
+        -49,
+        0
+      ],
+      "max": [
+        49,
+        49,
+        6
+      ],
+      "medidas": [
+        98,
+        98,
+        6
+      ]
+    },
+    "stl_bytes": 4684,
+    "tresmf_bytes": 1840
+  },
+  {
+    "codigo": "studio-apoio-para-controle-remoto",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 204,
+    "caixa": {
+      "min": [
+        -46.5,
+        -33,
+        0
+      ],
+      "max": [
+        46.5,
+        33,
+        18
+      ],
+      "medidas": [
+        93,
+        66,
+        18
+      ]
+    },
+    "stl_bytes": 10284,
+    "tresmf_bytes": 2771
+  },
+  {
+    "codigo": "studio-organizador-de-tres-frascos-pequenos",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 1676,
+    "caixa": {
+      "min": [
+        -58,
+        -26,
+        0
+      ],
+      "max": [
+        58,
+        26,
+        22
+      ],
+      "medidas": [
+        116,
+        52,
+        22
+      ]
+    },
+    "stl_bytes": 83884,
+    "tresmf_bytes": 15259
+  },
+  {
+    "codigo": "studio-gancho-seco-de-bancada",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 1196,
+    "caixa": {
+      "min": [
+        -38,
+        -29,
+        0
+      ],
+      "max": [
+        38,
+        29,
+        50
+      ],
+      "medidas": [
+        76,
+        58,
+        50
+      ]
+    },
+    "stl_bytes": 59884,
+    "tresmf_bytes": 10834
+  },
+  {
+    "codigo": "studio-berco-para-esponja-com-drenagem",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 980,
+    "caixa": {
+      "min": [
+        -48,
+        -34,
+        0
+      ],
+      "max": [
+        48,
+        34,
+        5
+      ],
+      "medidas": [
+        96,
+        68,
+        5
+      ]
+    },
+    "stl_bytes": 49084,
+    "tresmf_bytes": 9108
+  },
+  {
+    "codigo": "studio-caixa-aberta-para-pilhas-soltas",
+    "lote": "03-casa-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 44,
+    "caixa": {
+      "min": [
+        -51,
+        -32,
+        0
+      ],
+      "max": [
+        51,
+        32,
+        28
+      ],
+      "medidas": [
+        102,
+        64,
+        28
+      ]
+    },
+    "stl_bytes": 2284,
+    "tresmf_bytes": 1481
+  },
+  {
+    "codigo": "studio-etiqueta-retangular-para-gaveta",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 5,
+    "triangulos": 876,
+    "caixa": {
+      "min": [
+        -37,
+        -16,
+        0
+      ],
+      "max": [
+        37,
+        16,
+        4.800000190734863
+      ],
+      "medidas": [
+        74,
+        32,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 43884,
+    "tresmf_bytes": 9077
+  },
+  {
+    "codigo": "studio-identificador-circular-para-caixas",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 1230,
+    "caixa": {
+      "min": [
+        -26.5,
+        -26.5,
+        0
+      ],
+      "max": [
+        26.5,
+        26.5,
+        4.800000190734863
+      ],
+      "medidas": [
+        53,
+        53,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 61584,
+    "tresmf_bytes": 12180
+  },
+  {
+    "codigo": "studio-selo-hexagonal-para-presente",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 1364,
+    "caixa": {
+      "min": [
+        -22.083648681640625,
+        -25.5,
+        0
+      ],
+      "max": [
+        22.083648681640625,
+        25.5,
+        4.800000190734863
+      ],
+      "medidas": [
+        44.16729736328125,
+        51,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 68284,
+    "tresmf_bytes": 13874
+  },
+  {
+    "codigo": "studio-plaqueta-octogonal-de-bancada",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 1166,
+    "caixa": {
+      "min": [
+        -28.5,
+        -28.5,
+        0
+      ],
+      "max": [
+        28.5,
+        28.5,
+        4.800000190734863
+      ],
+      "medidas": [
+        57,
+        57,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 58384,
+    "tresmf_bytes": 11759
+  },
+  {
+    "codigo": "studio-etiqueta-dupla-para-varal-organizador",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 5,
+    "triangulos": 1362,
+    "caixa": {
+      "min": [
+        -45.5,
+        -24,
+        0
+      ],
+      "max": [
+        45.5,
+        24,
+        4.800000190734863
+      ],
+      "medidas": [
+        91,
+        48,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 68184,
+    "tresmf_bytes": 13752
+  },
+  {
+    "codigo": "studio-placa-alongada-de-nome-para-porta",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 5,
+    "triangulos": 928,
+    "caixa": {
+      "min": [
+        -50.5,
+        -20.5,
+        0
+      ],
+      "max": [
+        50.5,
+        20.5,
+        4.800000190734863
+      ],
+      "medidas": [
+        101,
+        41,
+        4.800000190734863
+      ]
+    },
+    "stl_bytes": 46484,
+    "tresmf_bytes": 9770
+  },
+  {
+    "codigo": "studio-medalha-de-evento-com-borda",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 1152,
+    "caixa": {
+      "min": [
+        -35,
+        -35,
+        0
+      ],
+      "max": [
+        35,
+        35,
+        5
+      ],
+      "medidas": [
+        70,
+        70,
+        5
+      ]
+    },
+    "stl_bytes": 57684,
+    "tresmf_bytes": 10778
+  },
+  {
+    "codigo": "studio-pendente-coracao-com-ilho",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 584,
+    "caixa": {
+      "min": [
+        -26,
+        -33.026912689208984,
+        0
+      ],
+      "max": [
+        26,
+        26,
+        4
+      ],
+      "medidas": [
+        52,
+        59.026912689208984,
+        4
+      ]
+    },
+    "stl_bytes": 29284,
+    "tresmf_bytes": 6187
+  },
+  {
+    "codigo": "studio-estrela-de-janela",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 3,
+    "triangulos": 136,
+    "caixa": {
+      "min": [
+        -33.28697967529297,
+        -28.315595626831055,
+        0
+      ],
+      "max": [
+        33.28697967529297,
+        35,
+        4
+      ],
+      "medidas": [
+        66.57395935058594,
+        63.315595626831055,
+        4
+      ]
+    },
+    "stl_bytes": 6884,
+    "tresmf_bytes": 2180
+  },
+  {
+    "codigo": "studio-placa-de-identificacao-de-quatro-cantos",
+    "lote": "04-presentes-e-sinalizacao.json",
+    "casos": 5,
+    "triangulos": 412,
+    "caixa": {
+      "min": [
+        -50,
+        -27.5,
+        0
+      ],
+      "max": [
+        50,
+        27.5,
+        4
+      ],
+      "medidas": [
+        100,
+        55,
+        4
+      ]
+    },
+    "stl_bytes": 20684,
+    "tresmf_bytes": 4365
+  },
+  {
+    "codigo": "studio-porta-preco-de-balcao-em-canal",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 204,
+    "caixa": {
+      "min": [
+        -52.5,
+        -21.5,
+        0
+      ],
+      "max": [
+        52.5,
+        21.5,
+        17
+      ],
+      "medidas": [
+        105,
+        43,
+        17
+      ]
+    },
+    "stl_bytes": 10284,
+    "tresmf_bytes": 2793
+  },
+  {
+    "codigo": "studio-expositor-de-dois-cartoes-paralelos",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 220,
+    "caixa": {
+      "min": [
+        -58.5,
+        -29,
+        0
+      ],
+      "max": [
+        58.5,
+        29,
+        20
+      ],
+      "medidas": [
+        117,
+        58,
+        20
+      ]
+    },
+    "stl_bytes": 11084,
+    "tresmf_bytes": 2955
+  },
+  {
+    "codigo": "studio-expositor-escalonado-em-tres-alturas",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 220,
+    "caixa": {
+      "min": [
+        -58,
+        -39,
+        0
+      ],
+      "max": [
+        58,
+        39,
+        21
+      ],
+      "medidas": [
+        116,
+        78,
+        21
+      ]
+    },
+    "stl_bytes": 11084,
+    "tresmf_bytes": 2884
+  },
+  {
+    "codigo": "studio-tabuleiro-com-quatro-bases-de-amostras",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 2172,
+    "caixa": {
+      "min": [
+        -48.5,
+        -42,
+        0
+      ],
+      "max": [
+        48.5,
+        42,
+        10
+      ],
+      "medidas": [
+        97,
+        84,
+        10
+      ]
+    },
+    "stl_bytes": 108684,
+    "tresmf_bytes": 19855
+  },
+  {
+    "codigo": "studio-mostruario-de-cinco-miniaturas",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 2028,
+    "caixa": {
+      "min": [
+        -70,
+        -35,
+        0
+      ],
+      "max": [
+        70,
+        35,
+        10
+      ],
+      "medidas": [
+        140,
+        70,
+        10
+      ]
+    },
+    "stl_bytes": 101484,
+    "tresmf_bytes": 18626
+  },
+  {
+    "codigo": "studio-organizador-de-cartoes-de-visita",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 28,
+    "caixa": {
+      "min": [
+        -51.5,
+        -36,
+        0
+      ],
+      "max": [
+        51.5,
+        36,
+        20
+      ],
+      "medidas": [
+        103,
+        72,
+        20
+      ]
+    },
+    "stl_bytes": 1484,
+    "tresmf_bytes": 1373
+  },
+  {
+    "codigo": "studio-descanso-de-tag-inclinado-para-prateleira",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 28,
+    "caixa": {
+      "min": [
+        -35,
+        -24.5,
+        0
+      ],
+      "max": [
+        35,
+        24.5,
+        20
+      ],
+      "medidas": [
+        70,
+        49,
+        20
+      ]
+    },
+    "stl_bytes": 1484,
+    "tresmf_bytes": 1398
+  },
+  {
+    "codigo": "studio-pedestal-octogonal-de-miniaturas",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 3,
+    "triangulos": 60,
+    "caixa": {
+      "min": [
+        -44,
+        -44,
+        0
+      ],
+      "max": [
+        44,
+        44,
+        22
+      ],
+      "medidas": [
+        88,
+        88,
+        22
+      ]
+    },
+    "stl_bytes": 3084,
+    "tresmf_bytes": 1614
+  },
+  {
+    "codigo": "studio-base-dupla-para-cartoes-em-angulo",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 236,
+    "caixa": {
+      "min": [
+        -52,
+        -38.5,
+        0
+      ],
+      "max": [
+        52,
+        38.5,
+        20
+      ],
+      "medidas": [
+        104,
+        77,
+        20
+      ]
+    },
+    "stl_bytes": 11884,
+    "tresmf_bytes": 3081
+  },
+  {
+    "codigo": "studio-bandeja-perfurada-de-exposicao",
+    "lote": "05-exposicao-e-varejo.json",
+    "casos": 5,
+    "triangulos": 2828,
+    "caixa": {
+      "min": [
+        -62.5,
+        -37.5,
+        0
+      ],
+      "max": [
+        62.5,
+        37.5,
+        7
+      ],
+      "medidas": [
+        125,
+        75,
+        7
+      ]
+    },
+    "stl_bytes": 141484,
+    "tresmf_bytes": 26212
+  },
+  {
+    "codigo": "studio-marcador-de-vaso-ponta-chanfrada",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 28,
+    "caixa": {
+      "min": [
+        -14,
+        -67,
+        0
+      ],
+      "max": [
+        14,
+        67,
+        4
+      ],
+      "medidas": [
+        28,
+        134,
+        4
+      ]
+    },
+    "stl_bytes": 1484,
+    "tresmf_bytes": 1377
+  },
+  {
+    "codigo": "studio-placa-de-canteiro-com-dois-furos",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 420,
+    "caixa": {
+      "min": [
+        -51.5,
+        -25.5,
+        0
+      ],
+      "max": [
+        51.5,
+        25.5,
+        5
+      ],
+      "medidas": [
+        103,
+        51,
+        5
+      ]
+    },
+    "stl_bytes": 21084,
+    "tresmf_bytes": 4565
+  },
+  {
+    "codigo": "studio-base-de-vaso-com-drenos-em-cruz",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 3,
+    "triangulos": 1168,
+    "caixa": {
+      "min": [
+        -52.5,
+        -52.5,
+        0
+      ],
+      "max": [
+        52.5,
+        52.5,
+        6
+      ],
+      "medidas": [
+        105,
+        105,
+        6
+      ]
+    },
+    "stl_bytes": 58484,
+    "tresmf_bytes": 11027
+  },
+  {
+    "codigo": "studio-apoio-quadrado-para-vaso-com-pes",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 1292,
+    "caixa": {
+      "min": [
+        -51,
+        -51,
+        -6
+      ],
+      "max": [
+        51,
+        51,
+        7
+      ],
+      "medidas": [
+        102,
+        102,
+        13
+      ]
+    },
+    "stl_bytes": 64684,
+    "tresmf_bytes": 11855
+  },
+  {
+    "codigo": "studio-porta-ferramentas-pequenas-de-jardinagem",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 44,
+    "caixa": {
+      "min": [
+        -67,
+        -37.5,
+        0
+      ],
+      "max": [
+        67,
+        37.5,
+        32
+      ],
+      "medidas": [
+        134,
+        75,
+        32
+      ]
+    },
+    "stl_bytes": 2284,
+    "tresmf_bytes": 1490
+  },
+  {
+    "codigo": "studio-suporte-para-tres-tutores-em-bancada",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 956,
+    "caixa": {
+      "min": [
+        -48.5,
+        -23,
+        0
+      ],
+      "max": [
+        48.5,
+        23,
+        30
+      ],
+      "medidas": [
+        97,
+        46,
+        30
+      ]
+    },
+    "stl_bytes": 47884,
+    "tresmf_bytes": 9514
+  },
+  {
+    "codigo": "studio-anel-para-separar-mudas-em-bancada",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 3,
+    "triangulos": 962,
+    "caixa": {
+      "min": [
+        -42,
+        -42,
+        0
+      ],
+      "max": [
+        42,
+        41.01194381713867,
+        8
+      ],
+      "medidas": [
+        84,
+        83.01194381713867,
+        8
+      ]
+    },
+    "stl_bytes": 48184,
+    "tresmf_bytes": 9371
+  },
+  {
+    "codigo": "studio-grade-para-escorrer-acessorios-do-jardim",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 112,
+    "caixa": {
+      "min": [
+        -62.5,
+        -43,
+        0
+      ],
+      "max": [
+        62.5,
+        43,
+        5
+      ],
+      "medidas": [
+        125,
+        86,
+        5
+      ]
+    },
+    "stl_bytes": 5684,
+    "tresmf_bytes": 1947
+  },
+  {
+    "codigo": "studio-bandeja-de-triagem-de-envelopes-de-sementes",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 5,
+    "triangulos": 284,
+    "caixa": {
+      "min": [
+        -69.5,
+        -38.5,
+        0
+      ],
+      "max": [
+        69.5,
+        38.5,
+        26
+      ],
+      "medidas": [
+        139,
+        77,
+        26
+      ]
+    },
+    "stl_bytes": 14284,
+    "tresmf_bytes": 3476
+  },
+  {
+    "codigo": "studio-placa-circular-de-vaso-com-alca",
+    "lote": "06-jardinagem-e-organizacao.json",
+    "casos": 3,
+    "triangulos": 920,
+    "caixa": {
+      "min": [
+        -31,
+        -31,
+        0
+      ],
+      "max": [
+        31,
+        43,
+        4
+      ],
+      "medidas": [
+        62,
+        74,
+        4
+      ]
+    },
+    "stl_bytes": 46084,
+    "tresmf_bytes": 9281
+  }
+]

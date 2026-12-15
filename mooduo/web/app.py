@@ -1494,7 +1494,7 @@ APPS: list[dict] = [
                ("Cadastros", [("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
     # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
     {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
-     "menus": [("Catálogo", "/3d")]},
+     "menus": [("Projetos", "/3d"), ("Catálogo de modelos", "/3d/modelos")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",

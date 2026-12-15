@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..addons.mooduo_3d import acesso as A3
 from ..addons.mooduo_3d import catalogo as C3
@@ -60,8 +60,39 @@ async def _corpo(request: Request) -> dict:
     return d
 
 
+VISOES = ("kanban", "list")
+
+
+def _ck(ctx: dict, nome: str) -> str:
+    """Nome do cookie da última escolha com o id do usuário (M8 do Design e A8 do Arquiteto no #362). O cookie continua
+    sendo do navegador: num computador de caixa usado por várias pessoas, cada uma tem o seu (não vaza dado, só a
+    preferência). Desvio aceito no MVP até o núcleo ter preferência por usuário no servidor."""
+    return f"{nome}_{str(ctx['user']['id']).replace('-', '')}"
+
+
+def _lembrar(request: Request, nome: str, valor: str, validos) -> tuple[str, bool]:
+    """A URL vence; sem ela, a última escolha (cookie por usuário, ver _ck). (valor, veio da URL)."""
+    if valor in validos:
+        return valor, True
+    guardado = request.cookies.get(nome, "")
+    return (guardado if guardado in validos else ""), False
+
+
+def _guardar(resp, request: Request, **cookies):
+    for nome, valor in cookies.items():
+        if valor and request.cookies.get(nome) != valor:
+            resp.set_cookie(nome, valor, max_age=365 * 86400, httponly=True, samesite="lax", path="/3d")
+    return resp
+
+
 @router.get("/3d", response_class=HTMLResponse)
-def catalogo(request: Request, q: str = ""):
+def inicio(request: Request, q: str = "", escopo: str = "meus", aba: str = "", view: str = ""):
+    """/3d abre em Projetos (Design rev 1.4): na última aba e visão; no primeiro acesso, Rascunhos (ou Todos) em Kanban."""
+    return projetos(request, q, escopo, aba, view)
+
+
+@router.get("/3d/modelos", response_class=HTMLResponse)
+def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", familia: str = ""):
     ctx = load_context(request)
     with env_of(ctx) as env:
         try:
@@ -69,7 +100,17 @@ def catalogo(request: Request, q: str = ""):
         except AccessError:
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         admin = A3.e_administrador(env.acesso)
-    return render(request, "m3d_catalogo.html", ctx, modelos=modelos, q=(q or "").strip(), admin=admin)
+    view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
+    view = view or "kanban"
+    familias: dict[str, int] = {}
+    for m in modelos:
+        familias[m["categoria"] or "Sem família"] = familias.get(m["categoria"] or "Sem família", 0) + 1
+    origem = origem if origem in ("empresa", "mooduo") else ""
+    filtrados = [m for m in modelos if (not origem or m["global"] == (origem == "mooduo"))
+                 and (not familia or (m["categoria"] or "Sem família") == familia)]
+    resp = render(request, "m3d_catalogo.html", ctx, modelos=filtrados, total=len(modelos), q=(q or "").strip(), admin=admin,
+                  view=view, origem=origem, familia=familia, familias=sorted(familias.items()), chave=E3.chave_arquivos())
+    return _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
 
 
 # --------------------------------------------------------------------------- arquivos do motor e da tela
@@ -125,7 +166,7 @@ def _contexto_editor(env, modelo: dict, valores: dict, projeto: dict | None, var
         "limites_empresa": E3.limites_empresa(env), "formatos": E3.FORMATOS_EXPORTACAO,
         "motor": f"/3d/motor/{chave}/", "estatico": f"/3d/static/{chave}/",
         "urls": {"criar": "/3d/projetos", "projeto": "/3d/projetos/", "presets": f"/3d/modelos/{modelo['id']}/presets",
-                 "excluir_preset": "/3d/presets/", "catalogo": "/3d"},
+                 "excluir_preset": "/3d/presets/", "catalogo": "/3d/modelos"},
     }
     return {"modelo": modelo, "secoes": E3.secoes(env, receita, valores), "variantes": E3.variantes(env, modelo["id"]),
             "variante_id": boot["variante_id"], "ajustes": ajustes, "projeto": projeto, "admin": admin, "boot": boot,
@@ -150,14 +191,23 @@ def editor_novo(request: Request, modelo_id: str, variante: str = ""):
 
 # --------------------------------------------------------------------------- projetos
 @router.get("/3d/projetos", response_class=HTMLResponse)
-def projetos(request: Request, q: str = ""):
+def projetos(request: Request, q: str = "", escopo: str = "meus", aba: str = "", view: str = ""):
+    """Projetos (Design rev 1.4): abas de situação, Kanban | Lista. Meus projetos (padrão, também para o Administrador)
+    ou, só para o Administrador do 3D, Todos da empresa (D27)."""
     ctx = load_context(request)
+    view, _ = _lembrar(request, _ck(ctx, "m3d_projetos_visao"), view, VISOES)
+    aba, _ = _lembrar(request, _ck(ctx, "m3d_projetos_aba"), aba, tuple(E3.ABAS))
     with env_of(ctx) as env:
         try:
-            lista = E3.lista_projetos(env, q)
+            admin = A3.e_administrador(env.acesso)
+            escopo = escopo if escopo in E3.ESCOPOS_PROJETOS and admin else "meus"
+            painel = E3.painel_projetos(env, q, escopo=escopo, aba=aba)
         except AccessError:
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
-    return render(request, "m3d_projetos.html", ctx, projetos=lista, q=(q or "").strip())
+    view = view or "kanban"
+    resp = render(request, "m3d_projetos.html", ctx, painel=painel, q=(q or "").strip(), escopo=escopo, view=view,
+                  pode_empresa=admin, chave=E3.chave_arquivos())
+    return _guardar(resp, request, **{_ck(ctx, "m3d_projetos_visao"): view, _ck(ctx, "m3d_projetos_aba"): painel["aba"]})
 
 
 @router.post("/3d/projetos")
@@ -189,6 +239,49 @@ def projeto_abrir(request: Request, projeto_id: str):
     return render(request, "m3d_editor.html", ctx, **dados)
 
 
+@router.get("/3d/projetos/{projeto_id}/miniatura")
+def projeto_miniatura(request: Request, projeto_id: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    with env_of(ctx) as env:
+        try:
+            achado = E3.miniatura(env, pid)
+        except (LookupError, AccessError):
+            achado = None
+    if not achado:
+        raise HTTPException(404, "Sem miniatura.")
+    return Response(achado[0], media_type=achado[1],
+                    headers={"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/3d/projetos/{projeto_id}/miniatura")
+async def projeto_miniatura_salvar(request: Request, projeto_id: str):
+    """Miniatura do canvas do editor, tirada ao salvar (PNG/WebP ≤ 50 KB, recodificada em WebP)."""
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    dados = await _corpo_limitado(request, MINIATURA_CORPO_MAX)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_miniatura(env, pid, dados)}))
+
+
+MINIATURA_CORPO_MAX = 64 * 1024   # A3 do #362: acima disto, 413 sem ler o corpo inteiro (a regra de 50 KB fica no editor.py)
+
+
+async def _corpo_limitado(request: Request, teto: int) -> bytes:
+    try:
+        declarado = int(request.headers.get("content-length") or 0)
+    except ValueError:
+        raise HTTPException(400, "Content-Length inválido.") from None
+    if declarado > teto:
+        raise HTTPException(413, "Miniatura grande demais.")
+    partes, total = [], 0
+    async for pedaco in request.stream():
+        total += len(pedaco)
+        if total > teto:
+            raise HTTPException(413, "Miniatura grande demais.")
+        partes.append(pedaco)
+    return b"".join(partes)
+
+
 @router.post("/3d/projetos/{projeto_id}")
 async def projeto_salvar(request: Request, projeto_id: str):
     ctx = load_context(request)
@@ -218,7 +311,7 @@ def projeto_exportar(request: Request, projeto_id: str):
             "bloqueados": E3.bloqueados(env, receita), "fontes": list(E3.fontes_disponiveis()), "limites_empresa": emp,
             "caixa_mm": E3.R.caixa_efetiva(receita, emp), "triangulos_max": E3.R.triangulos_efetivo(receita, emp),
             "tempo_limite_ms": E3.TEMPO_LIMITE_MS, "motor": f"/3d/motor/{chave}/",
-            "urls": {"registrar": f"/3d/projetos/{pid}/exportacoes", "editor": f"/3d/projetos/{pid}", "catalogo": "/3d"},
+            "urls": {"registrar": f"/3d/projetos/{pid}/exportacoes", "editor": f"/3d/projetos/{pid}", "catalogo": "/3d/modelos"},
         }
         ultimas = E3.exportacoes(env, pid, 5)
     return render(request, "m3d_exportar.html", ctx, projeto=projeto, modelo=modelo, boot=boot, chave=chave,

@@ -3,7 +3,7 @@
 {% block title %}Baixar · {{ projeto.nome }} · Personalizador 3D{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
 {% block content %}
-<div class="o-control-panel m3d-cp-nocenter"><div class="o-cp-left"><ol class="o-breadcrumb"><li><a href="/3d">Catálogo</a></li><li><a href="/3d/projetos/{{ projeto.id }}">{{ projeto.nome }}</a></li><li class="active" aria-current="page">Baixar</li></ol></div><div class="o-cp-center"></div>
+<div class="o-control-panel m3d-cp-nocenter"><div class="o-cp-left"><ol class="o-breadcrumb"><li><a href="/3d/modelos">Catálogo de modelos</a></li><li><a href="/3d/projetos/{{ projeto.id }}">{{ projeto.nome }}</a></li><li class="active" aria-current="page">Baixar</li></ol></div><div class="o-cp-center"></div>
   <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/3d/projetos/{{ projeto.id }}"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> Voltar</a></div></div>
 <div class="m3d-export" id="m3d-exportar">
   <div><section class="m3d-box" aria-labelledby="t-exp"><h1 id="t-exp">Baixar para imprimir</h1><p>Escolha o formato que o seu fatiador aceita. Para peça com mais de uma cor, use 3MF.</p>

@@ -116,5 +116,30 @@ export async function criarVisor(canvas, baseMotor) {
 
   ajustarTamanho();
   posicionar();
-  return { mostrar, vista, ajustarTamanho };
+  // E4b: miniatura do projeto a partir do canvas (≤ ~50 KB). Renderiza e copia no mesmo passo, porque o renderer não
+  // guarda o quadro (preserveDrawingBuffer: false). Devolve um Blob WebP (ou PNG, se o navegador não gerar WebP) ou null.
+  // M9 do #362: sempre na vista padrão enquadrada (a do "Centralizar"), não no zoom e giro da pessoa, que volta logo depois.
+  // Quadrada (256 × 256), recortada do centro do canvas e com o fundo do quadro da miniatura (#F5F5F7): nítida em 2×.
+  function miniatura(lado = 256) {
+    const antes = { az: orb.az, el: orb.el, dist: orb.dist };
+    try {
+      orb.az = -Math.PI / 4; orb.el = 0.75; orb.dist = orb.raio * 3.2;
+      const ce = Math.cos(orb.el);
+      camera.position.set(orb.alvo.x + orb.dist * ce * Math.cos(orb.az), orb.alvo.y + orb.dist * ce * Math.sin(orb.az), orb.alvo.z + orb.dist * Math.sin(orb.el));
+      camera.lookAt(orb.alvo);
+      renderer.render(cena, camera);
+      const c = document.createElement("canvas");
+      c.width = lado; c.height = lado;
+      const g = c.getContext("2d");
+      g.fillStyle = "#F5F5F7"; g.fillRect(0, 0, lado, lado);
+      const q = Math.min(canvas.width, canvas.height);
+      g.drawImage(canvas, (canvas.width - q) / 2, (canvas.height - q) / 2, q, q, 0, 0, lado, lado);
+      return new Promise((ok) => c.toBlob((b) => (b && b.type === "image/webp" ? ok(b) : c.toBlob(ok, "image/png")), "image/webp", 0.8));
+    } catch (_e) { return Promise.resolve(null); } finally {
+      orb.az = antes.az; orb.el = antes.el; orb.dist = antes.dist;
+      posicionar();
+    }
+  }
+
+  return { mostrar, vista, ajustarTamanho, miniatura };
 }

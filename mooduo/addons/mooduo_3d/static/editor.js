@@ -383,6 +383,18 @@ async function salvar() {
   if (!projeto) { projeto = { id: r.id, estado: r.estado }; history.replaceState(history.state, "", r.url); }
   marcarSalvo(true, r.estado_rotulo || "Salvo");
   status("Projeto salvo às " + hora() + ".", "ok");
+  enviarMiniatura(projeto.id);
+}
+// E4b: miniatura da última prévia, guardada no projeto ao salvar. Sem prévia (sem WebGL) ou se falhar, a lista mostra o
+// ícone do modelo; nada disso trava o Salvar.
+async function enviarMiniatura(id) {
+  if (!visor || !visor.miniatura || !ultimo || !D.urls.projeto) return;
+  try {
+    const blob = await visor.miniatura();
+    if (!blob || blob.size > 50 * 1024) return;
+    await fetch(D.urls.projeto + encodeURIComponent(id) + "/miniatura", { method: "POST", body: blob, credentials: "same-origin",
+      headers: { "Content-Type": blob.type } });
+  } catch (_e) { /* a miniatura é opcional */ }
 }
 $("m3d-salvar").addEventListener("click", salvar);
 

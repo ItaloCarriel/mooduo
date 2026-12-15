@@ -142,7 +142,7 @@ def test_oito_fontes_ofl_com_licenca():
 def test_editor_monta_campos_da_receita_e_carrega_o_motor(web):
     c, env = web
     m = _publicado(env)
-    r = c.get("/3d")
+    r = c.get("/3d/modelos")
     assert f'href="/3d/editor/{m.id}"' in r.text
     r = c.get(f"/3d/editor/{m.id}")
     assert r.status_code == 200
@@ -211,7 +211,9 @@ def test_usuario_so_ve_os_proprios_projetos(web):
     assert E3.lista_projetos(usr) == []
     dela = E3.criar_projeto(usr, E3.modelo_editor(usr, m.id), {"nome": "Dela", "valores": {}})
     assert [p["nome"] for p in E3.lista_projetos(usr)] == ["Dela"]
-    assert {p["nome"] for p in E3.lista_projetos(env)} >= {"Dela", "Do admin"}       # Administrador vê todos
+    assert [p["nome"] for p in E3.lista_projetos(env)] == ["Do admin"]               # Meus projetos: só os dele
+    assert {p["nome"] for p in E3.lista_projetos(env, escopo="empresa")} >= {"Dela", "Do admin"}   # Todos da empresa
+    assert [p["nome"] for p in E3.lista_projetos(usr, escopo="empresa")] == ["Dela"]   # Usuário: escopo não vale
     assert E3.projeto(env, dela.id).id == dela.id
 
 

@@ -537,7 +537,8 @@ for (const box of form.querySelectorAll("[data-relevo]")) {
   }
   function desenhar() {
     const a = relevo[chave];
-    quadro.hidden = remover.hidden = rotulo.hidden = !a;
+    quadro.toggleAttribute("hidden", !a);
+    remover.hidden = rotulo.hidden = !a;
     rotulo.textContent = a?.nome || "";
     abrir.textContent = a ? "Trocar imagem" : "Escolher imagem";
     if (!a) return;

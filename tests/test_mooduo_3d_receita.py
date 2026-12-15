@@ -81,7 +81,7 @@ def test_esquema_fechado_com_as_12_operacoes_e_os_limites_do_plano():
     assert set(e["tipos_parametro"]) == {"numero", "inteiro", "texto", "cor", "escolha", "booleano", "fonte", "imagem", "forma"}
     L = e["limites"]
     assert (L["triangulos_padrao"], L["triangulos_teto"], L["caixa_teto_mm"]) == (200000, 500000, 250)   # §5.7
-    assert L["partes_max"] == 4                   # D15: até 4 partes/cores (AMS)
+    assert (L["partes_exportaveis_max"], L["partes_max"]) == (4, 8)   # D15/A2: 4 partes/cores no arquivo (AMS), 8 no total
     assert L["texto_escala_min"] == 0.5 and L["caixa_teto_empresa_mm"] == 350   # D26: empresa sobe até 350
 
 
@@ -89,7 +89,16 @@ def test_limites_partes_e_gancho_limites_empresa_d26():
     r = _exemplos()["placa_nome"]
     cinco = dict(r, partes=[{"id": f"p{i}", "cor": "#FFFFFF", "forma": {"tipo": "caixa", "largura": 5, "profundidade": 5,
                                                                         "altura": 2}} for i in range(5)])
-    assert any(e["codigo"] == "limite_excedido" and e["valores"]["campo"] == "partes" for e in R.validar_receita(cinco))
+    assert any(e["codigo"] == "limite_excedido" and e["valores"]["campo"] == "partes_exportaveis" for e in R.validar_receita(cinco))
+    # A2: auxiliares contam no total (8) e não nas exportáveis (4)
+    caixa = {"tipo": "caixa", "largura": 5, "profundidade": 5, "altura": 2}
+    exp4 = [{"id": f"p{i}", "cor": "#FFFFFF", "forma": caixa} for i in range(4)]
+    aux = [{"id": f"a{i}", "auxiliar": True, "forma": caixa} for i in range(5)]
+    codigos = lambda partes: {e["valores"].get("campo") for e in R.validar_receita(dict(r, partes=partes))    # noqa: E731
+                              if e["codigo"] == "limite_excedido"}
+    assert codigos(exp4 + aux[:4]) == set()                       # 4 exportáveis + 4 auxiliares = 8: passa
+    assert codigos(exp4 + aux) == {"partes"}                      # 9 no total
+    assert codigos(exp4[:1] + aux[:4]) == set()
     grande = dict(r, limites={"caixa_max_mm": [300, 300, 300]})
     assert [e["codigo"] for e in R.validar_receita(grande)] == ["limite_acima_do_teto"]     # sem empresa: 250
     assert R.validar_receita(grande, {"caixa_max_mm": [350, 350, 350]}) == []                # empresa sobe até 350

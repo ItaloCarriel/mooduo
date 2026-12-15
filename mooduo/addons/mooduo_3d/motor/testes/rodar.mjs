@@ -136,11 +136,19 @@ function esperaErro(nome, r, codigo) {
   const bloq = motor.gerar(exemplos.placa_nome, { cor_texto: "#000000" }, { liberado: () => false });
   const livre = motor.gerar(exemplos.placa_nome, { cor_texto: "#000000" });
   if (!bloq.ok || bloq.valores.cor_texto !== "#C62828" || livre.valores.cor_texto !== "#000000") falha("plano bloqueado", "valor não voltou ao padrão");
-  // partes_max = 4 (D15) e gancho limitesEmpresa (D26: só com a empresa a caixa passa de 250, até 350)
+  // D15/A2: 4 partes exportáveis e 8 no total (auxiliares só no total); gancho limitesEmpresa (D26: só com a empresa a caixa passa de 250, até 350)
   const cinco = copia(exemplos.placa_nome);
   cinco.partes = [0, 1, 2, 3, 4].map((i) => ({ id: "p" + i, cor: "#FFFFFF", forma: { tipo: "caixa", largura: 5, profundidade: 5, altura: 2 }, operacoes: [{ op: "mover", x: i * 10 }] }));
   conta("limites");
-  if (!validarReceita(cinco, esquema).some((e) => e.codigo === "limite_excedido" && e.valores.campo === "partes")) falha("partes_max", "5 partes deviam ser recusadas");
+  if (!validarReceita(cinco, esquema).some((e) => e.codigo === "limite_excedido" && e.valores.campo === "partes_exportaveis")) falha("partes_exportaveis_max", "5 partes exportáveis deviam ser recusadas");
+  const cx5 = { tipo: "caixa", largura: 5, profundidade: 5, altura: 2 };
+  const exp4 = [0, 1, 2, 3].map((i) => ({ id: "p" + i, cor: "#FFFFFF", forma: cx5 }));
+  const aux5 = [0, 1, 2, 3, 4].map((i) => ({ id: "a" + i, auxiliar: true, forma: cx5 }));
+  const lim = (partes) => validarReceita({ ...copia(exemplos.placa_nome), partes }, esquema).filter((e) => e.codigo === "limite_excedido").map((e) => e.valores.campo).join(",");
+  conta("limites");
+  if (lim([...exp4, ...aux5.slice(0, 4)]) !== "") falha("partes 4+4", "4 exportáveis + 4 auxiliares devia passar: " + lim([...exp4, ...aux5.slice(0, 4)]));
+  conta("limites");
+  if (lim([...exp4, ...aux5]) !== "partes") falha("partes 9", "9 no total devia dar só limite de partes: " + lim([...exp4, ...aux5]));
   const grande = copia(exemplos.placa_nome); grande.limites.caixa_max_mm = [300, 300, 300];
   conta("limites");
   if (!validarReceita(grande, esquema).some((e) => e.codigo === "limite_acima_do_teto")) falha("caixa 300 sem empresa", "devia recusar (teto 250)");

@@ -288,7 +288,8 @@ def test_editor_js_pelo_teste_de_unidade():
 
 
 def test_js_do_editor_sem_eval_e_com_sintaxe_valida(tmp_path):
-    arquivos = [ADDON / "static" / "editor.js", ADDON / "static" / "visor.js", ADDON / "motor" / "worker.js"]
+    arquivos = [ADDON / "static" / "editor.js", ADDON / "static" / "visor.js", ADDON / "motor" / "worker.js",
+                ADDON / "static" / "exportar.js", ADDON / "motor" / "exportar.js"]
     for a in arquivos:
         t = a.read_text(encoding="utf-8")
         assert not re.search(r"\beval\s*\(|new Function\s*\(|innerHTML\s*=\s*[^;]*\bD\.receita", t), a.name

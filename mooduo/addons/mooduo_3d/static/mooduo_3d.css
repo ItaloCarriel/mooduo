@@ -301,3 +301,14 @@
 .m3d-preset-novo .m3d-cp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .m3d-f[aria-disabled=true] { opacity: .6; }
 .m3d-view .m3d-canvas { touch-action: none; }
+
+/* E4a: tela de exportação (tela c do protótipo), bloco "Depois de baixar"; o restante das regras dela já está acima */
+.m3d-later { display: grid; gap: 8px; }
+.m3d-later-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px dashed var(--mooduo-border-strong); border-radius: var(--radius-card); color: var(--mooduo-text-muted); }
+.m3d-later-item .m3d-faux { opacity: .45; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px; border: 1px solid var(--mooduo-border-strong); border-radius: 4px; color: var(--mooduo-text); cursor: not-allowed; background: var(--mooduo-bg); flex: none; }
+.m3d-later-item span.txt { flex: 1; font-size: 12px; min-width: 0; }
+@media (max-width: 760px) {
+  .m3d-later-item { flex-wrap: wrap; }
+  .m3d-later-item span.txt { flex: 1 1 100%; order: 3; }
+  .m3d-later-item .m3d-faux { flex: 1; justify-content: center; white-space: nowrap; }
+}

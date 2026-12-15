@@ -690,9 +690,10 @@ def fechamento(request: Request, caixa_id: str):
             formas = [{"id": str(f.id), "nome": f.nome} for f in
                       env["pgto.forma"].search(_formas_da_empresa(ctx), order="nome", limit=50)]
             caixa_nome = env["fin.caixa"].browse([_uuid(caixa_id)]).nome
+            cpf_pendentes = S.vendas_cpf_pendente(env, sessao.id)
         ja = [str(l["forma_id"]) for l in linhas]
         return render(request, "pdv_fechamento.html", ctx, linhas=linhas, formas=formas, ja=ja, caixa_id=caixa_id,
-                      caixa_nome=caixa_nome, sessao_id=str(sessao.id))
+                      caixa_nome=caixa_nome, sessao_id=str(sessao.id), cpf_pendentes=cpf_pendentes)
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse(f"/pdv/caixa/{caixa_id}", status_code=303)

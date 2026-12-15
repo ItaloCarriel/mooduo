@@ -83,14 +83,31 @@ def _limite_fiscal(env, chave: str, company_id):
     return parametros.valor(env, chave, company_id=company_id)
 
 
+def cadastro_com_documento_invalido(env, venda) -> bool:
+    """O cliente escolhido tem CPF/CNPJ preenchido, mas inválido: a nota sai sem ele e o caixa avisa para corrigir."""
+    if not venda.cliente_id:
+        return False
+    cadastro = so_digitos(env["core.parceiro"].browse([venda.cliente_id]).cpf_cnpj)
+    return bool(cadastro) and cadastro != CPF_CONSUMIDOR and bool(cadastro.strip("0")) and not _documento_valido(cadastro)
+
+
 def estado_cpf(env, venda) -> dict:
-    """O que a tela do caixa mostra sobre o CPF/CNPJ na nota desta venda."""
+    """O que a tela do caixa mostra sobre o CPF/CNPJ na nota desta venda.
+
+    ``exige``: o total chegou ao limite de identificação (fiscal_parametro, >=). Aí o campo aparece mesmo com
+    ``pdv.pedir_cpf`` desligado (pergunta forçada), sem "Sem CPF" e sem o texto de que não é obrigatório."""
     pedir = _pedir_cpf(env)
     doc = documento_da_venda(env, venda)
     situacao = getattr(venda, "cpf_situacao", None) if "cpf_situacao" in venda._fields else None
-    return {"pedir": pedir, "documento": doc, "documento_formatado": formatar_documento(doc) if doc else "",
-            "sem_cpf": (not doc) and situacao == "sem_cpf",
-            "decidir": pedir and not doc and situacao != "sem_cpf"}
+    limite = _limite_fiscal(env, "nfce_identificacao_valor", venda.company_id)
+    total = totais(env, venda.id)["total_liquido"] if limite is not None else Decimal("0")
+    exige = limite is not None and total > 0 and total >= limite
+    mostrar = pedir or exige
+    return {"pedir": mostrar, "exige": exige, "limite_formatado": _reais(limite) if exige else "",
+            "documento": doc, "documento_formatado": formatar_documento(doc) if doc else "",
+            "sem_cpf": (not doc) and situacao == "sem_cpf" and not exige,
+            "decidir": mostrar and not doc and (exige or situacao != "sem_cpf"),
+            "cadastro_invalido": cadastro_com_documento_invalido(env, venda)}
 
 
 def _conferir_cpf(env, venda, total: Decimal, *, perguntar: bool, sem_cpf: bool, nfce: bool, offline: bool) -> str | None:
@@ -428,13 +445,42 @@ def informar_documento(env, venda_id, documento: str):
     """CPF/CNPJ na nota digitado no caixa. Recusa o que não tem 11 ou 14 dígitos ou dígito verificador certo
     (a regra está em mooduo_pos_base). O cliente escolhido, se houver, é mantido; o documento digitado vai na nota."""
     venda = _venda_editavel(env, venda_id)
-    if not so_digitos(documento):
+    digitos = so_digitos(documento)
+    if not digitos:
         raise ValueError("Digite o CPF ou o CNPJ, ou toque em Sem CPF.")
+    if len(digitos) == 14 and digitos == _cnpj_da_loja(env):      # rejeição 220 da SEFAZ
+        raise ValueError("Este CNPJ é o da própria loja. Na nota vai o documento de quem compra.")
     vals = {"cliente_documento": documento}
     if "cpf_situacao" in venda._fields:
         vals["cpf_situacao"] = "informado"
     venda.write(vals)
     return env["pos.venda"].browse([venda.id])
+
+
+def _cnpj_da_loja(env) -> str:
+    try:
+        return so_digitos(getattr(env.company, "cnpj", "") or "")
+    except Exception:  # noqa: BLE001 — sem empresa ativa: sem como comparar
+        return ""
+
+
+def mascarar_documento(doc: str) -> str:
+    """CPF/CNPJ com só os últimos dígitos à mostra (***.***.**9-10): para nome de cadastro automático e listas."""
+    d = so_digitos(doc)
+    if len(d) == 11:
+        return f"***.***.**{d[8]}-{d[9:]}"
+    if len(d) == 14:
+        return f"**.***.***/****-{d[12:]}"
+    return "***"
+
+
+def vendas_cpf_pendente(env, sessao_id) -> list[dict]:
+    """Vendas da sessão com o CPF/CNPJ pendente (feitas offline sem documento): a tela de fechamento mostra."""
+    if "cpf_situacao" not in env["pos.venda"]._fields:
+        return []
+    vendas = env["pos.venda"].search(Filter.and_(Filter.eq("sessao_id", sessao_id), Filter.eq("cpf_situacao", "pendente")),
+                                     order="numero", limit=200)
+    return [{"id": str(v.id), "numero": v.numero or "", "total": v.total_liquido} for v in vendas]
 
 
 def marcar_sem_cpf(env, venda_id):
@@ -649,7 +695,9 @@ def _cliente_da_venda(env, venda):
         if achou:
             return achou
         try:
-            return P.create({"nome": venda.cliente_nome or f"Consumidor {doc}", "eh_cliente": True, "cpf_cnpj": doc,
+            # LGPD: o número fica só em cpf_cnpj; o nome (visto em listas e no MCP) leva no máximo a máscara.
+            return P.create({"nome": venda.cliente_nome or f"Consumidor {mascarar_documento(doc)}", "eh_cliente": True,
+                             "cpf_cnpj": doc,
                              "tipo_pessoa": "fisica" if len(doc) == 11 else "juridica"})
         except ValueError:
             pass

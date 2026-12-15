@@ -115,19 +115,24 @@
         <button class="o-btn o-btn-link" type="submit">Tirar cliente</button>
       </form>
       {% endif %}
+      {% if d.cpf and d.cpf.cadastro_invalido %}
+      <p class="pdv-erro" id="pdv-cpf-cadastro" role="alert">O CPF/CNPJ do cadastro deste cliente é inválido: a nota sai sem ele. Corrija o cadastro do cliente.</p>
+      {% endif %}
       {% if d.cpf and d.cpf.pedir %}
-      <div class="pc-cpf" id="pdv-cpf" data-cpf="{{ 'informado' if d.cpf.documento else ('sem_cpf' if d.cpf.sem_cpf else 'pendente') }}">
-        <span class="pc-rotulo">CPF/CNPJ na nota</span>
-        {% if d.cpf.documento %}<b class="pc-cpf-valor">{{ d.cpf.documento_formatado }}</b>
-        {% elif d.cpf.sem_cpf %}<b class="pc-cpf-valor">Sem CPF</b>{% endif %}
+      <div class="pc-cliente" id="pdv-cpf" data-cpf="{{ 'informado' if d.cpf.documento else ('sem_cpf' if d.cpf.sem_cpf else 'pendente') }}" data-cpf-exige="{{ '1' if d.cpf.exige else '0' }}">
+        <span class="pc-rotulo">CPF/CNPJ na nota{% if d.cpf.exige %} · obrigatório{% endif %}</span>
+        {% if d.cpf.documento %}<b>{{ d.cpf.documento_formatado }}</b>
+        {% elif d.cpf.sem_cpf %}<b>Sem CPF</b>{% endif %}
         <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="pc-cliente-busca" data-ajax>
           <input name="documento" inputmode="numeric" autocomplete="off" placeholder="CPF ou CNPJ" aria-label="CPF ou CNPJ na nota" class="pc-input" required>
           <button class="o-btn o-btn-secondary" type="submit">Informar</button>
         </form>
+        {% if not d.cpf.exige %}
         <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="pc-inline" data-ajax>
           <input type="hidden" name="sem_cpf" value="1">
-          <button class="o-btn o-btn-secondary pc-cpf-sem" type="submit">Sem CPF</button>
+          <button class="o-btn o-btn-secondary" type="submit">Sem CPF</button>
         </form>
+        {% endif %}
       </div>
       {% endif %}
     </div>
@@ -162,23 +167,31 @@
       </div>
     </form>
   </dialog>
-  {# CPF/CNPJ na nota (pdv.pedir_cpf): abre sozinho no F4 enquanto o operador não decidiu; "Sem CPF" é um toque #}
+  {# CPF/CNPJ na nota (pdv.pedir_cpf, ou forçada a partir do limite de identificação): abre sozinho no F4 enquanto o
+     operador não decidiu; "Sem CPF" é um toque, e some quando o valor exige o documento #}
   {% if d.cpf and d.cpf.pedir %}
   <dialog id="dlg-cpf" class="o-modal" aria-labelledby="h-cpf">
     <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="o-form-sheet" data-ajax data-depois="pagamento">
+      {% if d.cpf.exige %}
+      <h2 id="h-cpf">CPF/CNPJ do cliente</h2>
+      <p class="pdv-ajuda">Venda de {{ d.cpf.limite_formatado }} ou mais: a NFC-e precisa do CPF ou CNPJ de quem compra. Peça o documento ao cliente.</p>
+      {% else %}
       <h2 id="h-cpf">CPF/CNPJ na nota?</h2>
       <p class="pdv-ajuda">Pergunte ao cliente. O documento vai na NFC-e. Não é obrigatório: o cliente pode dispensar.</p>
+      {% endif %}
       <label class="o-field">CPF ou CNPJ<input name="documento" inputmode="numeric" autocomplete="off" placeholder="Só números" aria-label="CPF ou CNPJ na nota"></label>
       <p class="pdv-erro" data-cpf-erro hidden role="alert"></p>
-      <div class="o-modal-acoes">
+      <footer>
         <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
-        <button class="o-btn o-btn-secondary" type="submit" form="form-sem-cpf" id="pdv-cpf-sem-btn">Sem CPF</button>
+        {% if not d.cpf.exige %}<button class="o-btn o-btn-secondary" type="submit" form="form-sem-cpf" id="pdv-cpf-sem-btn">Sem CPF</button>{% endif %}
         <button class="o-btn o-btn-primary" type="submit">Informar e cobrar</button>
-      </div>
+      </footer>
     </form>
+    {% if not d.cpf.exige %}
     <form method="post" action="/pdv/caixa/{{ cid }}/cpf" id="form-sem-cpf" data-ajax data-depois="pagamento" hidden>
       <input type="hidden" name="sem_cpf" value="1">
     </form>
+    {% endif %}
   </dialog>
   {% endif %}
   {% for i in d.itens %}

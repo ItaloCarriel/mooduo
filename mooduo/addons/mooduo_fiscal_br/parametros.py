@@ -24,13 +24,14 @@ def valor(env, chave: str, *, company_id=None, em: dt.date | None = None) -> Dec
     """Valor vigente de ``chave`` em ``em`` (padrão: hoje, no fuso da empresa).
 
     A linha da própria empresa vence a nacional (empresa vazia); entre linhas vigentes vale a de início mais recente.
+    Só conta linha revisada pelo Fiscal (``revisado_por_fiscal`` preenchido): valor sem revisão não é aplicado.
     Sem linha vigente: ``None``."""
     if not _tabela_existe(env):
         return None
     dia = em or clock.hoje(env)
     linhas = env.conn.execute(
         "SELECT company_id, valor, vigencia_ini FROM fiscal_parametro WHERE chave = %s AND vigencia_ini <= %s "
-        "AND (vigencia_fim IS NULL OR vigencia_fim >= %s)", (chave, dia, dia)).fetchall()
+        "AND (vigencia_fim IS NULL OR vigencia_fim >= %s) AND revisado_por_fiscal IS NOT NULL", (chave, dia, dia)).fetchall()
     empresa = str(company_id) if company_id else None
     candidatas = [(1 if str(c) == empresa else 0, ini, v) for c, v, ini in linhas
                   if c is None or (empresa is not None and str(c) == empresa)]

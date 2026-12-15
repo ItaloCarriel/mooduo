@@ -573,7 +573,10 @@ def montar(nf: NotaFiscal) -> tuple[etree._Element, str]:
         dd = nf.destinatario
         dest = _el(inf, "dest")
         _el(dest, "CNPJ" if len(dd.documento) == 14 else "CPF", dd.documento)
-        _el(dest, "xNome", "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL" if nf.ambiente == 2 else dd.nome)
+        if nf.ambiente == 2:                       # E04-20 (598): em homologação o xNome é este texto fixo
+            _el(dest, "xNome", "NF-E EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL")
+        elif dd.nome:                              # sem nome (opcional na NFC-e): a tag é omitida, nunca um nome inventado
+            _el(dest, "xNome", dd.nome)
         if dd.endereco:
             _endereco(dest, "enderDest", dd.endereco, emitente=False)
         _el(dest, "indIEDest", dd.ind_ie)

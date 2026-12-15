@@ -1,7 +1,8 @@
 -- Parâmetros fiscais com vigência (CPF-1 do plano ZFM/CPF/cashback). Uma só tabela para os valores que a lei muda:
 -- o código nunca guarda o número, só pergunta "qual valor vale hoje para esta empresa?" (mooduo_fiscal_br/parametros.py).
 -- company_id vazio = valor nacional (vale para todas as empresas); uma empresa pode ter linha própria (a dela vence).
--- As sementes abaixo ainda NÃO foram revisadas pelo Fiscal (revisado_por_fiscal vazio): vigência e fonte a confirmar.
+-- Só vale linha com revisado_por_fiscal preenchido: valor que o Fiscal não assinou não é aplicado.
+-- Numeração: 0013 (e não 0012) porque a branch agente/sistema/contabil-origem-nula já usa 0012 neste módulo.
 CREATE TABLE IF NOT EXISTS fiscal_parametro (
   id                  uuid PRIMARY KEY,
   company_id          uuid REFERENCES core_company(id),
@@ -22,17 +23,20 @@ CREATE UNIQUE INDEX IF NOT EXISTS fiscal_parametro_vigencia
   ON fiscal_parametro (coalesce(company_id, '00000000-0000-0000-0000-000000000000'::uuid), chave, vigencia_ini);
 CREATE INDEX IF NOT EXISTS fiscal_parametro_chave ON fiscal_parametro (chave, vigencia_ini);
 
--- Sementes nacionais (idempotentes). Ato Conjunto RFB/CGIBS nº 12/2026: art. 19 (identificação do adquirente na NFC-e)
--- e art. 17 (NFC-e vedada). A vigência 01/01/2027 é a da CBS; o Fiscal confirma (pergunta aberta no PR).
-INSERT INTO fiscal_parametro (id, company_id, chave, valor, unidade, vigencia_ini, fonte, ato, observacao)
-SELECT gen_random_uuid(), NULL, 'nfce_identificacao_valor', 10000, 'reais', DATE '2027-01-01',
-       'Ato Conjunto RFB/CGIBS nº 12/2026, art. 19', 'Ato Conjunto RFB/CGIBS 12/2026',
-       'A partir deste valor a NFC-e exige o CPF/CNPJ do adquirente. Vigência e regra a confirmar pelo Fiscal.'
+-- Sementes nacionais (idempotentes), revisadas pelo Fiscal Mooduo em 15/12/2026 (parecer do PR #360). Já valem pelo ICMS:
+-- Ajuste SINIEF 19/16 (efeitos desde 01/02/2017). Comparação "igual ou superior" (>=) nos dois limites; em AM o
+-- Decreto 34.459/14 diz "superior" para a identificação, e vale o mais rigoroso.
+INSERT INTO fiscal_parametro (id, company_id, chave, valor, unidade, vigencia_ini, fonte, ato, observacao, revisado_por_fiscal)
+SELECT gen_random_uuid(), NULL, 'nfce_identificacao_valor', 10000, 'reais', DATE '2017-02-01',
+       'Ajuste SINIEF 19/16 cl. 4ª VII ''a'' e § 4º; Ato Conjunto 12/2026 arts. 19 I ''a'' e 17 § 2º VI; AM Dec. 34.459/14 art. 1º §§ 6º e 8º',
+       'Ajuste SINIEF 19/16; Ato Conjunto RFB/CGIBS 12/2026; AM Decreto 34.459/14',
+       'Igual ou superior a este valor (>=) a NFC-e exige o CPF/CNPJ do adquirente (rejeição 750).', DATE '2026-12-15'
 WHERE NOT EXISTS (SELECT 1 FROM fiscal_parametro WHERE company_id IS NULL AND chave = 'nfce_identificacao_valor');
-INSERT INTO fiscal_parametro (id, company_id, chave, valor, unidade, vigencia_ini, fonte, ato, observacao)
-SELECT gen_random_uuid(), NULL, 'nfce_vedada_valor', 200000, 'reais', DATE '2027-01-01',
-       'Ato Conjunto RFB/CGIBS nº 12/2026, art. 17', 'Ato Conjunto RFB/CGIBS 12/2026',
-       'A partir deste valor a NFC-e não pode ser usada (NF-e modelo 55). Vigência a confirmar pelo Fiscal.'
+INSERT INTO fiscal_parametro (id, company_id, chave, valor, unidade, vigencia_ini, fonte, ato, observacao, revisado_por_fiscal)
+SELECT gen_random_uuid(), NULL, 'nfce_vedada_valor', 200000, 'reais', DATE '2017-02-01',
+       'Ajuste SINIEF 19/16 cl. 4ª VII ''a'' e § 4º; Ato Conjunto 12/2026 arts. 19 I ''a'' e 17 § 2º VI; AM Dec. 34.459/14 art. 1º §§ 6º e 8º',
+       'Ajuste SINIEF 19/16; Ato Conjunto RFB/CGIBS 12/2026; AM Decreto 34.459/14',
+       'Igual ou superior a este valor (>=) a NFC-e não pode ser usada: só NF-e (modelo 55).', DATE '2026-12-15'
 WHERE NOT EXISTS (SELECT 1 FROM fiscal_parametro WHERE company_id IS NULL AND chave = 'nfce_vedada_valor');
 
 -- RLS FORCE (mesmo padrão do catálogo do mooduo_3d): lê o nacional (empresa vazia) e o das empresas permitidas;

@@ -38,6 +38,7 @@
       a.className = "o-chat-recente" + (c.nao_lidas ? " tem-nao-lidas" : "");
       a.href = (c.externo === "whatsapp" ? "/chat/whatsapp/" : "/chat/") + encodeURIComponent(c.id);
       a.setAttribute("data-spa", "off");
+      if (c.externo !== "whatsapp") a.setAttribute("data-chat-janela", c.id);   // conversa interna: abre a janela
       var avatar = texto("span", "o-chat-recente-avatar", c.externo === "whatsapp" ? "W" : (c.tipo === "canal" ? "#" : c.nome.charAt(0).toLocaleUpperCase()));
       avatar.setAttribute("aria-hidden", "true");
       var dados = texto("span", "o-chat-recente-dados", "");
@@ -109,6 +110,16 @@
         lista.replaceChildren();
         aviso.textContent = "";
       }
+    });
+    // Conversa interna e "Nova mensagem" abrem a janela flutuante (chat_janelas.js), como no Odoo; Ctrl/⌘/botão do
+    // meio seguem o link e abrem o app Chat. WhatsApp e "Abrir o Chat" continuam indo para o app.
+    janela.addEventListener("click", function (ev) {
+      var link = ev.target.closest("a[data-chat-janela], a[data-chat-nova]");
+      if (!link || !window.mooduoChat || ev.button !== 0 || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return;
+      ev.preventDefault();
+      janela.open = false;
+      if (link.hasAttribute("data-chat-nova")) window.mooduoChat.nova();
+      else window.mooduoChat.abrir(link.getAttribute("data-chat-janela"));
     });
     janela.addEventListener("keydown", function (ev) {
       if (ev.key !== "Escape" || !janela.open) return;

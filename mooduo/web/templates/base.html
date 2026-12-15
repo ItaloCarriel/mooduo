@@ -41,7 +41,9 @@
   <script src="/static/mooduo.js?v={{ version }}" defer></script>
   <link rel="stylesheet" href="/static/produto_ecommerce.css?v={{ version }}">
   <script src="/static/produto_ecommerce.js?v={{ version }}" defer></script>
-  <script src="/static/menu_topo.js?v={{ version }}-mensagens-wa" defer></script>
+  <script src="/static/menu_topo.js?v={{ version }}-chat-janelas" defer></script>
+  <link rel="stylesheet" href="/static/chat_janelas.css?v={{ version }}">
+  <script src="/static/chat_janelas.js?v={{ version }}" defer></script>
   <script src="/static/frete.js?v={{ version }}" defer></script>
   <script src="/static/home_busca.js?v={{ version }}" defer></script>
 </head>
@@ -127,7 +129,7 @@
             <button type="button" data-chat-tipo="direto" aria-pressed="false">Chats</button>
             <button type="button" data-chat-tipo="canal" aria-pressed="false">Canais</button>
           </div>
-          <a href="{{ chat_app.href }}#ch-direto-pessoa" data-spa="off">Nova mensagem</a>
+          <a href="{{ chat_app.href }}#ch-direto-pessoa" data-spa="off" data-chat-nova>Nova mensagem</a>
         </div>
         <label class="o-chat-recentes-busca">{{ ui.icon('search') }}
           <input type="search" data-chat-busca placeholder="Buscar conversas" aria-label="Buscar conversas" maxlength="120">

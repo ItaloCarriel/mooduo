@@ -1,0 +1,94 @@
+/* Mooduo — janelas flutuantes do chat (chat_janelas.js): embaixo, à direita, como no Odoo; a conversa por dentro
+   segue a tela do Chat (chat.css), no estilo do WhatsApp: fundo pontilhado, balão verde à direita para as suas,
+   branco à esquerda para as dos outros, hora no canto do balão. Só tokens do tema: claro e escuro. */
+.o-chat-dock { position: fixed; right: 16px; bottom: 0; z-index: 1040; display: flex; flex-direction: row-reverse;
+  align-items: flex-end; gap: 12px; pointer-events: none; }
+.o-chat-janela { pointer-events: auto; width: 340px; height: 460px; display: flex; flex-direction: column;
+  background: var(--mooduo-surface); color: var(--mooduo-text); border: 1px solid var(--mooduo-border);
+  border-bottom: 0; border-radius: 12px 12px 0 0; box-shadow: 0 6px 24px rgb(0 0 0 / 18%); overflow: hidden; }
+.o-chat-janela.is-min { height: auto; }
+.o-chat-janela.is-min .o-chat-janela-corpo, .o-chat-janela.is-min .o-chat-janela-envio { display: none; }
+
+.o-chat-janela-topo { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px;
+  padding: 4px 6px 4px 12px; border-bottom: 1px solid var(--mooduo-border); background: var(--mooduo-surface);
+  cursor: pointer; user-select: none; }
+.o-chat-janela-ident { position: relative; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.o-chat-janela-ident > .o-icon { width: 16px; height: 16px; flex: none; }
+.o-chat-janela-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.o-chat-janela-avatar, .o-chat-msg-avatar { flex: none; width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700;
+  background: var(--mooduo-primary-soft); color: var(--mooduo-primary); }
+.o-chat-janela-status { flex: none; width: 10px; height: 10px; border-radius: 50%; display: none;
+  border: 2px solid var(--mooduo-surface); background: var(--mooduo-border-strong); }
+.o-chat-janela-ident .o-chat-janela-status { position: absolute; left: 19px; top: 19px; }
+.o-chat-janela-status.is-online, .o-chat-janela-status.is-offline { display: inline-block; }
+.o-chat-janela-status.is-online { background: #2e9e5b; }
+.o-chat-janela-acoes { display: flex; align-items: center; flex: none; }
+.o-chat-janela-btn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  border: 0; border-radius: 6px; background: none; color: var(--mooduo-text-muted); cursor: pointer; }
+.o-chat-janela-btn:hover { background: var(--mooduo-primary-tint); color: var(--mooduo-text); }
+.o-chat-janela-btn .o-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round; }
+.o-chat-janela-btn:disabled { opacity: .45; cursor: default; }
+
+/* fundo da conversa: o mesmo pontilhado da tela do Chat */
+.o-chat-janela-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; background: var(--mooduo-bg);
+  background-image: radial-gradient(color-mix(in srgb, var(--mooduo-border) 55%, transparent) 1px, transparent 1.1px);
+  background-size: 22px 22px; }
+.o-chat-janela-aviso:empty { display: none; }
+.o-chat-janela-aviso { margin: 8px 0; text-align: center; font-size: 13px; color: var(--mooduo-text-muted); }
+.o-chat-janela-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+
+/* balões */
+.o-chat-msg { display: flex; flex-direction: column; align-items: flex-start; margin-top: 8px; }
+.o-chat-msg.is-seguida { margin-top: 2px; }
+.o-chat-msg.is-minha { align-items: flex-end; }
+.o-chat-msg-dia { align-self: center; margin: 8px 0 6px; padding: 3px 10px; border-radius: 8px; font-size: 11px;
+  font-weight: 600; color: var(--mooduo-text-muted); background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); }
+.o-chat-msg-balao { position: relative; max-width: 82%; padding: 6px 9px 4px; border-radius: 8px; font-size: 14px;
+  line-height: 1.4; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border);
+  box-shadow: 0 1px 1px rgb(0 0 0 / 6%); overflow-wrap: anywhere; }
+.o-chat-msg:not(.is-minha):not(.is-seguida) .o-chat-msg-balao { border-top-left-radius: 2px; }
+.o-chat-msg.is-minha .o-chat-msg-balao { background: color-mix(in srgb, var(--mooduo-primary) 15%, var(--mooduo-surface));
+  border-color: color-mix(in srgb, var(--mooduo-primary) 28%, var(--mooduo-border)); }
+.o-chat-msg.is-minha:not(.is-seguida) .o-chat-msg-balao { border-top-right-radius: 2px; }
+.o-chat-msg-autor { display: block; font-size: 12px; font-weight: 600; color: var(--mooduo-primary); margin-bottom: 1px; }
+.o-chat-msg-texto { white-space: pre-wrap; }
+.o-chat-msg-apagada { color: var(--mooduo-text-muted); }
+.o-chat-msg-meta { float: right; margin: 6px 0 0 10px; font-size: 11px; color: var(--mooduo-text-muted);
+  font-variant-numeric: tabular-nums; user-select: none; }
+.o-chat-msg-cita { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--mooduo-primary); border-radius: 4px;
+  font-size: 12px; color: var(--mooduo-text-muted); background: color-mix(in srgb, var(--mooduo-bg) 65%, transparent); }
+.o-chat-msg-cita strong { display: block; color: var(--mooduo-primary); }
+.o-chat-msg-cita span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.o-chat-msg-img { display: block; margin: 2px 0; }
+.o-chat-msg-img img { display: block; max-width: 100%; max-height: 180px; border-radius: 6px; }
+.o-chat-msg-arquivo { display: block; margin: 2px 0; font-size: 13px; }
+
+/* campo de envio */
+.o-chat-janela-envio { display: flex; align-items: flex-end; gap: 6px; padding: 8px; border-top: 1px solid var(--mooduo-border);
+  background: var(--mooduo-surface); }
+.o-chat-janela-envio textarea { flex: 1; min-width: 0; min-height: 36px; max-height: 120px; resize: none; padding: 7px 12px;
+  border: 1px solid var(--mooduo-border); border-radius: 18px; background: var(--mooduo-bg); color: var(--mooduo-text);
+  font: inherit; font-size: 14px; line-height: 1.4; }
+.o-chat-janela-envio textarea:focus { outline: 2px solid var(--mooduo-primary); outline-offset: 0; }
+.o-chat-janela-enviar { width: 36px; height: 36px; border-radius: 50%; color: var(--mooduo-on-primary);
+  background: var(--mooduo-primary); }
+.o-chat-janela-enviar:hover { background: var(--mooduo-primary); color: var(--mooduo-on-primary); filter: brightness(1.08); }
+
+/* nova mensagem */
+.o-chat-janela[data-id="nova"] .o-chat-janela-corpo { background: var(--mooduo-surface); background-image: none; }
+.o-chat-janela-para { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mooduo-text-muted); }
+.o-chat-janela-para input { flex: 1; min-width: 0; min-height: 34px; padding: 4px 10px; border: 1px solid var(--mooduo-primary);
+  border-radius: 6px; background: var(--mooduo-surface); color: var(--mooduo-text); font: inherit; }
+.o-chat-janela-pessoas { list-style: none; margin: 6px 0 0; padding: 0; }
+.o-chat-janela-pessoa { position: relative; width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.o-chat-janela-pessoa:hover, .o-chat-janela-pessoa:focus-visible { background: var(--mooduo-primary-tint); }
+.o-chat-janela-pessoa .o-chat-janela-status { position: absolute; left: 27px; top: 25px; }
+
+@media (max-width: 700px) {
+  .o-chat-dock { right: 0; left: 0; gap: 0; }
+  .o-chat-janela { width: 100%; height: min(75vh, 560px); }
+  .o-chat-janela:not(:first-child) { display: none; }      /* no celular, só a mais nova */
+}

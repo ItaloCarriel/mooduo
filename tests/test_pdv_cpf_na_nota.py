@@ -41,6 +41,7 @@ def _hoje(monkeypatch, ano, mes, dia):
 
 
 def _venda(env, preco="10.00", qtd=1):
+    set_values(env, {"pdv.pedir_cpf": True})        # o padrão; outros testes do caixa podem ter deixado desligado no banco
     arroz = _produto(env, preco=preco)
     caixa, _s, _p = _loja(env)
     return _venda_com_itens(env, caixa, (arroz, qtd)), _forma(env, "dinheiro", "Dinheiro")
@@ -127,8 +128,8 @@ def test_informar_depois_de_sem_cpf_troca_a_decisao(make_env):
 
 def test_pedir_cpf_desligado_mantem_o_comportamento_atual(make_env):
     with make_env("A") as env:
-        set_values(env, {"pdv.pedir_cpf": False})
         venda, dinheiro = _venda(env)
+        set_values(env, {"pdv.pedir_cpf": False})
         assert S.estado_cpf(env, venda)["decidir"] is False
         _pagar(env, venda, dinheiro, perguntar_cpf=True)         # não pergunta
         v = env["pos.venda"].browse([venda.id])

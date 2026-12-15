@@ -44,8 +44,8 @@ function estimar(g, f) {
   const nv = g.partes.reduce((n, p) => n + p.vertices.length / (p.numProp || 3), 0), nt = g.resumo.triangulos;
   if (f === "stl") return tamanho(84 + 50 * nt);
   if (f === "zip") return "≈ " + tamanho((84 + 50 * nt) * 0.45);
-  if (f === "obj") return "≈ " + tamanho(nv * 27 + nt * 18);
-  return "≈ " + tamanho((nv * 50 + nt * 45) * 0.3);
+  if (f === "obj") return "≈ " + tamanho(nv * 24 + nt * 12);
+  return "≈ " + tamanho((nv * 50 + nt * 45) * 0.15);   // XML do 3MF comprimido no ZIP (medido: ~15%)
 }
 function resumo(g) {
   ger = g;

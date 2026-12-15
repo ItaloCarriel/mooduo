@@ -9,9 +9,12 @@
   <div><section class="m3d-box" aria-labelledby="t-exp"><h1 id="t-exp">Baixar para imprimir</h1><p>Escolha o formato que o seu fatiador aceita. Para peça com mais de uma cor, use 3MF.</p>
     <fieldset style="border:0;padding:0;margin:0"><legend style="font-size:12px;color:var(--mooduo-text-muted);margin-bottom:4px">Formato · tamanho do arquivo</legend><div class="o-choices">
       <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="3mf" checked><span><b>3MF</b> <span class="o-badge o-badge-ok">Recomendado</span><small>Mantém a cor de cada parte. Ideal para impressora multicor (AMS).</small></span><span class="m3d-size" data-tam="3mf">…</span></label>
-      <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="stl"><span><b>STL</b><small>Só a forma, sem cor. Funciona em qualquer fatiador.</small><span class="m3d-sub" id="m3d-stl-modo" hidden><label><input type="radio" name="stl_modo" value="stl" checked> Um arquivo com a peça inteira</label><label><input type="radio" name="stl_modo" value="zip"> ZIP com um arquivo por parte</label></span></span><span class="m3d-size" data-tam="stl">…</span></label>
+      <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="stl"><span><b>STL</b><small>Só a forma, sem cor. Funciona em qualquer fatiador.</small></span><span class="m3d-size" data-tam="stl">…</span></label>
       <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="obj"><span><b>OBJ</b><small>As partes em grupos, para editar em programas de modelagem como o Blender.</small></span><span class="m3d-size" data-tam="obj">…</span></label>
-    </div></fieldset>
+    </div>
+    {# fora do label do STL: rádio dentro de outro label é HTML inválido e acendia a opção STL (:has(input:checked)) #}
+    <div class="m3d-sub" id="m3d-stl-modo" role="radiogroup" aria-label="Como baixar o STL" hidden><label><input type="radio" name="stl_modo" value="stl" checked> Um arquivo com a peça inteira</label><label><input type="radio" name="stl_modo" value="zip"> ZIP com um arquivo por parte</label></div>
+    </fieldset>
     <p class="m3d-unit">Unidade do arquivo: milímetros (mm). Abre no Bambu Studio, OrcaSlicer, PrusaSlicer e Cura.</p>
     <div class="m3d-state" id="m3d-estado">
       <div role="status" aria-live="polite" id="m3d-exp-status"><b>Carregando o motor 3D…</b> <span class="o-muted">Só demora assim na primeira vez.</span></div>

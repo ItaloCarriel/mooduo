@@ -399,3 +399,17 @@
 
 @media (max-width: 700px) { .m3d-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); } }
 
+@media (max-width: 700px) {
+  .o-list.m3d-ptable { display: block; }
+  .o-list.m3d-ptable thead { display: none; }
+  .o-list.m3d-ptable tbody { display: block; }
+  .o-list.m3d-ptable .o-group-header th { width: 100%; box-sizing: border-box; }
+}
+.m3d-model-thumb .m3d-picon { display: grid; place-items: center; width: 100%; height: 100%; color: var(--mooduo-text-muted); background: #F5F5F7; }
+.m3d-model-thumb .m3d-picon svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.m3d-kthumb { width: 64px; height: 64px; }
+.m3d-lthumb { width: 28px; height: 28px; }
+.o-cp-center:has(.m3d-busca) { display: flex; align-items: center; gap: 6px; }
+.o-cp-center .m3d-busca { flex: 1; min-width: 0; }
+.m3d-mostrar { margin-left: 0; flex: none; }
+.o-list.m3d-ptable .c-nome .o-row-link { border: 0; }

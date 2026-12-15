@@ -8,13 +8,16 @@ entra na E5. Os arquivos do motor saem pré-comprimidos (br/gzip) conforme o Acc
 from __future__ import annotations
 
 import uuid
+from urllib.parse import unquote
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.concurrency import run_in_threadpool
 
 from ..addons.mooduo_3d import acesso as A3
 from ..addons.mooduo_3d import catalogo as C3
 from ..addons.mooduo_3d import editor as E3
+from ..addons.mooduo_3d import relevo as L3
 from ..orm import AccessError, DomainError
 from .app import env_of, load_context, render
 
@@ -159,7 +162,7 @@ def _contexto_editor(env, modelo: dict, valores: dict, projeto: dict | None, var
         "modelo": {"id": str(modelo["id"]), "nome": modelo["nome"], "versao": modelo["versao"]},
         "receita": receita, "valores": valores, "padroes": E3.padroes_da_receita(receita),
         "casa": casa["valores"] if casa else None, "ajustes": ajustes, "admin": admin,
-        "projeto": projeto, "variante_id": str(variante["id"]) if variante else (projeto or {}).get("variante_id"),
+        "projeto": {k: v for k, v in projeto.items() if k != "relevo"} if projeto else None, "relevo": (projeto or {}).get("relevo", {}), "variante_id": str(variante["id"]) if variante else (projeto or {}).get("variante_id"),
         "bloqueados": E3.bloqueados(env, receita), "variantes": E3.variantes(env, modelo["id"]), "fontes": list(E3.fontes_disponiveis()),
         "geracao": receita.get("geracao") or "auto", "tempo_limite_ms": E3.TEMPO_LIMITE_MS,
         "limite_auto_ms": E3.LIMITE_AUTO_MS,
@@ -168,7 +171,7 @@ def _contexto_editor(env, modelo: dict, valores: dict, projeto: dict | None, var
         "urls": {"criar": "/3d/projetos", "projeto": "/3d/projetos/", "presets": f"/3d/modelos/{modelo['id']}/presets",
                  "excluir_preset": "/3d/presets/", "catalogo": "/3d/modelos"},
     }
-    return {"modelo": modelo, "secoes": E3.secoes(env, receita, valores), "variantes": E3.variantes(env, modelo["id"]),
+    return {"modelo": modelo, "secoes": E3.secoes(env, receita, valores, imagem=E3.permite_relevo(env, modelo, projeto)), "variantes": E3.variantes(env, modelo["id"]),
             "variante_id": boot["variante_id"], "ajustes": ajustes, "projeto": projeto, "admin": admin, "boot": boot,
             "chave": chave}
 
@@ -236,7 +239,9 @@ def projeto_abrir(request: Request, projeto_id: str):
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         valores = {**E3.padroes_da_receita(modelo["receita"]), **projeto["valores"]}
         dados = _contexto_editor(env, modelo, valores, projeto, None)
-    return render(request, "m3d_editor.html", ctx, **dados)
+    resposta = render(request, "m3d_editor.html", ctx, **dados)
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
 
 
 @router.get("/3d/projetos/{projeto_id}/miniatura")
@@ -306,16 +311,69 @@ def projeto_exportar(request: Request, projeto_id: str):
         emp = E3.limites_empresa(env)
         chave = E3.chave_arquivos()
         boot = {
-            "projeto": projeto, "modelo": {"id": str(modelo["id"]), "nome": modelo["nome"], "versao": modelo["versao"]},
+            "projeto": {k: v for k, v in projeto.items() if k != "relevo"}, "modelo": {"id": str(modelo["id"]), "nome": modelo["nome"], "versao": modelo["versao"]},
             "receita": receita, "valores": {**E3.padroes_da_receita(receita), **projeto["valores"]},
+            "relevo": projeto["relevo"],
             "bloqueados": E3.bloqueados(env, receita), "fontes": list(E3.fontes_disponiveis()), "limites_empresa": emp,
             "caixa_mm": E3.R.caixa_efetiva(receita, emp), "triangulos_max": E3.R.triangulos_efetivo(receita, emp),
             "tempo_limite_ms": E3.TEMPO_LIMITE_MS, "motor": f"/3d/motor/{chave}/",
             "urls": {"registrar": f"/3d/projetos/{pid}/exportacoes", "editor": f"/3d/projetos/{pid}", "catalogo": "/3d/modelos"},
         }
         ultimas = E3.exportacoes(env, pid, 5)
-    return render(request, "m3d_exportar.html", ctx, projeto=projeto, modelo=modelo, boot=boot, chave=chave,
-                  ultimas=ultimas, formatos=E3.FORMATOS_EXPORTACAO)
+    resposta = render(request, "m3d_exportar.html", ctx, projeto=projeto, modelo=modelo, boot=boot, chave=chave,
+                       ultimas=ultimas, formatos=E3.FORMATOS_EXPORTACAO)
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
+
+
+RELEVO_ERROS = {
+    "imagem_pequena": "Escolha uma imagem com pelo menos 400 px no lado maior.",
+    "imagem_grande": "Use até 4 MB, 4096 px por lado e 8 milhões de pixels.",
+    "imagem_animada": "Escolha uma imagem estática, sem animação.",
+    "imagem_invalida": "Não consegui ler o arquivo. Use PNG, JPEG ou WebP.",
+    "imagem_complexa": "O desenho tem detalhes demais. Use um logo mais simples.",
+    "imagem_sem_contorno": "Não encontrei um desenho. Use um fundo transparente ou claro.",
+}
+
+
+@router.api_route("/3d/projetos/{projeto_id}/relevo/{chave}", methods=["POST", "DELETE"])
+async def projeto_imagem_relevo(request: Request, projeto_id: str, chave: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+
+    def conferir(env):
+        E3.projeto_relevo(env, pid, chave)
+        return None
+
+    falha = _json_seguro(ctx, conferir)
+    if falha is not None:
+        return falha
+    anterior = request.headers.get("x-m3d-ativo-anterior", "")
+    if anterior and not E3.RE_SHA256.fullmatch(anterior):
+        return _erro_json(400, "Referência de imagem inválida.")
+    ativo = None
+    if request.method == "POST":
+        try:
+            declarado = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            return _erro_json(400, "Content-Length inválido.")
+        if declarado < 0 or declarado > L3.BYTES_MAX:
+            return _erro_json(413, RELEVO_ERROS["imagem_grande"])
+        dados = bytearray()
+        async for parte in request.stream():
+            if len(dados) + len(parte) > L3.BYTES_MAX:
+                return _erro_json(413, RELEVO_ERROS["imagem_grande"])
+            dados.extend(parte)
+        nome = unquote(request.headers.get("x-m3d-arquivo", "")[:1000])
+        try:
+            ativo = await run_in_threadpool(L3.vetorizar, bytes(dados), nome)
+        except L3.ImagemInvalida as ex:
+            codigo = str(ex)
+            return _erro_json(422, RELEVO_ERROS[codigo], [{"chave": chave, "codigo": codigo}])
+    resposta = _json_seguro(ctx, lambda env: JSONResponse({
+        "ok": True, **E3.alterar_relevo(env, pid, chave, ativo, anterior)}))
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
 
 
 @router.post("/3d/projetos/{projeto_id}/exportacoes")

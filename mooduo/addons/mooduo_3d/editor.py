@@ -373,14 +373,14 @@ def bloqueados(env, receita: dict) -> list[str]:
     return sorted(c for c in codigos if not P3.campo_liberado(env, c))
 
 
-def secoes(env, receita: dict, valores: dict) -> list[dict]:
+def secoes(env, receita: dict, valores: dict, *, imagem=False) -> list[dict]:
     """Os campos da receita agrupados como na tela (Essencial, Cores, Forma, Avançado), já com o valor atual."""
     cores = paleta(env)
     nomes_cor = {h: n for n, h in cores}
     fontes = fontes_disponiveis()
     grupos: dict[str, list[dict]] = {k: [] for k, _ in SECOES}
     for p in receita.get("parametros") or []:
-        if p["tipo"] == "imagem":            # "Sua imagem" só na etapa E6
+        if p["tipo"] == "imagem" and not imagem:
             continue
         plano = p.get("plano")
         travado = bool(plano) and not P3.campo_liberado(env, plano)
@@ -412,7 +412,8 @@ def secoes(env, receita: dict, valores: dict) -> list[dict]:
             c |= {"opcoes": [(i, ROTULOS_FONTE.get(i, i), i in fontes) for i in ids]}
         elif p["tipo"] == "forma":
             c |= {"opcoes": [(f, ROTULOS_FORMA.get(f, f.replace("_", " ").capitalize())) for f in p.get("opcoes") or []]}
-        grupos.setdefault(p.get("secao") or "essencial", []).append(c)
+        secao = "essencial" if p["tipo"] == "imagem" else (p.get("secao") or "essencial")
+        grupos.setdefault(secao, []).append(c)
     out = []
     for chave, titulo in SECOES:
         campos = grupos.get(chave) or []
@@ -451,7 +452,7 @@ def valores_iniciais(env, modelo: dict, variante_id=None) -> tuple[dict, dict | 
     if escolhida:
         vals |= escolhida.get("valores") or {}
     out, _erros = R.normalizar_valores(receita, vals, liberado=lambda c: P3.campo_liberado(env, c))
-    return out, escolhida
+    return _valores_relevo(receita, out, {}), escolhida
 
 
 # --------------------------------------------------------------------------- ajustes salvos (D22)
@@ -485,6 +486,7 @@ def salvar_ajuste(env, modelo: dict, dados: dict) -> dict:
     if not nome:
         raise ValoresInvalidos([R.erro("valor_obrigatorio", chave="nome_ajuste", campo="nome_ajuste")])
     vals = normalizar(env, modelo["receita"], dados.get("valores"))
+    vals = _valores_relevo(modelo["receita"], vals, {})
     escopo = dados.get("escopo") if dados.get("escopo") in ("meu", "empresa", "padrao") else "meu"
     row = {"modelo_id": modelo["id"], "nome": nome, "valores": vals, "bloqueado": bool(dados.get("bloqueado")),
            "padrao_da_casa": escopo == "padrao", "usuario_id": env.user_id if escopo == "meu" else None}
@@ -533,6 +535,100 @@ def projeto(env, projeto_id):
     return p
 
 
+def _campos_relevo(receita):
+    return {p["chave"]: p for p in receita.get("parametros", []) if p["tipo"] == "imagem"}
+
+
+def _projeto_interno(env, p):
+    return (env.user_id is not None and env.company_id is not None and p.dono_tipo == "usuario"
+            and str(_id(p.company_id)) == str(env.company_id))
+
+
+def permite_relevo(env, modelo, projeto_dados=None):
+    if not env.user_id or not env.company_id or not _campos_relevo(modelo["receita"]):
+        return False
+    if not env.acesso.pode("m3d.projeto", "write"):
+        return False
+    if projeto_dados is None:
+        return env.acesso.pode("m3d.projeto", "create")
+    return projeto_dados.get("relevo_interno", False) and projeto_dados["estado"] != "encomendado"
+
+
+def _ativos_relevo(env, receita, p, dados=None):
+    if not _projeto_interno(env, p):
+        return {}
+    if dados is None:
+        dados = p.ativos
+    # 0001 define ativos como array; não há migração nem alteração de itens legados.
+    mapa = {item.get("campo"): item for item in dados
+            if isinstance(item, dict) and item.get("tipo") == "relevo"} if isinstance(dados, list) else {}
+    return {k: {campo: v[campo] for campo in ("id", "nome", "versao", "contornos")} for k, v in mapa.items()
+            if k in _campos_relevo(receita) and isinstance(v, dict) and v.get("versao") == 1
+            and RE_SHA256.fullmatch(str(v.get("id", ""))) and isinstance(v.get("contornos"), list)
+            and isinstance(v.get("nome"), str)}
+
+
+def _valores_relevo(receita, valores, mapa, *, estrito=False):
+    out = dict(valores) if isinstance(valores, dict) else {}
+    for k in _campos_relevo(receita):
+        ref = mapa.get(k, {}).get("id")
+        if estrito and k in out and out[k] != ref:
+            raise ValoresInvalidos([R.erro("imagem_ausente", chave=k, campo=k)])
+        out[k] = ref
+    return out
+
+
+def projeto_relevo(env, projeto_id, chave):
+    env.acesso.exigir("m3d.projeto", "write")
+    p = projeto(env, projeto_id)
+    if not _projeto_interno(env, p):
+        raise AccessError("Imagens são permitidas apenas em projetos internos da empresa.")
+    if p.estado == "encomendado":
+        raise DomainError("Projeto já encomendado: duplique para fazer outro.")
+    modelo = _modelo_da_versao(env, _id(p.versao_id))
+    campo = _campos_relevo(modelo["receita"]).get(chave)
+    if not campo:
+        raise LookupError("Este modelo não aceita imagem neste campo.")
+    if campo.get("plano") and not P3.campo_liberado(env, campo["plano"]):
+        raise AccessError("A imagem não está liberada no plano da empresa.")
+    return p, modelo["receita"]
+
+
+def _travar_projeto(env, p):
+    # Os chamadores já conferiram a ACL/visibilidade ORM, e a transação usa RLS.
+    env.acesso.exigir("m3d.projeto", "write")
+    linha = env.conn.execute(
+        "SELECT ativos, valores, estado FROM m3d_projeto WHERE id = %s AND company_id = %s AND ativo FOR UPDATE",
+        (str(p.id), env.company_id)).fetchone()
+    if not linha:
+        raise LookupError("Projeto não encontrado.")
+    return linha
+
+
+def alterar_relevo(env, projeto_id, chave, ativo, anterior):
+    p, receita = projeto_relevo(env, projeto_id, chave)
+    linha = _travar_projeto(env, p)
+    dados, valores, estado_atual = linha
+    if estado_atual == "encomendado":
+        raise DomainError("Projeto já encomendado: duplique para fazer outro.")
+    dados = dados if isinstance(dados, list) else []
+    mapa = _ativos_relevo(env, receita, p, dados)
+    if mapa.get(chave, {}).get("id", "") != anterior:
+        raise DomainError("A imagem foi alterada em outra aba. Recarregue o projeto.")
+    if ativo is None:
+        mapa.pop(chave, None)
+    else:
+        mapa[chave] = ativo
+    estado = "modelo_arquivado" if estado_atual == "modelo_arquivado" else "salvo"
+    mantidos = [item for item in dados if not (
+        isinstance(item, dict) and item.get("tipo") == "relevo" and item.get("campo") == chave)]
+    if ativo is not None:
+        mantidos.append({"tipo": "relevo", "campo": chave, **ativo})
+    p.write({"ativos": mantidos,
+             "valores": _valores_relevo(receita, valores or {}, mapa), "estado": estado, "alterado_em": _agora()})
+    return {"ativo": ativo, "estado": estado, "estado_rotulo": ESTADOS[estado]}
+
+
 def projeto_editor(env, projeto_id) -> tuple[dict, dict]:
     p = projeto(env, projeto_id)
     modelo = _modelo_da_versao(env, _id(p.versao_id))
@@ -540,6 +636,9 @@ def projeto_editor(env, projeto_id) -> tuple[dict, dict]:
              "estado_rotulo": ESTADOS.get(p.estado, p.estado),
              "variante_id": str(_id(p.variante_id)) if p.variante_id else None,
              "alterado_em": p.alterado_em.isoformat() if p.alterado_em else None, "dono_nome": None}
+    dados["relevo_interno"] = _projeto_interno(env, p)
+    dados["relevo"] = _ativos_relevo(env, modelo["receita"], p)
+    dados["valores"] = _valores_relevo(modelo["receita"], dados["valores"], dados["relevo"])
     if env.user_id is not None and p.usuario_id and str(p.usuario_id) != str(env.user_id):
         # R3 do Design (#362): o Administrador que abre o projeto de outra pessoa vê de quem é (texto, sem faixa).
         linha = env.conn.execute("SELECT nome FROM core_user WHERE id = %s", (str(p.usuario_id),)).fetchone()
@@ -560,7 +659,7 @@ def _variante(env, modelo_id, variante_id):
 
 
 def criar_projeto(env, modelo: dict, dados: dict):
-    vals = normalizar(env, modelo["receita"], dados.get("valores"))
+    vals = normalizar(env, modelo["receita"], _valores_relevo(modelo["receita"], dados.get("valores") or {}, {}, estrito=True))
     if env.user_id is None:
         raise AccessError("Projeto precisa de um usuário.")
     return env["m3d.projeto"].create({
@@ -575,8 +674,16 @@ def salvar_projeto(env, projeto_id, dados: dict) -> dict:
     if p.estado == "encomendado":
         raise DomainError("Projeto já encomendado: duplique para fazer outro.")
     modelo = _modelo_da_versao(env, _id(p.versao_id))
-    vals = normalizar(env, modelo["receita"], dados.get("valores"))
-    estado = "modelo_arquivado" if p.estado == "modelo_arquivado" else "salvo"   # Baixado/Rascunho -> Salvo
+    receita = modelo["receita"]
+    estado_atual = p.estado
+    mapa = {}
+    if _campos_relevo(receita):
+        ativos, _, estado_atual = _travar_projeto(env, p)
+        if estado_atual == "encomendado":
+            raise DomainError("Projeto já encomendado: duplique para fazer outro.")
+        mapa = _ativos_relevo(env, receita, p, ativos or {})
+    vals = normalizar(env, receita, _valores_relevo(receita, dados.get("valores") or {}, mapa, estrito=True))
+    estado = "modelo_arquivado" if estado_atual == "modelo_arquivado" else "salvo"   # Baixado/Rascunho -> Salvo
     agora = _agora()
     p.write({"nome": _nome(dados, p.nome), "valores": vals, "estado": estado, "alterado_em": agora,
              "variante_id": _variante(env, modelo["id"], dados.get("variante_id"))})
@@ -634,7 +741,8 @@ def registrar_exportacao(env, projeto_id, dados: dict) -> dict:
     if any(m > c + 0.05 for m, c in zip(med, caixa, strict=True)):
         raise ValoresInvalidos([R.erro("caixa_grande_demais", chave="medidas_mm", campo="medidas_mm", medidas_mm=med,
                                        max_mm=caixa)])
-    vals = normalizar(env, receita, dados.get("valores"))
+    mapa = _ativos_relevo(env, receita, p)
+    vals = normalizar(env, receita, _valores_relevo(receita, dados.get("valores") or {}, mapa, estrito=True))
     agora = _agora()
     exp = env["m3d.exportacao"].create({
         "projeto_id": str(p.id), "versao_id": str(_id(p.versao_id)), "formato": formato, "triangulos": tri,
@@ -659,12 +767,13 @@ def duplicar_projeto(env, projeto_id):
     p = projeto(env, projeto_id)
     if env.user_id is None:
         raise AccessError("Projeto precisa de um usuário.")
-    if _modelo_da_versao(env, _id(p.versao_id))["arquivado"]:
+    modelo = _modelo_da_versao(env, _id(p.versao_id))
+    if modelo["arquivado"]:
         raise DomainError("Modelo arquivado: o projeto continua editável, mas não dá para criar uma cópia dele.")
     return env["m3d.projeto"].create({
         "modelo_id": _id(p.modelo_id), "versao_id": _id(p.versao_id),
         "variante_id": _id(p.variante_id) if p.variante_id else None,
-        "nome": (p.nome + " (cópia)")[:NOME_MAX], "valores": p.valores or {}, "dono_tipo": "usuario",
+        "nome": (p.nome + " (cópia)")[:NOME_MAX], "valores": _valores_relevo(modelo["receita"], p.valores or {}, {}), "dono_tipo": "usuario",
         "usuario_id": env.user_id, "estado": "salvo", "alterado_em": _agora()})
 
 

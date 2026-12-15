@@ -422,3 +422,8 @@
 .m3d-vazio .m3d-empty-ico { margin: 0; }
 .m3d-vazio > .o-nocontent { padding-top: 12px; }
 @media (max-width: 760px) { .m3d-paraquem .m3d-fmt { min-height: 44px; } .m3d-vazio { padding-top: 40px; } }
+
+/* E6: área de upload dentro de Essencial. */
+.m3d-drop.m3d-relevo { min-width: 0; }
+.m3d-relevo [data-imagem-nome], .m3d-relevo [data-imagem-aviso] { max-width: 100%; overflow-wrap: anywhere; }
+.m3d-relevo [data-imagem-aviso]:empty { display: none; }

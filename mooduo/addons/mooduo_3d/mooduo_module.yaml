@@ -1,0 +1,33 @@
+name: mooduo_3d
+display_name: "Personalizador 3D"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Personalização de peças 3D: o cliente escolhe um modelo do catálogo, muda texto, cores e formas e baixa STL, OBJ ou 3MF. A equipe cria os modelos sem programar."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_catalogo, mooduo_clientes, mooduo_mensagens]
+auto_install: false
+on_demand: true
+# Dependência Python do módulo (informativo: o carregador ignora este campo). A recodificação das imagens enviadas
+# exige o Pillow, sem caminho alternativo; ele está declarado em requirements.txt.
+python_dependencies: [pillow]
+models:
+  - m3d.categoria
+  - m3d.modelo
+  - m3d.modelo_versao
+  - m3d.parametro
+  - m3d.preset
+  - m3d.modelo_oculto
+  - m3d.variante
+  - m3d.projeto
+  - m3d.ativo
+  - m3d.exportacao
+multi_company:
+  transactional_models: [m3d.preset, m3d.modelo_oculto, m3d.projeto, m3d.exportacao]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

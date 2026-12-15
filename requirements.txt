@@ -16,6 +16,9 @@ cryptography>=44
 brazilfiscalreport>=1.0
 weasyprint==63.1
 qrcode>=7
+# Pillow: o Personalizador 3D (mooduo_3d) recodifica as imagens enviadas e não tem caminho sem ele. Já vinha
+# pelo weasyprint e pelo fpdf2; fica declarado para não sumir se eles mudarem.
+pillow>=11
 
 # Valida e decodifica vídeos locais do e-commerce; wheels incluem as bibliotecas necessárias.
 av==19.0.2

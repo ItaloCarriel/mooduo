@@ -20,7 +20,7 @@ def _ui_src():
 
 def _app_svg():
     bloco = _ui_src().split("{% set APP_SVG = {", 1)[1].split("} %}", 1)[0]
-    return dict(re.findall(r"'([a-z_]+)':\s*'([a-z_]+)'", bloco))
+    return dict(re.findall(r"'([a-z0-9_]+)':\s*'([a-z0-9_]+)'", bloco))
 
 
 def _ui_module():
@@ -29,7 +29,7 @@ def _ui_module():
 
 def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
     mapa = _app_svg()
-    assert len(mapa) == 24          # inclui whatsapp_meta (ícone próprio em produção)
+    assert len(mapa) == 25          # inclui whatsapp_meta (ícone próprio em produção) e personalizador_3d (D23)
     for chave, arq in mapa.items():
         assert (ICONES / "apps" / f"{arq}.svg").is_file(), chave
     # produção: APP_LINHA guarda (pictograma, cor) por chave
@@ -47,7 +47,7 @@ def test_mapa_tem_arquivo_e_cobre_todos_os_apps():
 def test_arquivos_limpos_sem_metadata():
     arquivos = list(ICONES.rglob("*"))
     svgs = [f for f in arquivos if f.is_file()]
-    assert len(svgs) == 97 and all(f.suffix == ".svg" for f in svgs)
+    assert len(svgs) == 98 and all(f.suffix == ".svg" for f in svgs)
     proibidos = ("c2pa", "anthropic", "claude", "<metadata", "<script", "{", "lineargradient", "id=")
     for f in svgs:
         txt = f.read_text(encoding="utf-8").lower()

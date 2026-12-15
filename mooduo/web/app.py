@@ -1492,6 +1492,9 @@ APPS: list[dict] = [
      "menus": [("Contratos", "/locacao/contratos"), ("Disponibilidade", "/locacao/disponibilidade"),
                ("Bens locáveis", "/locacao/bens"),
                ("Cadastros", [("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
+    # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
+    {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
+     "menus": [("Catálogo", "/3d")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -2409,6 +2412,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
     "mooduo_mcp": ["mcp_web"],
+    "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
     "mooduo_whatsapp": ["whatsapp_meta_web"],
 }
 _rotas_carregadas: set[str] = set()

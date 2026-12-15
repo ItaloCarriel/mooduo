@@ -68,6 +68,11 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_mcp": {"rotulo": "Conexões MCP",
                    "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
                    "so_a_mao": True},
+    # Personalizador 3D (sob demanda): nenhum ramo liga sozinho; quem instala em Apps liga na empresa ativa.
+    "mooduo_3d": {"rotulo": "Personalizador 3D",
+                  "descricao": "Catálogo de modelos 3D que o cliente personaliza (texto, cores e formas) e baixa em "
+                               "STL, OBJ ou 3MF.",
+                  "dados": ["m3d_projeto"]},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

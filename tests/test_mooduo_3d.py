@@ -169,13 +169,13 @@ def test_catalogo_mostra_publicados_e_estado_vazio(make_env, monkeypatch):
     with _ligado_nas_empresas(True), make_env("A") as env:
         monkeypatch.setattr(m3d_web, "env_of", lambda ctx: nullcontext(env))
         c = _admin()
-        r = c.get("/3d")
+        r = c.get("/3d/modelos")
         assert r.status_code == 200 and "Nenhum modelo no catálogo ainda" in r.text and "o-nocontent" in r.text
         m = _modelo(env, "publicado-e1")
         v = _versao(env, m)
         m.write({"estado": "publicado", "versao_publicada_id": v.id})
-        r = c.get("/3d")
-        assert r.status_code == 200 and "Modelo publicado-e1" in r.text and 'data-label="Modelo"' in r.text
+        r = c.get("/3d/modelos?view=list")
+        assert r.status_code == 200 and "Modelo publicado-e1" in r.text and 'data-label="Nome"' in r.text
 
 
 # --------------------------------------------------------------------------- RLS e catálogo global

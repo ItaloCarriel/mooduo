@@ -1,34 +1,64 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
-{% block title %}Personalizador 3D{% endblock %}
+{# Catálogo de modelos do Personalizador 3D (E4b, Design rev 1.4): Kanban (cartões) | Lista, origem e famílias.
+   Modelo arquivado não aparece aqui e não oferece "Novo projeto". Sem faixa explicativa. #}
+{% block title %}Catálogo de modelos · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
+{% set filtros = ('&q=' ~ q|urlencode if q else '') ~ ('&familia=' ~ familia|urlencode if familia else '') %}
+{% macro url(view_=None, origem_=None, familia_=None) -%}
+/3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}
+{%- endmacro %}
+{% macro icone(m, cls) -%}
+<span class="m3d-model-thumb {{ cls }}"><span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span></span>
+{%- endmacro %}
+{% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-ok">Da empresa</span>{% endif %}{%- endmacro %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Catálogo', None)]) }}
+<div data-lista-celular="1" class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Projetos', '/3d/projetos'), ('Catálogo de modelos', None)]) }}</div>
+  <div class="o-cp-center">
+    <form class="o-search-input m3d-busca" role="search" method="get" action="/3d/modelos">
+      <svg class="o-icon o-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="hidden" name="view" value="{{ view }}">{% if origem %}<input type="hidden" name="origem" value="{{ origem }}">{% endif %}
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar modelos…" aria-label="Buscar modelos" autocomplete="off">
+    </form>
   </div>
-  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/3d/projetos">Projetos</a></div>
+  <div class="o-cp-right m3d-vs">{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
 </div>
-<div class="o-content">
-  {% if modelos %}
-  <table class="o-list">
-    <thead><tr><th>Modelo</th><th>Categoria</th><th>Origem</th></tr></thead>
-    <tbody>
-      {% for m in modelos %}
-      <tr>
-        <td data-label="Modelo"><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-info">Destaque</span>{% endif %}</td>
-        <td data-label="Categoria">{{ m.categoria or '—' }}</td>
-        <td data-label="Origem">{% if m.global %}<span class="o-badge o-badge-muted">Mooduo</span>{% else %}<span class="o-badge o-badge-ok">Da empresa</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
+<div class="o-content m3d-p3d">
+  {% if total %}
+  <div class="m3d-filters m3d-mfilters">
+    <nav class="m3d-seg m3d-escopo" aria-label="Origem do modelo">
+      <a href="{{ url(origem_='') }}" {% if not origem %}class="on" aria-current="page"{% endif %}>Todos</a><a href="{{ url(origem_='empresa') }}" {% if origem == 'empresa' %}class="on" aria-current="page"{% endif %}>Da empresa</a><a href="{{ url(origem_='mooduo') }}" {% if origem == 'mooduo' %}class="on" aria-current="page"{% endif %}>Mooduo</a>
+    </nav>
+    <nav class="m3d-cats" aria-label="Famílias">
+      <a class="m3d-cat{% if not familia %} on{% endif %}" href="{{ url(familia_='') }}"{% if not familia %} aria-current="page"{% endif %}>Todas <span class="o-count">{{ total }}</span></a>
+      {% for f, n in familias %}<a class="m3d-cat{% if familia == f %} on{% endif %}" href="{{ url(familia_=f) }}"{% if familia == f %} aria-current="page"{% endif %}>{{ f }} <span class="o-count">{{ n }}</span></a>{% endfor %}
+    </nav>
+    <form class="m3d-famsel" method="get" action="/3d/modelos" data-m3d-famsel>
+      <input type="hidden" name="view" value="{{ view }}">{% if origem %}<input type="hidden" name="origem" value="{{ origem }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
+      <select name="familia" aria-label="Família"><option value="">Todas ({{ total }})</option>{% for f, n in familias %}<option value="{{ f }}"{% if familia == f %} selected{% endif %}>{{ f }} ({{ n }})</option>{% endfor %}</select>
+      <noscript><button class="o-btn o-btn-secondary" type="submit">Filtrar</button></noscript>
+    </form>
+  </div>
+  {% endif %}
+  {% if modelos and view == 'kanban' %}
+  <div class="m3d-grid m3d-mgrid">
+    {% for m in modelos %}<article class="m3d-card"><div class="m3d-thumb">{{ icone(m, 'm3d-cthumb') }}{% if m.destaque %}<span class="o-badge o-badge-ok">Destaque</span>{% endif %}</div>
+      <div class="m3d-card-body"><h2><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a></h2><div class="m3d-card-meta">{{ m.categoria or 'Sem família' }} · {{ origem_selo(m) }}</div><a class="o-btn o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></div></article>{% endfor %}
+  </div>
+  {% elif modelos %}
+  <table class="o-list m3d-ptable m3d-mtable">
+    <thead><tr><th class="c-thumb"><span class="m3d-sr">Miniatura</span></th><th>Nome</th><th class="c-mod">Família</th><th class="c-sit">Origem</th><th class="c-acao"><span class="m3d-sr">Ação</span></th></tr></thead>
+    <tbody>{% for m in modelos %}<tr><td class="c-thumb">{{ icone(m, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td><td data-label="Família" class="c-mod">{{ m.categoria or 'Sem família' }}</td><td data-label="Origem" class="c-sit">{{ origem_selo(m) }}</td><td class="c-acao"><a class="o-btn o-btn-sm o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></td></tr>{% endfor %}</tbody>
   </table>
-  {% elif q %}
-  {{ vz.vazio('Nenhum modelo com “' ~ q ~ '”', 'Tente outro nome ou limpe a busca.', url='/3d', botao='Limpar busca') }}
+  {% elif q or origem or familia %}
+  {{ vz.vazio('Nada encontrado' ~ (' para “' ~ q ~ '”' if q else ''), 'Confira a grafia ou procure por outra palavra.', url='/3d/modelos?view=' ~ view, botao='Limpar a busca') }}
   {% else %}
   {{ vz.vazio('Nenhum modelo no catálogo ainda',
               'Os modelos publicados pela Mooduo e pela sua empresa aparecem aqui. '
-              ~ ('A tela para a equipe criar e publicar modelos ainda vai chegar ao Personalizador 3D.' if admin else 'Peça ao administrador para publicar os modelos da empresa.'),
+              ~ ('A tela para a equipe criar e publicar modelos chega na administração do Personalizador 3D.' if admin else 'Peça ao administrador para publicar os modelos da empresa.'),
               app='personalizador_3d') }}
   {% endif %}
 </div>
+<script type="module" src="/3d/static/{{ chave }}/catalogo.js"></script>
 {% endblock %}

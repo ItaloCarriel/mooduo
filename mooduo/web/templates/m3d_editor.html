@@ -63,7 +63,7 @@
 {% set voltar = '/3d/projetos' if projeto else '/3d' %}
 <div class="o-control-panel m3d-cp-nocenter">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Projetos', '/3d/projetos') if projeto else ('Catálogo', '/3d'), ((projeto.nome if projeto else modelo.nome), None)]) }}
+    {{ ui.breadcrumbs([('Projetos', '/3d/projetos') if projeto else ('Catálogo de modelos', '/3d/modelos'), ((projeto.nome if projeto else modelo.nome), None)]) }}
   </div>
   <div class="o-cp-center"></div>
   <div class="o-cp-right m3d-cp-actions">

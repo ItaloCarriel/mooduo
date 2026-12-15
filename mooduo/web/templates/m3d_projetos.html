@@ -1,32 +1,75 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
+{# Projetos do Personalizador 3D (E4b, Design rev 1.4): abas de situação, Kanban | Lista, Meus / Todos da empresa (D27).
+   Sem faixa explicativa: o estado vai na aba, no chip, na etiqueta e no contador. #}
 {% block title %}Projetos · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
+{% set P = painel %}
+{% set base_q = ('&q=' ~ q|urlencode if q else '') ~ ('&escopo=empresa' if escopo == 'empresa' else '') %}
+{% macro miniatura(p, cls) -%}
+<span class="m3d-model-thumb {{ cls }}">{% if p.miniatura %}<img src="/3d/projetos/{{ p.id }}/miniatura" alt="Miniatura de {{ p.nome }}" loading="lazy">{% else %}<span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ p.modelo }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{% endif %}</span>
+{%- endmacro %}
+{% macro acao(p, cls='') -%}
+{% if p.continuar %}<a class="o-btn o-btn-primary {{ cls }}" href="/3d/projetos/{{ p.id }}" aria-label="Continuar {{ p.nome }}">Continuar</a>{% else %}<a class="o-btn o-btn-secondary {{ cls }}" href="/3d/projetos/{{ p.id }}" aria-label="Abrir {{ p.nome }}">Abrir</a>{% endif %}
+{%- endmacro %}
+{% macro cartao(p) -%}
+<article class="o-kanban-record m3d-kcard">{{ miniatura(p, 'm3d-kthumb') }}<div class="m3d-kbody"><a class="o-k-title" href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a><span class="o-k-sub">{{ p.modelo }}{% if p.versao %} <small>v{{ p.versao }}</small>{% endif %}</span>{% if p.modelo_arquivado %}<span class="o-badge o-badge-muted">Modelo arquivado</span>{% endif %}</div>
+  <div class="o-k-foot"><span class="m3d-kdate"><time>{{ p.alterado_em|dt if p.alterado_em else '—' }}</time>{% if escopo == 'empresa' %}<span class="m3d-por">{{ p.por }}</span>{% endif %}</span>{{ acao(p) }}</div></article>
+{%- endmacro %}
+{% macro linha(p) -%}
+<tr><td class="c-thumb">{{ miniatura(p, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a></td><td data-label="Modelo" class="c-mod">{{ p.modelo }}{% if p.versao %} <small class="o-muted">v{{ p.versao }}</small>{% endif %}</td>{% if escopo == 'empresa' %}<td data-label="Por" class="c-por">{{ p.por }}</td>{% endif %}<td data-label="Situação" class="c-sit"><span class="o-badge {{ p.cor }}">{{ p.situacao_rotulo }}</span></td><td class="num c-data" data-label="Atualizado em">{{ p.alterado_em|dt if p.alterado_em else '—' }}</td><td class="c-acao">{{ acao(p, 'o-btn-sm') }}</td></tr>
+{%- endmacro %}
 {% block content %}
-<div class="o-control-panel">
-  <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Personalizador 3D', '/3d'), ('Projetos', None)]) }}
+<div data-lista-celular="1" class="o-control-panel">
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/3d/modelos">Novo</a>{{ ui.breadcrumbs([('Projetos', None)]) }}</div>
+  <div class="o-cp-center">
+    <form class="o-search-input m3d-busca" role="search" method="get" action="/3d/projetos">
+      <svg class="o-icon o-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      {% if escopo == 'empresa' %}<span class="o-facet o-facet-filter"><span class="o-facet-kind" aria-hidden="true">{{ ui.icon('filter') }}</span><span class="o-facet-label">Todos da empresa</span><a class="o-facet-remove" href="/3d/projetos?aba={{ P.aba }}{{ '&q=' ~ q|urlencode if q }}" aria-label="Remover Todos da empresa">{{ ui.icon('x') }}</a></span><input type="hidden" name="escopo" value="empresa">{% endif %}
+      <input type="hidden" name="aba" value="{{ P.aba }}"><input type="hidden" name="view" value="{{ view }}">
+      <input type="search" name="q" value="{{ q }}" placeholder="Buscar projetos…" aria-label="Buscar projetos" autocomplete="off">
+    </form>
+    {% if pode_empresa %}
+    <details class="o-dropdown m3d-mostrar"><summary class="o-btn o-btn-secondary o-btn-sm" aria-label="Filtros">Mostrar</summary>
+      <div class="o-dropdown-menu" role="menu">
+        <a class="o-dropdown-item{% if escopo != 'empresa' %} active{% endif %}" href="/3d/projetos?aba={{ P.aba }}{{ '&q=' ~ q|urlencode if q }}" role="menuitemradio" aria-checked="{{ 'true' if escopo != 'empresa' else 'false' }}">Meus projetos</a>
+        <a class="o-dropdown-item{% if escopo == 'empresa' %} active{% endif %}" href="/3d/projetos?escopo=empresa&aba={{ P.aba }}{{ '&q=' ~ q|urlencode if q }}" role="menuitemradio" aria-checked="{{ 'true' if escopo == 'empresa' else 'false' }}">Todos da empresa</a>
+      </div></details>
+    {% endif %}
   </div>
-  <div class="o-cp-right"><a class="o-btn o-btn-primary" href="/3d">Novo projeto</a></div>
+  <div class="o-cp-right m3d-vs">{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': '/3d/projetos?view=list&aba=' ~ P.aba ~ base_q, 'kanban': '/3d/projetos?view=kanban&aba=' ~ P.aba ~ base_q}) }}</div>
 </div>
-<div class="o-content">
-  {% if projetos %}
-  <table class="o-list">
-    <thead><tr><th>Nome</th><th>Modelo</th><th>Atualizado em</th><th>Situação</th></tr></thead>
-    <tbody>
-      {% for p in projetos %}
-      <tr>
-        <td data-label="Nome"><a href="/3d/projetos/{{ p.id }}">{{ p.nome }}</a></td>
-        <td data-label="Modelo">{{ p.modelo }}</td>
-        <td data-label="Atualizado em">{{ p.alterado_em|dt if p.alterado_em else '—' }}</td>
-        <td data-label="Situação"><span class="o-badge {{ {'salvo': 'o-badge-ok', 'baixado': 'o-badge-info', 'rascunho': 'o-badge-wait', 'modelo_arquivado': 'o-badge-muted', 'encomendado': 'o-badge-info'}.get(p.estado, 'o-badge-muted') }}">{{ p.estado_rotulo }}</span></td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-  {% elif q %}
-  {{ vz.vazio('Nenhum projeto com “' ~ q ~ '”', 'Tente outro nome ou limpe a busca.', url='/3d/projetos', botao='Limpar busca') }}
+<div class="o-content m3d-p3d">
+  {% if not P.total and not q %}
+  {{ vz.vazio('Nenhum projeto ainda', 'Escolha um modelo no Catálogo de modelos para fazer a sua primeira peça.', url='/3d/modelos', botao='Ver modelos') }}
   {% else %}
-  {{ vz.vazio('Nenhum projeto ainda', 'Escolha um modelo no catálogo, personalize e salve: o projeto aparece aqui.', url='/3d', botao='Escolher modelo') }}
+  <nav class="m3d-tabs" aria-label="Situação dos projetos">
+    {% for a in P.abas %}<a class="m3d-tab{% if a.chave == P.aba %} active{% endif %}" href="/3d/projetos?aba={{ a.chave }}&view={{ view }}{{ base_q }}"{% if a.chave == P.aba %} aria-current="page"{% endif %}>{{ a.rotulo }} <span class="o-count">{{ a.n }}</span></a>{% endfor %}
+  </nav>
+  {% if not P.itens %}
+    {% if q %}{{ vz.vazio('Nenhum projeto com “' ~ q ~ '”', 'Confira a grafia ou procure por outra palavra.', url='/3d/projetos?aba=' ~ P.aba, botao='Limpar a busca') }}
+    {% elif P.aba == 'rascunhos' %}{{ vz.vazio('Nenhum rascunho', 'O que você começar a personalizar e ainda não salvou fica aqui.', url='/3d/modelos', botao='Ver modelos') }}
+    {% elif P.aba == 'salvos' %}{{ vz.vazio('Nenhum projeto salvo', 'Salve um projeto no editor e ele aparece aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}
+    {% elif P.aba == 'baixados' %}{{ vz.vazio('Nenhum projeto baixado', 'Quando você baixar o STL, OBJ ou 3MF de um projeto, ele aparece aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}
+    {% else %}{{ vz.vazio('Nenhum projeto de modelo arquivado', 'Se um modelo sair do catálogo, os projetos feitos com ele aparecem aqui.', url='/3d/projetos?aba=todos', botao='Ver todos os projetos') }}{% endif %}
+  {% elif view == 'kanban' and P.aba == 'todos' %}
+  <div class="o-kanban-grouped m3d-kb">
+    {% for g in P.grupos %}<section class="o-kanban-group" aria-label="{{ g.rotulo }}"><header><b>{{ g.rotulo }}</b> <span class="o-count">{{ g.itens|length }}</span></header>
+      {% for p in g.itens %}{{ cartao(p) }}{% else %}<p class="m3d-kcol-empty">Nenhum projeto</p>{% endfor %}</section>{% endfor %}
+  </div>
+  {% elif view == 'kanban' %}
+  <div class="o-kanban m3d-kgrid">{% for p in P.itens %}{{ cartao(p) }}{% endfor %}</div>
+  {% else %}
+  {% set ncols = 7 if escopo == 'empresa' else 6 %}
+  <table class="o-list m3d-ptable">
+    <thead><tr><th class="c-thumb"><span class="m3d-sr">Miniatura</span></th><th>Nome</th><th class="c-mod">Modelo</th>{% if escopo == 'empresa' %}<th class="c-por">Por</th>{% endif %}<th>Situação</th><th class="num">Atualizado em</th><th class="c-acao"><span class="m3d-sr">Ação</span></th></tr></thead>
+    {% if P.aba == 'todos' %}
+      {% for g in P.grupos if g.itens %}<tbody class="o-list-group{% if g.chave == 'modelo_arquivado' %} collapsed{% endif %}" data-group><tr class="o-group-header" data-group-toggle><th colspan="{{ ncols }}">{{ ui.icon('chev-down', 'o-group-caret') }} {{ g.rotulo }} <span class="o-count">{{ g.itens|length }}</span></th></tr>{% for p in g.itens %}{{ linha(p) }}{% endfor %}</tbody>{% endfor %}
+    {% else %}
+      <tbody>{% for p in P.itens %}{{ linha(p) }}{% endfor %}</tbody>
+    {% endif %}
+  </table>
+  {% endif %}
   {% endif %}
 </div>
 {% endblock %}

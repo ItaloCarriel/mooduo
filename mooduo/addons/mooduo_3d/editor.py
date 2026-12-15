@@ -622,9 +622,13 @@ def exportacoes(env, projeto_id, limite: int = 20) -> list[dict]:
 
 
 def duplicar_projeto(env, projeto_id):
+    """Cópia do projeto para a própria pessoa. De modelo arquivado não (parecer do Arquiteto à §11 da E4b): o projeto
+    que já existe continua editável e exportável pelo dono sobre a versão congelada, mas nada novo nasce dele."""
     p = projeto(env, projeto_id)
     if env.user_id is None:
         raise AccessError("Projeto precisa de um usuário.")
+    if _modelo_da_versao(env, _id(p.versao_id))["arquivado"]:
+        raise DomainError("Modelo arquivado: o projeto continua editável, mas não dá para criar uma cópia dele.")
     return env["m3d.projeto"].create({
         "modelo_id": _id(p.modelo_id), "versao_id": _id(p.versao_id),
         "variante_id": _id(p.variante_id) if p.variante_id else None,
@@ -632,21 +636,130 @@ def duplicar_projeto(env, projeto_id):
         "usuario_id": env.user_id, "estado": "salvo", "alterado_em": _agora()})
 
 
-def lista_projetos(env, q: str = "", limite: int = 200) -> list[dict]:
-    """Projetos que a pessoa enxerga (a regra D27 vem do modelo, pelo ORM), do mais recente para o mais antigo."""
+# --------------------------------------------------------------------------- miniatura do projeto (E4b)
+MINIATURA_BYTES_MAX = 50 * 1024
+MINIATURA_LADO_MAX = 512
+
+
+def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
+    """Guarda a miniatura que o editor tira do canvas ao salvar (parecer do Arquiteto à §11 da E4b): PNG ou WebP de até
+    50 KB e 512 px de lado, recodificada em WebP pelo Pillow (nada do arquivo enviado passa adiante). A regra D27 vem
+    de projeto(): só o dono (ou o Administrador do 3D) troca a miniatura."""
+    p = projeto(env, projeto_id)
+    if not dados or len(dados) > MINIATURA_BYTES_MAX:
+        raise DomainError(f"Miniatura vazia ou grande demais (máximo {MINIATURA_BYTES_MAX // 1024} KB).")
+    if not (dados[:8] == b"\x89PNG\r\n\x1a\n" or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")):
+        raise DomainError("A miniatura precisa ser PNG ou WebP.")
+    import io
+
+    from PIL import Image
+
+    try:
+        with Image.open(io.BytesIO(dados)) as im:
+            if max(im.size) > MINIATURA_LADO_MAX:
+                raise DomainError(f"Miniatura grande demais (máximo {MINIATURA_LADO_MAX} px de lado).")
+            saida = io.BytesIO()
+            im.convert("RGB").save(saida, "WEBP", quality=80)
+    except DomainError:
+        raise
+    except Exception:   # noqa: BLE001 - imagem corrompida ou formato disfarçado
+        raise DomainError("Miniatura inválida.") from None
+    webp = saida.getvalue()
+    if len(webp) > MINIATURA_BYTES_MAX:
+        raise DomainError("Miniatura grande demais depois de recodificar.")
+    from mooduo.addons.mooduo_mensagens import armazenamento
+
+    arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
+    p.write({"miniatura_arquivo_id": arquivo_id})
+    return {"miniatura": True, "bytes": len(webp)}
+
+
+def miniatura(env, projeto_id) -> tuple[bytes, str] | None:
+    """(conteúdo, mime) da miniatura do projeto, ou None se ainda não tem (a lista cai no ícone). D27 por projeto()."""
+    p = projeto(env, projeto_id)
+    if not p.miniatura_arquivo_id:
+        return None
+    from mooduo.addons.mooduo_mensagens import armazenamento
+
+    achado = armazenamento.ler(env, str(p.miniatura_arquivo_id))
+    return (achado[0], achado[1] or "image/webp") if achado else None
+
+
+ESCOPOS_PROJETOS = ("meus", "empresa")
+
+
+def lista_projetos(env, q: str = "", limite: int = 200, escopo: str = "meus", estado: str = "") -> list[dict]:
+    """Projetos da lista, do mais recente para o mais antigo. A regra D27 vem do modelo (ORM). Além dela, "Meus
+    projetos" mostra só os da própria pessoa também para o Administrador do 3D (parecer do Arquiteto à §11 da E4b); o
+    escopo "empresa" (Todos da empresa) só vale para o Administrador e, para os outros, cai em "meus"."""
     termo = (q or "").strip()
     dom = Filter.eq("ativo", True)
+    if env.user_id is not None and (escopo != "empresa" or not A3.e_administrador(env.acesso)):
+        dom = Filter.and_(dom, Filter.eq("usuario_id", str(env.user_id)))
+    if estado in ESTADOS:
+        dom = Filter.and_(dom, Filter.eq("estado", estado))
     if termo:
         modelos = [r[0] for r in env.conn.execute("SELECT id FROM m3d_modelo WHERE nome ILIKE %s",
                                                   ("%" + termo + "%",)).fetchall()]
         busca = Filter.ilike("nome", termo)
         dom = Filter.and_(dom, Filter.or_(busca, Filter.in_("modelo_id", modelos)) if modelos else busca)
     recs = env["m3d.projeto"].search(dom, limit=limite)
-    ids_modelo = list({str(_id(p.modelo_id)) for p in recs})
-    nomes = dict(env.conn.execute("SELECT id::text, nome FROM m3d_modelo WHERE id = ANY(%s::uuid[])",
-                                  (ids_modelo,)).fetchall()) if ids_modelo else {}
-    return [{"id": p.id, "nome": p.nome, "modelo": nomes.get(str(_id(p.modelo_id)), ""), "alterado_em": p.alterado_em,
-             "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado)} for p in recs]
+    ids_versao = list({str(_id(p.versao_id)) for p in recs})
+    info = {r[0]: r[1:] for r in env.conn.execute(
+        """SELECT v.id::text, m.nome, v.numero, NOT (m.ativo AND m.estado = 'publicado')
+             FROM m3d_modelo_versao v JOIN m3d_modelo m ON m.id = v.modelo_id WHERE v.id = ANY(%s::uuid[])""",
+        (ids_versao,)).fetchall()} if ids_versao else {}
+    saida = []
+    for p in recs:
+        nome_modelo, numero, arquivado = info.get(str(_id(p.versao_id)), ("", None, False))
+        saida.append({"id": p.id, "nome": p.nome, "modelo": nome_modelo, "versao": numero, "alterado_em": p.alterado_em,
+                      "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado),
+                      "modelo_arquivado": bool(arquivado) or p.estado == "modelo_arquivado",
+                      "miniatura": bool(p.miniatura_arquivo_id), "usuario_id": p.usuario_id})
+    return saida
+
+
+# --------------------------------------------------------------------------- tela de Projetos (E4b, Design rev 1.4)
+# Abas de situação: a situação efetiva é a gravada, exceto quando o modelo foi arquivado (aí vale "modelo_arquivado").
+ABAS = {"rascunhos": ("rascunho", "Rascunhos"), "salvos": ("salvo", "Salvos"), "baixados": ("baixado", "Baixados"),
+        "arquivados": ("modelo_arquivado", "Arquivados"), "todos": (None, "Todos")}
+GRUPOS = (("rascunho", "Rascunho"), ("salvo", "Salvo"), ("baixado", "Baixado"), ("modelo_arquivado", "Modelo arquivado"),
+          ("encomendado", "Encomendado"))
+COR_SITUACAO = {"rascunho": "o-badge-wait", "salvo": "o-badge-ok", "baixado": "o-badge-info", "modelo_arquivado": "o-badge-muted",
+                "encomendado": "o-badge-info"}
+
+
+def situacao_efetiva(p: dict) -> str:
+    return "modelo_arquivado" if p["modelo_arquivado"] else p["estado"]
+
+
+def painel_projetos(env, q: str = "", escopo: str = "meus", aba: str = "") -> dict:
+    """Dados da tela de Projetos: itens da aba, contagem por aba e grupos (para Todos). A aba pedida que não existe (ou
+    Arquivados vazia) cai no padrão: Rascunhos se houver rascunho, senão Todos. D27: lista_projetos já filtra."""
+    todos = lista_projetos(env, q, limite=500, escopo=escopo)
+    meu = str(env.user_id) if env.user_id else None
+    nomes = {}
+    if escopo == "empresa":
+        ids = list({str(p["usuario_id"]) for p in todos if p.get("usuario_id")})
+        if ids:
+            nomes = dict(env.conn.execute("SELECT id::text, nome FROM core_user WHERE id = ANY(%s::uuid[])", (ids,)).fetchall())
+    for p in todos:
+        p["situacao"] = situacao_efetiva(p)
+        p["situacao_rotulo"] = ESTADOS.get(p["situacao"], p["situacao"])
+        p["cor"] = COR_SITUACAO.get(p["situacao"], "o-badge-muted")
+        p["dono"] = meu is not None and str(p.get("usuario_id")) == meu
+        p["continuar"] = p["estado"] == "rascunho" and p["dono"]     # Continuar só no rascunho próprio
+        p["por"] = "Você" if p["dono"] else nomes.get(str(p.get("usuario_id")), "")
+    contagem = {k: sum(1 for p in todos if s is None or p["situacao"] == s) for k, (s, _r) in ABAS.items()}
+    if aba not in ABAS or (aba == "arquivados" and not contagem["arquivados"]):
+        aba = "rascunhos" if contagem["rascunhos"] else "todos"
+    sit = ABAS[aba][0]
+    itens = [p for p in todos if sit is None or p["situacao"] == sit]
+    abas = [{"chave": k, "rotulo": r, "n": contagem[k]} for k, (_s, r) in ABAS.items()
+            if k != "arquivados" or contagem[k]]
+    grupos = [{"chave": s, "rotulo": r, "itens": [p for p in itens if p["situacao"] == s]} for s, r in GRUPOS]
+    grupos = [g for g in grupos if g["itens"] or g["chave"] in ("rascunho", "salvo", "baixado")]
+    return {"aba": aba, "abas": abas, "itens": itens, "grupos": grupos, "total": len(todos), "contagem": contagem}
 
 
 if __name__ == "__main__":   # implantação: python -m mooduo.addons.mooduo_3d.editor --pre-comprimir

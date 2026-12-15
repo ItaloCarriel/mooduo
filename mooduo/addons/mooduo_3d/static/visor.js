@@ -116,5 +116,21 @@ export async function criarVisor(canvas, baseMotor) {
 
   ajustarTamanho();
   posicionar();
-  return { mostrar, vista, ajustarTamanho };
+  // E4b: miniatura do projeto a partir do canvas (≤ ~50 KB). Renderiza e copia no mesmo passo, porque o renderer não
+  // guarda o quadro (preserveDrawingBuffer: false). Devolve um Blob WebP (ou PNG, se o navegador não gerar WebP) ou null.
+  function miniatura(largura = 192, altura = 144) {
+    try {
+      renderer.render(cena, camera);
+      const c = document.createElement("canvas");
+      c.width = largura; c.height = altura;
+      const g = c.getContext("2d");
+      g.fillStyle = "#ffffff"; g.fillRect(0, 0, largura, altura);
+      const s = canvas.width / canvas.height > largura / altura ? altura / canvas.height : largura / canvas.width;
+      const w = canvas.width * s, h = canvas.height * s;
+      g.drawImage(canvas, (largura - w) / 2, (altura - h) / 2, w, h);
+      return new Promise((ok) => c.toBlob((b) => (b && b.type === "image/webp" ? ok(b) : c.toBlob(ok, "image/png")), "image/webp", 0.8));
+    } catch (_e) { return Promise.resolve(null); }
+  }
+
+  return { mostrar, vista, ajustarTamanho, miniatura };
 }

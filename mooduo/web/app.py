@@ -1492,6 +1492,11 @@ APPS: list[dict] = [
      "menus": [("Contratos", "/locacao/contratos"), ("Disponibilidade", "/locacao/disponibilidade"),
                ("Bens locáveis", "/locacao/bens"),
                ("Cadastros", [("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
+    # Planos (base central, sob demanda): catálogo versionado de planos da Mooduo. ``custom``: _ui.html não tem ícone
+    # de app para planos (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "planos", "name": "Planos", "href": "/planos", "module": "mooduo_planos", "prefixes": ("/planos",),
+     "custom": True, "icon": "layers", "color": "#0B6B57",
+     "menus": [("Planos", "/planos"), ("Versões", "/planos/versoes")]},
     # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
     {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
      "menus": [("Catálogo", "/3d")]},
@@ -2413,6 +2418,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
     "mooduo_mcp": ["mcp_web"],
     "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
+    "mooduo_planos": ["planos_web"],                        # base central: planos e versões (/planos)
     "mooduo_whatsapp": ["whatsapp_meta_web"],
 }
 _rotas_carregadas: set[str] = set()

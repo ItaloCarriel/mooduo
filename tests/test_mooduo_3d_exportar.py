@@ -135,6 +135,23 @@ def test_registrar_respeita_o_limite_da_empresa_d26(web, monkeypatch):
     assert '"caixa_mm": [40, 40, 40]' in boot and '"limites_empresa": {"caixa_max_mm": [40, 40, 40]}' in boot
 
 
+def test_d27_no_modelo_da_exportacao(web):
+    """A3 do #361: m3d.exportacao segue a regra do projeto no ORM (MCP e rotas futuras), não só pela rota."""
+    from mooduo.orm import AccessError
+    from mooduo.orm.domain import Filter
+
+    c, env = web
+    pid = _projeto(c, env)
+    assert c.post(f"/3d/projetos/{pid}/exportacoes", json=_corpo()).json()["ok"]
+    assert env["m3d.exportacao"].search_count(Filter.eq("projeto_id", pid)) == 1           # Administrador vê
+    usr = _usuario(env, "use.m3d.exp")
+    assert usr["m3d.exportacao"].search_count(Filter.eq("projeto_id", pid)) == 0           # outro usuário não vê
+    proj = env["m3d.projeto"].browse([pid])
+    with pytest.raises(AccessError):
+        usr["m3d.exportacao"].create({"projeto_id": pid, "versao_id": str(proj.versao_id), "formato": "stl",
+                                      "triangulos": 1, "partes": 1, "bytes": 134, "sha256": SHA})
+
+
 def test_registrar_segue_a_regra_dos_projetos_e_o_encomendado(web, monkeypatch):
     from mooduo.web import m3d_web
 
@@ -186,6 +203,50 @@ def test_motor_e_tela_saem_pre_comprimidos_com_vary(web, tmp_path, monkeypatch):
     antes = br_wasm.stat().st_mtime_ns
     c.get(f"/3d/motor/{k}/vendor/manifold.wasm", headers={"Accept-Encoding": "br"})
     assert br_wasm.stat().st_mtime_ns == antes                                              # não comprime de novo
+
+
+def test_corrida_na_primeira_compressao_b1(tmp_path, monkeypatch):
+    """B1 do #361: 8 threads pedindo o mesmo .wasm com a pasta vazia, todas recebem o arquivo e nenhum .tmp sobra."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    monkeypatch.setenv("MOODUO_3D_COMPRIMIDOS", str(tmp_path))
+    alvo = ADDON / "motor" / "vendor" / "opentype.min.mjs"
+    with ThreadPoolExecutor(8) as ex:
+        res = list(ex.map(lambda _: E3.versao_comprimida(alvo, "gzip"), range(8)))
+    assert all(cod == "gzip" and p.is_file() for p, cod in res)
+    assert gzip.decompress(res[0][0].read_bytes()) == alvo.read_bytes()
+    assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_pasta_dos_comprimidos_fica_no_servico(tmp_path, monkeypatch):
+    """A2 do #361: sem a variável, a pasta fica nos dados do nó, nunca no /tmp compartilhado."""
+    import tempfile
+
+    monkeypatch.delenv("MOODUO_3D_COMPRIMIDOS", raising=False)
+    monkeypatch.setenv("MOODUO_DATA_DIR", str(tmp_path))
+    p = E3.pasta_comprimidos()
+    assert p == tmp_path / "mooduo_3d" / "comprimidos" and p.is_dir()
+    assert not str(p).startswith(tempfile.gettempdir().rstrip("/") + "/mooduo_3d")
+
+
+def test_brotli_declarado_e_texto_sem_prometer_orca():
+    req = (ADDON.parents[2] / "requirements.txt").read_text(encoding="utf-8")
+    assert any(linha.startswith("brotli") for linha in req.splitlines())
+    tela = (ADDON.parents[1] / "web" / "templates" / "m3d_exportar.html").read_text(encoding="utf-8")
+    assert "OrcaSlicer" not in tela and "Bambu Studio" in tela
+
+
+def test_tela_de_exportacao_pelo_teste_de_unidade():
+    """A7/A10 do #361: estouro na geração inicial sem regenerar sozinho e nova tentativa do registro."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("sem Node neste ambiente (o CI tem)")
+    r = subprocess.run([node, str(ADDON / "motor" / "testes" / "exportar_tela_unidade.mjs")], capture_output=True,
+                       text=True, timeout=180, encoding="utf-8")
+    assert r.returncode == 0, r.stderr[-800:]
+    saida = json.loads(r.stdout.strip().splitlines()[-1])
+    assert saida["ok"], saida["cenarios"]
+    assert set(saida["cenarios"]) == {"estouro_inicial", "estouro_exportacao", "registro"}
 
 
 def test_pre_comprimir_tudo_no_build(tmp_path, monkeypatch):

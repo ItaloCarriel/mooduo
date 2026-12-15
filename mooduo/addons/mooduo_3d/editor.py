@@ -23,7 +23,8 @@ import hashlib
 import json
 import os
 import re
-import tempfile
+import threading
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -128,7 +129,15 @@ _NAO_COMPENSA: set[str] = set()
 
 
 def pasta_comprimidos() -> Path:
-    return Path(os.environ.get("MOODUO_3D_COMPRIMIDOS") or Path(tempfile.gettempdir()) / "mooduo_3d_comprimidos")
+    """Pasta do próprio serviço (parecer A2 do #361): MOODUO_3D_COMPRIMIDOS ou <dados do nó>/mooduo_3d/comprimidos
+    (/app/data no Docker, volume que sobrevive ao restart). Nunca o /tmp compartilhado: o arquivo comprimido que já
+    existe é servido sem conferir o conteúdo. Criada com permissão 0700."""
+    from mooduo.config import _diretorio_de_dados
+
+    pasta = Path(os.environ.get("MOODUO_3D_COMPRIMIDOS") or _diretorio_de_dados() / "mooduo_3d" / "comprimidos")
+    if not pasta.is_dir():
+        pasta.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return pasta
 
 
 def codificacoes_aceitas(accept_encoding: str) -> list[str]:
@@ -172,21 +181,59 @@ def versao_comprimida(alvo: Path, accept_encoding: str) -> tuple[Path, str | Non
                 _NAO_COMPENSA.add(marca)
                 continue
             destino.parent.mkdir(parents=True, exist_ok=True)
-            tmp = destino.with_name(f"{destino.name}.{os.getpid()}.tmp")
-            tmp.write_bytes(comp)
-            os.replace(tmp, destino)   # atômico: dois processos gerando ao mesmo tempo não deixam arquivo pela metade
+            _gravar_atomico(destino, comp)
         return destino, cod
     return alvo, None
 
 
+def _gravar_atomico(destino: Path, dados: bytes) -> None:
+    """B1 do #361: nome temporário único por processo, thread e uuid (rotas síncronas rodam em várias threads do mesmo
+    processo) e os.replace atômico. Se a troca falhar mas outra requisição já deixou o arquivo pronto, vale o dela."""
+    tmp = destino.with_name(f"{destino.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(dados)
+        os.replace(tmp, destino)
+    except OSError:
+        if not destino.is_file():
+            raise
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
 def pre_comprimir_tudo() -> dict[str, int]:
-    """Gera de uma vez as versões .br/.gz de todos os arquivos servidos (para rodar no build/implantação, se quiser)."""
+    """Gera de uma vez as versões .br/.gz de todos os arquivos servidos. Chamado em segundo plano quando as rotas do
+    módulo carregam (A4 do #361: o primeiro usuário depois do deploy não paga o brotli 11 do .wasm) e por
+    `python -m mooduo.addons.mooduo_3d.editor --pre-comprimir` na implantação."""
     feitos = {"br": 0, "gzip": 0}
     for p in _arquivos_servidos():
         for cod in ("br", "gzip"):
             if versao_comprimida(p, cod)[1] == cod:
                 feitos[cod] += 1
     return feitos
+
+
+_PRE_COMPRESSAO = {"iniciada": False}
+
+
+def pre_comprimir_em_segundo_plano() -> None:
+    """Uma vez por processo, numa thread daemon; erro só vai para o log (a rota continua comprimindo sob demanda)."""
+    if _PRE_COMPRESSAO["iniciada"] or os.environ.get("MOODUO_3D_SEM_PRE_COMPRESSAO"):
+        return
+    _PRE_COMPRESSAO["iniciada"] = True
+
+    def rodar():
+        import logging
+
+        try:
+            logging.getLogger("mooduo.3d").info("pré-compressão do motor 3D: %s", pre_comprimir_tudo())
+        except Exception:   # noqa: BLE001 - fundo: não derruba nada, a rota comprime sob demanda
+            logging.getLogger("mooduo.3d").exception("pré-compressão do motor 3D falhou")
+
+    threading.Thread(target=rodar, name="m3d-pre-compressao", daemon=True).start()
 
 
 def fontes_disponiveis() -> dict[str, str]:
@@ -524,6 +571,10 @@ def _inteiro(v, minimo: int, maximo: int, chave: str) -> int:
 def registrar_exportacao(env, projeto_id, dados: dict) -> dict:
     """Registra uma exportação feita no navegador (metadados e hash, D5) e passa o projeto a "Baixado".
 
+    O registro é DECLARADO PELO NAVEGADOR (A9 do #361): bytes, sha256, triângulos e medidas vêm da página e o servidor
+    não tem como confirmá-los (D5: o arquivo não é guardado; gerar no servidor é a D17). Serve para métrica e auditoria
+    de uso, não como prova para produção ou fiscal, até a E8.
+
     O servidor não gera a peça (D17 fica para depois), mas recusa o que o motor não deixaria sair: formato fora da
     lista, mais partes do que a receita exporta (D15: até 4), triângulos acima do efetivo e medidas acima da caixa
     efetiva da empresa (D26). Os valores passam pela mesma normalização do salvar (plano da empresa, D21)."""
@@ -596,3 +647,10 @@ def lista_projetos(env, q: str = "", limite: int = 200) -> list[dict]:
                                   (ids_modelo,)).fetchall()) if ids_modelo else {}
     return [{"id": p.id, "nome": p.nome, "modelo": nomes.get(str(_id(p.modelo_id)), ""), "alterado_em": p.alterado_em,
              "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado)} for p in recs]
+
+
+if __name__ == "__main__":   # implantação: python -m mooduo.addons.mooduo_3d.editor --pre-comprimir
+    import sys
+
+    if "--pre-comprimir" in sys.argv:
+        print(json.dumps({"pasta": str(pasta_comprimidos()), "chave": chave_arquivos(), **pre_comprimir_tudo()}))

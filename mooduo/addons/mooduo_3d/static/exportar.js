@@ -1,6 +1,9 @@
 // Personalizador 3D: tela de exportação (etapa E4a; tela c do protótipo do Design).
 // O worker do motor gera de novo os valores salvos do projeto e monta o arquivo (3MF, STL, ZIP de STL por parte ou OBJ)
 // neste navegador; a página baixa o arquivo e registra os metadados no servidor (m3d_exportacao, D5: sem o arquivo).
+// O registro é declarado por este navegador (bytes, sha256, triângulos): métrica e auditoria de uso, não prova (A9 do #361).
+// A7 do #361: só a primeira carga gera sozinha, com tempo-limite; depois de um estouro o worker novo NÃO gera sozinho
+// (mesma regra do B1 do #359): espera o usuário pedir "Tentar de novo".
 const D = JSON.parse(document.getElementById("m3d-dados").textContent);
 const $ = (id) => document.getElementById(id);
 const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -9,6 +12,7 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const ROTULO = { "3mf": "3MF", stl: "STL", zip: "ZIP", obj: "OBJ" };
 const btn = $("m3d-exp-baixar"), estado = $("m3d-estado");
 let worker = null, pronto = false, seq = 0, pedido = null, timer = 0, ger = null, ultimoArquivo = null;
+let primeiraCarga = true, geracaoInicial = 0, timerInicial = 0, pendente = false, ultimoRegistro = null;
 
 function tamanho(b) { return b >= 1048576 ? fmt.format(b / 1048576) + " MB" : b >= 1024 ? fmt.format(b / 1024) + " KB" : b + " B"; }
 function formato() {
@@ -30,6 +34,7 @@ estado.addEventListener("click", (ev) => {
   if (!a) return;
   if (a.dataset.acao === "baixar") exportar();
   if (a.dataset.acao === "de-novo" && ultimoArquivo) salvarArquivo(ultimoArquivo);
+  if (a.dataset.acao === "registrar" && ultimoRegistro) registrarDeNovo(a);
   if (a.dataset.acao === "stl") { document.querySelector('input[name="formato"][value="stl"]').checked = true; trocouFormato(); exportar(); }
 });
 function trocouFormato() {
@@ -66,10 +71,22 @@ function criarWorker() {
 function receber(m) {
   if (m.tipo === "pronto") {
     pronto = true;
-    worker.postMessage({ tipo: "gerar", id: ++seq, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados });
+    if (pendente) { pendente = false; exportar(); return; }
+    if (!primeiraCarga) return;   // worker recriado depois de estouro: não gera sozinho
+    primeiraCarga = false;
+    geracaoInicial = ++seq;
+    worker.postMessage({ tipo: "gerar", id: geracaoInicial, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados });
+    timerInicial = setTimeout(() => {
+      if (!geracaoInicial) return;
+      geracaoInicial = 0;
+      worker.terminate(); pronto = false; criarWorker();
+      falhou("A prévia da peça passou de " + Math.round(D.tempo_limite_ms / 1000) + " s e foi interrompida.", "tempo_esgotado");
+    }, D.tempo_limite_ms);
     return;
   }
   if (m.tipo === "resultado") {
+    if (m.id !== geracaoInicial) return;   // resposta de geração já abandonada
+    clearTimeout(timerInicial); geracaoInicial = 0;
     if (!m.ok) { erroGeracao(m.erros || []); return; }
     resumo(m);
     situacao('<div role="status" aria-live="polite"><b>Pronto para baixar.</b> <span class="o-muted">' + esc(fmt.format(m.resumo.medidas_mm[0])) + " × " + esc(fmt.format(m.resumo.medidas_mm[1])) + " × " + esc(fmt.format(m.resumo.medidas_mm[2])) + " mm</span></div>",
@@ -106,7 +123,12 @@ function falhou(texto, codigo) {
 }
 
 function exportar() {
-  if (!pronto || pedido) return;
+  if (pedido) return;
+  if (!pronto) {   // worker recriado ainda subindo: exporta assim que ficar pronto
+    pendente = true;
+    situacao('<div role="status" aria-live="polite"><b>Preparando o motor 3D…</b></div>', "");
+    return;
+  }
   const f = formato(), id = ++seq;
   pedido = { id, formato: f, t0: performance.now() };
   situacao('<div role="status" aria-live="polite"><b>Montando o arquivo ' + ROTULO[f] + "…</b></div>",
@@ -130,20 +152,35 @@ async function terminou(p, m) {
   salvarArquivo(m.arquivo);
   const ms = Math.round(performance.now() - p.t0);
   try { performance.mark("m3d:exportado", { detail: { formato: p.formato, ms, ms_geracao: m.ms_geracao, ms_exportacao: m.ms_exportacao, bytes: m.arquivo.bytes } }); } catch (_e) { /* antigo */ }
-  let aviso = "";
   const corpo = { formato: p.formato, partes: m.partes, triangulos: m.resumo.triangulos, bytes: m.arquivo.bytes, sha256: m.arquivo.sha256,
     medidas_mm: m.resumo.medidas_mm, valores: D.valores };
-  try {
-    const r = await fetch(D.urls.registrar, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo), credentials: "same-origin" });
-    const d = await r.json().catch(() => ({ ok: false, mensagem: "Resposta inesperada do servidor (" + r.status + ")." }));
-    if (d.ok) $("m3d-exp-situacao").textContent = d.estado_rotulo || "Baixado";
-    else aviso = "O arquivo baixou, mas o registro não foi salvo: " + (d.mensagem || "erro " + r.status) + ".";
-  } catch (_e) { aviso = "O arquivo baixou, mas sem conexão com o servidor o registro não foi salvo."; }
+  let res = await registrar(corpo);
+  if (!res.ok && res.repetir) { await new Promise((ok) => setTimeout(ok, 1500)); res = await registrar(corpo); }   // A10: uma nova tentativa curta
+  ultimoRegistro = res.ok ? null : corpo;
+  const aviso = res.ok ? "" : res.aviso;
   situacao('<div class="m3d-ready" role="status"><svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg><div><b>Arquivo pronto</b><code>' + esc(m.arquivo.nome) + "</code> · " + tamanho(m.arquivo.bytes) +
     '<br><span class="o-muted">O download começou. Se não começou, use Baixar de novo.</span>' + (aviso ? '<br><span class="o-muted" data-aviso>' + esc(aviso) + "</span>" : "") + "</div></div>",
     '<button type="button" class="o-btn o-btn-primary o-btn-lg" data-acao="de-novo"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg> Baixar de novo</button>' +
     '<button type="button" class="o-btn o-btn-secondary o-btn-lg" data-acao="baixar"><span>Baixar ' + ROTULO[formato()] + "</span></button>" +
+    (aviso ? '<button type="button" class="o-btn o-btn-secondary o-btn-lg" data-acao="registrar">Registrar de novo</button>' : "") +
     '<a class="o-btn o-btn-secondary o-btn-lg" href="' + esc(D.urls.catalogo) + '">Personalizar outro modelo</a>');
+}
+
+// registro dos metadados (declarado pelo navegador): {ok} | {ok:false, aviso, repetir}
+async function registrar(corpo) {
+  try {
+    const r = await fetch(D.urls.registrar, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(corpo), credentials: "same-origin" });
+    const d = await r.json().catch(() => ({ ok: false, mensagem: "Resposta inesperada do servidor (" + r.status + ")." }));
+    if (d.ok) { $("m3d-exp-situacao").textContent = d.estado_rotulo || "Baixado"; return { ok: true }; }
+    return { ok: false, repetir: r.status >= 500, aviso: "O arquivo baixou, mas o registro não foi salvo: " + (d.mensagem || "erro " + r.status) + "." };
+  } catch (_e) { return { ok: false, repetir: true, aviso: "O arquivo baixou, mas sem conexão com o servidor o registro não foi salvo." }; }
+}
+async function registrarDeNovo(botao) {
+  botao.disabled = true;
+  const res = await registrar(ultimoRegistro);
+  const av = estado.querySelector("[data-aviso]");
+  if (res.ok) { ultimoRegistro = null; if (av) av.textContent = "Registro salvo."; botao.remove(); }
+  else { if (av) av.textContent = res.aviso; botao.disabled = false; }
 }
 
 if (typeof WebAssembly !== "object" || typeof Worker !== "function") {

@@ -306,3 +306,25 @@ class Exportacao(_Empresa):
     arquivo_id = fields.UUID("Arquivo guardado")
     gerado_por = fields.UUID("Gerado por")
     gerado_em = fields.Datetime("Gerado em")
+
+    def _projetos_do_usuario(self) -> list[str]:
+        rows = self.env.conn.execute("SELECT id FROM m3d_projeto WHERE usuario_id = %s", (str(self.env.user_id),)).fetchall()
+        return [str(r[0]) for r in rows]
+
+    def _rule_domain(self):
+        """D27 também na exportação (A3 do #361): o Usuário vê só as exportações dos próprios projetos; o Administrador
+        do Personalizador 3D (e o sistema) vê todas as da empresa. O RLS do banco continua por empresa."""
+        dom = super()._rule_domain()
+        env = self.env
+        if env.user_id is None or A3.e_administrador(env.acesso):
+            return dom
+        return Filter.and_(dom, Filter.in_("projeto_id", self._projetos_do_usuario()))
+
+    def create_batch(self, rows):
+        env = self.env
+        if env.user_id is not None and not A3.e_administrador(env.acesso):
+            meus = set(self._projetos_do_usuario())
+            for r in rows if isinstance(rows, list) else []:
+                if str(r.get("projeto_id") or "") not in meus:
+                    raise AccessError("Você só registra exportação dos seus projetos.")
+        return super().create_batch(rows)

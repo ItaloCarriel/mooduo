@@ -19,6 +19,7 @@ from ..orm import AccessError, DomainError
 from .app import env_of, load_context, render
 
 router = APIRouter()
+E3.pre_comprimir_em_segundo_plano()   # A4 do #361: .br/.gz prontos antes do primeiro usuário depois do deploy
 CACHE_LONGO = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
 
 

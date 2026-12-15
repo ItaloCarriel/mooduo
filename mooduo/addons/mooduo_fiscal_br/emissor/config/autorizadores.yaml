@@ -835,3 +835,19 @@ rest:
   nfse_nacional:
     1: {url: "https://sefin.nfse.gov.br/SefinNacional", verificado: true, conferido_em: "2026-11-23"}
     2: {url: "https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional", verificado: true, conferido_em: "2026-11-23"}
+
+# NFS-e MUNICIPAL (fora do Emissor Nacional), só para os municípios atendidos. `verificado: false` = produção
+# bloqueada (além de permitir_producao=False). Nenhuma chamada foi feita a estes endereços.
+#   Vilhena/RO (1100304), WebISS ABRASF 2.02: o WSDL publicado traz http://vilhenaro.webiss.com.br/ws/nfse.asmx; a
+#     tabela do ACBr (ACBrNFSeXServicos.ini, [1100304], lida em 04/12/2026) usa https para produção e homologação.
+#   Porto Velho/RO (1100205), API municipal E&L com DPS nacional 1.01: fontes secundárias e o ACBr ([1100205],
+#     Provedor=EL). Manual oficial do token NÃO obtido: o envio real fica bloqueado no código (porto_velho.cliente_real).
+nfse_municipal:
+  "1100304":
+    provedor: webiss_abrasf_202
+    1: {url: "https://vilhenaro.webiss.com.br/ws/nfse.asmx", verificado: false}
+    2: {url: "https://homologacao.webiss.com.br/ws/nfse.asmx", verificado: false}
+  "1100205":
+    provedor: el_dps_nacional
+    1: {url: "https://nfse-backend.portovelho.ro.gov.br/producao/api/nacional", verificado: false}
+    2: {url: "https://nfse-backend.portovelho.ro.gov.br/producao/api/nacional/homologacao", verificado: false}

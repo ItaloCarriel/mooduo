@@ -5,7 +5,7 @@ mooduo_api: ">=0.1,<1.0"
 license: "Proprietary"
 author: "Mooduo"
 category: "Fiscal"
-summary: "Emissor fiscal unificado (NF-e, NFC-e, CT-e, MDF-e, NFS-e Nacional) com Reforma Tributária (IBS/CBS). Só emite para a empresa habilitada no cadastro e com certificado válido"
+summary: "Emissor fiscal unificado (NF-e, NFC-e, CT-e, MDF-e, NFS-e Nacional; NFS-e municipal de Vilhena e Porto Velho) com Reforma Tributária (IBS/CBS). Só emite para a empresa habilitada no cadastro e com certificado válido"
 application: false
 countries: [br]
 runtime: node_only        # certificado A1 e XMLs ficam neste balcão

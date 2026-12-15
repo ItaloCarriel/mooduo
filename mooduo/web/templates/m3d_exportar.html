@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{# Tela (c) Exportação do Personalizador 3D (E4a), do protótipo do Design: exportar-escolha/gerando/pronto/grande/erro. #}
+{% block title %}Baixar · {{ projeto.nome }} · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
+{% block content %}
+<div class="o-control-panel m3d-cp-nocenter"><div class="o-cp-left"><ol class="o-breadcrumb"><li><a href="/3d">Catálogo</a></li><li><a href="/3d/projetos/{{ projeto.id }}">{{ projeto.nome }}</a></li><li class="active" aria-current="page">Baixar</li></ol></div><div class="o-cp-center"></div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/3d/projetos/{{ projeto.id }}"><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg> Voltar</a></div></div>
+<div class="m3d-export" id="m3d-exportar">
+  <div><section class="m3d-box" aria-labelledby="t-exp"><h1 id="t-exp">Baixar para imprimir</h1><p>Escolha o formato que o seu fatiador aceita. Para peça com mais de uma cor, use 3MF.</p>
+    <fieldset class="m3d-fmts"><legend>Formato · tamanho do arquivo</legend><div class="o-choices">
+      <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="3mf" checked><span><b>3MF</b> <span class="o-badge o-badge-ok">Recomendado para Bambu Studio</span><small>Mantém a cor de cada parte no Bambu Studio (impressora multicor, AMS). Em outro fatiador, se as cores não aparecerem, use o STL por parte (ZIP).</small></span><span class="m3d-size" data-tam="3mf">…</span></label>
+      <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="stl"><span><b>STL</b><small>Só a forma, sem cor. Funciona em qualquer fatiador.</small></span><span class="m3d-size" data-tam="stl">…</span></label>
+      <label class="o-choice m3d-fmt"><input type="radio" name="formato" value="obj"><span><b>OBJ</b><small>As partes em grupos, para editar em programas de modelagem como o Blender.</small></span><span class="m3d-size" data-tam="obj">…</span></label>
+    </div>
+    {# fora do label do STL: rádio dentro de outro label é HTML inválido e acendia a opção STL (:has(input:checked)) #}
+    <div class="m3d-sub" id="m3d-stl-modo" role="radiogroup" aria-label="Como baixar o STL" hidden><label><input type="radio" name="stl_modo" value="stl" checked> Um arquivo com a peça inteira</label><label><input type="radio" name="stl_modo" value="zip"> ZIP com um arquivo por parte</label></div>
+    </fieldset>
+    <p class="m3d-unit">Unidade do arquivo: milímetros (mm). Cores do 3MF conferidas no Bambu Studio; STL e OBJ abrem em qualquer fatiador.</p>
+    <div class="m3d-state" id="m3d-estado">
+      <div role="status" aria-live="polite" id="m3d-exp-status"><b>Carregando o motor 3D…</b> <span class="o-muted">Só demora assim na primeira vez.</span></div>
+      <div class="m3d-actions"><button type="button" class="o-btn o-btn-primary o-btn-lg" id="m3d-exp-baixar" disabled><svg class="o-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg> <span>Baixar 3MF</span></button><span class="o-muted">O arquivo é montado neste computador; leva poucos segundos.</span></div>
+    </div></section>
+    <section class="m3d-box" aria-labelledby="t-depois"><h2 id="t-depois">Depois de baixar</h2><div class="m3d-later">
+      <div class="m3d-later-item"><span class="m3d-faux" aria-disabled="true" role="button" tabindex="-1">Encomendar peça</span><span class="txt">Pedir a peça impressa à loja. Ainda não disponível.</span><span class="m3d-soon">Em breve</span></div>
+      <div class="m3d-later-item"><span class="m3d-faux" aria-disabled="true" role="button" tabindex="-1">Enviar pelo WhatsApp</span><span class="txt">Mandar o link do projeto. Ainda não disponível.</span><span class="m3d-soon">Em breve</span></div>
+      <p class="m3d-note" style="margin:0">Por enquanto, baixe o arquivo e envie por onde preferir.</p></div></section></div>
+  <aside class="m3d-box" aria-labelledby="t-res"><h2 id="t-res">Resumo</h2>
+    <dl class="m3d-dl"><dt>Modelo</dt><dd>{{ modelo.nome }}</dd><dt>Projeto</dt><dd>{{ projeto.nome }}</dd><dt>Situação</dt><dd id="m3d-exp-situacao">{{ projeto.estado_rotulo }}</dd>
+    <dt>Medidas</dt><dd id="m3d-exp-medidas">…</dd><dt>Partes</dt><dd id="m3d-exp-partes">…</dd>
+    <dt>Triângulos</dt><dd id="m3d-exp-tri">…</dd><dt>Tamanho</dt><dd id="m3d-exp-tam">…</dd></dl>
+    <p class="m3d-note">STL e OBJ não levam cor: a cor sai do filamento. STL tem o tamanho exato; OBJ e 3MF, aproximado (≈).</p>
+    {% if ultimas %}<p class="m3d-note" id="m3d-exp-ultimas">Já baixado {{ ultimas|length }}{{ ' vez' if ultimas|length == 1 else ' vezes' }}{% if ultimas|length == 5 %} ou mais{% endif %}; último: {{ formatos.get(ultimas[0].formato, ultimas[0].formato) }}.</p>{% endif %}
+  </aside>
+</div>
+<script type="application/json" id="m3d-dados">{{ boot|tojson }}</script>
+<script type="module" src="/3d/static/{{ chave }}/exportar.js"></script>
+{% endblock %}

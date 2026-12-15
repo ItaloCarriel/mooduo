@@ -8,19 +8,33 @@
 * Ajustes salvos seguem a D22 (``acesso.conferir_preset``, no próprio modelo); excluir = arquivar.
 * Projeto: o Usuário mexe nos seus; o Administrador do Personalizador 3D vê e mexe em todos da empresa. Editar um
   projeto "Baixado" o devolve a "Salvo" (Design, rev. 1.1).
+* Exportação (E4a): o worker gera de novo e escreve STL/OBJ/3MF no navegador; o servidor só registra os metadados
+  (m3d_exportacao, D5: sem guardar o arquivo), confere formato, partes, triângulos e a caixa efetiva (D26) e passa o
+  projeto a "Baixado".
+* Os arquivos do motor e da tela também saem pré-comprimidos (.br/.gz gerados na primeira requisição e guardados em
+  disco por chave), escolhidos pelo Accept-Encoding, com Content-Encoding e Vary (ressalva do Arquiteto, sem app.py).
 """
 
 from __future__ import annotations
 
 import functools
+import gzip
 import hashlib
 import json
+import os
 import re
+import threading
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from mooduo.orm import AccessError, DomainError
 from mooduo.orm.domain import Filter
+
+try:   # brotli vem como dependência do servidor web; sem ele, só gzip
+    import brotli
+except ImportError:   # pragma: no cover
+    brotli = None
 
 from . import acesso as A3
 from . import planos as P3
@@ -109,6 +123,119 @@ def arquivo_estatico(chave: str, nome: str) -> tuple[Path, str] | None:
     return _arquivo(ESTATICOS, nome, ("",), EXT_ESTATICO)
 
 
+# --------------------------------------------------------------------------- pré-compressão (.br / .gz)
+COMPRIMIVEIS = (".js", ".mjs", ".wasm", ".ttf", ".json", ".css")
+_NAO_COMPENSA: set[str] = set()
+
+
+def pasta_comprimidos() -> Path:
+    """Pasta do próprio serviço (parecer A2 do #361): MOODUO_3D_COMPRIMIDOS ou <dados do nó>/mooduo_3d/comprimidos
+    (/app/data no Docker, volume que sobrevive ao restart). Nunca o /tmp compartilhado: o arquivo comprimido que já
+    existe é servido sem conferir o conteúdo. Criada com permissão 0700."""
+    from mooduo.config import _diretorio_de_dados
+
+    pasta = Path(os.environ.get("MOODUO_3D_COMPRIMIDOS") or _diretorio_de_dados() / "mooduo_3d" / "comprimidos")
+    if not pasta.is_dir():
+        pasta.mkdir(parents=True, exist_ok=True, mode=0o700)
+    return pasta
+
+
+def codificacoes_aceitas(accept_encoding: str) -> list[str]:
+    """"br" e/ou "gzip", na ordem de preferência do servidor (br primeiro), que o cabeçalho Accept-Encoding aceita (q > 0)."""
+    q = {}
+    for item in (accept_encoding or "").lower().split(","):
+        nome, _, resto = item.strip().partition(";")
+        valor = 1.0
+        if resto.strip().startswith("q="):
+            try:
+                valor = float(resto.strip()[2:])
+            except ValueError:
+                valor = 0.0
+        if nome:
+            q[nome.strip()] = valor
+    estrela = q.get("*", 0.0)
+    return [c for c in ("br", "gzip") if q.get(c, estrela) > 0 and (c != "br" or brotli is not None)]
+
+
+def _comprimir(dados: bytes, cod: str) -> bytes:
+    if cod == "br":
+        return brotli.compress(dados, quality=11)
+    return gzip.compress(dados, compresslevel=9, mtime=0)
+
+
+def versao_comprimida(alvo: Path, accept_encoding: str) -> tuple[Path, str | None]:
+    """(arquivo a servir, Content-Encoding ou None). A versão comprimida é gerada na primeira requisição e fica em
+    disco em <pasta>/<chave>/<caminho>.br|.gz (troca de chave = arquivos novos); se não ficar menor, serve o original."""
+    if alvo.suffix not in COMPRIMIVEIS:
+        return alvo, None
+    rel = alvo.relative_to(AQUI).as_posix()
+    for cod in codificacoes_aceitas(accept_encoding):
+        marca = f"{chave_arquivos()}/{rel}.{cod}"
+        if marca in _NAO_COMPENSA:
+            continue
+        destino = pasta_comprimidos() / chave_arquivos() / (rel + (".br" if cod == "br" else ".gz"))
+        if not destino.is_file():
+            dados = alvo.read_bytes()
+            comp = _comprimir(dados, cod)
+            if len(comp) >= len(dados) * 0.95:
+                _NAO_COMPENSA.add(marca)
+                continue
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            _gravar_atomico(destino, comp)
+        return destino, cod
+    return alvo, None
+
+
+def _gravar_atomico(destino: Path, dados: bytes) -> None:
+    """B1 do #361: nome temporário único por processo, thread e uuid (rotas síncronas rodam em várias threads do mesmo
+    processo) e os.replace atômico. Se a troca falhar mas outra requisição já deixou o arquivo pronto, vale o dela."""
+    tmp = destino.with_name(f"{destino.name}.{os.getpid()}.{threading.get_ident()}.{uuid.uuid4().hex}.tmp")
+    try:
+        tmp.write_bytes(dados)
+        os.replace(tmp, destino)
+    except OSError:
+        if not destino.is_file():
+            raise
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def pre_comprimir_tudo() -> dict[str, int]:
+    """Gera de uma vez as versões .br/.gz de todos os arquivos servidos. Chamado em segundo plano quando as rotas do
+    módulo carregam (A4 do #361: o primeiro usuário depois do deploy não paga o brotli 11 do .wasm) e por
+    `python -m mooduo.addons.mooduo_3d.editor --pre-comprimir` na implantação."""
+    feitos = {"br": 0, "gzip": 0}
+    for p in _arquivos_servidos():
+        for cod in ("br", "gzip"):
+            if versao_comprimida(p, cod)[1] == cod:
+                feitos[cod] += 1
+    return feitos
+
+
+_PRE_COMPRESSAO = {"iniciada": False}
+
+
+def pre_comprimir_em_segundo_plano() -> None:
+    """Uma vez por processo, numa thread daemon; erro só vai para o log (a rota continua comprimindo sob demanda)."""
+    if _PRE_COMPRESSAO["iniciada"] or os.environ.get("MOODUO_3D_SEM_PRE_COMPRESSAO"):
+        return
+    _PRE_COMPRESSAO["iniciada"] = True
+
+    def rodar():
+        import logging
+
+        try:
+            logging.getLogger("mooduo.3d").info("pré-compressão do motor 3D: %s", pre_comprimir_tudo())
+        except Exception:   # noqa: BLE001 - fundo: não derruba nada, a rota comprime sob demanda
+            logging.getLogger("mooduo.3d").exception("pré-compressão do motor 3D falhou")
+
+    threading.Thread(target=rodar, name="m3d-pre-compressao", daemon=True).start()
+
+
 def fontes_disponiveis() -> dict[str, str]:
     """Fontes que o motor tem no servidor: {id: rótulo}."""
     return {p.stem: ROTULOS_FONTE.get(p.stem, p.stem) for p in sorted((MOTOR / "fontes").glob("*.ttf"))}
@@ -183,6 +310,25 @@ def paleta(env) -> list[tuple[str, str]]:
         if cores:
             return cores
     return list(PALETA_PADRAO)
+
+
+CHAVE_CAIXA = "personalizador_3d.caixa_max_mm"
+
+
+def limites_empresa(env) -> dict | None:
+    """Limite de tamanho da empresa (D26), na configuração "personalizador_3d.caixa_max_mm": um número (mm, vale para
+    x, y e z) ou [x, y, z]. Sem configuração: None (vale o padrão de 250 mm). O motor nunca passa de 350."""
+    row = env.conn.execute(
+        """SELECT value FROM settings_value WHERE key = %s AND (company_id = %s OR company_id IS NULL)
+             AND deleted_at IS NULL AND value IS NOT NULL ORDER BY company_id NULLS LAST LIMIT 1""",
+        (CHAVE_CAIXA, env.company_id)).fetchone()
+    v = row[0] if row else None
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        v = [v, v, v]
+    if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0
+                                                   for x in v):
+        return {"caixa_max_mm": [float(x) for x in v]}
+    return None
 
 
 def _num_br(v) -> str:
@@ -406,6 +552,75 @@ def salvar_projeto(env, projeto_id, dados: dict) -> dict:
             "alterado_em": agora.isoformat()}
 
 
+# --------------------------------------------------------------------------- exportação (E4a)
+FORMATOS_EXPORTACAO = {"3mf": "3MF", "stl": "STL", "zip": "STL por parte (ZIP)", "obj": "OBJ"}
+BYTES_MAX = 50 * 1024 * 1024
+RE_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+def hash_valores(vals: dict) -> str:
+    return hashlib.sha256(json.dumps(vals, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()).hexdigest()
+
+
+def _inteiro(v, minimo: int, maximo: int, chave: str) -> int:
+    if isinstance(v, bool) or not isinstance(v, int) or not minimo <= v <= maximo:
+        raise ValoresInvalidos([R.erro("valor_invalido", chave=chave, campo=chave, min=minimo, max=maximo)])
+    return v
+
+
+def registrar_exportacao(env, projeto_id, dados: dict) -> dict:
+    """Registra uma exportação feita no navegador (metadados e hash, D5) e passa o projeto a "Baixado".
+
+    O registro é DECLARADO PELO NAVEGADOR (A9 do #361): bytes, sha256, triângulos e medidas vêm da página e o servidor
+    não tem como confirmá-los (D5: o arquivo não é guardado; gerar no servidor é a D17). Serve para métrica e auditoria
+    de uso, não como prova para produção ou fiscal, até a E8.
+
+    O servidor não gera a peça (D17 fica para depois), mas recusa o que o motor não deixaria sair: formato fora da
+    lista, mais partes do que a receita exporta (D15: até 4), triângulos acima do efetivo e medidas acima da caixa
+    efetiva da empresa (D26). Os valores passam pela mesma normalização do salvar (plano da empresa, D21)."""
+    p = projeto(env, projeto_id)
+    if p.estado == "encomendado":
+        raise DomainError("Projeto já encomendado: duplique para baixar de novo com outros ajustes.")
+    modelo = _modelo_da_versao(env, _id(p.versao_id))
+    receita = modelo["receita"]
+    formato = str(dados.get("formato") or "")
+    if formato not in FORMATOS_EXPORTACAO:
+        raise ValoresInvalidos([R.erro("valor_invalido", chave="formato", campo="formato")])
+    emp = limites_empresa(env)
+    exportaveis = sum(1 for x in receita.get("partes") or [] if not (isinstance(x, dict) and x.get("auxiliar") is True))
+    partes = _inteiro(dados.get("partes"), 1, min(exportaveis, R.esquema()["limites"]["partes_exportaveis_max"]), "partes")
+    tri = _inteiro(dados.get("triangulos"), 1, R.triangulos_efetivo(receita, emp), "triangulos")
+    nbytes = _inteiro(dados.get("bytes"), 1, BYTES_MAX, "bytes")
+    sha = str(dados.get("sha256") or "").lower()
+    if not RE_SHA256.match(sha):
+        raise ValoresInvalidos([R.erro("valor_invalido", chave="sha256", campo="sha256")])
+    med = dados.get("medidas_mm")
+    caixa = R.caixa_efetiva(receita, emp)
+    if not (isinstance(med, list) and len(med) == 3
+            and all(isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 for x in med)):
+        raise ValoresInvalidos([R.erro("valor_invalido", chave="medidas_mm", campo="medidas_mm")])
+    if any(m > c + 0.05 for m, c in zip(med, caixa, strict=True)):
+        raise ValoresInvalidos([R.erro("caixa_grande_demais", chave="medidas_mm", campo="medidas_mm", medidas_mm=med,
+                                       max_mm=caixa)])
+    vals = normalizar(env, receita, dados.get("valores"))
+    agora = _agora()
+    exp = env["m3d.exportacao"].create({
+        "projeto_id": str(p.id), "versao_id": str(_id(p.versao_id)), "formato": formato, "triangulos": tri,
+        "partes": partes, "bytes": nbytes, "sha256": sha, "valores_hash": hash_valores(vals),
+        "motor_versao": R.motor_versao(), "gerado_por": env.user_id, "gerado_em": agora})
+    estado = p.estado if p.estado == "modelo_arquivado" else "baixado"
+    if estado != p.estado:
+        p.write({"estado": estado})
+    return {"id": str(exp.id), "estado": estado, "estado_rotulo": ESTADOS[estado], "valores_hash": hash_valores(vals)}
+
+
+def exportacoes(env, projeto_id, limite: int = 20) -> list[dict]:
+    p = projeto(env, projeto_id)
+    recs = env["m3d.exportacao"].search(Filter.eq("projeto_id", str(p.id)), limit=limite)
+    return [{"id": str(e.id), "formato": e.formato, "bytes": e.bytes, "triangulos": e.triangulos, "partes": e.partes,
+             "gerado_em": e.gerado_em} for e in recs]
+
+
 def duplicar_projeto(env, projeto_id):
     p = projeto(env, projeto_id)
     if env.user_id is None:
@@ -432,3 +647,10 @@ def lista_projetos(env, q: str = "", limite: int = 200) -> list[dict]:
                                   (ids_modelo,)).fetchall()) if ids_modelo else {}
     return [{"id": p.id, "nome": p.nome, "modelo": nomes.get(str(_id(p.modelo_id)), ""), "alterado_em": p.alterado_em,
              "estado": p.estado, "estado_rotulo": ESTADOS.get(p.estado, p.estado)} for p in recs]
+
+
+if __name__ == "__main__":   # implantação: python -m mooduo.addons.mooduo_3d.editor --pre-comprimir
+    import sys
+
+    if "--pre-comprimir" in sys.argv:
+        print(json.dumps({"pasta": str(pasta_comprimidos()), "chave": chave_arquivos(), **pre_comprimir_tudo()}))

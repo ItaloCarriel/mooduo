@@ -182,8 +182,10 @@ class _Validador:
             partes = []
         elif not partes:
             self.add("campo_obrigatorio", campo="partes")
-        if len(partes) > self.L["partes_max"]:
+        if len(partes) > self.L["partes_max"]:   # D15/A2: 8 no total (auxiliares contam aqui)...
             self.add("limite_excedido", campo="partes", max=self.L["partes_max"])
+        if sum(1 for p in partes if not (isinstance(p, dict) and p.get("auxiliar") is True)) > self.L["partes_exportaveis_max"]:
+            self.add("limite_excedido", campo="partes_exportaveis", max=self.L["partes_exportaveis_max"])   # ...e 4 no arquivo
         total_ops = sum(len(p["operacoes"]) for p in partes if isinstance(p, dict) and isinstance(p.get("operacoes"), list))
         if total_ops > self.L["operacoes_max"]:
             self.add("limite_excedido", campo="operacoes", max=self.L["operacoes_max"])
@@ -612,6 +614,23 @@ def teto_caixa(L: dict, emp: dict | None = None) -> list:
     if isinstance(c, list) and len(c) == 3 and all(_num(x) and x > 0 for x in c):
         return [min(L["caixa_teto_empresa_mm"], x) for x in c]
     return [L["caixa_teto_mm"]] * 3
+
+
+def caixa_efetiva(receita: dict, emp: dict | None = None) -> list:
+    """Caixa máxima [x, y, z] em mm que a geração e a exportação aplicam (D26), espelho de interpretador.js: o menor entre
+    a receita, a empresa e 350; sem limite da empresa, o padrão do esquema (250)."""
+    L = esquema()["limites"]
+    teto = teto_caixa(L, emp) if emp else list(L["caixa_padrao_mm"])
+    lim = (receita or {}).get("limites") or {}
+    c = lim.get("caixa_max_mm")
+    return [min(x, t) for x, t in zip(c, teto, strict=True)] if isinstance(c, list) and len(c) == 3 else teto
+
+
+def triangulos_efetivo(receita: dict, emp: dict | None = None) -> int:
+    """Teto de triângulos da geração (espelho de interpretador.js): o menor entre a receita (ou o padrão) e o teto."""
+    L = esquema()["limites"]
+    lim = (receita or {}).get("limites") or {}
+    return min(lim.get("triangulos_max") or L["triangulos_padrao"], teto_triangulos(L, emp))
 
 
 def validar_receita(receita, limites_empresa=None) -> list[dict]:

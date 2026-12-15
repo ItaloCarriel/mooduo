@@ -129,7 +129,9 @@ class Validador {
       else this.add("tipo_errado", { campo: "partes", esperado: "lista" });
       partes = [];
     } else if (!partes.length) this.add("campo_obrigatorio", { campo: "partes" });
-    if (partes.length > L.partes_max) this.add("limite_excedido", { campo: "partes", max: L.partes_max });
+    if (partes.length > L.partes_max) this.add("limite_excedido", { campo: "partes", max: L.partes_max });   // D15/A2: 8 no total...
+    if (partes.filter((p) => !(ehObj(p) && p.auxiliar === true)).length > L.partes_exportaveis_max)
+      this.add("limite_excedido", { campo: "partes_exportaveis", max: L.partes_exportaveis_max });           // ...e 4 no arquivo
     const totalOps = partes.reduce((n, p) => n + (ehObj(p) && Array.isArray(p.operacoes) ? p.operacoes.length : 0), 0);
     if (totalOps > L.operacoes_max) this.add("limite_excedido", { campo: "operacoes", max: L.operacoes_max });
     partes.forEach((p, j) => this.parte(j, p));

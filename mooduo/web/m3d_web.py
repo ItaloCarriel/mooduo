@@ -1,7 +1,8 @@
 """App Personalizador 3D (mooduo_3d): catálogo (E1), editor, projetos, ajustes salvos e arquivos do motor (E3).
 
 Só existe com o módulo instalado (``ROTAS_SOB_DEMANDA`` em app.py) e ligado na empresa (guarda de módulo do app).
-Rotas da §5.4 do plano do Arquiteto. A exportação (STL/OBJ/3MF) e a administração entram nas etapas E4 e E5.
+Rotas da §5.4 do plano do Arquiteto. Exportação (E4a): o navegador gera o arquivo e a rota só registra; a administração
+entra na E5. Os arquivos do motor saem pré-comprimidos (br/gzip) conforme o Accept-Encoding.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from ..orm import AccessError, DomainError
 from .app import env_of, load_context, render
 
 router = APIRouter()
+E3.pre_comprimir_em_segundo_plano()   # A4 do #361: .br/.gz prontos antes do primeiro usuário depois do deploy
 CACHE_LONGO = {"Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
 
 
@@ -77,7 +79,16 @@ def motor_arquivo(request: Request, chave: str, caminho: str):
     achado = E3.arquivo_motor(chave, caminho)
     if not achado:
         raise HTTPException(404, "Arquivo do motor não encontrado.")
-    return FileResponse(achado[0], media_type=achado[1], headers=CACHE_LONGO)
+    return _servir(request, achado)
+
+
+def _servir(request: Request, achado) -> FileResponse:
+    """Versão .br/.gz se o navegador aceitar (Content-Encoding); Vary sempre, para o cache não trocar uma pela outra."""
+    arquivo, cod = E3.versao_comprimida(achado[0], request.headers.get("accept-encoding", ""))
+    headers = {**CACHE_LONGO, "Vary": "Accept-Encoding"}
+    if cod:
+        headers["Content-Encoding"] = cod
+    return FileResponse(arquivo, media_type=achado[1], headers=headers)
 
 
 @router.get("/3d/static/{chave}/{nome}")
@@ -86,7 +97,7 @@ def estatico(request: Request, chave: str, nome: str):
     achado = E3.arquivo_estatico(chave, nome)
     if not achado:
         raise HTTPException(404, "Arquivo não encontrado.")
-    return FileResponse(achado[0], media_type=achado[1], headers=CACHE_LONGO)
+    return _servir(request, achado)
 
 
 @router.get("/3d/api/modelos/{modelo_id}/versao/{numero}")
@@ -111,6 +122,7 @@ def _contexto_editor(env, modelo: dict, valores: dict, projeto: dict | None, var
         "bloqueados": E3.bloqueados(env, receita), "variantes": E3.variantes(env, modelo["id"]), "fontes": list(E3.fontes_disponiveis()),
         "geracao": receita.get("geracao") or "auto", "tempo_limite_ms": E3.TEMPO_LIMITE_MS,
         "limite_auto_ms": E3.LIMITE_AUTO_MS,
+        "limites_empresa": E3.limites_empresa(env), "formatos": E3.FORMATOS_EXPORTACAO,
         "motor": f"/3d/motor/{chave}/", "estatico": f"/3d/static/{chave}/",
         "urls": {"criar": "/3d/projetos", "projeto": "/3d/projetos/", "presets": f"/3d/modelos/{modelo['id']}/presets",
                  "excluir_preset": "/3d/presets/", "catalogo": "/3d"},
@@ -183,6 +195,42 @@ async def projeto_salvar(request: Request, projeto_id: str):
     pid = _uuid(projeto_id)
     dados = await _corpo(request)
     return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.salvar_projeto(env, pid, dados)}))
+
+
+@router.get("/3d/projetos/{projeto_id}/exportar", response_class=HTMLResponse)
+def projeto_exportar(request: Request, projeto_id: str):
+    """Tela (c) da exportação (E4a): o worker gera de novo os valores salvos do projeto e monta o arquivo no navegador."""
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    with env_of(ctx) as env:
+        try:
+            projeto, modelo = E3.projeto_editor(env, pid)
+        except LookupError:
+            raise HTTPException(404, "Projeto não encontrado.") from None
+        except AccessError:
+            raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
+        receita = modelo["receita"]
+        emp = E3.limites_empresa(env)
+        chave = E3.chave_arquivos()
+        boot = {
+            "projeto": projeto, "modelo": {"id": str(modelo["id"]), "nome": modelo["nome"], "versao": modelo["versao"]},
+            "receita": receita, "valores": {**E3.padroes_da_receita(receita), **projeto["valores"]},
+            "bloqueados": E3.bloqueados(env, receita), "fontes": list(E3.fontes_disponiveis()), "limites_empresa": emp,
+            "caixa_mm": E3.R.caixa_efetiva(receita, emp), "triangulos_max": E3.R.triangulos_efetivo(receita, emp),
+            "tempo_limite_ms": E3.TEMPO_LIMITE_MS, "motor": f"/3d/motor/{chave}/",
+            "urls": {"registrar": f"/3d/projetos/{pid}/exportacoes", "editor": f"/3d/projetos/{pid}", "catalogo": "/3d"},
+        }
+        ultimas = E3.exportacoes(env, pid, 5)
+    return render(request, "m3d_exportar.html", ctx, projeto=projeto, modelo=modelo, boot=boot, chave=chave,
+                  ultimas=ultimas, formatos=E3.FORMATOS_EXPORTACAO)
+
+
+@router.post("/3d/projetos/{projeto_id}/exportacoes")
+async def projeto_exportacao(request: Request, projeto_id: str):
+    ctx = load_context(request)
+    pid = _uuid(projeto_id)
+    dados = await _corpo(request)
+    return _json_seguro(ctx, lambda env: JSONResponse({"ok": True, **E3.registrar_exportacao(env, pid, dados)}))
 
 
 @router.post("/3d/projetos/{projeto_id}/duplicar")

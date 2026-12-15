@@ -178,6 +178,7 @@ function receber(m) {
   visorPronto.then(() => mostrarResultado(m));
 }
 function mostrarResultado(m) {
+  atualizarBaixar();
   const med = m.resumo.medidas_mm.map((x) => fmt1.format(x)).join(" × ") + " mm";
   dims.textContent = med;
   const resumo = m.partes.length + (m.partes.length > 1 ? " partes" : " parte") + " · " + fmt.format(m.resumo.triangulos) + " triângulos";
@@ -199,6 +200,7 @@ function gerar(auto = false) {
   if (emAndamento) { pendente = true; return; }
   const id = ++seq;
   emAndamento = { id, valores, auto };
+  atualizarBaixar();
   btnGerar.disabled = true; btnGerar.textContent = "Gerando…";
   document.getElementById("m3d-view").classList.add("m3d-gen");
   if (!ultimo) status("Gerando o modelo 3D…", "wait");
@@ -248,6 +250,7 @@ function refazer() { if (futuro.length) { historico.push(atual); voltarPara(futu
 function mudou(registra = true, chave = null) {
   if (registra) registrar();
   marcarSalvo(false);
+  atualizarBaixar();
   if (modo === "auto") agendar();
   else if (ultimosValoresGerados && ultimosValoresGerados !== JSON.stringify(lerValores())) {
     const p = chave && params.get(chave);
@@ -382,6 +385,23 @@ async function salvar() {
   status("Projeto salvo às " + hora() + ".", "ok");
 }
 $("m3d-salvar").addEventListener("click", salvar);
+
+// ------------------------------------------------------------------ Baixar (E4a)
+// Liberado quando a última geração bate com os campos (D19). Salva o projeto (a exportação é registrada nele) e abre a
+// tela de exportação, que gera de novo na qualidade final e monta o arquivo no navegador.
+const btnBaixar = $("m3d-baixar");
+function atualizarBaixar() {
+  const ok = !!ultimo && !emAndamento && ultimosValoresGerados === JSON.stringify(lerValores());
+  btnBaixar.disabled = !ok;
+  btnBaixar.setAttribute("aria-disabled", ok ? "false" : "true");
+  btnBaixar.title = ok ? "Baixar em 3MF, STL ou OBJ" : "Gere o modelo com os ajustes atuais para baixar";
+}
+btnBaixar.addEventListener("click", async () => {
+  if (btnBaixar.disabled) return;
+  if (!projeto || !salvo) { await salvar(); if (!projeto || !salvo) return; }
+  salvo = true;
+  location.href = D.urls.projeto + encodeURIComponent(projeto.id) + "/exportar";
+});
 const descartar = document.querySelector("[data-descartar]");
 if (descartar) descartar.addEventListener("click", (ev) => { if (!salvo && !window.confirm("Sair sem salvar as mudanças?")) ev.preventDefault(); else salvo = true; });
 window.addEventListener("beforeunload", (ev) => { if (!salvo && historico.length) { ev.preventDefault(); ev.returnValue = ""; } });

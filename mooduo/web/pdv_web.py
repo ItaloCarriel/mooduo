@@ -422,6 +422,7 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
     from .pdv_nfce_web import emite_sozinha
 
     dados["emite_nfce"] = emite_sozinha(env, c.id)
+    dados["cpf"] = S.estado_cpf(env, venda)          # "CPF/CNPJ na nota?" (pdv.pedir_cpf) e o que já foi decidido
     dados["alerta_fila"] = _alerta_fila_nfce(env)
     return dados
 
@@ -536,6 +537,18 @@ def cliente_venda(request: Request, caixa_id: str, cliente_id: str = Form(""), d
     return _acao(request, fn, "Cliente na venda.", f"/pdv/caixa/{caixa_id}")
 
 
+@router.post("/pdv/caixa/{caixa_id}/cpf")
+def cpf_na_nota(request: Request, caixa_id: str, documento: str = Form(""), sem_cpf: str = Form("")):
+    """"CPF/CNPJ na nota?": o operador digita o documento (dígito verificador conferido) ou toca em "Sem CPF"."""
+    def fn(env, ctx):
+        venda = S.venda_do_caixa(env, _uuid(caixa_id), ctx["user"]["id"])
+        if (sem_cpf or "").strip():
+            return S.marcar_sem_cpf(env, venda.id)
+        return S.informar_documento(env, venda.id, documento)
+    return _acao(request, fn, lambda r: "Sem CPF na nota." if not r.cliente_documento else "CPF/CNPJ na nota registrado.",
+                 f"/pdv/caixa/{caixa_id}")
+
+
 @router.post("/pdv/caixa/{caixa_id}/suspender")
 def suspender(request: Request, caixa_id: str):
     def fn(env, ctx):
@@ -576,7 +589,11 @@ async def finalizar(request: Request, caixa_id: str):
                                                     Filter.eq("estado", "rascunho")), limit=1)
         if not venda:
             raise ValueError("Não há venda em andamento neste caixa.")
-        return S.finalizar(env, venda.id, pagamentos, vencimento=None)
+        from .pdv_nfce_web import emite_sozinha
+
+        return S.finalizar(env, venda.id, pagamentos, vencimento=None, perguntar_cpf=True,
+                           sem_cpf=bool((form.get("sem_cpf") or "").strip()),
+                           nfce_automatica=emite_sozinha(env, _uuid(caixa_id)))
 
     def ok(r):
         return f"Venda {r['numero']} finalizada. Total {_brl(r['total'])}" + (

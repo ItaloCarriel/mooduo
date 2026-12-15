@@ -5,7 +5,7 @@
 {% set n_itens = d.itens|length %}
 {% set ultimo = d.itens[-1] if d.itens else None %}
 {% set formas_venda = d.formas|rejectattr('tipo', 'equalto', 'crediario')|list %}
-<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}" data-itens="{{ n_itens }}">
+<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}" data-itens="{{ n_itens }}" data-cpf-decidir="{{ '1' if d.cpf and d.cpf.decidir else '0' }}">
   {# ---------------------------------------------- último item lido #}
   <div class="pc-faixa" aria-live="polite">
     {% if ultimo %}{{ ultimo.quantidade|round(3) }} × {{ ultimo.descricao }}{% else %}Caixa livre · leia o código de barras{% endif %}
@@ -115,6 +115,21 @@
         <button class="o-btn o-btn-link" type="submit">Tirar cliente</button>
       </form>
       {% endif %}
+      {% if d.cpf and d.cpf.pedir %}
+      <div class="pc-cpf" id="pdv-cpf" data-cpf="{{ 'informado' if d.cpf.documento else ('sem_cpf' if d.cpf.sem_cpf else 'pendente') }}">
+        <span class="pc-rotulo">CPF/CNPJ na nota</span>
+        {% if d.cpf.documento %}<b class="pc-cpf-valor">{{ d.cpf.documento_formatado }}</b>
+        {% elif d.cpf.sem_cpf %}<b class="pc-cpf-valor">Sem CPF</b>{% endif %}
+        <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="pc-cliente-busca" data-ajax>
+          <input name="documento" inputmode="numeric" autocomplete="off" placeholder="CPF ou CNPJ" aria-label="CPF ou CNPJ na nota" class="pc-input" required>
+          <button class="o-btn o-btn-secondary" type="submit">Informar</button>
+        </form>
+        <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="pc-inline" data-ajax>
+          <input type="hidden" name="sem_cpf" value="1">
+          <button class="o-btn o-btn-secondary pc-cpf-sem" type="submit">Sem CPF</button>
+        </form>
+      </div>
+      {% endif %}
     </div>
     <div class="pc-subtotal">
       <span class="pc-rotulo">Total da venda</span>
@@ -147,6 +162,25 @@
       </div>
     </form>
   </dialog>
+  {# CPF/CNPJ na nota (pdv.pedir_cpf): abre sozinho no F4 enquanto o operador não decidiu; "Sem CPF" é um toque #}
+  {% if d.cpf and d.cpf.pedir %}
+  <dialog id="dlg-cpf" class="o-modal" aria-labelledby="h-cpf">
+    <form method="post" action="/pdv/caixa/{{ cid }}/cpf" class="o-form-sheet" data-ajax data-depois="pagamento">
+      <h2 id="h-cpf">CPF/CNPJ na nota?</h2>
+      <p class="pdv-ajuda">Pergunte ao cliente. O documento vai na NFC-e. Não é obrigatório: o cliente pode dispensar.</p>
+      <label class="o-field">CPF ou CNPJ<input name="documento" inputmode="numeric" autocomplete="off" placeholder="Só números" aria-label="CPF ou CNPJ na nota"></label>
+      <p class="pdv-erro" data-cpf-erro hidden role="alert"></p>
+      <div class="o-modal-acoes">
+        <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
+        <button class="o-btn o-btn-secondary" type="submit" form="form-sem-cpf" id="pdv-cpf-sem-btn">Sem CPF</button>
+        <button class="o-btn o-btn-primary" type="submit">Informar e cobrar</button>
+      </div>
+    </form>
+    <form method="post" action="/pdv/caixa/{{ cid }}/cpf" id="form-sem-cpf" data-ajax data-depois="pagamento" hidden>
+      <input type="hidden" name="sem_cpf" value="1">
+    </form>
+  </dialog>
+  {% endif %}
   {% for i in d.itens %}
   <dialog id="dlg-desconto-item-{{ i.id }}" class="o-modal">
     <form method="post" action="/pdv/item/{{ i.id }}/desconto" class="o-form-sheet" data-ajax>

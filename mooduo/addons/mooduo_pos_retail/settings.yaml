@@ -15,7 +15,7 @@ sections:
             default: true
           - key: pdv.pedir_cpf
             label: Perguntar CPF na nota
-            help: Mostra o campo de CPF antes de finalizar a venda.
+            help: Ao cobrar, o caixa pergunta "CPF/CNPJ na nota?". O operador informa o documento (com os dígitos conferidos) ou toca em Sem CPF; não é obrigatório. A partir do valor do parâmetro fiscal nfce_identificacao_valor (com vigência) o documento passa a ser obrigatório.
             type: bool
             scope: company
             default: true

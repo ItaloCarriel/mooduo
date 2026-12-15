@@ -494,9 +494,13 @@
     var abrir = t.closest('[data-abrir]');
     if (abrir) {
       var d = el(abrir.getAttribute('data-abrir'));
+      var painelAtual = el('pdv-painel');
+      // CPF/CNPJ na nota (pdv.pedir_cpf): enquanto não decidiu, o F4 abre a pergunta antes do pagamento.
+      if (d && d.id === 'dlg-pagamento' && painelAtual && painelAtual.getAttribute('data-cpf-decidir') === '1' && el('dlg-cpf')) d = el('dlg-cpf');
       if (d) {
         if (d.id === 'dlg-pagamento') preparaPagamento();
         d.showModal();
+        if (d.id === 'dlg-cpf') { var campoCpf = d.querySelector('input[name=documento]'); if (campoCpf) campoCpf.focus(); }
       }
       return;
     }
@@ -507,7 +511,20 @@
   document.addEventListener('submit', function (e) {
     var f = e.target;
     if (f.id === 'pdv-form-busca') { e.preventDefault(); enterNaBusca(); return; }
-    if (f.hasAttribute('data-ajax')) { e.preventDefault(); enviar(f.action, new FormData(f)); }
+    if (f.hasAttribute('data-ajax')) {
+      e.preventDefault();
+      var depois = f.getAttribute('data-depois');
+      enviar(f.action, new FormData(f)).then(function (res) {
+        if (!depois || !res) return;
+        if (res.ok) { preparaPagamento(); el('dlg-pagamento').showModal(); return; }   // decidiu o CPF: segue para o pagamento
+        var dc = el('dlg-cpf');                                                         // documento recusado: volta à pergunta, com o motivo
+        if (dc) {
+          var er = dc.querySelector('[data-cpf-erro]');
+          if (er) { er.textContent = res.aviso || 'CPF/CNPJ inválido.'; er.hidden = false; }
+          dc.showModal();
+        }
+      });
+    }
   });
 
   document.addEventListener('input', function (e) {

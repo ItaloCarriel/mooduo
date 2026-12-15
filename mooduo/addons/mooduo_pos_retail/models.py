@@ -44,6 +44,10 @@ for _campo, _def in (
     ("conciliada_por", fields.Many2one("core.user", "Conciliada por")),
     ("conciliada_em", fields.Datetime("Conciliada em")),
     ("conciliacao_nota", fields.Text("Nota da conciliação")),
+    ("cpf_situacao", fields.Selection(
+        [("informado", "Informado"), ("sem_cpf", "Sem CPF"), ("pendente", "Pendente (venda offline)")],
+        "CPF/CNPJ na nota",
+        help="O que o caixa decidiu: documento informado, \"Sem CPF\" ou pendente (venda offline sem como perguntar).")),
     ("pendencia_fiscal", fields.Text(
         "Pendência fiscal",
         help="Por que a NFC-e desta venda não saiu sozinha (ex.: relógio do caixa errado, cadastro incompleto).")),

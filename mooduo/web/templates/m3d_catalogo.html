@@ -9,7 +9,7 @@
 /3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}
 {%- endmacro %}
 {% macro icone(m, cls) -%}
-<span class="m3d-model-thumb {{ cls }}"><span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span></span>
+<span class="m3d-model-thumb {{ cls }}">{% if m.miniatura %}<img src="/3d/modelos/{{ m.id }}/miniatura" alt="Miniatura do modelo {{ m.nome }}" loading="lazy">{% else %}<span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{% endif %}</span>
 {%- endmacro %}
 {% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-muted">Da empresa</span>{% endif %}{%- endmacro %}
 {% block content %}
@@ -22,7 +22,7 @@
       <input type="search" name="q" value="{{ q }}" placeholder="Buscar modelos…" aria-label="Buscar modelos" autocomplete="off">
     </form>
   </div>
-  <div class="o-cp-right m3d-vs">{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
+  <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
 </div>
 <div class="o-content m3d-p3d">
   {% if total %}
@@ -56,8 +56,8 @@
   {% else %}
   {{ vz.vazio('Nenhum modelo no catálogo ainda',
               'Os modelos publicados pela Mooduo e pela sua empresa aparecem aqui. '
-              ~ ('A tela para a equipe criar e publicar modelos chega na administração do Personalizador 3D.' if admin else 'Peça ao administrador para publicar os modelos da empresa.'),
-              app='personalizador_3d') }}
+              ~ ('Crie e publique os modelos da empresa na Administração.' if admin else 'Peça ao administrador para publicar os modelos da empresa.'),
+              app='personalizador_3d', url=('/3d/admin/modelos/novo' if admin else None), botao=('Novo modelo' if admin else None)) }}
   {% endif %}
 </div>
 <script type="module" src="/3d/static/{{ chave }}/catalogo.js"></script>

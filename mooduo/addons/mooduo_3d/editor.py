@@ -686,6 +686,23 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
     50 KB e 512 px de lado, recodificada em WebP pelo Pillow (nada do arquivo enviado passa adiante). A regra D27 vem
     de projeto(): só o dono (ou o Administrador do 3D) troca a miniatura."""
     p = projeto(env, projeto_id)
+    webp = recodificar_miniatura(dados)
+    from mooduo.addons.mooduo_mensagens import armazenamento
+
+    arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
+    anterior = p.miniatura_arquivo_id
+    p.write({"miniatura_arquivo_id": arquivo_id})
+    apagar = None
+    if anterior and str(anterior) != str(arquivo_id):
+        apagar = _apagar_miniatura_orfa(env, anterior)
+    # A18 do #364: o par (armazenamento, chave) da linha apagada vai para a rota, que apaga o arquivo do disco só
+    # depois do commit (apagar_do_disco_depois_do_commit). Não vai para o JSON.
+    return {"miniatura": True, "bytes": len(webp), "_apagar": tuple(apagar) if apagar else None}
+
+
+def recodificar_miniatura(dados: bytes) -> bytes:
+    """PNG ou WebP de até 50 KB e 512 px de lado, recodificado em WebP pelo Pillow (nada do arquivo enviado passa
+    adiante). Usada pela miniatura do projeto (E4b) e pela do modelo (construtor, E5a)."""
     if not dados or len(dados) > MINIATURA_BYTES_MAX:
         raise DomainError(f"Miniatura vazia ou grande demais (máximo {MINIATURA_BYTES_MAX // 1024} KB).")
     if not (dados[:8] == b"\x89PNG\r\n\x1a\n" or (dados[:4] == b"RIFF" and dados[8:12] == b"WEBP")):
@@ -707,17 +724,7 @@ def salvar_miniatura(env, projeto_id, dados: bytes) -> dict:
     webp = saida.getvalue()
     if len(webp) > MINIATURA_BYTES_MAX:
         raise DomainError("Miniatura grande demais depois de recodificar.")
-    from mooduo.addons.mooduo_mensagens import armazenamento
-
-    arquivo_id = armazenamento.guardar(env, env.company_id, webp, "miniatura.webp")[0]
-    anterior = p.miniatura_arquivo_id
-    p.write({"miniatura_arquivo_id": arquivo_id})
-    apagar = None
-    if anterior and str(anterior) != str(arquivo_id):
-        apagar = _apagar_miniatura_orfa(env, anterior)
-    # A18 do #364: o par (armazenamento, chave) da linha apagada vai para a rota, que apaga o arquivo do disco só
-    # depois do commit (apagar_do_disco_depois_do_commit). Não vai para o JSON.
-    return {"miniatura": True, "bytes": len(webp), "_apagar": tuple(apagar) if apagar else None}
+    return webp
 
 
 def apagar_do_disco_depois_do_commit(env, armazenamento_: str, chave: str) -> bool:

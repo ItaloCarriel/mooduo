@@ -115,6 +115,11 @@ class ModeloVersao(_Global):
     publicado_em = fields.Datetime("Publicada em")
     publicado_por = fields.UUID("Publicada por")
     notas = fields.Text("Notas")
+    # E5a (migração 0003): o trabalho em andamento do construtor, só na versão em preparo (publicado_em nulo). Pode
+    # estar inválido; a receita acima segue sendo a última válida.
+    rascunho = fields.Json("Rascunho do construtor")
+    rascunho_alterado_em = fields.Datetime("Rascunho alterado em")
+    rascunho_por = fields.UUID("Rascunho alterado por")
 
     def create_batch(self, rows):
         if isinstance(rows, list):

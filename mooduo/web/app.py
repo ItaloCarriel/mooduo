@@ -1495,6 +1495,11 @@ APPS: list[dict] = [
     # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
     {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
      "menus": [("Catálogo", "/3d")]},
+    # CRM (base central, sob demanda): leads do site, do teste grátis e de indicação. ``custom``: _ui.html não tem ícone
+    # de app para o CRM (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "crm", "name": "CRM", "href": "/crm/leads", "module": "mooduo_crm", "prefixes": ("/crm",),
+     "custom": True, "icon": "users", "color": "#7A3E9D",
+     "menus": [("Leads", "/crm/leads")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -2395,6 +2400,7 @@ app.include_router(_mcp_router)
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
+    "mooduo_crm": ["crm_web"],                              # base central: leads com consentimento (/crm/leads)
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

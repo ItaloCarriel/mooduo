@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Site da Mooduo (base central): dados públicos, ramos, documentos legais e o histórico de publicações. Documento
+     publicado e publicação são só leitura na tela (o módulo e o banco também travam). Publicar fica nas fichas. -->
+<mooduo>
+
+  <!-- ============================================================ Dados públicos -->
+  <view id="mooduo_institucional.dados_list" model="inst.dados" type="list" priority="10">
+    <list string="Dados públicos">
+      <field name="whatsapp"/>
+      <field name="email_publico"/>
+      <field name="encarregado_nome"/>
+      <field name="atualizado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.dados_form" model="inst.dados" type="form" priority="10">
+    <form string="Dados públicos">
+      <sheet>
+        <group name="contato" string="Contato">
+          <field name="whatsapp" placeholder="(69) 99999-0000"/>
+          <field name="email_publico"/>
+          <field name="telefone_publico"/>
+          <field name="mostrar_endereco"/>
+        </group>
+        <group name="encarregado" string="Encarregado de dados (LGPD)">
+          <field name="encarregado_nome" required="1"/>
+          <field name="encarregado_email" required="1"/>
+          <field name="encarregado_canal"/>
+        </group>
+        <group name="links" string="Links">
+          <field name="link_demo"/>
+          <field name="link_entrar"/>
+          <field name="redes"/>
+        </group>
+        <group name="controle" string="Controle" invisible="not id">
+          <field name="atualizado_em" readonly="1"/>
+        </group>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ Ramos do site -->
+  <view id="mooduo_institucional.ramo_list" model="inst.ramo" type="list" priority="10">
+    <list string="Ramos do site">
+      <field name="ordem"/>
+      <field name="rotulo"/>
+      <field name="ramo"/>
+      <field name="visivel"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.ramo_form" model="inst.ramo" type="form" priority="10">
+    <form string="Ramo do site">
+      <sheet>
+        <group name="main">
+          <group name="identidade" string="Ramo">
+            <field name="ramo" required="1"/>
+            <field name="rotulo" required="1" placeholder="Ex.: Salão de beleza"/>
+            <field name="ordem"/>
+            <field name="visivel"/>
+          </group>
+          <group name="texto" string="No site">
+            <field name="ja_vem" placeholder="Uma linha por item (até três)"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ Documentos legais -->
+  <view id="mooduo_institucional.documento_list" model="inst.documento" type="list" priority="10">
+    <list string="Documentos legais">
+      <field name="tipo"/>
+      <field name="numero"/>
+      <field name="vigente_de"/>
+      <field name="publicado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.documento_form" model="inst.documento" type="form" priority="10">
+    <form string="Documento legal">
+      <sheet>
+        <group name="main">
+          <group name="identidade" string="Documento">
+            <field name="tipo" required="1"/>
+            <field name="numero" required="1"/>
+            <field name="vigente_de" required="1"/>
+          </group>
+          <group name="publicacao" string="Publicação" invisible="not id">
+            <field name="publicado_em" readonly="1"/>
+            <field name="sha256" readonly="1"/>
+          </group>
+        </group>
+        <group name="texto" string="Texto">
+          <field name="texto" required="1" nolabel="1"
+                 help="Formatação restrita: '## ' abre um título; linhas em branco separam parágrafos."/>
+        </group>
+      </sheet>
+    </form>
+  </view>
+
+  <!-- ============================================================ Publicações (só leitura) -->
+  <view id="mooduo_institucional.publicacao_list" model="inst.publicacao" type="list" priority="10">
+    <list string="Publicações do site">
+      <field name="numero"/>
+      <field name="criado_em"/>
+      <field name="criado_por"/>
+      <field name="situacao" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.publicacao_form" model="inst.publicacao" type="form" priority="10">
+    <form string="Publicação do site">
+      <sheet>
+        <group name="main">
+          <group name="identidade" string="Publicação">
+            <field name="numero" readonly="1"/>
+            <field name="criado_em" readonly="1"/>
+            <field name="criado_por" readonly="1"/>
+            <field name="situacao" readonly="1"/>
+          </group>
+          <group name="arquivos" string="Arquivos">
+            <field name="manifesto_sha256" readonly="1"/>
+            <field name="diretorio" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+
+</mooduo>

@@ -6,6 +6,7 @@ Dados sintéticos: e-mails em .invalid e textos de exemplo.
 
 from __future__ import annotations
 
+import contextlib
 import pathlib
 
 import psycopg
@@ -16,6 +17,7 @@ from mooduo import clock
 from mooduo.addons.mooduo_core import segmentos as SEG
 from mooduo.addons.mooduo_institucional import servico as S
 from mooduo.addons.mooduo_institucional.models import InstErro
+from mooduo.orm import Filter
 from mooduo.site_publico import app as SITE
 
 PRIVACIDADE = "## Quem somos\nA Mooduo cuida dos dados de quem fala com ela.\n\nDados coletados: nome e WhatsApp."
@@ -152,3 +154,79 @@ def test_tabelas_com_rls_forcada(conn):
         (forcada,) = conn.execute("SELECT relforcerowsecurity FROM pg_class WHERE relname = %s", (tabela,)).fetchone()
         assert forcada, tabela
 
+
+
+@contextlib.contextmanager
+def _institucional_ligado(conn, ligado: bool):
+    """``so_a_mao``: o app só aparece na empresa em que o administrador liga (como no teste do CRM)."""
+    with conn.transaction():
+        for (cid,) in conn.execute("SELECT id FROM core_company").fetchall():
+            conn.execute("""INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s,%s,%s,'manual')
+                            ON CONFLICT (company_id, module) DO UPDATE SET ativo = EXCLUDED.ativo""",
+                         (cid, "mooduo_institucional", ligado))
+    SEG.limpar_cache()
+    try:
+        yield
+    finally:
+        with conn.transaction():
+            conn.execute("DELETE FROM core_company_module WHERE module = 'mooduo_institucional'")
+        SEG.limpar_cache()
+
+
+def test_app_desligado_nao_responde(conn):
+    import mooduo.web.app as A
+    from mooduo.seed import ADMIN_PASSWORD
+
+    with _institucional_ligado(conn, False), TestClient(A.app) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+        assert c.get("/institucional/dados").status_code == 404
+
+
+def test_telas_do_app_site_e_publicar(conn, make_env, monkeypatch, tmp_path):
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as A
+    from mooduo.web import institucional_web as W
+    from mooduo.web import records as R
+
+    with _institucional_ligado(conn, True), make_env("A") as env:
+        _preparar_site(env)
+        monkeypatch.setattr(W, "env_of", lambda ctx: contextlib.nullcontext(env))
+        monkeypatch.setattr(R, "env_of", lambda ctx: contextlib.nullcontext(env))
+        monkeypatch.setattr(W, "_pasta_do_site", lambda: tmp_path)
+        monkeypatch.setenv("MOODUO_SITE_URL_PUBLICA", "https://exemplo.invalid")
+        with TestClient(A.app) as c:
+            assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+            assert c.get("/institucional/dados").status_code == 200
+            assert c.get("/institucional/ramos").status_code == 200
+            documentos = c.get("/institucional/documentos")
+            assert documentos.status_code == 200 and "Documentos legais" in documentos.text
+            assert c.get("/institucional/publicacoes").status_code == 200
+            r = c.get("/institucional/publicacoes/novo", follow_redirects=False)
+            assert r.status_code == 303 and r.headers["location"] == "/institucional/publicacoes"
+
+            r = c.post("/institucional/publicar", follow_redirects=False)
+            assert r.status_code == 303 and r.headers["location"] == "/institucional/dados"
+            assert (tmp_path / "atual").read_text(encoding="utf-8") == "1"
+
+            rascunho = env["inst.documento"].create({"tipo": "termos", "numero": 2, "texto": TERMOS,
+                                                     "vigente_de": clock.now().date()})
+            r = c.post(f"/institucional/documentos/{rascunho.id}/publicar", follow_redirects=False)
+            assert r.status_code == 303
+            assert env["inst.documento"].browse([rascunho.id]).publicado_em is not None
+
+
+def test_publicar_sem_url_publica_avisa(conn, make_env, monkeypatch, tmp_path):
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as A
+    from mooduo.web import institucional_web as W
+
+    with _institucional_ligado(conn, True), make_env("A") as env:
+        _preparar_site(env)
+        monkeypatch.setattr(W, "env_of", lambda ctx: contextlib.nullcontext(env))
+        monkeypatch.setattr(W, "_pasta_do_site", lambda: tmp_path)
+        monkeypatch.delenv("MOODUO_SITE_URL_PUBLICA", raising=False)
+        with TestClient(A.app) as c:
+            assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+            r = c.post("/institucional/publicar", follow_redirects=False)
+            assert r.status_code == 303
+            assert not (tmp_path / "atual").exists()

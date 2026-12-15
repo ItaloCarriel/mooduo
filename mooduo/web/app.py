@@ -1505,6 +1505,12 @@ APPS: list[dict] = [
     {"key": "crm", "name": "CRM", "href": "/crm/leads", "module": "mooduo_crm", "prefixes": ("/crm",),
      "custom": True, "icon": "users", "color": "#7A3E9D",
      "menus": [("Leads", "/crm/leads")]},
+    # Site da Mooduo (base central, sob demanda): dados públicos, ramos, documentos legais e publicações. ``custom``: o
+    # ícone não está em _ui.html (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "institucional", "name": "Site da Mooduo", "href": "/institucional/dados", "module": "mooduo_institucional",
+     "prefixes": ("/institucional",), "custom": True, "icon": "building", "color": "#7A3E9D",
+     "menus": [("Dados públicos", "/institucional/dados"), ("Ramos", "/institucional/ramos"),
+               ("Documentos", "/institucional/documentos"), ("Publicações", "/institucional/publicacoes")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -2406,6 +2412,7 @@ app.include_router(_mcp_router)
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
     "mooduo_crm": ["crm_web"],                              # base central: leads com consentimento (/crm/leads)
+    "mooduo_institucional": ["institucional_web"],          # base central: site da Mooduo (/institucional)
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

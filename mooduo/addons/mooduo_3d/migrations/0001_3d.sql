@@ -344,4 +344,4 @@ END $$;
 INSERT INTO acesso_grupo (id, nome, categoria, nivel, descricao, sistema, padrao)
 VALUES (gen_random_uuid(), 'Curador Mooduo', 'personalizador_3d', 30,
         'Time da Mooduo: cria e publica os modelos, categorias, fontes e malhas do catálogo global.', true, false)
-ON CONFLICT (categoria, nome) DO NOTHING;
+ON CONFLICT (categoria, nome) DO UPDATE SET ativo = true;          -- reaplicada depois do reverso: o grupo arquivado volta

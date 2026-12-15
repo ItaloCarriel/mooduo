@@ -16,5 +16,12 @@ DROP FUNCTION IF EXISTS m3d_parametro_imutavel();
 DROP FUNCTION IF EXISTS m3d_versao_imutavel();
 DROP FUNCTION IF EXISTS m3d_confere_empresa();
 
-DELETE FROM acesso_grupo WHERE categoria = 'personalizador_3d' AND nome = 'Curador Mooduo';
+-- Grupo Curador Mooduo: com pessoas ligadas, só arquiva (as ligações ficam e voltam ao reaplicar a 0001); sem ninguém,
+-- apaga. Apagar com gente ligada levaria as ligações junto (ON DELETE CASCADE em acesso_usuario_grupo).
+UPDATE acesso_grupo g SET ativo = false
+ WHERE g.categoria = 'personalizador_3d' AND g.nome = 'Curador Mooduo'
+   AND EXISTS (SELECT 1 FROM acesso_usuario_grupo ug WHERE ug.grupo_id = g.id);
+DELETE FROM acesso_grupo g
+ WHERE g.categoria = 'personalizador_3d' AND g.nome = 'Curador Mooduo'
+   AND NOT EXISTS (SELECT 1 FROM acesso_usuario_grupo ug WHERE ug.grupo_id = g.id);
 DELETE FROM mooduo_migration WHERE module = 'mooduo_3d' AND filename = '0001_3d.sql';

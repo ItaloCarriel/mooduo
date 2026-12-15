@@ -30,6 +30,14 @@ RECEITA = {"schema": 1, "unidade": "mm", "parametros": [], "partes": [], "geraca
 
 
 # --------------------------------------------------------------------------- apoio
+@pytest.fixture(autouse=True)
+def _pool_valido(database):
+    """Quem importa mooduo.web.app na coleta abre o pool antes de o conftest recriar o banco de teste; a conexão parada
+    no pool morre com o DROP (AdminShutdown). check() troca as conexões quebradas antes de cada teste."""
+    db.init_pool().check()
+    yield
+
+
 @contextlib.contextmanager
 def _ligado_nas_empresas(ligado: bool = True):
     with db.init_pool().connection() as conn:
@@ -319,3 +327,46 @@ def test_ajustes_salvos_d22_admin_padrao_e_cadeado_usuario_so_os_seus(make_env):
         from mooduo.addons.mooduo_3d import acesso as A3
 
         assert A3.e_administrador(e_adm.acesso) and not A3.e_administrador(e_usr.acesso)
+
+
+# --------------------------------------------------------------------------- A1: aplicar, reverter e aplicar de novo
+def test_migracao_aplica_reverte_e_aplica_de_novo(make_env):
+    """Tudo numa transação desfeita no fim (DDL é transacional no PostgreSQL): o banco de teste volta como estava."""
+    raiz = Path(__file__).resolve().parents[1] / "mooduo" / "addons" / "mooduo_3d"
+    ida = (raiz / "migrations" / "0001_3d.sql").read_text(encoding="utf-8")
+    volta = (raiz / "migrations_reverso" / "0001_reverso.sql").read_text(encoding="utf-8")
+    with make_env("A") as env:
+        conn = env.conn
+
+        def curador():
+            return conn.execute("SELECT id, ativo FROM acesso_grupo WHERE categoria = %s AND nome = 'Curador Mooduo'",
+                                (APP,)).fetchone()
+
+        def tabelas():
+            return {t for t in TABELAS if conn.execute("SELECT to_regclass(%s)", (t,)).fetchone()[0]}
+
+        pessoa = env["core.user"].create({"login": "cur.m3d", "nome": "Curadora 3D", "company_ids": [env.company_id],
+                                          "company_id": env.company_id, "is_admin": False, "nova_senha": "senha123"})
+        gid = curador()[0]
+        conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (gid, pessoa.id))
+        _modelo(env, "reverso")
+        # reverter com gente no grupo Curador: as tabelas saem; o grupo fica arquivado, com a pessoa ligada
+        conn.execute(volta)
+        assert tabelas() == set()
+        assert curador() == (gid, False)
+        assert conn.execute("SELECT count(*) FROM acesso_usuario_grupo WHERE grupo_id = %s", (gid,)).fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM mooduo_migration WHERE module = %s AND filename = '0001_3d.sql'",
+                            (MODULO,)).fetchone()[0] == 0
+        # aplicar de novo: tabelas e RLS de volta, o mesmo grupo reativado
+        conn.execute(ida)
+        assert tabelas() == set(TABELAS)
+        assert curador() == (gid, True)
+        forcadas = conn.execute("SELECT count(*) FROM pg_class WHERE relname = ANY(%s) AND relrowsecurity AND relforcerowsecurity",
+                                (TABELAS,)).fetchone()[0]
+        assert forcadas == len(TABELAS)
+        # sem ninguém no grupo, o reverso apaga o grupo; aplicar cria outro
+        conn.execute("DELETE FROM acesso_usuario_grupo WHERE grupo_id = %s", (gid,))
+        conn.execute(volta)
+        assert curador() is None and tabelas() == set()
+        conn.execute(ida)
+        assert curador()[1] is True and tabelas() == set(TABELAS)

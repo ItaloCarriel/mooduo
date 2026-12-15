@@ -150,9 +150,13 @@ function esperaErro(nome, r, codigo) {
   const g400 = copia(exemplos.placa_nome); g400.limites.caixa_max_mm = [349, 349, 360];
   conta("limites");
   if (!validarReceita(g400, esquema, { limitesEmpresa: { caixa_max_mm: [400, 400, 400] } }).some((e) => e.codigo === "limite_acima_do_teto")) falha("teto 350", "empresa não passa de 350");
+  conta("limites");
+  if (validarReceita(grande, esquema, { limitesEmpresa: { caixa_max_mm: [280, 280, 280] } }).length) falha("empresa 280", "o limite da empresa menor não invalida a receita (A1)");
   const motorEmpresa = criarMotor({ manifold, esquema, fontes: { "Inter-Bold": fonte }, ativos, limitesEmpresa: { caixa_max_mm: [40, 40, 40] } });
   const semLimite = copia(exemplos.placa_nome); delete semLimite.limites;
   esperaErro("caixa da empresa menor", motorEmpresa.gerar(semLimite, {}), "caixa_grande_demais");
+  const comLimite = copia(exemplos.placa_nome); comLimite.limites.caixa_max_mm = [300, 300, 300];
+  esperaErro("receita 300 com empresa 40: gera com o menor", motorEmpresa.gerar(comLimite, {}), "caixa_grande_demais");
   // texto_escala_min vem do esquema
   const esqApertado = copia(esquema); esqApertado.limites.texto_escala_min = 0.99;
   const motorApertado = criarMotor({ manifold, esquema: esqApertado, fontes: { "Inter-Bold": fonte }, ativos });

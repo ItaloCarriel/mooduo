@@ -93,12 +93,14 @@ def test_limites_partes_e_gancho_limites_empresa_d26():
     grande = dict(r, limites={"caixa_max_mm": [300, 300, 300]})
     assert [e["codigo"] for e in R.validar_receita(grande)] == ["limite_acima_do_teto"]     # sem empresa: 250
     assert R.validar_receita(grande, {"caixa_max_mm": [350, 350, 350]}) == []                # empresa sobe até 350
-    assert R.validar_receita(grande, {"caixa_max_mm": [280, 280, 280]})[0]["valores"]["max"] == 280
+    assert R.validar_receita(grande, {"caixa_max_mm": [280, 280, 280]}) == []                # empresa menor não invalida (A1)
+    assert R.teto_caixa(R.esquema()["limites"], {"caixa_max_mm": [280, 280, 280]}) == [280, 280, 280]   # baixa na geração
     alto = dict(r, limites={"caixa_max_mm": [349, 349, 360]})
     assert R.validar_receita(alto, {"caixa_max_mm": [400, 400, 400]})[0]["codigo"] == "limite_acima_do_teto"   # teto 350
     assert R.teto_caixa(R.esquema()["limites"]) == [250, 250, 250]
     tri = dict(r, limites={"triangulos_max": 300000})
-    assert R.validar_receita(tri) == [] and R.validar_receita(tri, {"triangulos_max": 100000})[0]["valores"]["max"] == 100000
+    assert R.validar_receita(tri) == [] and R.validar_receita(tri, {"triangulos_max": 100000}) == []
+    assert R.teto_triangulos(R.esquema()["limites"], {"triangulos_max": 100000}) == 100000
 
 
 def test_inteiro_gigante_na_expressao_vira_erro_padronizado():

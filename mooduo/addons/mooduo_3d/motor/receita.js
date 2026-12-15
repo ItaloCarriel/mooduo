@@ -143,13 +143,13 @@ class Validador {
     if (tem(lim, "triangulos_max")) {
       const t = lim.triangulos_max;
       if (!inteiro(t) || t < 1) this.add("tipo_errado", { campo: "limites.triangulos_max", esperado: "inteiro" });
-      else if (t > tetoTriangulos(L, this.emp)) this.add("limite_acima_do_teto", { campo: "limites.triangulos_max", max: tetoTriangulos(L, this.emp) });
+      else if (t > L.triangulos_teto) this.add("limite_acima_do_teto", { campo: "limites.triangulos_max", max: L.triangulos_teto });
     }
     if (tem(lim, "caixa_max_mm")) {
       const c = lim.caixa_max_mm;
       if (!Array.isArray(c) || c.length !== 3 || c.some((x) => !num(x) || x <= 0)) this.add("tipo_errado", { campo: "limites.caixa_max_mm", esperado: "[x, y, z]" });
       else {
-        const tetos = tetoCaixa(L, this.emp);
+        const tetos = tetoEstruturalCaixa(L, this.emp);
         if (c.some((x, i) => x > tetos[i])) this.add("limite_acima_do_teto", { campo: "limites.caixa_max_mm", max: new Set(tetos).size === 1 ? tetos[0] : tetos });
       }
     }
@@ -400,6 +400,12 @@ class Validador {
 export function tetoTriangulos(L, emp) {
   const t = emp && emp.triangulos_max;
   return inteiro(t) && t > 0 ? Math.min(L.triangulos_teto, t) : L.triangulos_teto;
+}
+// O validador confere só o teto estrutural (250 sem empresa; 350 com empresa); o limite da empresa só baixa o efetivo na geração.
+export function tetoEstruturalCaixa(L, emp) {
+  const c = emp && emp.caixa_max_mm;
+  const t = Array.isArray(c) && c.length === 3 && c.every((x) => num(x) && x > 0) ? L.caixa_teto_empresa_mm : L.caixa_teto_mm;
+  return [t, t, t];
 }
 export function tetoCaixa(L, emp) {
   const c = emp && emp.caixa_max_mm;

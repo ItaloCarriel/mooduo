@@ -199,14 +199,14 @@ class _Validador:
             t = lim["triangulos_max"]
             if not _inteiro(t) or t < 1:
                 self.add("tipo_errado", campo="limites.triangulos_max", esperado="inteiro")
-            elif t > (teto := teto_triangulos(self.L, self.emp)):
+            elif t > (teto := self.L["triangulos_teto"]):
                 self.add("limite_acima_do_teto", campo="limites.triangulos_max", max=teto)
         if "caixa_max_mm" in lim:
             c = lim["caixa_max_mm"]
             if not isinstance(c, list) or len(c) != 3 or any(not _num(x) or x <= 0 for x in c):
                 self.add("tipo_errado", campo="limites.caixa_max_mm", esperado="[x, y, z]")
-            elif any(x > t for x, t in zip(c, teto_caixa(self.L, self.emp), strict=True)):
-                tetos = teto_caixa(self.L, self.emp)
+            elif any(x > t for x, t in zip(c, teto_estrutural_caixa(self.L, self.emp), strict=True)):
+                tetos = teto_estrutural_caixa(self.L, self.emp)
                 self.add("limite_acima_do_teto", campo="limites.caixa_max_mm",
                          max=tetos[0] if len(set(tetos)) == 1 else tetos)
 
@@ -570,14 +570,24 @@ def _parametro_numerico(p: dict) -> bool:
 
 
 def teto_triangulos(L: dict, emp: dict | None = None) -> int:
-    """Teto de triângulos: o do esquema, ou o da empresa se for menor (gancho limites_empresa)."""
+    """Teto efetivo de triângulos na geração: o do esquema, ou o da empresa se for menor (gancho limites_empresa).
+    O validador confere só o teto do esquema; o da empresa não invalida a receita."""
     t = (emp or {}).get("triangulos_max")
     return min(L["triangulos_teto"], t) if _inteiro(t) and t > 0 else L["triangulos_teto"]
 
 
+def teto_estrutural_caixa(L: dict, emp: dict | None = None) -> list:
+    """Teto que o validador confere na receita (D26): 250 mm sem limite da empresa; 350 (caixa_teto_empresa_mm) com ele.
+    O limite da empresa não invalida a receita: ele só baixa o efetivo, aplicado na geração (teto_caixa)."""
+    c = (emp or {}).get("caixa_max_mm")
+    if isinstance(c, list) and len(c) == 3 and all(_num(x) and x > 0 for x in c):
+        return [L["caixa_teto_empresa_mm"]] * 3
+    return [L["caixa_teto_mm"]] * 3
+
+
 def teto_caixa(L: dict, emp: dict | None = None) -> list:
-    """Teto da caixa [x, y, z] em mm (D26). Sem limite da empresa: 250 (caixa_teto_mm). Com ele: o da empresa, até
-    caixa_teto_empresa_mm (350). A receita só baixa: o efetivo é o menor entre receita, empresa e 350."""
+    """Teto efetivo da caixa [x, y, z] em mm, usado na geração (D26). Sem limite da empresa: 250 (caixa_teto_mm). Com
+    ele: o da empresa, até caixa_teto_empresa_mm (350). O efetivo final é o menor entre receita, empresa e 350."""
     c = (emp or {}).get("caixa_max_mm")
     if isinstance(c, list) and len(c) == 3 and all(_num(x) and x > 0 for x in c):
         return [min(L["caixa_teto_empresa_mm"], x) for x in c]

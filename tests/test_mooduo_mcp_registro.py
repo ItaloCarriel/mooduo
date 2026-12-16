@@ -1,7 +1,7 @@
 """Registro de ferramentas MCP: contrato revisado, campos, permissão por usuário e escrita direta."""
 import json
 import re
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -38,7 +38,7 @@ def _habilitar(f_id, env, **campos):
 def test_nomes_do_registro_nao_colidem_com_outras_ferramentas():
     outros = set(Q.TOOLS) | set(E.TOOLS) | set(P.TOOLS) | set(K.NOMES.values())
     assert not outros & set(R.NOMES)
-    assert len(R.NOMES) == len(R.CONTRATOS) * len(R.OPERACOES)
+    assert len(R.NOMES) == sum(len(c.operacoes) for c in R.CONTRATOS.values())
 
 
 def test_sem_permissao_ninguem_usa_e_busca_so_devolve_campos_liberados(make_env):
@@ -179,6 +179,7 @@ def test_mcp_http_lista_e_executa_ferramenta_registrada(make_env, monkeypatch):
                 t["name"] for t in _rpc(cliente, token_sem, "tools/list").json()["result"]["tools"]}
             assert _rpc(cliente, token_sem, "tools/call", {"name": "mooduo_criar_etiquetas_gerenciais",
                         "arguments": {"nome": nome + "3"}}).json()["error"]["code"] == -32602
+            assert painel.get("/integracoes/mcp/conhecimento").status_code == 200
             auditoria = painel.get("/integracoes/mcp/requisicoes")
             assert "mooduo_criar_etiquetas_gerenciais" in auditoria.text
             painel.post(detalhe_url + "/salvar", follow_redirects=False,
@@ -203,3 +204,56 @@ def test_mcp_http_lista_e_executa_ferramenta_registrada(make_env, monkeypatch):
 def _admin_id(make_env):
     with make_env("A") as a:
         return _admin(a)
+
+
+def test_conhecimento_compartilhado_busca_grava_e_isola_empresas(make_env):
+    from mooduo.orm.env import Environment
+
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        outra = next(c for c in base.company_ids if c != base.company_id)
+        env = Environment(base.conn, user_id=_admin(base), company_id=base.company_id,
+                          company_ids=[base.company_id, outra], node_id=base.node_id, node_tag=base.node_tag)
+        env.apply_db_context()
+        base.conn.execute("""INSERT INTO mcp_conhecimento(id,company_id,categoria,titulo,conteudo)
+            VALUES (%s,%s,'other','segredo da outra empresa','vazamento-xyz')""", (uuid4(), outra))
+        buscar = R.registrar(env, "mcp.conhecimento", "search")
+        criar = R.registrar(env, "mcp.conhecimento", "create")
+        atualizar = R.registrar(env, "mcp.conhecimento", "write")
+        R.salvar(env, buscar, True, 20, {c: (True, False) for c in ("titulo", "conteudo", "categoria")}, {_admin(env)})
+        R.salvar(env, criar, True, 30, {"titulo": (True, True), "conteudo": (True, True)}, {_admin(env)})
+        R.salvar(env, atualizar, True, 30, {"conteudo": (True, False), "categoria": (True, False)}, {_admin(env)})
+        nomes = {f["nome"]: f for f in R.disponiveis_do_usuario(env)}
+        assert set(nomes) == {"mooduo_buscar_conhecimento", "mooduo_criar_conhecimento",
+                              "mooduo_atualizar_conhecimento"}
+        esquema = R.definicao(nomes["mooduo_buscar_conhecimento"])["inputSchema"]["properties"]
+        assert esquema["categoria"]["enum"] == list(R.CONH.CATEGORIAS)
+        assert "credenciais" in R.definicao(nomes["mooduo_criar_conhecimento"])["description"]
+        marca = "regra-" + uuid4().hex[:8]
+        novo = R.executar(env, nomes["mooduo_criar_conhecimento"],
+                          {"titulo": "Prazo de entrega " + marca, "conteudo": "Linha 1\n\n  Linha 2  \tfim"})
+        assert novo["criado"]["categoria"] == "other" and novo["criado"]["conteudo"] == "Linha 1\n\n  Linha 2  \tfim"
+        achados = R.executar(env, nomes["mooduo_buscar_conhecimento"], {"busca": marca.upper()})
+        assert achados["quantidade"] == 1 and "dado de referência" in achados["aviso"]
+        assert achados["registros"][0]["id"] == novo["id"] and achados["registros"][0]["categoria"] == "other"
+        assert R.executar(env, nomes["mooduo_buscar_conhecimento"], {"busca": "vazamento-xyz"})["quantidade"] == 0
+        tudo = R.executar(env, nomes["mooduo_buscar_conhecimento"], {})
+        assert all(r["titulo"] != "segredo da outra empresa" for r in tudo["registros"])
+        R.executar(env, nomes["mooduo_atualizar_conhecimento"],
+                   {"id": novo["id"], "categoria": "procedure", "conteudo": "Nova versão"})
+        por_categoria = R.executar(env, nomes["mooduo_buscar_conhecimento"], {"categoria": "procedure", "busca": marca})
+        assert por_categoria["registros"][0]["conteudo"] == "Nova versão"
+        for ruim in ({}, {"titulo": "ab", "conteudo": "x"}, {"titulo": "Título ok", "conteudo": ""},
+                     {"titulo": "Título ok", "conteudo": "x", "categoria": "other"},
+                     {"titulo": "Título ok", "conteudo": "x" * 4001}, {"titulo": "Título ok", "conteudo": "a\x00b"}):
+            with pytest.raises(R.ErroRegistro):
+                R.executar(env, nomes["mooduo_criar_conhecimento"], ruim)
+        for ruim in ({"id": novo["id"]}, {"id": novo["id"], "categoria": "nada"}, {"id": str(uuid4()), "conteudo": "x"},
+                     {"id": novo["id"], "titulo": "fora do liberado"}):
+            with pytest.raises(R.ErroRegistro):
+                R.executar(env, nomes["mooduo_atualizar_conhecimento"], ruim)
+        with pytest.raises(R.ErroRegistro):
+            R.executar(env, nomes["mooduo_buscar_conhecimento"], {"categoria": "nada"})
+        assert any(str(linha[0]) == novo["id"] for linha in R.CONH.listar(env))
+        assert R.CONH.arquivar(env, UUID(novo["id"])) and not R.CONH.arquivar(env, UUID(novo["id"]))
+        assert R.executar(env, nomes["mooduo_buscar_conhecimento"], {"busca": marca})["quantidade"] == 0

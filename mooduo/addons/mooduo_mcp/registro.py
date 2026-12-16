@@ -12,7 +12,7 @@ from psycopg import errors as pgerr
 
 from ...orm import Filter
 from ...orm.env import AccessError
-from . import conexoes as C, consultas as Q
+from . import conexoes as C, conhecimento as CONH, consultas as Q
 
 OPERACOES = ("search", "read", "create", "write")
 PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
@@ -27,8 +27,10 @@ class ErroRegistro(ValueError):
 @dataclass(frozen=True)
 class Campo:
     rotulo: str
-    tipo: str  # texto | inteiro | booleano
-    limite: tuple = ()  # texto: (max,) ; inteiro: (min, max)
+    tipo: str  # texto | inteiro | booleano | opcao
+    limite: tuple = ()  # texto: (max,) ; inteiro: (min, max) ; opcao: valores aceitos
+    multilinha: bool = False  # texto: preserva quebras de linha
+    minimo: int = 1  # texto: tamanho mínimo quando não aceita vazio
     padrao: bool = True  # liga por padrão ao registrar; dados pessoais ficam desligados
     vazio: bool = False  # texto: aceita vazio (grava nulo); por padrão o texto precisa ter conteúdo
 
@@ -41,6 +43,7 @@ class Contrato:
     busca: str
     campos: dict
     operacoes: tuple = OPERACOES
+    bruto: bool = False  # armazenado em tabela própria do MCP, sem modelo do ORM nem ACL do ORM
 
 
 CONTRATOS = {
@@ -54,6 +57,11 @@ CONTRATOS = {
         "cor": Campo("Cor (0 a 11)", "inteiro", (0, 11)),
         "ativo": Campo("Ativo", "booleano"),
     }),
+    "mcp.conhecimento": Contrato("mooduo_mcp", "Conhecimento compartilhado", "conhecimento", "titulo", {
+        "titulo": Campo("Título", "texto", (120,), minimo=3),
+        "conteudo": Campo("Conteúdo", "texto", (4000,), multilinha=True),
+        "categoria": Campo("Categoria", "opcao", CONH.CATEGORIAS),
+    }, ("search", "create", "write"), bruto=True),
 }
 
 
@@ -61,14 +69,14 @@ def nome_da(modelo, operacao):
     return f"mooduo_{PREFIXO[operacao]}_{CONTRATOS[modelo].slug}"
 
 
-NOMES = {nome_da(m, op): (m, op) for m in CONTRATOS for op in OPERACOES}
+NOMES = {nome_da(m, op): (m, op) for m, c in CONTRATOS.items() for op in c.operacoes}
 
 
 def contratos_disponiveis(env):
     """Contratos cujo módulo está instalado e cujo modelo existe nesta empresa."""
     instalados = {r[0] for r in env.conn.execute(
         "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
-    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and m in env}
+    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and (c.bruto or m in env)}
 
 
 def listar(env):
@@ -143,11 +151,13 @@ def remover(env, id_):
 def _disponivel(env, f):
     """Ferramenta ativa, módulo instalado, usuário marcado e ACL do ORM."""
     c = f["contrato"]
-    if not f["ativa"] or f["modelo"] not in env or env.user_id not in f["usuarios"]:
+    if not f["ativa"] or not (c.bruto or f["modelo"] in env) or env.user_id not in f["usuarios"]:
         return False
     if not env.conn.execute("SELECT 1 FROM mooduo_module_state WHERE name=%s AND state='installed'",
                             (c.modulo,)).fetchone():
         return False
+    if c.bruto:
+        return f["operacao"] in c.operacoes
     if f["operacao"] in c.operacoes and env.acesso.pode(f["modelo"], ORM_OP[f["operacao"]]):
         if f["operacao"] in ("search", "read") or env.acesso.pode(f["modelo"], "read"):
             return True
@@ -193,6 +203,8 @@ def _propriedade(campo):
         return {"type": "string", "maxLength": campo.limite[0]}
     if campo.tipo == "inteiro":
         return {"type": "integer", "minimum": campo.limite[0], "maximum": campo.limite[1]}
+    if campo.tipo == "opcao":
+        return {"type": "string", "enum": list(campo.limite)}
     return {"type": "boolean"}
 
 
@@ -202,6 +214,8 @@ def definicao(f):
     if op == "search":
         props = {"limite": {"type": "integer", "minimum": 1, "maximum": f["limite_max"]},
                  "busca": {"type": "string", "minLength": 2, "maxLength": 120}}
+        if c.bruto:
+            props["categoria"] = _propriedade(c.campos["categoria"])
     elif op == "read":
         props, req = {"id": {"type": "string", "format": "uuid"}}, ["id"]
     else:
@@ -214,24 +228,35 @@ def definicao(f):
                 req.append(campo)
     verbo = {"search": "Consulta", "read": "Lê pelo identificador", "create": "Cria um registro de",
              "write": "Atualiza campos de um registro de"}[op]
-    return {"name": f["nome"], "description": f"{verbo} {c.titulo.lower()} da empresa da conexão.",
+    aviso = " Não grave credenciais, dados pessoais nem informações temporárias." if c.bruto and op != "search" else ""
+    return {"name": f["nome"], "description": f"{verbo} {c.titulo.lower()} da empresa da conexão.{aviso}",
             "inputSchema": {"type": "object", "properties": props, "required": req, "additionalProperties": False},
             "annotations": {"readOnlyHint": op in ("search", "read"), "destructiveHint": False,
                             "idempotentHint": op in ("search", "read", "write"), "openWorldHint": False}}
 
 
-def _texto(valor, limite, aceita_vazio):
-    if not isinstance(valor, str) or len(valor) > limite * 2 or any(category(ch).startswith("C") for ch in valor):
+def _texto(valor, limite, aceita_vazio, multilinha=False, minimo=1):
+    if not isinstance(valor, str) or len(valor) > limite * 2:
         raise ErroRegistro("Texto inválido.")
-    valor = " ".join(normalize("NFC", valor).split())
-    if len(valor) > limite or (not aceita_vazio and not valor):
-        raise ErroRegistro(f"O texto deve ter de {0 if aceita_vazio else 1} a {limite} caracteres.")
+    permitido = "\n\r\t" if multilinha else ""
+    if any(category(ch).startswith("C") and ch not in permitido for ch in valor):
+        raise ErroRegistro("Texto inválido.")
+    if multilinha:
+        valor = "\n".join(linha.rstrip() for linha in normalize("NFC", valor).replace("\r\n", "\n").replace("\r", "\n").split("\n")).strip()
+    else:
+        valor = " ".join(normalize("NFC", valor).split())
+    if len(valor) > limite or (not aceita_vazio and len(valor) < minimo):
+        raise ErroRegistro(f"O texto deve ter de {0 if aceita_vazio else minimo} a {limite} caracteres.")
     return valor or None
 
 
 def _valor(campo, c, valor):
     if c.tipo == "texto":
-        return _texto(valor, c.limite[0], c.vazio)
+        return _texto(valor, c.limite[0], c.vazio, c.multilinha, c.minimo)
+    if c.tipo == "opcao":
+        if valor not in c.limite:
+            raise ErroRegistro(f"{c.rotulo}: valor não permitido.")
+        return valor
     if c.tipo == "inteiro":
         if type(valor) is not int or not c.limite[0] <= valor <= c.limite[1]:
             raise ErroRegistro(f"{c.rotulo}: valor fora do intervalo.")
@@ -279,11 +304,21 @@ def executar(env, f, args):
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
     habilitados = _habilitados(f)
     if op == "search":
-        if set(args) - {"busca", "limite"}:
+        if set(args) - {"busca", "limite", *(("categoria",) if c.bruto else ())}:
             raise ErroRegistro("Parâmetro inválido.")
         limite = args.get("limite", min(20, f["limite_max"]))
         if type(limite) is not int or not 1 <= limite <= f["limite_max"]:
             raise ErroRegistro("Limite inválido.")
+        if c.bruto:
+            q = args.get("busca")
+            if q is not None and (not isinstance(q, str) or not 2 <= len(q.strip()) <= 120):
+                raise ErroRegistro("Busca inválida.")
+            categoria = args.get("categoria")
+            if categoria is not None and categoria not in CONH.CATEGORIAS:
+                raise ErroRegistro("Categoria inválida.")
+            colunas = [c_ for c_ in CONH.COLUNAS if c_ in habilitados]
+            dados = CONH.buscar(env, q.strip() if q else None, categoria, limite, colunas)
+            return {"aviso": CONH.AVISO, "registros": dados, "quantidade": len(dados)}
         filtro = _filtro_base(env, f)
         if "busca" in args:
             q = args["busca"]
@@ -306,6 +341,8 @@ def executar(env, f, args):
             valores[campo] = _valor(campo, c.campos[campo], args[campo])
         elif op == "create" and f["campos"][campo][1]:
             raise ErroRegistro(f"Campo obrigatório: {campo}.")
+    if c.bruto:
+        return _gravar_bruto(env, op, args, valores, f)
     if op == "create":
         if not valores:
             raise ErroRegistro("Informe ao menos um campo.")
@@ -320,4 +357,25 @@ def executar(env, f, args):
         raise ErroRegistro("Registro não encontrado nesta empresa.")
     with _restricoes(env):
         registro.write(valores)
+    return {"id": str(args["id"]), "atualizado": valores}
+
+
+def _gravar_bruto(env, op, args, valores, f):
+    if op == "create":
+        faltam = [campo for campo in ("titulo", "conteudo") if campo not in valores]
+        if faltam:
+            raise ErroRegistro("Informe " + ", ".join(faltam) + ".")
+        valores = {"categoria": "other", **valores}
+        try:
+            with _restricoes(env):
+                return {"id": str(CONH.criar(env, valores)), "criado": valores}
+        except ValueError as exc:
+            if isinstance(exc, ErroRegistro):
+                raise
+            raise ErroRegistro(str(exc)) from exc
+    if "id" not in args or not valores:
+        raise ErroRegistro("Informe o id e ao menos um campo para atualizar.")
+    with _restricoes(env):
+        if not CONH.atualizar(env, _uuid(args["id"]), valores):
+            raise ErroRegistro("Registro não encontrado nesta empresa.")
     return {"id": str(args["id"]), "atualizado": valores}

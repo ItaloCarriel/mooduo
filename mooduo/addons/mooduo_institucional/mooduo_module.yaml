@@ -1,0 +1,26 @@
+name: mooduo_institucional
+display_name: "Site da Mooduo"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Base central"
+summary: "Site da Mooduo (base central): dados públicos, ramos, documentos legais, rodapé e a publicação do snapshot. Sob demanda: não entra nas bases dos clientes."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_crm, mooduo_planos]
+auto_install: false
+on_demand: true
+models:
+  - inst.dados
+  - inst.ramo
+  - inst.documento
+  - inst.rodape
+  - inst.rodape_link
+  - inst.publicacao
+multi_company:
+  transactional_models: [inst.dados, inst.ramo, inst.documento, inst.rodape, inst.rodape_link, inst.publicacao]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

@@ -53,6 +53,8 @@ def _form(blocos: list[dict], acao: str, **extra) -> dict:
     for b in blocos:
         dados[f"t-{b['id']}"] = b["tipo"]
         for chave, valor in b["props"].items():
+            if isinstance(valor, list):                  # itens voltam do banco como lista; o editor manda linhas
+                valor = "\n".join(f"{i.get('titulo', '')} | {i.get('texto', '')}" for i in valor)
             dados[f"p-{b['id']}-{chave}"] = valor
     dados.update(extra)
     return dados
@@ -160,10 +162,10 @@ def test_caminho_invalido_e_reservado_sao_recusados(make_env):
 def test_aplicar_modelo_cria_paginas_e_nao_troca_as_existentes(make_env):
     with make_env("A") as env:
         criadas = S.aplicar_modelo(env, "completo")
-        assert len(criadas) == 5
+        assert len(criadas) == 6
         with pytest.raises(InstErro, match="já existem"):
             S.aplicar_modelo(env, "completo")
-        assert len(S.paginas_do_sistema(env)) == 5
+        assert len(S.paginas_do_sistema(env)) == 6
 
 
 def test_restaurar_volta_o_conteudo_do_modelo(make_env):
@@ -383,7 +385,7 @@ def test_telas_do_app_site_e_publicar(conn, make_env, monkeypatch, tmp_path):
         with TestClient(A.app) as c:
             assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
             for tela in ("/institucional/dados", "/institucional/modelos", "/institucional/paginas",
-                         "/institucional/tema", "/institucional/ramos", "/institucional/documentos",
+                         "/institucional/tema", "/institucional/imagens", "/institucional/ramos", "/institucional/documentos",
                          "/institucional/publicacoes"):
                 assert c.get(tela).status_code == 200, tela
             home = _pagina(env, "/")
@@ -455,3 +457,97 @@ def test_publicar_sem_url_publica_avisa(conn, make_env, monkeypatch, tmp_path):
             r = c.post("/institucional/publicar", follow_redirects=False)
             assert r.status_code == 303
             assert not (tmp_path / "atual").exists()
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+WEBP = b"RIFF\x40\x00\x00\x00WEBPVP8 " + b"\x00" * 40
+
+
+def test_imagem_aceita_so_png_jpeg_webp_ate_2_mb(make_env):
+    with make_env("A") as env:
+        assert S.enviar_imagem(env, "Tela do DRE", PNG)
+        assert S.enviar_imagem(env, "", JPEG) and S.enviar_imagem(env, "Foto", WEBP)
+        with pytest.raises(InstErro, match="PNG, JPEG ou WebP"):
+            S.enviar_imagem(env, "Texto", b"isso nao e imagem")
+        with pytest.raises(InstErro, match="2 MB"):
+            S.enviar_imagem(env, "Grande", PNG + b"\x00" * BS.IMAGEM_MAX_BYTES)
+        nomes = [i["nome"] for i in S.listar_imagens(env)]
+        assert "Tela do DRE" in nomes and "imagem" in nomes
+
+
+def test_bloco_com_imagem_publica_o_arquivo_e_mostra_no_site(make_env, tmp_path, monkeypatch):
+    monkeypatch.setattr(SITE, "RAIZ", tmp_path)
+    with make_env("A") as env:
+        _preparar_site(env)
+        iid = S.enviar_imagem(env, "Tela do DRE", PNG)
+        pagina = _pagina(env, "/")
+        blocos = [{"id": b["id"], "tipo": b["tipo"], "props": b["props"]} for b in pagina.blocos]
+        blocos.insert(1, {"tipo": "imagem", "props": {"imagem": iid, "legenda": "Financeiro · DRE"}})
+        S.salvar_blocos(env, pagina, blocos)
+        S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
+
+    pasta = tmp_path / "1"
+    assert (pasta / "img" / f"{iid}.png").read_bytes() == PNG
+    assert f"/img/{iid}.png" in (pasta / "index.html").read_text(encoding="utf-8")
+    cliente = TestClient(SITE.app)
+    imagem = cliente.get(f"/img/{iid}.png")
+    assert imagem.status_code == 200 and imagem.headers["content-type"] == "image/png"
+    assert imagem.content == PNG
+    assert cliente.get("/img/nao-existe.png").status_code == 404
+    assert cliente.get("/img/../../atual").status_code == 404
+
+
+def test_imagem_de_outra_empresa_ou_inexistente_e_recusada(make_env):
+    with make_env("A") as env:
+        _preparar_site(env)
+        pagina = _pagina(env, "/")
+        blocos = [{"id": b["id"], "tipo": b["tipo"], "props": b["props"]} for b in pagina.blocos]
+        blocos.append({"tipo": "imagem", "props": {"imagem": "00000000-0000-7000-8000-000000000000", "legenda": ""}})
+        with pytest.raises(InstErro, match="não existe mais"):
+            S.salvar_blocos(env, pagina, blocos)
+        with pytest.raises(InstErro, match="imagem inválida"):
+            BS.validar_props("imagem", {"imagem": "nao-e-uuid"})
+
+
+def test_telas_diferenciais_e_imagem_sem_arquivo_nao_aparecem_vazias(make_env, tmp_path, monkeypatch):
+    monkeypatch.setattr(SITE, "RAIZ", tmp_path)
+    with make_env("A") as env:
+        _preparar_site(env)
+        S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
+    home = (tmp_path / "1" / "index.html").read_text(encoding="utf-8")
+    assert "Feito para a rotina brasileira." in home and "destaque-numero" in home
+    assert "Telas do dia a dia" not in home            # galeria sem imagem não aparece
+    assert "<figure" not in home                       # imagem sem escolha não aparece
+    solucoes = (tmp_path / "1" / "solucoes.html").read_text(encoding="utf-8")
+    assert "Um sistema só" in solucoes and "/contato" in solucoes
+    assert "--cor-primaria:#0E6B5A" in (tmp_path / "1" / "tema.css").read_text(encoding="utf-8").replace(" ", "")
+
+
+def test_modelo_completo_tem_solucoes_no_menu(make_env):
+    with make_env("A") as env:
+        _preparar_site(env)
+        caminhos = {p["caminho"] for p in S.carregar(env).paginas}
+    assert {"/", "/solucoes", "/planos", "/contato", "/privacidade", "/termos"} <= caminhos
+
+
+def test_tela_de_imagens_envia_e_mostra_a_imagem(conn, make_env, monkeypatch):
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as A
+
+    with _institucional_ligado(conn, True), make_env("A") as env:
+        _preparar_site(env)
+        _app_com_env(monkeypatch, env)
+        with TestClient(A.app) as c:
+            assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+            enviado = c.post("/institucional/imagens", data={"nome": "Tela do DRE"},
+                             files={"arquivo": ("dre.png", PNG, "image/png")}, follow_redirects=False)
+            assert enviado.status_code == 303
+            (imagem,) = [i for i in S.listar_imagens(env) if i["nome"] == "Tela do DRE"]
+            arquivo = c.get(f"/institucional/imagens/{imagem['id']}/arquivo")
+            assert arquivo.status_code == 200 and arquivo.content == PNG
+            assert arquivo.headers["content-type"] == "image/png"
+            recusado = c.post("/institucional/imagens", data={"nome": "Texto"},
+                              files={"arquivo": ("x.txt", b"nao e imagem", "text/plain")})
+            assert recusado.status_code == 200 and "PNG, JPEG ou WebP" in recusado.text
+            assert c.get("/institucional/imagens/00000000-0000-7000-8000-000000000000/arquivo").status_code == 404

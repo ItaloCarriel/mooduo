@@ -13,18 +13,40 @@ MODELOS: dict[str, dict] = {
         "descricao": "Início com destaque, ramos, planos e contato; página de contato; políticas legais.",
         "paginas": [
             {"caminho": "/", "nome": "Início", "inicial": True, "no_menu": False, "ordem": 10,
-             "titulo_seo": "", "descricao_seo": "Gestão para o seu negócio, com planos e suporte.",
+             "titulo_seo": "", "descricao_seo": "Gestão completa, do caixa ao contábil, para empresas brasileiras.",
              "blocos": [
-                 {"tipo": "hero", "props": {"titulo": "A gestão do seu negócio em um só lugar",
-                                             "texto": "Vendas, estoque, caixa e atendimento no mesmo sistema. "
-                                                      "Escolha o ramo do seu negócio e conheça os planos.",
-                                             "botao": "Ver planos", "link": "/planos"}},
-                 {"tipo": "ramos", "props": {"titulo": "Soluções por ramo",
-                                             "intro": "Cada ramo começa com o que o seu negócio mais usa."}},
-                 {"tipo": "planos", "props": {"titulo": "Planos", "intro": "Preços em reais, sem surpresas."}},
-                 {"tipo": "chamada", "props": {"titulo": "Quer conversar antes de começar?",
-                                               "texto": "Fale com a equipe pelo WhatsApp.",
-                                               "botao": "Chamar no WhatsApp", "link": "whatsapp"}},
+                 {"tipo": "hero", "props": {"titulo": "Gestão completa, do caixa ao contábil.",
+                                             "texto": "Vendas, estoque, fiscal e financeiro em um só sistema, com apps para o seu ramo.",
+                                             "botao": "Fale com a Mooduo", "link": "/contato"}},
+                 {"tipo": "imagem", "props": {"imagem": "", "legenda": "Financeiro · DRE"}},
+                 {"tipo": "diferenciais", "props": {"titulo": "Feito para a rotina brasileira.",
+                                                    "itens": "8 | ramos com telas próprias\n"
+                                                             "5 | relatórios contábeis em PDF\n"
+                                                             "1 | cadastro para vendas, fiscal e financeiro"}},
+                 {"tipo": "ramos", "props": {"titulo": "Telas pensadas para cada ramo.",
+                                             "intro": "Comece pelo app do seu negócio. Vendas, fiscal e financeiro vêm junto."}},
+                 {"tipo": "galeria", "props": {"titulo": "Telas do dia a dia", "imagem_1": "", "imagem_2": "",
+                                               "imagem_3": ""}},
+                 {"tipo": "planos", "props": {"titulo": "Escolha como começar.",
+                                              "intro": "Os planos e os valores são publicados pela Mooduo."}},
+                 {"tipo": "formulario", "props": {"titulo": "Fale com a Mooduo.",
+                                                  "intro": "Conte como funciona a sua empresa e mostramos o sistema no seu ramo.",
+                                                  "botao": "Enviar"}},
+             ]},
+            {"caminho": "/solucoes", "nome": "Soluções", "inicial": False, "no_menu": False, "ordem": 15,
+             "titulo_seo": "", "descricao_seo": "Soluções por ramo: vendas, fiscal e financeiro em um só sistema.",
+             "blocos": [
+                 {"tipo": "texto", "props": {"titulo": "Um sistema só, organizado como a sua empresa.",
+                                             "corpo": "Cada ramo tem as suas telas. Vendas, compras, estoque, fiscal e "
+                                                      "financeiro compartilham o mesmo cadastro.", "estilo": "normal"}},
+                 {"tipo": "cards", "props": {"titulo": "Como o sistema organiza o trabalho",
+                                             "itens": "Apps por ramo | Restaurante, varejo, loja de roupas e serviços, cada um com telas próprias.\n"
+                                                      "Fiscal brasileiro | NF-e e NFC-e, com NCM, CEST e tributação no cadastro do produto.\n"
+                                                      "Do caixa ao contábil | Faturas, extrato e conciliação até o DRE e o balanço, com PDF."}},
+                 {"tipo": "ramos", "props": {"titulo": "Ramos atendidos", "intro": ""}},
+                 {"tipo": "chamada", "props": {"titulo": "Quer ver o sistema no seu ramo?",
+                                               "texto": "A equipe mostra o sistema com dados de exemplo.",
+                                               "botao": "Fale com a Mooduo", "link": "/contato"}},
              ]},
             {"caminho": "/planos", "nome": "Planos", "inicial": False, "no_menu": True, "ordem": 20,
              "titulo_seo": "", "descricao_seo": "Planos e preços.",

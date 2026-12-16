@@ -1511,6 +1511,7 @@ APPS: list[dict] = [
      "prefixes": ("/institucional",), "custom": True, "icon": "building", "color": "#7A3E9D",
      "menus": [("Dados públicos", "/institucional/dados"), ("Modelos", "/institucional/modelos"),
                ("Páginas", "/institucional/paginas"), ("Tema", "/institucional/tema"),
+               ("Imagens", "/institucional/imagens"),
                ("Ramos", "/institucional/ramos"), ("Documentos", "/institucional/documentos"),
                ("Publicações", "/institucional/publicacoes"), ("Contatos recebidos", "/institucional/entrada")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;

@@ -13,6 +13,7 @@ import json
 import os
 import pathlib
 import re
+import uuid
 
 from mooduo import clock
 from mooduo.addons.mooduo_core import documentos as DOC
@@ -142,6 +143,72 @@ def _tema_da_empresa(bruto) -> dict:
         return dict(BS.TEMA_PADRAO)
 
 
+IMAGEM_NOME_PADRAO = "imagem"
+
+
+def enviar_imagem(env, nome: str, conteudo: bytes) -> str:
+    """Guarda uma imagem da empresa e devolve o identificador. Só PNG, JPEG ou WebP, até 2 MB, até o limite da empresa."""
+    tipo = BS.tipo_da_imagem(conteudo or b"")
+    if tipo is None:
+        raise InstErro("Envie uma imagem PNG, JPEG ou WebP.")
+    if not conteudo or len(conteudo) > BS.IMAGEM_MAX_BYTES:
+        raise InstErro("A imagem passa de 2 MB ou está vazia.")
+    total = _linha(env, "SELECT count(*) FROM inst_imagem WHERE company_id = %s", (env.company_id,))[0]
+    if total >= BS.IMAGENS_MAX:
+        raise InstErro(f"A empresa já tem {BS.IMAGENS_MAX} imagens. Use as que já estão enviadas.")
+    limpo = " ".join(_sem_controle_imagem(nome or IMAGEM_NOME_PADRAO).split())[:120] or IMAGEM_NOME_PADRAO
+    iid = uuid7()
+    env.conn.execute("""INSERT INTO inst_imagem (id, company_id, nome, tipo, tamanho, conteudo, criado_em)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                     (iid, env.company_id, limpo, tipo, len(conteudo), conteudo, clock.now()))
+    return str(iid)
+
+
+def _sem_controle_imagem(texto: str) -> str:
+    return "".join(ch for ch in texto if ch >= " " and ch != "\x7f")
+
+
+def listar_imagens(env) -> list[dict]:
+    """Imagens da empresa, da mais nova para a mais antiga (para as telas e o editor)."""
+    return [{"id": str(r[0]), "nome": r[1], "tipo": r[2], "tamanho": r[3]}
+            for r in _linhas(env, """SELECT id, nome, tipo, tamanho FROM inst_imagem WHERE company_id = %s
+                                     ORDER BY criado_em DESC""", (env.company_id,))]
+
+
+def ler_imagem(env, imagem_id: str) -> tuple[str, bytes] | None:
+    """Tipo e conteúdo de uma imagem da empresa, ou None se ela não existe para esta empresa."""
+    try:
+        iid = str(uuid.UUID(str(imagem_id)))
+    except ValueError:
+        return None
+    linha = _linha(env, "SELECT tipo, conteudo FROM inst_imagem WHERE id = %s AND company_id = %s", (iid, env.company_id))
+    return (linha[0], bytes(linha[1])) if linha else None
+
+
+def _imagens_do_site(env, paginas_ativas: list[dict]) -> dict:
+    """Só as imagens que as páginas ativas usam: id -> (extensão, conteúdo)."""
+    usadas = {iid for p in paginas_ativas for b in p["blocos"] for iid in BS.ids_de_imagens(b.get("tipo"), b.get("props") or {})}
+    if not usadas:
+        return {}
+    saida = {}
+    for iid, tipo, conteudo in _linhas(env, """SELECT id, tipo, conteudo FROM inst_imagem
+                                             WHERE company_id = %s AND id = ANY(%s::uuid[])""",
+                                       (env.company_id, sorted(usadas))):
+        saida[str(iid)] = (BS.IMAGENS_TIPOS[tipo], bytes(conteudo))
+    return saida
+
+
+def _conferir_imagens(env, blocos: list[dict]) -> None:
+    """Imagem escolhida no bloco precisa existir na empresa. Sem isso, o bloco ficaria sem imagem no site."""
+    usadas = {iid for b in blocos for iid in BS.ids_de_imagens(b["tipo"], b["props"])}
+    if not usadas:
+        return
+    achadas = {str(r[0]) for r in _linhas(env, "SELECT id FROM inst_imagem WHERE company_id = %s AND id = ANY(%s::uuid[])",
+                                          (env.company_id, sorted(usadas)))}
+    if usadas - achadas:
+        raise InstErro("Uma imagem escolhida não existe mais nesta empresa. Escolha outra na lista.")
+
+
 def carregar(env) -> paginas.DadosSite:
     """Lê do banco o que o site mostra. Dado que falta vira vazio: a página some em vez de mostrar "A DEFINIR"."""
     emp = _linha(env, """SELECT razao_social, nome_fantasia, cnpj, municipio, uf, regime_tributario, logradouro,
@@ -178,8 +245,9 @@ def carregar(env) -> paginas.DadosSite:
         aceite = f"Política de privacidade, versão {int(doc['numero'])}, vigente desde {data}"
     tema_linha = _linha(env, "SELECT tema FROM inst_dados WHERE company_id = %s", (env.company_id,))
     tema = _tema_da_empresa(tema_linha[0] if tema_linha else None)
+    imagens = _imagens_do_site(env, pags)
     return paginas.DadosSite(empresa=empresa, dados=dados, ramos=ramos, planos=planos, documentos=documentos,
-                             paginas=pags, tema=tema, aceite=aceite)
+                             paginas=pags, tema=tema, aceite=aceite, imagens=imagens)
 
 
 def paginas_do_sistema(env) -> list:
@@ -218,7 +286,9 @@ def restaurar_blocos(env, pagina) -> None:
 
 
 def salvar_blocos(env, pagina, blocos) -> None:
-    pagina.write({"blocos": BS.validar_blocos(blocos), "atualizado_em": clock.now()})
+    limpos = BS.validar_blocos(blocos)
+    _conferir_imagens(env, limpos)
+    pagina.write({"blocos": limpos, "atualizado_em": clock.now()})
 
 
 def tema_atual(env) -> dict:
@@ -275,6 +345,10 @@ def publicar_documento(env, doc_id) -> None:
                          WHERE id = %s""", (clock.now(), doc_id))
 
 
+def _bytes(conteudo) -> bytes:
+    return conteudo if isinstance(conteudo, bytes) else conteudo.encode("utf-8")
+
+
 def publicar(env, *, diretorio: pathlib.Path, url_base: str, criado_por: str | None = None) -> int:
     """Publica o snapshot da empresa e devolve o número da publicação. Com pendência, não grava nada."""
     arquivos_estaticos = {nome: (ESTATICOS_DIR / nome).read_text(encoding="utf-8") for nome in paginas.ESTATICOS}
@@ -292,9 +366,13 @@ def publicar(env, *, diretorio: pathlib.Path, url_base: str, criado_por: str | N
                         (env.company_id,))[0]
         pasta = pathlib.Path(diretorio) / str(numero)
         pasta.mkdir(parents=True, exist_ok=True)     # ainda não é a publicação atual: pode ser refeita
-        manifesto = {nome: hashlib.sha256(texto.encode("utf-8")).hexdigest() for nome, texto in conteudo.items()}
+        manifesto = {nome: hashlib.sha256(_bytes(texto)).hexdigest() for nome, texto in conteudo.items()}
         for nome, texto in conteudo.items():
-            (pasta / nome).write_text(texto, encoding="utf-8")
+            (pasta / nome).parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(texto, bytes):
+                (pasta / nome).write_bytes(texto)
+            else:
+                (pasta / nome).write_text(texto, encoding="utf-8")
         texto_manifesto = json.dumps(manifesto, sort_keys=True, ensure_ascii=False)
         (pasta / "manifesto.json").write_text(texto_manifesto, encoding="utf-8")
         env.conn.execute("""INSERT INTO inst_publicacao (id, company_id, numero, criado_em, criado_por, situacao,

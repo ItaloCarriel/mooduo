@@ -64,6 +64,19 @@ p { margin: 0 0 16px; }
 .legal-texto .vigencia { color: #5B5563; margin: 0 0 32px; }
 .legal-texto h2 { font-size: 1.25rem; margin: 32px 0 8px; }
 
+/* imagens, faixa de destaques e telas */
+.figura { margin: 0; }
+.figura img { display: block; width: 100%; height: auto; border-radius: var(--raio);
+              border: 1px solid rgba(0, 0, 0, .08); }
+.figura figcaption { font-size: .9rem; color: #5B5563; margin-top: 10px; }
+.figura-larga { max-width: 1000px; margin: 0 auto; }
+.bloco-faixa { background: var(--cor-secundaria); }
+.destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 24px; }
+.destaque-numero strong { display: block; font-size: clamp(2rem, 4vw, 2.8rem); color: var(--cor-primaria);
+                          letter-spacing: -.02em; line-height: 1.1; }
+.destaque-numero span { display: block; margin-top: 8px; color: #3D3745; }
+.galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+
 /* página de retorno do formulário */
 .pagina-aviso { padding: 64px 20px; }
 

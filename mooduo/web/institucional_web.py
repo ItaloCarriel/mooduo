@@ -15,6 +15,7 @@ import uuid
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from starlette.datastructures import UploadFile
 
 from ..addons.mooduo_institucional import blocos_site as BS
 from ..addons.mooduo_institucional import modelos_site as MS
@@ -225,7 +226,12 @@ def _texto_de_itens(valor) -> str:
     return "\n".join(f"{i.get('titulo', '')} | {i.get('texto', '')}" for i in (valor or []))
 
 
-def _visao_blocos(blocos: list) -> list[dict]:
+def _imagens_da_empresa(request: Request) -> list[dict]:
+    with env_of(load_context(request)) as env:
+        return IS.listar_imagens(env)
+
+
+def _visao_blocos(blocos: list, imagens: list[dict]) -> list[dict]:
     """Blocos como a tela mostra: cada campo com o valor atual e o tipo de entrada."""
     saida = []
     for bloco in blocos or []:
@@ -237,8 +243,12 @@ def _visao_blocos(blocos: list) -> list[dict]:
         campos = []
         for chave, rotulo, kind, limite, ajuda in definicao["campos"]:
             valor = _texto_de_itens(props.get(chave)) if kind == "itens" else str(props.get(chave) or "")
+            if kind == "imagem":
+                opcoes = [(i["id"], i["nome"]) for i in imagens]
+            else:
+                opcoes = definicao.get("opcoes", {}).get(chave, [])
             campos.append({"chave": chave, "rotulo": rotulo, "tipo": kind, "limite": limite, "ajuda": ajuda,
-                           "valor": valor, "opcoes": definicao.get("opcoes", {}).get(chave, [])})
+                           "valor": valor, "opcoes": opcoes})
         saida.append({"id": str(bloco.get("id")), "tipo": tipo, "rotulo": definicao["rotulo"],
                       "ajuda": definicao["ajuda"], "campos": campos})
     return saida
@@ -298,7 +308,7 @@ def _tela_editor(request: Request, rid: uuid.UUID, blocos_tela: list[dict], erro
 def editor(request: Request, rid: uuid.UUID):
     try:
         with env_of(load_context(request)) as env:
-            blocos = _visao_blocos(_pagina(env, rid).blocos or [])
+            blocos = _visao_blocos(_pagina(env, rid).blocos or [], IS.listar_imagens(env))
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", _mensagem(exc))
         return RedirectResponse(f"{BASE}/paginas", status_code=303)
@@ -315,7 +325,8 @@ async def editor_salvar(request: Request, rid: uuid.UUID):
         with env_of(load_context(request)) as env:
             IS.salvar_blocos(env, _pagina(env, rid), blocos)
     except Exception as exc:  # noqa: BLE001 — a tela volta com o que a pessoa digitou, para não perder o texto
-        return _tela_editor(request, rid, _visao_blocos(_blocos_do_formulario(form)), erro=_mensagem(exc))
+        return _tela_editor(request, rid, _visao_blocos(_blocos_do_formulario(form), _imagens_da_empresa(request)),
+                            erro=_mensagem(exc))
     toast(request, "success", "Blocos salvos." if acao == "salvar" else "Bloco atualizado.")
     return RedirectResponse(f"{BASE}/paginas/{rid}/editor", status_code=303)
 
@@ -366,6 +377,41 @@ def previa_tema_css(request: Request):
 # ----------------------------------------------------------------------------- contatos recebidos pelo formulário
 def _pasta_entrada() -> pathlib.Path:
     return pathlib.Path(os.environ.get("MOODUO_SITE_ENTRADA_DIR", "/app/data/entrada"))
+
+
+@router.get(f"{BASE}/imagens", response_class=HTMLResponse)
+def imagens_tela(request: Request, erro: str = ""):
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        imagens = IS.listar_imagens(env)
+    return render(request, "institucional_imagens.html", ctx, imagens=imagens, limite=BS.IMAGENS_MAX,
+                  maximo_mb=BS.IMAGEM_MAX_BYTES // (1024 * 1024), erro=erro)
+
+
+@router.post(f"{BASE}/imagens")
+async def imagens_enviar(request: Request):
+    form = await request.form()
+    arquivo = form.get("arquivo")
+    try:
+        if not isinstance(arquivo, UploadFile) or not arquivo.filename:
+            raise InstErro("Escolha uma imagem PNG, JPEG ou WebP.")
+        conteudo = await arquivo.read(BS.IMAGEM_MAX_BYTES + 1)
+        with env_of(load_context(request)) as env:
+            IS.enviar_imagem(env, str(form.get("nome") or arquivo.filename), conteudo)
+    except Exception as exc:  # noqa: BLE001 — a tela mostra a regra que falhou, sem perder o que foi escolhido
+        return imagens_tela(request, erro=_mensagem(exc))
+    toast(request, "success", "Imagem enviada. Escolha-a em um bloco da página.")
+    return RedirectResponse(f"{BASE}/imagens", status_code=303)
+
+
+@router.get(f"{BASE}/imagens/{{rid:uuid}}/arquivo")
+def imagem_arquivo(request: Request, rid: uuid.UUID):
+    with env_of(load_context(request)) as env:
+        achada = IS.ler_imagem(env, str(rid))
+    if achada is None:
+        return Response(status_code=404)
+    tipo, conteudo = achada
+    return Response(content=conteudo, media_type=tipo, headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.get(f"{BASE}/entrada", response_class=HTMLResponse)

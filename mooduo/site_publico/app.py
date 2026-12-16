@@ -27,6 +27,7 @@ _ENVIOS: dict[str, list[float]] = {}
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Endereço de página: "/" (o arquivo index.html) ou um nome curto, que vira "<nome>.html" (ver paginas._arquivo).
+IMAGEM_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp)$")
 PAGINA_RE = re.compile(r"^/(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$")
 ARQUIVOS = {"/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
             "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
@@ -137,6 +138,15 @@ def pagina(caminho: str):
     pasta = pasta_atual()
     if pasta is None:
         return HTMLResponse(MANUTENCAO, status_code=503, headers={"Retry-After": "600"})
+    if chave.startswith("/img/"):                 # imagem da publicação: só nomes gerados pelo sistema
+        nome = chave[len("/img/"):]
+        if not IMAGEM_RE.match(nome):
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+        arquivo_img = pasta / "img" / nome
+        if not arquivo_img.is_file():
+            return HTMLResponse("Imagem não encontrada.", status_code=404)
+        tipo_img = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp"}[nome.rsplit(".", 1)[1]]
+        return FileResponse(arquivo_img, media_type=tipo_img, headers={"Cache-Control": "public, max-age=86400"})
     if chave in ARQUIVOS:
         arquivo, tipo = ARQUIVOS[chave]
     elif PAGINA_RE.match(chave):

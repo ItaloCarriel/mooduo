@@ -14,7 +14,7 @@ import uuid
 from .models import InstErro
 
 # campo: (chave, rótulo, tipo, limite, ajuda). Tipos: texto (linha), longo (parágrafos), link, itens (uma por linha,
-# "título | texto"), escolha (opções em ``opcoes``).
+# "título | texto"), escolha (opções em ``opcoes``), imagem (id de uma imagem enviada em Imagens do Site; vazio = nenhuma).
 TIPOS: dict[str, dict] = {
     "hero": {"rotulo": "Destaque", "ajuda": "A primeira faixa da página: título grande e um botão.",
              "campos": [("titulo", "Título", "texto", 120, ""), ("texto", "Texto", "longo", 400, ""),
@@ -41,11 +41,22 @@ TIPOS: dict[str, dict] = {
     "documento": {"rotulo": "Documento legal", "ajuda": "O texto vigente publicado da política ou dos termos.",
                   "campos": [("tipo", "Documento", "escolha", 0, "")],
                   "opcoes": {"tipo": ["privacidade", "termos"]}},
+    "imagem": {"rotulo": "Imagem", "ajuda": "Uma imagem em largura total, com legenda. Envie as imagens em Imagens do Site.",
+               "campos": [("imagem", "Imagem", "imagem", 0, ""), ("legenda", "Legenda", "texto", 160, "")]},
+    "diferenciais": {"rotulo": "Diferenciais",
+                     "ajuda": "Uma faixa de destaques: uma linha por item, no formato destaque | texto.",
+                     "campos": [("titulo", "Título", "texto", 120, ""), ("itens", "Destaques", "itens", 12, "")]},
+    "galeria": {"rotulo": "Telas", "ajuda": "Até três imagens lado a lado, com um título.",
+                "campos": [("titulo", "Título", "texto", 120, ""), ("imagem_1", "Imagem 1", "imagem", 0, ""),
+                           ("imagem_2", "Imagem 2", "imagem", 0, ""), ("imagem_3", "Imagem 3", "imagem", 0, "")]},
 }
+IMAGENS_TIPOS = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
+IMAGEM_MAX_BYTES = 2 * 1024 * 1024
+IMAGENS_MAX = 60
 MAX_BLOCOS = 40
 MAX_ITENS = 12
-TEMA_PADRAO = {"cor_primaria": "#7A3E9D", "cor_secundaria": "#F4EFFA", "cor_fundo": "#FFFFFF",
-               "cor_texto": "#1F1B24", "fonte": "Inter", "raio": "12px"}
+TEMA_PADRAO = {"cor_primaria": "#0E6B5A", "cor_secundaria": "#E7F2EE", "cor_fundo": "#FFFFFF",
+               "cor_texto": "#1A1A1A", "fonte": "Inter", "raio": "12px"}
 FONTES = {"Inter": "Inter, system-ui, sans-serif", "Sistema": "system-ui, -apple-system, 'Segoe UI', sans-serif",
           "Serifada": "Georgia, 'Times New Roman', serif"}
 RAIOS = ("0", "8px", "12px", "16px")
@@ -100,6 +111,34 @@ def _itens(valor, rotulo: str) -> list[dict]:
     return [i for i in itens if i["titulo"]]
 
 
+def _id_imagem(valor, rotulo: str) -> str:
+    """Vazio ou um identificador de imagem. Se a imagem existe na empresa, quem confere é o serviço ao salvar."""
+    if not valor:
+        return ""
+    try:
+        return str(uuid.UUID(str(valor)))
+    except ValueError as exc:
+        raise InstErro(f"{rotulo}: imagem inválida.") from exc
+
+
+def ids_de_imagens(tipo: str, props: dict) -> list[str]:
+    """Identificadores de imagem usados por um bloco (para conferir e publicar só o que a página usa)."""
+    if tipo not in TIPOS:
+        return []
+    return [props[c[0]] for c in TIPOS[tipo]["campos"] if c[2] == "imagem" and props.get(c[0])]
+
+
+def tipo_da_imagem(conteudo: bytes) -> str | None:
+    """Tipo real pelo conteúdo (não pelo nome do arquivo). Só PNG, JPEG e WebP."""
+    if conteudo.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if conteudo.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if len(conteudo) >= 12 and conteudo[:4] == b"RIFF" and conteudo[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
 def validar_props(tipo: str, props: dict) -> dict:
     """Devolve as propriedades limpas do bloco; campo desconhecido é recusado (não entra no banco)."""
     if tipo not in TIPOS:
@@ -122,6 +161,8 @@ def validar_props(tipo: str, props: dict) -> dict:
         elif kind == "itens":
             saida[chave] = _itens(valor if isinstance(valor, str) else "\n".join(
                 f"{i.get('titulo', '')} | {i.get('texto', '')}" for i in (valor or [])), nome)
+        elif kind == "imagem":
+            saida[chave] = _id_imagem(valor, nome)
         elif kind == "escolha":
             opcoes = definicao["opcoes"][chave]
             if not valor:                       # campo novo, sem escolha ainda: vale a primeira opção

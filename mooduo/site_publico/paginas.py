@@ -38,6 +38,7 @@ class DadosSite:
     paginas: list[dict] = field(default_factory=list)         # nome, caminho, inicial, no_menu, ordem, blocos, seo
     tema: dict = field(default_factory=dict)
     aceite: str = ""          # texto do aceite do formulário (versão vigente da Política de privacidade)
+    imagens: dict = field(default_factory=dict)              # id -> (extensão, bytes), só as que as páginas usam
 
 
 def _e(valor) -> str:
@@ -144,6 +145,50 @@ def _bloco_texto(p: dict, dados: DadosSite) -> str:
     classe = "destaque" if p.get("estilo") == "destaque" else ""
     titulo = f"<h2>{_e(p['titulo'])}</h2>" if p.get("titulo") else ""
     return f'<section class="bloco {classe}"><div class="contenedor estreito">{titulo}{_paragrafos(p.get("corpo"))}</div></section>'
+
+
+_EXTENSAO_SRC = {"png": "png", "jpg": "jpg", "webp": "webp"}
+
+
+def _src_imagem(iid: str, dados: DadosSite) -> str:
+    """Caminho da imagem publicada, ou "" se a imagem não está no snapshot (o bloco então não mostra imagem)."""
+    if not iid or iid not in dados.imagens:
+        return ""
+    extensao = dados.imagens[iid][0]
+    return f"/img/{iid}.{_EXTENSAO_SRC[extensao]}"
+
+
+def _figura(iid: str, legenda: str, dados: DadosSite, classe: str = "figura") -> str:
+    src = _src_imagem(iid, dados)
+    if not src:
+        return ""
+    texto = legenda.strip() or "Imagem do sistema"
+    return (f'<figure class="{classe}"><img src="{_e(src)}" alt="{_e(texto)}" loading="lazy">'
+            f"<figcaption>{_e(legenda)}</figcaption></figure>")
+
+
+def _bloco_imagem(p: dict, dados: DadosSite) -> str:
+    figura = _figura(p.get("imagem") or "", p.get("legenda") or "", dados, "figura figura-larga")
+    return f'<section class="bloco"><div class="contenedor">{figura}</div></section>' if figura else ""
+
+
+def _bloco_diferenciais(p: dict, dados: DadosSite) -> str:
+    itens = [f'<div class="destaque-numero"><strong>{_e(linha.get("titulo"))}</strong>'
+             f'<span>{_e(linha.get("texto"))}</span></div>' for linha in p.get("itens") or []]
+    if not itens:
+        return ""
+    titulo = f"<h2>{_e(p['titulo'])}</h2>" if p.get("titulo") else ""
+    return (f'<section class="bloco bloco-faixa"><div class="contenedor">{titulo}'
+            f'<div class="destaques">{"".join(itens)}</div></div></section>')
+
+
+def _bloco_galeria(p: dict, dados: DadosSite) -> str:
+    figuras = [f for f in (_figura(p.get(f"imagem_{n}") or "", "", dados) for n in (1, 2, 3)) if f]
+    if not figuras:
+        return ""
+    titulo = f"<h2>{_e(p['titulo'])}</h2>" if p.get("titulo") else ""
+    return (f'<section class="bloco"><div class="contenedor">{titulo}'
+            f'<div class="galeria">{"".join(figuras)}</div></div></section>')
 
 
 def _bloco_cards(p: dict, dados: DadosSite) -> str:
@@ -268,7 +313,8 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
 
 _BLOCOS = {"formulario": _bloco_formulario, "hero": _bloco_hero, "texto": _bloco_texto, "cards": _bloco_cards, "ramos": _bloco_ramos,
            "planos": _bloco_planos, "contato": _bloco_contato, "chamada": _bloco_chamada,
-           "documento": _bloco_documento}
+           "documento": _bloco_documento, "imagem": _bloco_imagem, "diferenciais": _bloco_diferenciais,
+           "galeria": _bloco_galeria}
 
 
 def _corpo(pagina: dict, dados: DadosSite) -> str:
@@ -349,7 +395,7 @@ def _404(dados: DadosSite) -> str:
     return _casca(dados, titulo="Página não encontrada", descricao="", atual="", corpo=corpo, css_base="")
 
 
-def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str]:
+def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str | bytes]:
     """Todas as páginas e arquivos do snapshot. ``url_base`` (ex.: https://mooduo.com.br) só vai ao sitemap e ao robots."""
     base = url_base.rstrip("/")
     arquivos: dict[str, str] = {}
@@ -363,4 +409,6 @@ def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str]:
     arquivos["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                                f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
     arquivos["robots.txt"] = f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n"
+    for iid, (extensao, conteudo) in dados.imagens.items():         # bytes: a publicação grava como está
+        arquivos[f"img/{iid}.{_EXTENSAO_SRC[extensao]}"] = conteudo
     return arquivos

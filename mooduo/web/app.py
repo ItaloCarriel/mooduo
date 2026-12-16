@@ -1453,8 +1453,10 @@ APPS: list[dict] = [
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
     # Ponto eletrônico (mooduo_ponto, instalado sob demanda): bater o ponto e ver as marcações.
-    {"key": "ponto", "name": "Ponto", "href": "/ponto", "module": "mooduo_ponto", "prefixes": ("/ponto",),
-     "menus": [("Bater ponto", "/ponto")]},
+    {"key": "ponto", "name": "Ponto", "href": "/ponto", "module": "mooduo_ponto",
+     "prefixes": ("/ponto", "/x/ponto.jornada", "/x/ponto.vinculo"),
+     "menus": [("Bater ponto", "/ponto"),
+               ("Configuração", [("Jornadas", "/x/ponto.jornada"), ("Vínculos", "/x/ponto.vinculo")])]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
      "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
@@ -2414,7 +2416,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
-    "mooduo_ponto": ["ponto_web"],                          # tela de ponto (/ponto): bater, ver e abrir a foto
+    "mooduo_ponto": ["ponto_web", "ponto_cadastros_web"],   # tela de ponto (/ponto) e cadastros de jornada e vínculo
     "mooduo_mcp": ["mcp_web"],
     "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
     "mooduo_whatsapp": ["whatsapp_meta_web"],

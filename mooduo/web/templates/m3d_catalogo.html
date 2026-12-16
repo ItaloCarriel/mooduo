@@ -4,43 +4,37 @@
    Modelo arquivado não aparece aqui e não oferece "Novo projeto". Sem faixa explicativa. #}
 {% block title %}Catálogo de modelos · Personalizador 3D{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
-{% set filtros = ('&q=' ~ q|urlencode if q else '') ~ ('&familia=' ~ familia|urlencode if familia else '') %}
-{% macro url(view_=None, origem_=None, familia_=None) -%}
-/3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}
+{% macro url(view_=None, origem_=None, familia_=None, q_=None) -%}
+/3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% set qq = q if q_ is none else q_ %}{% if qq %}&q={{ qq|urlencode }}{% endif %}
 {%- endmacro %}
+{% set ns = namespace(facets=[]) %}
+{% if q %}{% set ns.facets = ns.facets + [{'kind': 'search', 'label': q, 'remove': url(q_='')}] %}{% endif %}
+{% if origem == 'empresa' %}{% set ns.facets = ns.facets + [{'kind': 'filter', 'label': 'Da empresa', 'remove': url(origem_='')}] %}{% endif %}
+{% if origem == 'mooduo' %}{% set ns.facets = ns.facets + [{'kind': 'filter', 'label': 'Mooduo', 'remove': url(origem_='')}] %}{% endif %}
+{% if familia %}{% set ns.facets = ns.facets + [{'kind': 'filter', 'label': familia, 'remove': url(familia_='')}] %}{% endif %}
 {% macro icone(m, cls) -%}
 <span class="m3d-model-thumb {{ cls }}">{% if m.miniatura %}<img src="/3d/modelos/{{ m.id }}/miniatura" alt="Miniatura do modelo {{ m.nome }}" loading="lazy">{% else %}<span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{% endif %}</span>
 {%- endmacro %}
 {% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-muted">Da empresa</span>{% endif %}{%- endmacro %}
 {% block content %}
+{% set filtros_cat %}
+<div class="o-search-col">
+  <h3>{{ ui.icon('filter') }} Filtros</h3>
+  <a class="o-search-opt{% if not origem %} on{% endif %}" href="{{ url(origem_='') }}"><span class="o-check">{% if not origem %}{{ ui.icon('check') }}{% endif %}</span>Todos</a>
+  <a class="o-search-opt{% if origem == 'empresa' %} on{% endif %}" href="{{ url(origem_='empresa') }}"><span class="o-check">{% if origem == 'empresa' %}{{ ui.icon('check') }}{% endif %}</span>Da empresa</a>
+  <a class="o-search-opt{% if origem == 'mooduo' %} on{% endif %}" href="{{ url(origem_='mooduo') }}"><span class="o-check">{% if origem == 'mooduo' %}{{ ui.icon('check') }}{% endif %}</span>Mooduo</a>
+  {% if familias %}<hr>
+  <a class="o-search-opt{% if not familia %} on{% endif %}" href="{{ url(familia_='') }}"><span class="o-check">{% if not familia %}{{ ui.icon('check') }}{% endif %}</span>Todas <span class="o-count">{{ total }}</span></a>
+  {% for f, n in familias %}<a class="o-search-opt{% if familia == f %} on{% endif %}" href="{{ url(familia_=f) }}"><span class="o-check">{% if familia == f %}{{ ui.icon('check') }}{% endif %}</span>{{ f }} <span class="o-count">{{ n }}</span></a>{% endfor %}
+  {% endif %}
+</div>
+{% endset %}
 <div data-lista-celular="1" class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', None)]) }}</div>
-  <div class="o-cp-center">
-    <form class="o-search-input m3d-busca" role="search" method="get" action="/3d/modelos">
-      <svg class="o-icon o-search-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-      <input type="hidden" name="view" value="{{ view }}">{% if origem %}<input type="hidden" name="origem" value="{{ origem }}">{% endif %}
-      <input type="search" name="q" value="{{ q }}" placeholder="Buscar modelos…" aria-label="Buscar modelos" autocomplete="off">
-    </form>
-  </div>
+  <div class="o-cp-center">{{ ui.searchview('/3d/modelos', q, ns.facets, hidden={'view': view, 'origem': origem, 'familia': familia}, placeholder='Buscar modelos…', custom_filters=filtros_cat) }}</div>
   <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
 </div>
 <div class="o-content m3d-p3d">
-  {% if total %}
-  <div class="m3d-filters m3d-mfilters">
-    <nav class="m3d-seg m3d-escopo" aria-label="Origem do modelo">
-      <a href="{{ url(origem_='') }}" {% if not origem %}class="on" aria-current="page"{% endif %}>Todos</a><a href="{{ url(origem_='empresa') }}" {% if origem == 'empresa' %}class="on" aria-current="page"{% endif %}>Da empresa</a><a href="{{ url(origem_='mooduo') }}" {% if origem == 'mooduo' %}class="on" aria-current="page"{% endif %}>Mooduo</a>
-    </nav>
-    <nav class="m3d-cats" aria-label="Famílias">
-      <a class="m3d-cat{% if not familia %} on{% endif %}" href="{{ url(familia_='') }}"{% if not familia %} aria-current="page"{% endif %}>Todas <span class="o-count">{{ total }}</span></a>
-      {% for f, n in familias %}<a class="m3d-cat{% if familia == f %} on{% endif %}" href="{{ url(familia_=f) }}"{% if familia == f %} aria-current="page"{% endif %}>{{ f }} <span class="o-count">{{ n }}</span></a>{% endfor %}
-    </nav>
-    <form class="m3d-famsel" method="get" action="/3d/modelos" data-m3d-famsel>
-      <input type="hidden" name="view" value="{{ view }}">{% if origem %}<input type="hidden" name="origem" value="{{ origem }}">{% endif %}{% if q %}<input type="hidden" name="q" value="{{ q }}">{% endif %}
-      <select name="familia" aria-label="Família"><option value="">Todas ({{ total }})</option>{% for f, n in familias %}<option value="{{ f }}"{% if familia == f %} selected{% endif %}>{{ f }} ({{ n }})</option>{% endfor %}</select>
-      <noscript><button class="o-btn o-btn-secondary" type="submit">Filtrar</button></noscript>
-    </form>
-  </div>
-  {% endif %}
   {% if modelos and view == 'kanban' %}
   <div class="m3d-grid m3d-mgrid">
     {% for m in modelos %}<article class="m3d-card"><div class="m3d-thumb">{{ icone(m, 'm3d-cthumb') }}{% if m.destaque %}<span class="o-badge o-badge-ok">Destaque</span>{% endif %}</div>
@@ -60,5 +54,4 @@
               app='personalizador_3d', url=('/3d/admin/modelos/novo' if admin else None), botao=('Novo modelo' if admin else None)) }}
   {% endif %}
 </div>
-<script type="module" src="/3d/static/{{ chave }}/catalogo.js"></script>
 {% endblock %}

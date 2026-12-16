@@ -49,15 +49,19 @@ def test_abas_de_situacao_e_padrao_rascunhos_ou_todos(web):
     assert p["itens"][0]["continuar"] is True                            # Continuar só no rascunho próprio
     assert E3.painel_projetos(env, aba="arquivados")["aba"] == "rascunhos"   # Arquivados vazia cai no padrão
     r = c.get("/3d")
-    assert r.status_code == 200 and 'class="m3d-tab active"' in r.text and "Rascunho 1" in r.text
+    assert r.status_code == 200 and 'class="o-facet-label">Rascunhos' in r.text and "Rascunho 1" in r.text and "m3d-tabs" not in r.text
     assert "o-alert" not in r.text                                       # sem faixa explicativa
     sufixo = "_" + str(env.user_id).replace("-", "")                     # M8: cookie por usuário
     assert r.cookies.get("m3d_projetos_aba" + sufixo) == "rascunhos" and r.cookies.get("m3d_projetos_visao" + sufixo) == "kanban"
     assert r.cookies.get("m3d_projetos_aba") is None
     todos = c.get("/3d/projetos?aba=todos&view=kanban").text
-    assert "o-kanban-grouped" in todos and 'aria-label="Rascunho"' in todos and 'aria-label="Baixado"' in todos
+    assert "o-kanban-grouped" not in todos and "Salva 1" in todos and "Baixada 1" in todos and "Rascunho 1" in todos
     lista = c.get("/3d/projetos?aba=todos&view=list").text
-    assert "o-list-group" in lista and "o-group-header" in lista and "m3d-ptable" in lista
+    assert "o-list-group" not in lista and "m3d-ptable" in lista and "Salva 1" in lista
+    grupo = c.get("/3d/projetos?aba=todos&g=situacao&view=kanban").text
+    assert "o-kanban-grouped" in grupo and 'aria-label="Rascunho"' in grupo and 'aria-label="Baixado"' in grupo
+    grupo_lista = c.get("/3d/projetos?aba=todos&g=situacao&view=list").text
+    assert "o-list-group" in grupo_lista and "o-group-header" in grupo_lista
     salvos = c.get("/3d/projetos?aba=salvos&view=list").text
     assert "o-list-group" not in salvos and "Salva 1" in salvos and "Baixada 1" not in salvos
     assert "m3d-ptable" in c.get("/3d/projetos?aba=salvos").text       # lembra a última visão (a Lista, pedida acima)

@@ -142,7 +142,6 @@
 .m3d-seg button { height: 30px; padding: 0 12px; border: 0; background: none; font: inherit; color: var(--mooduo-text); cursor: pointer; }
 .m3d-seg button + button { border-left: 1px solid var(--mooduo-border); }
 .m3d-seg button[aria-pressed=true] { background: var(--mooduo-primary); color: var(--mooduo-on-primary); font-weight: 600; }
-.m3d-cats { display: flex; flex-wrap: wrap; gap: 6px; }
 .m3d-cat { height: 30px; padding: 0 10px; border: 1px solid var(--mooduo-border); border-radius: 4px; background: var(--mooduo-surface); color: var(--mooduo-text); font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
 .m3d-cat:hover { border-color: var(--mooduo-border-strong); }
 .m3d-cat[aria-pressed=true] { background: var(--mooduo-primary-tint); border-color: var(--mooduo-primary); color: var(--mooduo-primary); font-weight: 600; }
@@ -319,9 +318,7 @@
 .m3d-escopo a.on { background: var(--mooduo-primary); color: var(--mooduo-on-primary); font-weight: 600; }
 @media (max-width: 600px) { .m3d-escopo { display: flex; } .m3d-escopo a { flex: 1; justify-content: center; height: 44px; } }
 
-/* ============ E4b (Design rev 1.4): Projetos em abas, Kanban | Lista, e Catálogo de modelos ============ */
-.m3d-famsel { display: none; }
-.m3d-famsel select { height: 44px; width: 100%; border: 1px solid var(--mooduo-border); border-radius: 4px; background: var(--mooduo-surface); font: inherit; padding: 0 10px; }
+/* ============ E4b: Projetos, Kanban | Lista, e Catálogo de modelos ============ */
 .m3d-model-thumb { align-self: flex-start; overflow: hidden; }
 .m3d-model-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .m3d-cat { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
@@ -336,13 +333,6 @@
 .m3d-vs .o-switch-view { border-radius: 4px; }
 .m3d-vs .o-switch-view .o-btn-icon { border-radius: 3px; }
 .m3d-p3d { background: var(--mooduo-bg); min-height: calc(100vh - 48px - 57px); }
-.m3d-tabs { display: flex; gap: 6px; padding: 12px var(--o-gutter) 0; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
-.m3d-tabs::-webkit-scrollbar { display: none; }
-.m3d-tab { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid var(--mooduo-border); border-radius: 4px; background: var(--mooduo-surface); color: var(--mooduo-text); text-decoration: none; font-size: 13px; font-weight: 500; }
-.m3d-tab:hover { background: var(--mooduo-primary-tint); text-decoration: none; }
-.m3d-tab.active { background: #0B6B57; border-color: #0B6B57; color: #fff; }
-.m3d-tab.active .o-count { background: rgba(255,255,255,.22); color: #fff; }
-.m3d-tab:focus-visible { outline: 2px solid #0062CC; outline-offset: 2px; }
 .m3d-p3d .o-kanban-grouped, .m3d-p3d .o-kanban { padding-top: 12px; }
 .m3d-kcard { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 4px 12px; border-radius: 8px; padding: 12px; }
 .m3d-kthumb { width: 64px; height: 64px; grid-row: 1; }
@@ -367,8 +357,6 @@
 .m3d-p3d > .o-nocontent { padding-top: 64px; }
 .m3d-mfilters { padding: 12px var(--o-gutter) 0; }
 @media (max-width: 700px) {
-  .m3d-tabs { padding: 10px var(--o-gutter) 2px; }
-  .m3d-tab { height: 44px; padding: 0 14px; }
   .m3d-kb.o-kanban-grouped { flex-direction: column; align-items: stretch; overflow-x: visible; gap: 18px; }
   .m3d-kb .o-kanban-group { flex: none; width: 100%; }
   .m3d-kgrid.o-kanban { grid-template-columns: minmax(0, 1fr); }
@@ -387,11 +375,7 @@
   .o-list.m3d-ptable .o-group-header { display: block; padding: 0; min-height: 0; border-top: 1px solid var(--mooduo-border); }
   .o-list.m3d-ptable .o-group-header th { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 44px; }
   .o-list.m3d-ptable tbody:first-of-type tr:first-child { border-top: 0; }
-  .m3d-mfilters .m3d-cats { display: none; }
-  .m3d-mfilters .m3d-famsel { display: block; width: 100%; }
 }
-
-@media (max-width: 700px) { .m3d-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); } }
 
 @media (max-width: 700px) {
   .o-list.m3d-ptable { display: block; }
@@ -403,6 +387,9 @@
 .m3d-model-thumb .m3d-picon svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .o-cp-center:has(.m3d-busca) { display: flex; align-items: center; gap: 6px; }
 .o-cp-center .m3d-busca { flex: 1; min-width: 0; }
+.o-cp-center > .o-searchview, .o-cp-center .m3d-busca > .o-searchview { min-width: 0; width: 100%; }
+.o-cp-center .o-search-input { width: 100%; box-sizing: border-box; }
+.o-cp-center .o-search-opt .o-count { margin-left: auto; }
 .m3d-mostrar { margin-left: 0; flex: none; }
 .m3d-sit-data { display: none; }
 .m3d-offline { flex: none; }

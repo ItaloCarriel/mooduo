@@ -27,7 +27,12 @@
     <details class="o-dropdown o-io-menu" data-dropdown>
       <summary class="o-btn-icon" title="Importar ou exportar" aria-label="Importar ou exportar">{{ ui.icon('settings') }}</summary>
       <div class="o-dropdown-menu o-dropdown-end" role="menu">
-        <button type="button" class="o-dropdown-item" data-dialog-open="dlg-pacote-json">{{ ui.icon('upload') }} Importar pacote (JSON)</button>
+        <details class="o-io-sub">
+          <summary class="o-dropdown-item">{{ ui.icon('upload') }} Importar registros {{ ui.icon('chev-right') }}</summary>
+          <div class="o-dropdown-fly" role="menu">
+            <button type="button" class="o-dropdown-item" data-dialog-open="dlg-pacote-json">{{ ui.icon('list') }} Pacote (JSON)</button>
+          </div>
+        </details>
         <a class="o-dropdown-item" href="/3d/admin/pacote/exportar">{{ ui.icon('download') }} Exportar todos os modelos</a>
       </div>
     </details>
@@ -59,7 +64,10 @@
 </div>
 <dialog class="o-modal m3d-pacote-modal" id="dlg-pacote-json" aria-labelledby="h-pacote-json">
   <form method="post" action="/3d/admin/pacote/importar" enctype="multipart/form-data">
-    <header><h2 id="h-pacote-json">Importar pacote (JSON)</h2></header>
+    <header>
+      <h2 id="h-pacote-json">Importar pacote (JSON)</h2>
+      <button type="button" class="o-btn-icon" data-dialog-close aria-label="Fechar">{{ ui.icon('x') }}</button>
+    </header>
     <p>Os modelos entram como rascunho da empresa. Nada é publicado.</p>
     <div class="m3d-pacote-corpo">
       <label class="imp-zona" data-imp-zona>

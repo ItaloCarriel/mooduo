@@ -58,6 +58,10 @@
 .m3d-adm-ok { color: var(--mooduo-success); }
 dialog.m3d-pacote-modal { border-radius: 8px; width: min(480px, calc(100vw - 24px)); max-width: calc(100vw - 24px); overflow: hidden; }
 dialog.m3d-pacote-modal form { max-width: 100%; }
+.m3d-pacote-modal > form > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.m3d-pacote-modal > form > header h2 { margin: 0; }
+.m3d-pacote-modal > form > header .o-btn-icon { margin-left: auto; flex: none; }
+.m3d-cp-actions .o-io-sub > .o-dropdown-fly { left: auto; right: calc(100% - 6px); }
 .m3d-pacote-corpo { padding: 0 20px 16px; box-sizing: border-box; max-width: 100%; }
 .m3d-pacote-corpo .imp-zona { border-radius: 8px; max-width: 100%; box-sizing: border-box; }
 .m3d-pacote-corpo .o-check-item { margin: 12px 0 0; }

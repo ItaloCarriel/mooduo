@@ -159,6 +159,12 @@ def _chamar(env, parametros):
     return _texto({"produtos":[{"sku":p.sku,"nome":p.nome} for p in produtos],"quantidade":len(produtos)})
 
 
+def _ferramenta_conhecida(nome):
+    """Só nomes do catálogo entram na auditoria; texto arbitrário do cliente nunca é guardado."""
+    return isinstance(nome,str) and (nome in P.TOOLS or nome in E.TOOLS or nome in Q.TOOLS
+                                     or nome in K.NOMES.values())
+
+
 def _processar(token, corpo, versao):
     empresa = C.empresa_do_token(token)
     if not empresa:
@@ -173,8 +179,11 @@ def _processar(token, corpo, versao):
         env = Environment(anonimo.conn,user_id=usuario,company_id=empresa,company_ids=[empresa],
                           node_id=anonimo.node_id,node_tag=anonimo.node_tag)
         env.apply_db_context()
+        inicio = monotonic()
+        ferramenta = [None]
+
         def audit(resposta, metodo=None, resultado="erro"):
-            C.registrar_uso(env,conexao,metodo,resultado)
+            C.registrar_uso(env,conexao,metodo,resultado,ferramenta[0],(monotonic()-inicio)*1000)
             return resposta
 
         if versao and versao not in VERSOES:
@@ -202,6 +211,7 @@ def _processar(token, corpo, versao):
             return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
             nome = params.get("name")
+            ferramenta[0] = nome if _ferramenta_conhecida(nome) else None
             nomes, escopos_oauth = _snapshot_oauth(env, conexao)
             legado = nomes is None and escopos_oauth is None
             if not legado and (not nomes or not escopos_oauth or not isinstance(nome, str) or nome not in nomes):

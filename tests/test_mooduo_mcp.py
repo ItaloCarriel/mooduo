@@ -112,6 +112,7 @@ def test_mcp_routing_and_revocation(make_env, monkeypatch):
             painel.post("/empresa",data={"company_id":str(cid)})
             auditoria = painel.get("/integracoes/mcp/requisicoes")
             assert auditoria.status_code == 200 and "tools/list" in auditoria.text and "tools/call" in auditoria.text
+            assert "buscar_produtos" in auditoria.text and " ms" in auditoria.text
             assert token not in auditoria.text and nome not in auditoria.text
             permissao_original = Acesso.pode
 

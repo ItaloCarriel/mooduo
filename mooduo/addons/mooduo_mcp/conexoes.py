@@ -98,21 +98,23 @@ def autenticar(env, token):
         FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token))).fetchone()
 
 
-def registrar_uso(env, conexao, metodo, resultado):
+def registrar_uso(env, conexao, metodo, resultado, ferramenta=None, duracao_ms=None):
     """No audit body, arbitrary request string, IP or secret is retained."""
     metodo = metodo if metodo in ("initialize","ping","tools/list","tools/call") else "outro"
     total = env.conn.execute("""UPDATE mcp_conexao SET ultimo_uso=now(),usos=usos+1
        WHERE company_id=%s AND id=%s RETURNING usos""", (env.company_id,conexao)).fetchone()[0]
-    env.conn.execute("""INSERT INTO mcp_requisicao(company_id,conexao_id,metodo,resultado)
-       VALUES (%s,%s,%s,%s)""", (env.company_id,conexao,metodo,resultado))
+    ferramenta = ferramenta[:80] if ferramenta else None
+    duracao_ms = max(0,int(duracao_ms)) if duracao_ms is not None else None
+    env.conn.execute("""INSERT INTO mcp_requisicao(company_id,conexao_id,metodo,resultado,ferramenta,duracao_ms)
+       VALUES (%s,%s,%s,%s,%s,%s)""", (env.company_id,conexao,metodo,resultado,ferramenta,duracao_ms))
     if (total % 100) == 1:
         env.conn.execute("""DELETE FROM mcp_requisicao
           WHERE company_id=%s AND criado_em<now()-interval '30 days'""",(env.company_id,))
 
 
 def requisicoes(env, offset, limite=40):
-    linhas = env.conn.execute("""SELECT c.nome,r.metodo,r.resultado,r.criado_em,count(*) OVER ()
+    linhas = env.conn.execute("""SELECT c.nome,r.metodo,r.resultado,r.criado_em,r.ferramenta,r.duracao_ms,count(*) OVER ()
        FROM mcp_requisicao r JOIN mcp_conexao c ON c.id=r.conexao_id AND c.company_id=r.company_id
        WHERE r.company_id=%s AND r.criado_em >= now()-interval '30 days'
        ORDER BY r.id DESC LIMIT %s OFFSET %s""", (env.company_id,limite,offset)).fetchall()
-    return [linha[:4] for linha in linhas], linhas[0][4] if linhas else 0
+    return [linha[:6] for linha in linhas], linhas[0][6] if linhas else 0

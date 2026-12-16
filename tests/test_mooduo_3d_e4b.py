@@ -49,7 +49,7 @@ def test_abas_de_situacao_e_padrao_rascunhos_ou_todos(web):
     assert p["itens"][0]["continuar"] is True                            # Continuar só no rascunho próprio
     assert E3.painel_projetos(env, aba="arquivados")["aba"] == "rascunhos"   # Arquivados vazia cai no padrão
     r = c.get("/3d")
-    assert r.status_code == 200 and 'class="m3d-tab active"' in r.text and "Rascunho 1" in r.text
+    assert r.status_code == 200 and 'class="o-facet-label">Rascunhos' in r.text and "Rascunho 1" in r.text and "m3d-tabs" not in r.text
     assert "o-alert" not in r.text                                       # sem faixa explicativa
     sufixo = "_" + str(env.user_id).replace("-", "")                     # M8: cookie por usuário
     assert r.cookies.get("m3d_projetos_aba" + sufixo) == "rascunhos" and r.cookies.get("m3d_projetos_visao" + sufixo) == "kanban"

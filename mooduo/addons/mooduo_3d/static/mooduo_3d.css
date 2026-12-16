@@ -403,6 +403,9 @@
 .m3d-model-thumb .m3d-picon svg { width: 60%; height: 60%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .o-cp-center:has(.m3d-busca) { display: flex; align-items: center; gap: 6px; }
 .o-cp-center .m3d-busca { flex: 1; min-width: 0; }
+.o-cp-center > .o-searchview, .o-cp-center .m3d-busca > .o-searchview { min-width: 0; width: 100%; }
+.o-cp-center .o-search-input { width: 100%; box-sizing: border-box; }
+.o-cp-center .o-search-opt .o-count { margin-left: auto; }
 .m3d-mostrar { margin-left: 0; flex: none; }
 .m3d-sit-data { display: none; }
 .m3d-offline { flex: none; }

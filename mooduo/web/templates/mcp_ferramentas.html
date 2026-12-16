@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from '_vazio.html' import vazio as estado_vazio %}
+{% block title %}Ferramentas MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Ferramentas',None)]) }}
+    <div class="o-form-buttons">
+      <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-registrar-ferramenta"{% if not disponiveis %} disabled{% endif %}>Registrar ferramenta</button>
+    </div>
+  </div>
+</div>
+<div class="o-content">
+  {% if registrada %}<div class="o-alert o-alert-info" role="status"><div>Ferramenta registrada.</div></div>{% endif %}
+  {% if linhas %}
+  <table class="o-list"><thead><tr><th>Ferramenta</th><th>Cadastro</th><th>Operação</th><th>Usuários</th><th>Situação</th></tr></thead>
+    <tbody>{% for id,nome,modelo,operacao,ativa,limite,usuarios in linhas %}<tr>
+      <td data-label="Ferramenta"><a href="/integracoes/mcp/ferramentas/{{ id }}">{{ nome }}</a></td>
+      <td data-label="Cadastro">{{ contratos[modelo].titulo if modelo in contratos else modelo }}</td>
+      <td data-label="Operação">{{ rotulos[operacao] }}</td>
+      <td data-label="Usuários">{{ usuarios }}</td>
+      <td data-label="Situação">{{ 'Ativa' if ativa else 'Desativada' }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ estado_vazio('Nenhuma ferramenta registrada', 'Use “Registrar ferramenta” e depois libere campos e usuários. Sem usuários marcados, ninguém usa a ferramenta.') }}{% endif %}
+</div>
+<dialog id="mcp-registrar-ferramenta" class="o-modal" aria-labelledby="mcp-reg-titulo">
+  <form action="/integracoes/mcp/ferramentas/registrar" method="post">
+    {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <header><h2 id="mcp-reg-titulo">Registrar ferramenta</h2></header>
+    <div class="o-modal-body">
+      <div class="o-field"><label for="mcp-reg-modelo">Cadastro e operação</label>
+        <div class="o-field-widget"><select id="mcp-reg-modelo" name="modelo_operacao" required>
+          {% for modelo,titulo,ops in disponiveis %}{% for op,rotulo in ops %}
+          <option value="{{ modelo }}|{{ op }}">{{ titulo }} — {{ rotulo }}</option>{% endfor %}{% endfor %}
+        </select></div>
+      </div>
+      <input type="hidden" name="modelo" value=""><input type="hidden" name="operacao" value="">
+      <p class="o-muted">Busca e leitura nascem com os campos não pessoais; criação e edição nascem sem campos liberados. Nenhuma ferramenta exclui registros, e só os usuários marcados podem usá-la, dentro das próprias permissões.</p>
+    </div>
+    <footer>
+      <button type="submit" class="o-btn o-btn-primary">Registrar</button>
+      <button type="button" class="o-btn o-btn-secondary" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+<script>
+document.querySelector('#mcp-registrar-ferramenta form').addEventListener('submit', function (e) {
+  var par = this.elements.modelo_operacao.value.split('|');
+  this.elements.modelo.value = par[0]; this.elements.operacao.value = par[1] || '';
+});
+</script>
+{% endblock %}

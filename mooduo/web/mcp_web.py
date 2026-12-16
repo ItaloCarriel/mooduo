@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import db
 from ..addons.mooduo_core import segmentos
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
-from ..addons.mooduo_mcp import propostas_lote as P
+from ..addons.mooduo_mcp import propostas_lote as P, registro as R
 from ..config import settings
 from ..modules.manifest import load_manifests
 from ..orm import Filter
@@ -135,6 +135,7 @@ def _catalogo(env, escopo, conexao=None):
     consulta = [Q.schema(nome, op, vista) for nome, (op, vista) in Q.liberadas(env, conexao).items()]
     consulta += [E.schema(nome, op) for nome, (_, op) in E.liberadas(env, conexao).items()]
     consulta += [P.definicao(nome, op) for nome, op in P.liberadas(env, conexao).items()]
+    consulta += [R.definicao(f) for f in R.disponiveis(env, conexao)]
     if not _disponivel(env,escopo):
         return {"tools": _restringir_catalogo(env, conexao, consulta)}
     busca = [FERRAMENTA] if "search" in ops else []
@@ -162,7 +163,7 @@ def _chamar(env, parametros):
 def _ferramenta_conhecida(nome):
     """Só nomes do catálogo entram na auditoria; texto arbitrário do cliente nunca é guardado."""
     return isinstance(nome,str) and (nome in P.TOOLS or nome in E.TOOLS or nome in Q.TOOLS
-                                     or nome in K.NOMES.values())
+                                     or nome in K.NOMES.values() or nome in R.NOMES)
 
 
 def _processar(token, corpo, versao):
@@ -243,6 +244,18 @@ def _processar(token, corpo, versao):
                             raise ValueError()
                         resposta = _texto(Q.chamar(env, *acesso, args, conexao=conexao))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
+                except (ValueError, AccessError):
+                    return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
+            if isinstance(nome, str) and nome in R.NOMES:
+                try:
+                    with anonimo.conn.transaction():
+                        registrada = R.ferramenta(env, nome) if R.conexao_do_usuario(env, conexao) else None
+                        if registrada is None:
+                            raise AccessError("Ferramenta indisponivel.")
+                        resposta = _texto(R.executar(env, registrada, params.get("arguments", {})))
+                    return audit(_resposta(ident,result=resposta),metodo,"ok")
+                except R.ErroRegistro as exc:
+                    return audit(_erro(ident,-32602,str(exc)),metodo)
                 except (ValueError, AccessError):
                     return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
             if not _disponivel(env,escopo):
@@ -410,7 +423,8 @@ def _escrita_etiquetas(env):
 @router.post("/integracoes/mcp")
 def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), validade: int=Form(30),
            mcp_csrf: str=Form(""), ler: bool=Form(False), criar: bool=Form(False), editar: bool=Form(False),
-           consultas: list[str] | None=Form(None), escrita_etiquetas: bool=Form(False)):
+           consultas: list[str] | None=Form(None), escrita_etiquetas: bool=Form(False),
+           registro: bool=Form(False)):
     ctx = _contexto(request)
     _csrf_admin(request,mcp_csrf)
     with _admin_env(ctx) as env:
@@ -424,7 +438,7 @@ def emitir(request: Request, nome: str=Form(...), usuario: UUID=Form(...), valid
             if escrita_etiquetas and (not _escrita_etiquetas(env) or E.ETIQUETA.modulo not in set(consultas)):
                 raise C.ConexaoErro("Autorize a leitura de Etiquetas e gere as operações antes de liberar propostas.")
             escrita = [E.ETIQUETA.modulo] if escrita_etiquetas else []
-            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)),escrita)
+            chave = C.emitir(env,nome,usuario,validade,ops,sorted(set(consultas)),escrita,registro)
         except C.ConexaoErro as exc:
             return _pagina(request,ctx,"mcp_conexao_form.html",usuarios=C.membros(env),
                            consultas=_consultas_chave(env),escrita_etiquetas=_escrita_etiquetas(env),erro_mcp=str(exc))
@@ -494,6 +508,78 @@ def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form("")
         except ValueError as exc:
             raise HTTPException(400,str(exc)) from exc
     return RedirectResponse(BASE+"/servidor?gerado=1",status_code=303,headers=HEADERS)
+
+
+@router.get(BASE+"/ferramentas")
+def ferramentas(request: Request, registrada: bool=False):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        linhas = R.listar(env)
+        ja = {(m, op) for _, _, m, op, _, _, _ in linhas}
+        disponiveis = [(m, c.titulo, [(op, R.ROTULO_OP[op]) for op in c.operacoes if (m, op) not in ja])
+                       for m, c in R.contratos_disponiveis(env).items()]
+    return _pagina(request,ctx,"mcp_ferramentas.html",linhas=linhas,disponiveis=[d for d in disponiveis if d[2]],
+                   contratos=R.CONTRATOS,rotulos=R.ROTULO_OP,registrada=registrada)
+
+
+@router.post(BASE+"/ferramentas/registrar")
+def registrar_ferramenta(request: Request, modelo: str=Form(""), operacao: str=Form(""), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        try:
+            id_ = R.registrar(env,modelo,operacao)
+        except R.ErroRegistro as exc:
+            raise HTTPException(400,str(exc)) from exc
+    return RedirectResponse(f"{BASE}/ferramentas/{id_}",status_code=303,headers=HEADERS)
+
+
+@router.get(BASE+"/ferramentas/{ferramenta:uuid}")
+def ferramenta_detalhe(request: Request, ferramenta: UUID, salva: bool=False):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        f = R.obter(env,ferramenta)
+        if not f:
+            raise HTTPException(404)
+        usuarios = C.membros(env)
+    return _pagina(request,ctx,"mcp_ferramenta.html",f=f,usuarios=usuarios,rotulos=R.ROTULO_OP,salva=salva)
+
+
+@router.post(BASE+"/ferramentas/{ferramenta:uuid}/salvar")
+async def ferramenta_salvar(request: Request, ferramenta: UUID):
+    ctx = await run_in_threadpool(_contexto, request)
+    form = await request.form()
+    _csrf_admin(request,str(form.get("mcp_csrf","")))
+    try:
+        limite = int(str(form.get("limite_max","30")))
+        usuarios = {UUID(str(v)) for v in form.getlist("usuario")}
+    except ValueError as exc:
+        raise HTTPException(400,"Valores inválidos.") from exc
+    campos = {k[6:]: (True, f"obrig_{k[6:]}" in form) for k in form if k.startswith("campo_")}
+
+    def gravar():
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            try:
+                R.salvar(env,ferramenta,"ativa" in form,limite,campos,usuarios)
+            except R.ErroRegistro as exc:
+                raise HTTPException(400,str(exc)) from exc
+    await run_in_threadpool(gravar)
+    return RedirectResponse(f"{BASE}/ferramentas/{ferramenta}?salva=1",status_code=303,headers=HEADERS)
+
+
+@router.post(BASE+"/ferramentas/{ferramenta:uuid}/remover")
+def ferramenta_remover(request: Request, ferramenta: UUID, mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        if not R.remover(env,ferramenta):
+            raise HTTPException(404)
+    return RedirectResponse(f"{BASE}/ferramentas",status_code=303,headers=HEADERS)
 
 
 @router.get(BASE+"/requisicoes")

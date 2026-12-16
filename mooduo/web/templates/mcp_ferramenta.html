@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Ferramenta MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Ferramentas','/integracoes/mcp/ferramentas'),(f.nome,None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    {% if salva %}<div class="o-alert o-alert-info" role="status"><div>Alterações salvas.</div></div>{% endif %}
+    <form method="post" action="/integracoes/mcp/ferramentas/{{ f.id }}/salvar" class="o-form-sheet">
+      {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+      <div class="o-title"><h1>{{ f.nome }}</h1></div>
+      <div class="o-inner-group">
+        <div class="o-group">
+          <div class="o-group-title">Ferramenta</div>
+          <div class="o-field"><span class="o-label">Cadastro</span><div class="o-field-widget">{{ f.contrato.titulo }}</div></div>
+          <div class="o-field"><span class="o-label">Operação</span><div class="o-field-widget">{{ rotulos[f.operacao] }}{% if f.operacao in ('create','write') %} (grava direto, sem aprovação){% endif %}</div></div>
+          <div class="o-field"><label for="mcp-ativa">Ativa</label><div class="o-field-widget"><input type="checkbox" id="mcp-ativa" name="ativa" value="1"{% if f.ativa %} checked{% endif %}></div></div>
+          {% if f.operacao == 'search' %}
+          <div class="o-field"><label for="mcp-limite">Limite por consulta</label><div class="o-field-widget"><input type="number" id="mcp-limite" name="limite_max" min="1" max="100" value="{{ f.limite_max }}"></div></div>
+          {% else %}<input type="hidden" name="limite_max" value="{{ f.limite_max }}">{% endif %}
+        </div>
+        <div class="o-group">
+          <div class="o-group-title">Usuários autorizados</div>
+          {% for uid,nome in usuarios %}
+          <div class="o-field"><label for="mcp-u-{{ uid }}">{{ nome }}</label><div class="o-field-widget"><input type="checkbox" id="mcp-u-{{ uid }}" name="usuario" value="{{ uid }}"{% if uid in f.usuarios %} checked{% endif %}></div></div>
+          {% endfor %}
+          <small class="o-field-help">A conexão age como o usuário responsável, dentro das permissões dele. Sem usuários marcados, a ferramenta não aparece para ninguém.</small>
+        </div>
+      </div>
+      <table class="o-list"><thead><tr><th>Campo</th><th>{{ 'Retornar' if f.operacao in ('search','read') else 'Permitir gravar' }}</th>{% if f.operacao == 'create' %}<th>Obrigatório</th>{% endif %}</tr></thead>
+        <tbody>{% for campo,c in f.contrato.campos.items() %}{% set estado = f.campos.get(campo, (False, False)) %}<tr>
+          <td data-label="Campo">{{ c.rotulo }}</td>
+          <td data-label="{{ 'Retornar' if f.operacao in ('search','read') else 'Permitir gravar' }}"><input type="checkbox" name="campo_{{ campo }}" value="1"{% if estado[0] %} checked{% endif %} aria-label="{{ c.rotulo }}"></td>
+          {% if f.operacao == 'create' %}<td data-label="Obrigatório"><input type="checkbox" name="obrig_{{ campo }}" value="1"{% if estado[1] %} checked{% endif %} aria-label="{{ c.rotulo }} obrigatório"></td>{% endif %}
+        </tr>{% endfor %}</tbody>
+      </table>
+      <div class="o-form-buttons">
+        <button type="submit" class="o-btn o-btn-primary">Salvar</button>
+        <button type="submit" class="o-btn o-btn-secondary" formaction="/integracoes/mcp/ferramentas/{{ f.id }}/remover" formnovalidate>Remover</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

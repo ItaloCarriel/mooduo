@@ -13,6 +13,8 @@ from mooduo.addons.mooduo_core import segmentos
 from mooduo.orm import Model, fields
 
 TIPOS_DOCUMENTO = [("privacidade", "Política de privacidade"), ("termos", "Termos de uso")]
+CAMINHO_RE = re.compile(r"^(/|/[a-z][a-z0-9]*(-[a-z0-9]+)*)$")
+CAMINHOS_RESERVADOS = {"/health", "/tema.css", "/site.css", "/robots.txt", "/sitemap.xml"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 RAMO_RE = re.compile(r"^[a-z0-9._-]+$")
 
@@ -44,10 +46,14 @@ class Dados(_Empresa):
     encarregado_nome = fields.Char("Encarregado de dados (nome)")
     encarregado_email = fields.Char("Encarregado de dados (e-mail)")
     encarregado_canal = fields.Char("Canal do encarregado", help="Ex.: formulário em /privacidade.")
+    tema = fields.Json("Tema", help="Cores, fonte e cantos do site. Editado na tela Tema.")
     link_demo = fields.Char("Link da demonstração")
     link_entrar = fields.Char("Link de entrar")
     redes = fields.Text("Redes", help="Uma por linha: nome | endereço.")
     atualizado_em = fields.Datetime("Atualizado em", readonly=True)
+
+    def create(self, row: dict):
+        return super().create({"tema": {}, **row})
 
     def write(self, vals):
         _checar_email(vals.get("email_publico"), "E-mail público")
@@ -110,3 +116,37 @@ class Publicacao(_Empresa):
 
     def unlink(self):
         raise InstErro("Publicação do site não se apaga.")
+
+
+class Pagina(_Empresa):
+    _name = "inst.pagina"
+    _description = "Página do site"
+    _order = "ordem, nome"
+    _rec_name = "nome"
+
+    nome = fields.Char("Nome", required=True, help="Como aparece no menu e na aba do navegador.")
+    caminho = fields.Char("Endereço", required=True,
+                          help="'/' para o início, ou um nome curto: /planos, /sobre-nos.")
+    inicial = fields.Boolean("Página inicial", default=False)
+    no_menu = fields.Boolean("Fora do menu", default=False, help="Marcada: some do menu, mas continua no ar.")
+    ordem = fields.Integer("Ordem no menu", default=10)
+    ativo = fields.Boolean("Ativa", default=True, help="Desmarcada: sai do site. A página não é apagada.")
+    titulo_seo = fields.Char("Título na busca")
+    descricao_seo = fields.Text("Descrição na busca")
+    modelo_codigo = fields.Char("Modelo de origem")                 # gravado pelo serviço; a tela mostra só leitura
+    blocos = fields.Json("Blocos", help="Conteúdo da página. Editado no editor de blocos.")
+    atualizado_em = fields.Datetime("Atualizado em")
+
+    def _checar(self, vals: dict) -> None:
+        if "caminho" in vals and not CAMINHO_RE.match(vals["caminho"] or ""):
+            raise InstErro("Endereço: use / ou um nome curto, com letras minúsculas, números e hífen (ex.: /planos).")
+        if vals.get("caminho") in CAMINHOS_RESERVADOS:
+            raise InstErro("Este endereço é reservado do sistema. Escolha outro.")
+
+    def create(self, row: dict):
+        self._checar(row)
+        return super().create({"blocos": [], **row})
+
+    def write(self, vals: dict):
+        self._checar(vals)
+        return super().write(vals)

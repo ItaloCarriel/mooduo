@@ -1509,8 +1509,10 @@ APPS: list[dict] = [
     # ícone não está em _ui.html (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
     {"key": "institucional", "name": "Site da Mooduo", "href": "/institucional/dados", "module": "mooduo_institucional",
      "prefixes": ("/institucional",), "custom": True, "icon": "building", "color": "#7A3E9D",
-     "menus": [("Dados públicos", "/institucional/dados"), ("Ramos", "/institucional/ramos"),
-               ("Documentos", "/institucional/documentos"), ("Publicações", "/institucional/publicacoes")]},
+     "menus": [("Dados públicos", "/institucional/dados"), ("Modelos", "/institucional/modelos"),
+               ("Páginas", "/institucional/paginas"), ("Tema", "/institucional/tema"),
+               ("Ramos", "/institucional/ramos"), ("Documentos", "/institucional/documentos"),
+               ("Publicações", "/institucional/publicacoes"), ("Contatos recebidos", "/institucional/entrada")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",

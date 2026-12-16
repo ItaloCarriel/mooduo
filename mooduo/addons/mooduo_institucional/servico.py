@@ -17,9 +17,12 @@ import re
 from mooduo import clock
 from mooduo.addons.mooduo_core import documentos as DOC
 from mooduo.addons.mooduo_core import segmentos
+from mooduo.orm import Filter
 from mooduo.site_publico import paginas
 from mooduo.uuid7 import uuid7
 
+from . import blocos_site as BS
+from . import modelos_site as MS
 from .models import InstErro
 
 MARCADOR_RE = re.compile(r"\[[^\]\n]{1,40}\]")
@@ -68,8 +71,24 @@ def pendencias_para_publicar(env) -> list[str]:
         if vigente is None:
             erros.append(f"{rotulo} publicada e vigente.")
 
-    # Marcadores: nada com "[...]" no que o site mostra (documentos publicados, ramos e planos visíveis, dados).
+    paginas_ativas = _linhas(env, """SELECT nome, caminho, inicial, blocos FROM inst_pagina
+                                      WHERE company_id = %s AND ativo ORDER BY ordem, nome""", (env.company_id,))
+    inicial = [p for p in paginas_ativas if p[2]]
+    if len(inicial) != 1 or inicial[0][1] != "/":
+        erros.append("Uma página inicial ativa, com o endereço /.")
+    documentos_vigentes = {r[0] for r in _linhas(env, """SELECT tipo FROM inst_documento WHERE company_id = %s
+                           AND publicado_em IS NOT NULL AND vigente_de <= %s""", (env.company_id, hoje))}
+    for nome, _caminho, _inicial, blocos in paginas_ativas:
+        for bloco in blocos or []:
+            if bloco.get("tipo") == "documento" and (bloco.get("props") or {}).get("tipo") not in documentos_vigentes:
+                erros.append(f"Página {nome} mostra um documento sem versão publicada vigente.")
+                break
+
+    # Marcadores: nada com "[...]" no que o site mostra (páginas, documentos publicados, ramos, planos, dados).
     textos = []
+    for nome, _caminho, _inicial, blocos in paginas_ativas:
+        if any(MARCADOR_RE.search(t) for t in _textos_do_bloco(blocos)):
+            erros.append(f'Página {nome} com texto "[...]" (ex.: "[A DEFINIR]"). Corrija o bloco.')
     if dados is not None:
         textos.extend(str(v) for v in _linha(env, """SELECT COALESCE(whatsapp,''), COALESCE(email_publico,''),
                        COALESCE(telefone_publico,''), COALESCE(encarregado_nome,''), COALESCE(encarregado_canal,''),
@@ -97,6 +116,32 @@ def pendencias_para_publicar(env) -> list[str]:
     return erros
 
 
+def _textos_do_bloco(blocos) -> list[str]:
+    """Todos os textos dos blocos (também os de cartões), para conferir marcadores."""
+    saida = []
+
+    def andar(valor):
+        if isinstance(valor, str):
+            saida.append(valor)
+        elif isinstance(valor, dict):
+            for v in valor.values():
+                andar(v)
+        elif isinstance(valor, list):
+            for v in valor:
+                andar(v)
+
+    andar(blocos or [])
+    return saida
+
+
+def _tema_da_empresa(bruto) -> dict:
+    """Tema salvo. Se estiver fora do formato (não deveria), cai no padrão em vez de quebrar a publicação."""
+    try:
+        return BS.validar_tema(bruto or {})
+    except InstErro:
+        return dict(BS.TEMA_PADRAO)
+
+
 def carregar(env) -> paginas.DadosSite:
     """Lê do banco o que o site mostra. Dado que falta vira vazio: a página some em vez de mostrar "A DEFINIR"."""
     emp = _linha(env, """SELECT razao_social, nome_fantasia, cnpj, municipio, uf, regime_tributario, logradouro,
@@ -120,7 +165,97 @@ def carregar(env) -> paginas.DadosSite:
               WHERE company_id = %s AND publicado_em IS NOT NULL AND vigente_de <= %s
               ORDER BY tipo, vigente_de DESC""", (env.company_id, _hoje())):
         documentos.setdefault(tipo, {"numero": numero, "texto": texto, "vigente_de": vigente_de})
-    return paginas.DadosSite(empresa=empresa, dados=dados, ramos=ramos, planos=planos, documentos=documentos)
+    pags = [{"id": str(r[0]), "nome": r[1], "caminho": r[2], "inicial": r[3], "no_menu": r[4], "ordem": r[5],
+             "titulo_seo": r[6] or "", "descricao_seo": r[7] or "", "blocos": r[8] or []}
+            for r in _linhas(env, """SELECT id, nome, caminho, inicial, no_menu, ordem, titulo_seo, descricao_seo,
+                                     blocos FROM inst_pagina WHERE company_id = %s AND ativo
+                                     ORDER BY ordem, nome""", (env.company_id,))]
+    aceite = ""
+    if "privacidade" in documentos:
+        doc = documentos["privacidade"]
+        vigente = doc["vigente_de"]
+        data = vigente.strftime("%d/%m/%Y") if hasattr(vigente, "strftime") else str(vigente)
+        aceite = f"Política de privacidade, versão {int(doc['numero'])}, vigente desde {data}"
+    tema_linha = _linha(env, "SELECT tema FROM inst_dados WHERE company_id = %s", (env.company_id,))
+    tema = _tema_da_empresa(tema_linha[0] if tema_linha else None)
+    return paginas.DadosSite(empresa=empresa, dados=dados, ramos=ramos, planos=planos, documentos=documentos,
+                             paginas=pags, tema=tema, aceite=aceite)
+
+
+def paginas_do_sistema(env) -> list:
+    """Páginas ativas, na ordem do menu (para as telas)."""
+    return list(env["inst.pagina"].search(Filter.eq("ativo", True), order="ordem, nome"))
+
+
+def aplicar_modelo(env, codigo: str) -> list[str]:
+    """Cria as páginas do modelo que ainda não existem (pelo endereço). As existentes ficam como estão."""
+    if codigo not in MS.MODELOS:
+        raise InstErro("Modelo desconhecido.")
+    criadas = []
+    existentes = {p.caminho for p in paginas_do_sistema(env)}
+    for modelo in MS.MODELOS[codigo]["paginas"]:
+        if modelo["caminho"] in existentes:
+            continue
+        env["inst.pagina"].create({
+            "nome": modelo["nome"], "caminho": modelo["caminho"], "inicial": modelo["inicial"],
+            "no_menu": modelo["no_menu"], "ordem": modelo["ordem"], "ativo": True,
+            "titulo_seo": modelo["titulo_seo"], "descricao_seo": modelo["descricao_seo"],
+            "modelo_codigo": codigo, "blocos": BS.validar_blocos(modelo["blocos"]),
+            "atualizado_em": clock.now(),
+        })
+        criadas.append(modelo["nome"])
+    if not criadas:
+        raise InstErro("As páginas deste modelo já existem. Para voltar uma página ao modelo, use Restaurar blocos.")
+    return criadas
+
+
+def restaurar_blocos(env, pagina) -> None:
+    """Volta os blocos da página ao que o modelo traz. Só vale para página que veio de um modelo."""
+    modelo = MS.pagina_do_modelo(pagina.modelo_codigo, pagina.caminho) if pagina.modelo_codigo in MS.MODELOS else None
+    if modelo is None:
+        raise InstErro("Esta página não veio de um modelo: não há o que restaurar.")
+    pagina.write({"blocos": BS.validar_blocos(modelo["blocos"]), "atualizado_em": clock.now()})
+
+
+def salvar_blocos(env, pagina, blocos) -> None:
+    pagina.write({"blocos": BS.validar_blocos(blocos), "atualizado_em": clock.now()})
+
+
+def tema_atual(env) -> dict:
+    dados = env["inst.dados"].search(limit=1)
+    return _tema_da_empresa(dados.tema if dados else None)
+
+
+def salvar_tema(env, tema) -> dict:
+    limpo = BS.validar_tema(tema)
+    dados = env["inst.dados"].search(limit=1)
+    if dados:
+        dados.write({"tema": limpo})
+    else:
+        env["inst.dados"].create({"tema": limpo})
+    return limpo
+
+
+def pagina_para_previa(pagina) -> dict:
+    """Página como o renderizador espera, a partir do registro (inclusive o rascunho ainda não publicado)."""
+    return {"id": str(pagina.id), "nome": pagina.nome, "caminho": pagina.caminho, "inicial": bool(pagina.inicial),
+            "no_menu": bool(pagina.no_menu), "ordem": pagina.ordem or 10, "titulo_seo": pagina.titulo_seo or "",
+            "descricao_seo": pagina.descricao_seo or "", "blocos": pagina.blocos or []}
+
+
+def previa_html(env, pagina, *, css_base: str) -> str:
+    dados = carregar(env)
+    atual = pagina_para_previa(pagina)
+    dados.paginas = [p for p in dados.paginas if p["id"] != atual["id"]] + [atual]
+    return paginas.renderizar_pagina(dados, atual, css_base=css_base)
+
+
+def previa_tema_css(env) -> str:
+    return paginas.tema_css(carregar(env).tema)
+
+
+def previa_site_css() -> str:
+    return (ESTATICOS_DIR / "site.css").read_text(encoding="utf-8")
 
 
 def publicar_documento(env, doc_id) -> None:
@@ -148,8 +283,11 @@ def publicar(env, *, diretorio: pathlib.Path, url_base: str, criado_por: str | N
         erros = pendencias_para_publicar(env)
         if erros:
             raise InstErro("Não publicado. Falta: " + " ".join(erros))
-        conteudo = paginas.renderizar(carregar(env), url_base=url_base)
+        dados_site = carregar(env)
+        conteudo = paginas.renderizar(dados_site, url_base=url_base)
         conteudo.update(arquivos_estaticos)
+        # o servidor do site anota o texto vigente do aceite em cada envio do formulário
+        conteudo["aceite.json"] = json.dumps({"versao_texto": dados_site.aceite}, ensure_ascii=False)
         numero = _linha(env, "SELECT COALESCE(MAX(numero), 0) + 1 FROM inst_publicacao WHERE company_id = %s",
                         (env.company_id,))[0]
         pasta = pathlib.Path(diretorio) / str(numero)
@@ -166,6 +304,45 @@ def publicar(env, *, diretorio: pathlib.Path, url_base: str, criado_por: str | N
                           hashlib.sha256(texto_manifesto.encode("utf-8")).hexdigest(), str(pasta)))
     _apontar(pathlib.Path(diretorio), numero)
     return numero
+
+
+CAMPOS_ENTRADA = ("nome", "email", "telefone", "empresa", "mensagem")
+
+
+def importar_entrada(env, pasta) -> dict:
+    """Leva os envios do formulário (um JSON por envio, gravado pelo site) para o CRM, com o aceite registrado.
+
+    Cada arquivo vai para ``processados/`` depois de gravado; o que não passa vai para ``erros/`` e a conta mostra.
+    """
+    from mooduo.addons.mooduo_crm import servico as CRM
+
+    pasta = pathlib.Path(pasta)
+    (pasta / "processados").mkdir(parents=True, exist_ok=True)
+    (pasta / "erros").mkdir(parents=True, exist_ok=True)
+    importados = falhas = 0
+    for arquivo in sorted(pasta.glob("*.json")):
+        try:
+            envio = json.loads(arquivo.read_text(encoding="utf-8"))
+            CRM.registrar_lead(env, {c: envio.get(c) for c in CAMPOS_ENTRADA},
+                               versao_texto=envio.get("versao_texto") or "",
+                               finalidade=CRM.FINALIDADE_CONTATO, ip=envio.get("ip"),
+                               navegador=envio.get("navegador"), origem="site")
+        except CRM.CrmErro:                       # envio inválido: vai para erros/ e a conta mostra
+            os.replace(arquivo, pasta / "erros" / arquivo.name)
+            falhas += 1
+            continue
+        except (ValueError, OSError):             # arquivo ilegível ou JSON quebrado: também erros/
+            os.replace(arquivo, pasta / "erros" / arquivo.name)
+            falhas += 1
+            continue
+        os.replace(arquivo, pasta / "processados" / arquivo.name)
+        importados += 1
+    return {"importados": importados, "falhas": falhas}
+
+
+def pendentes_na_entrada(pasta) -> int:
+    pasta = pathlib.Path(pasta)
+    return len(list(pasta.glob("*.json"))) if pasta.is_dir() else 0
 
 
 def _apontar(diretorio: pathlib.Path, numero: int) -> None:

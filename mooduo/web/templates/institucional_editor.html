@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{{ pagina.nome }} · Site da Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site da Mooduo', '/institucional/dados'), ('Páginas', '/institucional/paginas'), (pagina.nome, None)]) }}</div>
+  <div class="o-cp-right">
+    <a class="o-btn o-btn-secondary" href="/institucional/paginas/{{ pagina.id }}/previa" target="_blank" rel="noopener">Pré-visualizar</a>
+    <button class="o-btn o-btn-primary" type="submit" form="editor-blocos" name="acao" value="salvar">Salvar blocos</button>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ erro }}</div>{% endif %}
+  <form id="editor-blocos" method="post" action="/institucional/paginas/{{ pagina.id }}/editor" class="o-form-sheet">
+    {# Enter num campo envia o formulário pelo primeiro botão: este é "salvar", escondido. #}
+    <button type="submit" name="acao" value="salvar" hidden></button>
+    <input type="hidden" name="ordem" value="{{ blocos|map(attribute='id')|join(',') }}">
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">{{ pagina.nome }}</div>
+        <p class="o-muted">
+          Endereço: <code>{{ pagina.caminho }}</code>{% if pagina.inicial %} · página inicial{% endif %}{% if pagina.modelo_codigo %} · veio do modelo {{ pagina.modelo_codigo }}{% endif %}.
+          Salvar muda o rascunho; o site só muda quando você publica o site em Dados públicos.
+        </p>
+      </div>
+    </div>
+    {% for b in blocos %}
+    <section class="o-inner-group" id="bloco-{{ b.id }}">
+      <div class="o-group">
+        <div class="o-group-title">{{ loop.index }}. {{ b.rotulo }}</div>
+        <p class="o-muted">{{ b.ajuda }}</p>
+        <input type="hidden" name="t-{{ b.id }}" value="{{ b.tipo }}">
+        <div class="o-field">
+          <div class="o-field-widget" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="o-btn o-btn-secondary" type="submit" name="acao" value="subir:{{ b.id }}"{% if loop.first %} disabled{% endif %}>Subir</button>
+            <button class="o-btn o-btn-secondary" type="submit" name="acao" value="descer:{{ b.id }}"{% if loop.last %} disabled{% endif %}>Descer</button>
+            <button class="o-btn o-btn-danger" type="submit" name="acao" value="remover:{{ b.id }}">Remover bloco</button>
+          </div>
+        </div>
+        {% for c in b.campos %}
+        <div class="o-field">
+          <label for="p-{{ b.id }}-{{ c.chave }}">{{ c.rotulo }}</label>
+          <div class="o-field-widget">
+            {% if c.tipo == 'longo' or c.tipo == 'itens' %}
+            <textarea id="p-{{ b.id }}-{{ c.chave }}" name="p-{{ b.id }}-{{ c.chave }}" rows="{{ 5 if c.tipo == 'longo' else 4 }}" maxlength="{{ c.limite }}">{{ c.valor }}</textarea>
+            {% elif c.tipo == 'escolha' %}
+            <select id="p-{{ b.id }}-{{ c.chave }}" name="p-{{ b.id }}-{{ c.chave }}">
+              {% for o in c.opcoes %}<option value="{{ o }}"{% if o == c.valor %} selected{% endif %}>{{ o }}</option>{% endfor %}
+            </select>
+            {% else %}
+            <input id="p-{{ b.id }}-{{ c.chave }}" name="p-{{ b.id }}-{{ c.chave }}" value="{{ c.valor }}" maxlength="{{ c.limite or 300 }}"{% if c.tipo == 'link' %} placeholder="/planos, #contato, https://…, mailto:… ou whatsapp"{% endif %}>
+            {% endif %}
+          </div>
+          {% if c.tipo == 'itens' %}<p class="o-muted">Uma linha por cartão, no formato <code>título | texto</code>.</p>{% elif c.tipo == 'link' %}<p class="o-muted">Deixe vazio para o botão não aparecer. "whatsapp" usa o número da ficha de Dados públicos.</p>{% endif %}
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% else %}
+    <div class="o-inner-group"><p class="o-muted">Esta página ainda não tem blocos. Adicione um abaixo.</p></div>
+    {% endfor %}
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Adicionar bloco</div>
+        <div class="o-field">
+          <label for="novo_tipo">Tipo</label>
+          <div class="o-field-widget" style="display:flex;gap:8px;flex-wrap:wrap">
+            <select id="novo_tipo" name="novo_tipo">
+              {% for t, rotulo, ajuda in tipos %}<option value="{{ t }}">{{ rotulo }}</option>{% endfor %}
+            </select>
+            <button class="o-btn o-btn-secondary" type="submit" name="acao" value="novo">Adicionar ao fim</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+  {% if pagina.modelo_codigo %}
+  <form method="post" action="/institucional/paginas/{{ pagina.id }}/restaurar" style="margin-top:16px"
+        data-confirm="Os blocos desta página voltam ao que o modelo traz. O texto que você escreveu aqui some."
+        data-confirm-title="Voltar ao modelo?" data-confirm-ok="Restaurar">
+    <button class="o-btn o-btn-secondary" type="submit">Restaurar conteúdo do modelo</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -124,4 +124,36 @@
     </form>
   </view>
 
+  <!-- ============================================================ Páginas do site -->
+  <view id="mooduo_institucional.pagina_list" model="inst.pagina" type="list" priority="10">
+    <list string="Páginas do site">
+      <field name="caminho"/>
+      <field name="nome"/>
+      <field name="inicial"/>
+      <field name="no_menu"/>
+      <field name="ordem"/>
+      <field name="modelo_codigo"/>
+      <field name="atualizado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.pagina_form" model="inst.pagina" type="form" priority="10">
+    <form string="Página do site">
+      <sheet>
+        <group name="pagina" string="Página">
+          <field name="nome" required="1"/>
+          <field name="caminho" required="1" placeholder="/ ou /sobre-nos"/>
+          <field name="inicial"/>
+          <field name="no_menu"/>
+          <field name="ordem"/>
+          <field name="ativo"/>
+          <field name="modelo_codigo" readonly="1"/>
+        </group>
+        <group name="busca" string="Busca (Google)">
+          <field name="titulo_seo"/>
+          <field name="descricao_seo"/>
+        </group>
+      </sheet>
+    </form>
+  </view>
+
 </mooduo>

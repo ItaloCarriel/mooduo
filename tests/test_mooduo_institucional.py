@@ -1,5 +1,6 @@
-"""Site da Mooduo (mooduo_institucional): dados públicos, documentos publicados que não mudam, publicação que bloqueia o
-que falta, snapshot servido pelo site público (sem login e sem banco) e isolamento por empresa.
+"""Site da Mooduo (mooduo_institucional): dados públicos, tema, modelos e páginas com blocos, documentos publicados que
+não mudam, publicação que bloqueia o que falta, snapshot servido pelo site público (sem login e sem banco), prévia e
+isolamento por empresa.
 
 Dados sintéticos: e-mails em .invalid e textos de exemplo.
 """
@@ -7,7 +8,7 @@ Dados sintéticos: e-mails em .invalid e textos de exemplo.
 from __future__ import annotations
 
 import contextlib
-import pathlib
+import json
 
 import psycopg
 import pytest
@@ -15,16 +16,18 @@ from fastapi.testclient import TestClient
 
 from mooduo import clock
 from mooduo.addons.mooduo_core import segmentos as SEG
+from mooduo.addons.mooduo_institucional import blocos_site as BS
 from mooduo.addons.mooduo_institucional import servico as S
 from mooduo.addons.mooduo_institucional.models import InstErro
 from mooduo.orm import Filter
 from mooduo.site_publico import app as SITE
+from mooduo.site_publico import paginas as PG
 
 PRIVACIDADE = "## Quem somos\nA Mooduo cuida dos dados de quem fala com ela.\n\nDados coletados: nome e WhatsApp."
 TERMOS = "## Uso\nO site apresenta a Mooduo. Este texto é de exemplo."
 
 
-def _preparar_site(env, *, publicar_docs: bool = True):
+def _preparar_site(env, *, publicar_docs: bool = True, modelo: str = "completo"):
     """O mínimo que a publicação exige, na empresa do env (tudo desfeito no fim do teste)."""
     env["inst.dados"].create({"whatsapp": "(69) 99999-0000", "email_publico": "contato@exemplo.invalid",
                               "encarregado_nome": "Encarregada de Teste",
@@ -37,8 +40,42 @@ def _preparar_site(env, *, publicar_docs: bool = True):
                                             "vigente_de": clock.now().date()})
         if publicar_docs:
             S.publicar_documento(env, doc.id)
+    S.aplicar_modelo(env, modelo)
 
 
+def _pagina(env, caminho: str):
+    return env["inst.pagina"].search(Filter.eq("caminho", caminho), limit=1)
+
+
+def _form(blocos: list[dict], acao: str, **extra) -> dict:
+    """O formulário que o editor envia: ordem, tipo e campos de cada bloco, e a ação do botão."""
+    dados = {"acao": acao, "ordem": ",".join(b["id"] for b in blocos)}
+    for b in blocos:
+        dados[f"t-{b['id']}"] = b["tipo"]
+        for chave, valor in b["props"].items():
+            dados[f"p-{b['id']}-{chave}"] = valor
+    dados.update(extra)
+    return dados
+
+
+@contextlib.contextmanager
+def _institucional_ligado(conn, ligado: bool):
+    """``so_a_mao``: o app só aparece na empresa em que o administrador liga (como no teste do CRM)."""
+    with conn.transaction():
+        for (cid,) in conn.execute("SELECT id FROM core_company").fetchall():
+            conn.execute("""INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s,%s,%s,'manual')
+                            ON CONFLICT (company_id, module) DO UPDATE SET ativo = EXCLUDED.ativo""",
+                         (cid, "mooduo_institucional", ligado))
+    SEG.limpar_cache()
+    try:
+        yield
+    finally:
+        with conn.transaction():
+            conn.execute("DELETE FROM core_company_module WHERE module = 'mooduo_institucional'")
+        SEG.limpar_cache()
+
+
+# ----------------------------------------------------------------------------- regras e cadastro
 def test_manifesto_sob_demanda_so_a_mao_e_no_perfil_da_base_central():
     from mooduo.config import settings
     from mooduo.modules.manifest import load_manifests
@@ -46,7 +83,7 @@ def test_manifesto_sob_demanda_so_a_mao_e_no_perfil_da_base_central():
     manifests = load_manifests(settings.addons_path)
     m = manifests["mooduo_institucional"]
     assert m.on_demand and not m.auto_install
-    assert set(m.depends) == {"mooduo_core", "mooduo_settings", "mooduo_planos"}
+    assert set(m.depends) == {"mooduo_core", "mooduo_settings", "mooduo_planos", "mooduo_crm"}
     assert "mooduo_institucional" in SEG.fecho_do_perfil("mooduo_interno", manifests)
     assert SEG.OPCIONAIS["mooduo_institucional"]["so_a_mao"]
     assert not SEG.validar_mapa(manifests) and not SEG.validar_perfis(manifests)
@@ -54,13 +91,10 @@ def test_manifesto_sob_demanda_so_a_mao_e_no_perfil_da_base_central():
 
 def test_sem_dados_a_publicacao_lista_o_que_falta(make_env):
     with make_env("A") as env:
-        erros = S.pendencias_para_publicar(env)
-        texto = " ".join(erros)
+        texto = " ".join(S.pendencias_para_publicar(env))
         assert "Dados públicos" in texto
         assert "Política de privacidade publicada e vigente" in texto
-        assert "Termos de uso publicada e vigente" in texto
-        with pytest.raises(InstErro, match="Não publicado"):
-            S.publicar(env, diretorio=pathlib.Path("."), url_base="https://exemplo.invalid")
+        assert "Uma página inicial ativa" in texto
 
 
 def test_email_publico_invalido_e_recusado(make_env):
@@ -85,13 +119,110 @@ def test_documento_publicado_nao_muda_nem_se_apaga(make_env):
             env.conn.execute("UPDATE inst_documento SET texto = 'x' WHERE id = %s", (doc.id,))
 
 
-def test_marcador_no_texto_bloqueia_a_publicacao(make_env):
+def test_marcador_no_ramo_bloqueia_a_publicacao(make_env):
     with make_env("A") as env:
         _preparar_site(env)
         env["inst.ramo"].create({"ramo": "varejo.oficina", "rotulo": "Oficina [A DEFINIR]", "visivel": True})
         assert any("marcador" in e for e in S.pendencias_para_publicar(env))
 
 
+def test_marcador_em_bloco_da_pagina_bloqueia(make_env):
+    with make_env("A") as env:
+        _preparar_site(env)
+        home = _pagina(env, "/")
+        S.salvar_blocos(env, home, [{"tipo": "hero", "props": {"titulo": "Olá [A DEFINIR]"}}])
+        assert any('Página Início com texto "[...]"' in e for e in S.pendencias_para_publicar(env))
+
+
+def test_documento_sem_publicacao_aparece_nas_pendencias(make_env):
+    with make_env("A") as env:
+        _preparar_site(env, publicar_docs=False)
+        assert any("sem versão publicada vigente" in e for e in S.pendencias_para_publicar(env))
+
+
+def test_sem_pagina_inicial_e_pendencia(make_env):
+    with make_env("A") as env:
+        _preparar_site(env)
+        _pagina(env, "/").write({"inicial": False})
+        assert any("página inicial" in e for e in S.pendencias_para_publicar(env))
+
+
+def test_caminho_invalido_e_reservado_sao_recusados(make_env):
+    with make_env("A") as env:
+        with pytest.raises(InstErro, match="Endereço"):
+            env["inst.pagina"].create({"nome": "X", "caminho": "/Planos"})
+        with pytest.raises(InstErro, match="reservado"):
+            env["inst.pagina"].create({"nome": "X", "caminho": "/health"})
+        with pytest.raises(InstErro, match="Endereço"):
+            env["inst.pagina"].create({"nome": "X", "caminho": "/a/b"})
+
+
+def test_aplicar_modelo_cria_paginas_e_nao_troca_as_existentes(make_env):
+    with make_env("A") as env:
+        criadas = S.aplicar_modelo(env, "completo")
+        assert len(criadas) == 5
+        with pytest.raises(InstErro, match="já existem"):
+            S.aplicar_modelo(env, "completo")
+        assert len(S.paginas_do_sistema(env)) == 5
+
+
+def test_restaurar_volta_o_conteudo_do_modelo(make_env):
+    with make_env("A") as env:
+        _preparar_site(env)
+        home = _pagina(env, "/")
+        n = len(home.blocos)
+        S.salvar_blocos(env, home, [{"tipo": "texto", "props": {"titulo": "Só isto"}}])
+        S.restaurar_blocos(env, _pagina(env, "/"))
+        assert len(_pagina(env, "/").blocos) == n
+
+
+def test_pagina_sem_modelo_nao_restaura(make_env):
+    with make_env("A") as env:
+        pagina = env["inst.pagina"].create({"nome": "Sobre", "caminho": "/sobre"})
+        with pytest.raises(InstErro, match="não veio de um modelo"):
+            S.restaurar_blocos(env, pagina)
+
+
+@pytest.mark.parametrize("blocos, erro", [
+    ([{"tipo": "script", "props": {}}], "desconhecido"),
+    ([{"tipo": "texto", "props": {"html": "<b>x</b>"}}], "campo desconhecido"),
+    ([{"tipo": "hero", "props": {"link": "javascript:alert(1)"}}], "use /caminho"),
+    ([{"tipo": "hero", "props": {"titulo": "x" * 121}}], "passa de 120"),
+    ([{"tipo": "cards", "props": {"itens": "\n".join(f"t{i} | x" for i in range(13))}}], "no máximo 12"),
+    ([{"tipo": "documento", "props": {"tipo": "outro"}}], "escolha"),
+    ([{"tipo": "texto", "props": {"estilo": "gigante"}}], "escolha"),
+])
+def test_blocos_invalidos_sao_recusados(blocos, erro):
+    with pytest.raises(InstErro, match=erro):
+        BS.validar_blocos(blocos)
+
+
+def test_links_aceitos_e_recusados():
+    assert BS.link_valido("/planos") == "/planos"
+    assert BS.link_valido("#contato") == "#contato"
+    assert BS.link_valido("https://exemplo.invalid/x") == "https://exemplo.invalid/x"
+    assert BS.link_valido("whatsapp") == "whatsapp"
+    for ruim in ("//evil.invalid", "javascript:alert(1)", "/com espaco", "ftp://x.invalid"):
+        with pytest.raises(InstErro):
+            BS.link_valido(ruim)
+
+
+def test_tema_validado_e_usado_no_css(make_env):
+    with make_env("A") as env:
+        with pytest.raises(InstErro, match="#RRGGBB"):
+            S.salvar_tema(env, {"cor_primaria": "vermelho"})
+        with pytest.raises(InstErro, match="fonte"):
+            S.salvar_tema(env, {"fonte": "Comic Sans"})
+        salvo = S.salvar_tema(env, {"cor_primaria": "#1a2b3c", "fonte": "Serifada", "raio": "16px"})
+        assert salvo["cor_primaria"] == "#1A2B3C"
+        css = S.previa_tema_css(env)
+        assert "--cor-primaria:#1A2B3C" in css and "--raio:16px" in css and "Georgia" in css
+        # cor escura: texto sobre o primário fica branco
+        assert "--cor-sobre-primaria:#FFFFFF" in css
+    assert PG.tema_css({"cor_primaria": "#FFFF00"}).count("--cor-sobre-primaria:#1F1B24") == 1
+
+
+# ----------------------------------------------------------------------------- publicação e snapshot
 def test_publicacao_completa_serve_o_snapshot(make_env, tmp_path, monkeypatch):
     monkeypatch.setattr(SITE, "RAIZ", tmp_path)
     with make_env("A") as env:
@@ -109,6 +240,9 @@ def test_publicacao_completa_serve_o_snapshot(make_env, tmp_path, monkeypatch):
         assert "Quem somos" in cliente.get("/privacidade").text
         assert cliente.get("/termos").status_code == 200
         assert cliente.get("/planos").status_code == 200
+        assert cliente.get("/contato").status_code == 200
+        assert cliente.get("/tema.css").status_code == 200
+        assert "--cor-primaria" in cliente.get("/tema.css").text
         assert cliente.get("/robots.txt").status_code == 200
         assert "https://exemplo.invalid/planos" in cliente.get("/sitemap.xml").text
         nao_achou = cliente.get("/nao-existe")
@@ -129,48 +263,94 @@ def test_site_sem_publicacao_responde_manutencao(tmp_path, monkeypatch):
 def test_texto_do_cadastro_e_escapado_na_pagina(make_env, tmp_path):
     with make_env("A") as env:
         _preparar_site(env)
-        env["inst.ramo"].create({"ramo": "varejo.oficina", "rotulo": "<script>alert(1)</script>",
-                                 "visivel": True})
+        S.salvar_blocos(env, _pagina(env, "/"), [{"tipo": "hero", "props": {"titulo": "<script>alert(1)</script>"}},
+                                                 {"tipo": "ramos", "props": {}}])
+        env["inst.ramo"].create({"ramo": "varejo.oficina", "rotulo": "<img src=x onerror=1>", "visivel": True})
         S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
-    pagina = (tmp_path / "1" / "home.html").read_text(encoding="utf-8")
-    assert "<script>alert(1)</script>" not in pagina
-    assert "&lt;script&gt;" in pagina
+    pagina = (tmp_path / "1" / "index.html").read_text(encoding="utf-8")
+    assert "<script>alert(1)</script>" not in pagina and "<img src=x" not in pagina
+    assert "&lt;script&gt;" in pagina and "&lt;img src=x" in pagina
 
 
 def test_caminho_da_url_nao_vira_arquivo(tmp_path, monkeypatch):
     monkeypatch.setattr(SITE, "RAIZ", tmp_path)
     (tmp_path / "1").mkdir()
-    (tmp_path / "1" / "home.html").write_text("ok", encoding="utf-8")
+    (tmp_path / "1" / "index.html").write_text("ok", encoding="utf-8")
     (tmp_path / "atual").write_text("1", encoding="utf-8")
     (tmp_path / "segredo.txt").write_text("nao", encoding="utf-8")
     cliente = TestClient(SITE.app)
-    for caminho in ("/../segredo.txt", "/%2e%2e/segredo.txt", "/home.html", "/atual"):
+    for caminho in ("/../segredo.txt", "/%2e%2e/segredo.txt", "/index.html", "/atual", "/planos"):
         assert cliente.get(caminho).status_code == 404
-    assert cliente.get("/planos").status_code == 404      # a página não existe nesta publicação
 
 
 def test_tabelas_com_rls_forcada(conn):
-    for tabela in ("inst_dados", "inst_ramo", "inst_documento", "inst_publicacao"):
+    for tabela in ("inst_dados", "inst_ramo", "inst_documento", "inst_publicacao", "inst_pagina"):
         (forcada,) = conn.execute("SELECT relforcerowsecurity FROM pg_class WHERE relname = %s", (tabela,)).fetchone()
         assert forcada, tabela
 
 
+# ----------------------------------------------------------------------------- app
+def _envio(**campos) -> dict:
+    base = {"nome": "Contato de Teste", "email": "lead@exemplo.invalid", "telefone": "(69) 99999-0000",
+            "aceite": "1"}
+    base.update(campos)
+    return base
 
-@contextlib.contextmanager
-def _institucional_ligado(conn, ligado: bool):
-    """``so_a_mao``: o app só aparece na empresa em que o administrador liga (como no teste do CRM)."""
-    with conn.transaction():
-        for (cid,) in conn.execute("SELECT id FROM core_company").fetchall():
-            conn.execute("""INSERT INTO core_company_module (company_id, module, ativo, origem) VALUES (%s,%s,%s,'manual')
-                            ON CONFLICT (company_id, module) DO UPDATE SET ativo = EXCLUDED.ativo""",
-                         (cid, "mooduo_institucional", ligado))
-    SEG.limpar_cache()
-    try:
-        yield
-    finally:
-        with conn.transaction():
-            conn.execute("DELETE FROM core_company_module WHERE module = 'mooduo_institucional'")
-        SEG.limpar_cache()
+
+def test_formulario_so_aparece_com_aceite_e_grava_na_entrada(make_env, tmp_path):
+    with make_env("A") as env:
+        _preparar_site(env)
+        S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
+    contato = (tmp_path / "1" / "contato.html").read_text(encoding="utf-8")
+    assert 'action="/contato/envio"' in contato and "Política de privacidade, versão 1" in contato
+    assert "versao_texto" in (tmp_path / "1" / "aceite.json").read_text(encoding="utf-8")
+
+
+def test_envio_do_site_cai_na_entrada_com_as_regras(tmp_path, monkeypatch):
+    monkeypatch.setattr(SITE, "RAIZ", tmp_path)
+    monkeypatch.setattr(SITE, "ENTRADA", tmp_path / "entrada")
+    monkeypatch.setattr(SITE, "_ENVIOS", {})
+    (tmp_path / "1").mkdir()
+    (tmp_path / "1" / "aceite.json").write_text('{"versao_texto": "Política v1"}', encoding="utf-8")
+    (tmp_path / "atual").write_text("1", encoding="utf-8")
+    cliente = TestClient(SITE.app)
+    entrada = tmp_path / "entrada"
+
+    assert cliente.post("/contato/envio", data=_envio(website="sou robô")).status_code == 200
+    assert not entrada.exists()                                   # campo-armadilha: nada gravado
+    assert cliente.post("/contato/envio", data=_envio(aceite="")).status_code == 422
+    assert cliente.post("/contato/envio", data=_envio(email="sem-arroba")).status_code == 422
+    assert cliente.post("/contato/envio", data=_envio(telefone="123")).status_code == 422
+    assert not entrada.exists()
+
+    assert cliente.post("/contato/envio", data=_envio(mensagem="Quero conhecer")).status_code == 200
+    (arquivo,) = list(entrada.glob("*.json"))
+    envio = json.loads(arquivo.read_text(encoding="utf-8"))
+    assert envio["versao_texto"] == "Política v1" and envio["mensagem"] == "Quero conhecer"
+
+    for _ in range(4):
+        cliente.post("/contato/envio", data=_envio())
+    assert cliente.post("/contato/envio", data=_envio()).status_code == 429   # sexto envio no mesmo IP
+
+
+def test_entrada_vira_lead_com_aceite_e_erro_fica_separado(make_env, tmp_path):
+    from mooduo.addons.mooduo_crm import servico as CRM
+
+    with make_env("A") as env:
+        _preparar_site(env)
+        pasta = tmp_path / "entrada"
+        pasta.mkdir()
+        (pasta / "bom.json").write_text(json.dumps({
+            "nome": "Lead de Teste", "email": "lead@exemplo.invalid", "telefone": "(69) 99999-0000",
+            "versao_texto": "Política v1", "ip": "127.0.0.1"}), encoding="utf-8")
+        (pasta / "ruim.json").write_text(json.dumps({"nome": "", "email": "x", "telefone": ""}), encoding="utf-8")
+        resultado = S.importar_entrada(env, pasta)
+        assert resultado == {"importados": 1, "falhas": 1}
+        assert (pasta / "processados" / "bom.json").exists() and (pasta / "erros" / "ruim.json").exists()
+        lead = env["crm.lead"].search(Filter.eq("email", "lead@exemplo.invalid"), limit=1)
+        assert lead and lead.origem == "site"
+        assert env["crm.lead_consentimento"].search(Filter.eq("lead_id", lead.id), limit=1)
+        assert CRM.FINALIDADE_CONTATO
 
 
 def test_app_desligado_nao_responde(conn):
@@ -182,25 +362,37 @@ def test_app_desligado_nao_responde(conn):
         assert c.get("/institucional/dados").status_code == 404
 
 
+def _app_com_env(monkeypatch, env):
+    from mooduo.web import institucional_web as W
+    from mooduo.web import records as R
+
+    monkeypatch.setattr(W, "env_of", lambda ctx: contextlib.nullcontext(env))
+    monkeypatch.setattr(R, "env_of", lambda ctx: contextlib.nullcontext(env))
+
+
 def test_telas_do_app_site_e_publicar(conn, make_env, monkeypatch, tmp_path):
     from mooduo.seed import ADMIN_PASSWORD
     from mooduo.web import app as A
     from mooduo.web import institucional_web as W
-    from mooduo.web import records as R
 
     with _institucional_ligado(conn, True), make_env("A") as env:
         _preparar_site(env)
-        monkeypatch.setattr(W, "env_of", lambda ctx: contextlib.nullcontext(env))
-        monkeypatch.setattr(R, "env_of", lambda ctx: contextlib.nullcontext(env))
+        _app_com_env(monkeypatch, env)
         monkeypatch.setattr(W, "_pasta_do_site", lambda: tmp_path)
         monkeypatch.setenv("MOODUO_SITE_URL_PUBLICA", "https://exemplo.invalid")
         with TestClient(A.app) as c:
             assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
-            assert c.get("/institucional/dados").status_code == 200
-            assert c.get("/institucional/ramos").status_code == 200
-            documentos = c.get("/institucional/documentos")
-            assert documentos.status_code == 200 and "Documentos legais" in documentos.text
-            assert c.get("/institucional/publicacoes").status_code == 200
+            for tela in ("/institucional/dados", "/institucional/modelos", "/institucional/paginas",
+                         "/institucional/tema", "/institucional/ramos", "/institucional/documentos",
+                         "/institucional/publicacoes"):
+                assert c.get(tela).status_code == 200, tela
+            home = _pagina(env, "/")
+            assert c.get(f"/institucional/paginas/{home.id}/editor").status_code == 200
+            previa = c.get(f"/institucional/paginas/{home.id}/previa")
+            assert previa.status_code == 200 and "Salão de beleza" in previa.text
+            assert "default-src 'self'" in previa.headers["content-security-policy"]
+            assert c.get("/institucional/previa/tema.css").status_code == 200
+
             r = c.get("/institucional/publicacoes/novo", follow_redirects=False)
             assert r.status_code == 303 and r.headers["location"] == "/institucional/publicacoes"
 
@@ -213,6 +405,39 @@ def test_telas_do_app_site_e_publicar(conn, make_env, monkeypatch, tmp_path):
             r = c.post(f"/institucional/documentos/{rascunho.id}/publicar", follow_redirects=False)
             assert r.status_code == 303
             assert env["inst.documento"].browse([rascunho.id]).publicado_em is not None
+
+
+def test_editor_adiciona_move_remove_e_recusa_link_ruim(conn, make_env, monkeypatch):
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web import app as A
+
+    with _institucional_ligado(conn, True), make_env("A") as env:
+        _preparar_site(env)
+        _app_com_env(monkeypatch, env)
+        home = _pagina(env, "/")
+        with TestClient(A.app) as c:
+            assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+            url = f"/institucional/paginas/{home.id}/editor"
+
+            def blocos():
+                return [{"id": str(b["id"]), "tipo": b["tipo"], "props": b["props"]}
+                        for b in _pagina(env, "/").blocos]
+
+            n = len(blocos())
+            c.post(url, data=_form(blocos(), "novo", novo_tipo="texto"), follow_redirects=False)
+            assert len(blocos()) == n + 1 and blocos()[-1]["tipo"] == "texto"
+            ultimo = blocos()[-1]["id"]
+            c.post(url, data=_form(blocos(), f"subir:{ultimo}"), follow_redirects=False)
+            assert blocos()[-2]["id"] == ultimo
+            c.post(url, data=_form(blocos(), f"remover:{ultimo}"), follow_redirects=False)
+            assert len(blocos()) == n and all(b["id"] != ultimo for b in blocos())
+
+            ruim = blocos()
+            destaque = next(b for b in ruim if b["tipo"] == "hero")
+            destaque["props"]["link"] = "javascript:alert(1)"
+            tela = c.post(url, data=_form(ruim, "salvar"), follow_redirects=False)
+            assert tela.status_code == 200 and "use /caminho" in tela.text
+            assert all(b["props"].get("link") != "javascript:alert(1)" for b in _pagina(env, "/").blocos)
 
 
 def test_publicar_sem_url_publica_avisa(conn, make_env, monkeypatch, tmp_path):

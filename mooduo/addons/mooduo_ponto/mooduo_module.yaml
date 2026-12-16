@@ -1,0 +1,22 @@
+name: mooduo_ponto
+display_name: "Ponto eletrônico"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Pessoas"
+summary: "Registro de ponto (REP-P): marcação com foto e GPS, registro imutável numerado (NSR) e encadeado por hash. Jornadas e apuração vêm nas próximas fases."
+application: true
+countries: [br]
+runtime: both
+depends: [mooduo_core, mooduo_clientes]
+auto_install: false
+on_demand: true
+models: []
+multi_company:
+  transactional_models: [ponto.marcacao, ponto.jornada, ponto.vinculo]
+  company_field: company_id
+sync:
+  contract_version: 1
+  # Fase 1 fica só local: marcação não sobe para a nuvem até a decisão de sincronização.
+  publish: []

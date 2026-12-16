@@ -1,0 +1,695 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-piloto-cupe-retro-de-mesa",
+      "nome": "Cupê retrô de mesa",
+      "descricao": "Miniatura automotiva original e sem logotipo. Rodas fundidas, sem eixos móveis.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "veiculos"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#995843",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": 91,
+              "altura": 44,
+              "espessura": 4,
+              "raio": 9
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 88,
+                  "altura": 37,
+                  "espessura": 14,
+                  "raio": 8
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 8
+                },
+                "x": -29,
+                "y": -13.96,
+                "z": 9.15,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 8
+                },
+                "x": -29,
+                "y": 21.96,
+                "z": 9.15,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 8
+                },
+                "x": 29,
+                "y": -13.96,
+                "z": 9.15,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 8
+                },
+                "x": 29,
+                "y": 21.96,
+                "z": 9.15,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 40,
+                  "altura": 30,
+                  "espessura": 13,
+                  "raio": 8
+                },
+                "x": -5,
+                "y": 0,
+                "z": 15
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 32,
+                  "altura": 25,
+                  "espessura": 5,
+                  "raio": 7
+                },
+                "x": -5,
+                "y": 0,
+                "z": 26
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 25,
+                  "altura": 6,
+                  "espessura": 6,
+                  "raio": 2
+                },
+                "x": -7,
+                "y": -14,
+                "z": 22
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 25,
+                  "altura": 6,
+                  "espessura": 6,
+                  "raio": 2
+                },
+                "x": -7,
+                "y": 14,
+                "z": 22
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 6,
+                  "altura": 22,
+                  "espessura": 5,
+                  "raio": 2
+                },
+                "x": 13,
+                "y": 0,
+                "z": 22
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 9,
+                  "altura": 33,
+                  "espessura": 4,
+                  "raio": 3
+                },
+                "x": 41,
+                "y": 0,
+                "z": 6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 8,
+                  "altura": 33,
+                  "espessura": 4,
+                  "raio": 3
+                },
+                "x": -42,
+                "y": 0,
+                "z": 6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 6
+                },
+                "x": 39,
+                "y": -10,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 6
+                },
+                "x": 39,
+                "y": 10,
+                "z": 13
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-furgao-urbano-em-miniatura",
+      "nome": "Furgão urbano em miniatura",
+      "descricao": "Van decorativa original de teto alto e janelas rasas. Rodas e carroceria em peça única.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "veiculos"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#527D73",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": 100,
+              "altura": 47,
+              "espessura": 4,
+              "raio": 7
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 94,
+                  "altura": 39,
+                  "espessura": 14,
+                  "raio": 7
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 19,
+                  "altura": 8
+                },
+                "x": -31,
+                "y": -14.96,
+                "z": 9.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 19,
+                  "altura": 8
+                },
+                "x": -31,
+                "y": 22.96,
+                "z": 9.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 19,
+                  "altura": 8
+                },
+                "x": 31,
+                "y": -14.96,
+                "z": 9.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 19,
+                  "altura": 8
+                },
+                "x": 31,
+                "y": 22.96,
+                "z": 9.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 62,
+                  "altura": 37,
+                  "espessura": 28,
+                  "raio": 6
+                },
+                "x": -13,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 27,
+                  "altura": 35,
+                  "espessura": 23,
+                  "raio": 6
+                },
+                "x": 28,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 54,
+                  "altura": 34,
+                  "espessura": 4,
+                  "raio": 5
+                },
+                "x": -13,
+                "y": 0,
+                "z": 40
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 36,
+                  "altura": 6,
+                  "espessura": 8,
+                  "raio": 2
+                },
+                "x": -14,
+                "y": -17,
+                "z": 27
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 36,
+                  "altura": 6,
+                  "espessura": 8,
+                  "raio": 2
+                },
+                "x": -14,
+                "y": 17,
+                "z": 27
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 7,
+                  "altura": 29,
+                  "espessura": 11,
+                  "raio": 3
+                },
+                "x": 39,
+                "y": 0,
+                "z": 22
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 4,
+                  "altura": 30,
+                  "espessura": 10,
+                  "raio": 2
+                },
+                "x": -43,
+                "y": 0,
+                "z": 23
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 9,
+                  "altura": 36,
+                  "espessura": 4,
+                  "raio": 3
+                },
+                "x": 45,
+                "y": 0,
+                "z": 7
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 8,
+                  "altura": 36,
+                  "espessura": 4,
+                  "raio": 3
+                },
+                "x": -45,
+                "y": 0,
+                "z": 7
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-buggy-de-dunas-estilizado",
+      "nome": "Buggy de dunas estilizado",
+      "descricao": "Veículo original compacto com cabine aberta e pneus fundidos. Sem componentes móveis.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "veiculos"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#B88436",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": 83,
+              "altura": 47,
+              "espessura": 4,
+              "raio": 9
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 78,
+                  "altura": 33,
+                  "espessura": 12,
+                  "raio": 7
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 21,
+                  "altura": 8
+                },
+                "x": -28,
+                "y": -14.96,
+                "z": 10.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 21,
+                  "altura": 8
+                },
+                "x": -28,
+                "y": 22.96,
+                "z": 10.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 21,
+                  "altura": 8
+                },
+                "x": 28,
+                "y": -14.96,
+                "z": 10.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 21,
+                  "altura": 8
+                },
+                "x": 28,
+                "y": 22.96,
+                "z": 10.65,
+                "rx": 90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 29,
+                  "altura": 30,
+                  "espessura": 10,
+                  "raio": 5
+                },
+                "x": 22,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 32,
+                  "espessura": 13,
+                  "raio": 4
+                },
+                "x": -28,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 24,
+                  "espessura": 10,
+                  "raio": 3
+                },
+                "x": -7,
+                "y": 0,
+                "z": 12
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 19,
+                  "altura": 20,
+                  "espessura": 7,
+                  "raio": 3
+                },
+                "x": 0,
+                "y": 0,
+                "z": 17
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 8,
+                  "altura": 35,
+                  "espessura": 7,
+                  "raio": 4
+                },
+                "x": 34,
+                "y": 0,
+                "z": 7
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 8,
+                  "altura": 35,
+                  "espessura": 7,
+                  "raio": 4
+                },
+                "x": -34,
+                "y": 0,
+                "z": 7
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 7,
+                  "altura": 31,
+                  "espessura": 11,
+                  "raio": 3
+                },
+                "x": -16,
+                "y": 0,
+                "z": 22
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 22,
+                  "altura": 31,
+                  "espessura": 5,
+                  "raio": 3
+                },
+                "x": -8,
+                "y": 0,
+                "z": 31
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

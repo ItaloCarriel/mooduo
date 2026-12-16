@@ -1,0 +1,122 @@
+{
+  "studio-piloto-robo-jardineiro-chibi": {
+    "dimensoes_mm": [
+      57.5,
+      41.0,
+      63.0
+    ],
+    "volume_mm3": 47744.44,
+    "apoio_mm2": 2253.76,
+    "triangulos": 7426
+  },
+  "studio-piloto-alquimista-da-lua": {
+    "dimensoes_mm": [
+      61.0,
+      52.0,
+      71.0
+    ],
+    "volume_mm3": 49213.17,
+    "apoio_mm2": 3048.21,
+    "triangulos": 10650
+  },
+  "studio-piloto-piloto-de-nuvens": {
+    "dimensoes_mm": [
+      59.0,
+      47.0,
+      58.0
+    ],
+    "volume_mm3": 48672.52,
+    "apoio_mm2": 2717.87,
+    "triangulos": 15774
+  },
+  "studio-piloto-cupe-retro-de-mesa": {
+    "dimensoes_mm": [
+      91.5,
+      44.0,
+      31.0
+    ],
+    "volume_mm3": 74177.17,
+    "apoio_mm2": 3934.29,
+    "triangulos": 3760
+  },
+  "studio-piloto-furgao-urbano-em-miniatura": {
+    "dimensoes_mm": [
+      100.0,
+      47.0,
+      44.0
+    ],
+    "volume_mm3": 139745.84,
+    "apoio_mm2": 4657.76,
+    "triangulos": 3292
+  },
+  "studio-piloto-buggy-de-dunas-estilizado": {
+    "dimensoes_mm": [
+      83.0,
+      47.0,
+      36.0
+    ],
+    "volume_mm3": 72231.3,
+    "apoio_mm2": 3831.29,
+    "triangulos": 3164
+  },
+  "studio-piloto-coruja-geometrica-de-mesa": {
+    "dimensoes_mm": [
+      56.0,
+      56.0,
+      67.0
+    ],
+    "volume_mm3": 71699.45,
+    "apoio_mm2": 2217.49,
+    "triangulos": 22750
+  },
+  "studio-piloto-gato-sentado-estilizado": {
+    "dimensoes_mm": [
+      61.0,
+      45.0,
+      63.0
+    ],
+    "volume_mm3": 60916.84,
+    "apoio_mm2": 2630.29,
+    "triangulos": 27730
+  },
+  "studio-piloto-tartaruga-de-casco-hexagonal": {
+    "dimensoes_mm": [
+      81.0,
+      58.0,
+      46.0
+    ],
+    "volume_mm3": 81900.88,
+    "apoio_mm2": 4574.21,
+    "triangulos": 16112
+  },
+  "studio-piloto-moldura-retrato-retangular": {
+    "dimensoes_mm": [
+      90.0,
+      120.0,
+      7.0
+    ],
+    "volume_mm3": 28168.65,
+    "apoio_mm2": 3448.09,
+    "triangulos": 176
+  },
+  "studio-piloto-moldura-quadrada-arredondada": {
+    "dimensoes_mm": [
+      103.0,
+      103.0,
+      7.0
+    ],
+    "volume_mm3": 29441.34,
+    "apoio_mm2": 3671.07,
+    "triangulos": 1104
+  },
+  "studio-piloto-moldura-octogonal-circular": {
+    "dimensoes_mm": [
+      117.6,
+      117.6,
+      7.0
+    ],
+    "volume_mm3": 32729.41,
+    "apoio_mm2": 4239.57,
+    "triangulos": 1056
+  }
+}

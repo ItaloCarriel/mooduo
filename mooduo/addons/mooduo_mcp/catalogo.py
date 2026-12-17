@@ -58,7 +58,9 @@ def modulos_consulta_ativos(env):
 
 def aceita_escrita(modulo):
     """Módulos de consulta só têm search e read, exceto os que já têm propostas de criação e edição."""
-    return modulo not in Q.TODAS_VISOES or modulo in {E.ETIQUETA.modulo, "mooduo_ecommerce"}
+    from . import registro as R
+
+    return modulo not in Q.TODAS_VISOES or modulo in {E.ETIQUETA.modulo, "mooduo_ecommerce"} or R.gera(modulo)
 
 
 def gerar(env, modulo, modo):

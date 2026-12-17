@@ -18,7 +18,7 @@
 <div class="o-content o-form-view">
   <div class="o-form-renderer o-form-wide">
     {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
-    {% if gerado %}<div class="o-alert o-alert-info" role="status"><div>Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo.</div></div>{% endif %}
+    {% if gerado %}<div class="o-alert o-alert-info" role="status"><div>Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo. Ajuste campos e usuários em <a href="/integracoes/mcp/ferramentas">Ferramentas registradas</a>.</div></div>{% endif %}
     <div class="o-form-sheet o-mcp-servidor">
       <div class="o-title"><h1>Servidor MCP</h1></div>
       <div class="o-notebook" data-tabs>
@@ -97,11 +97,12 @@
           <option value="leitura" selected>Somente leitura</option>
           <option value="todas">Todas</option>
         </select></div>
-        <p class="o-muted" id="mcp-modo-aviso" hidden>Este módulo só oferece buscar e ler no momento.</p>
       </div>
+      <p class="o-muted" id="mcp-modo-aviso" hidden>Este módulo só oferece buscar e ler no momento.</p>
       <p class="o-muted">A lista mostra todos os módulos do Mooduo. Só é possível gerar ferramentas para módulos ativos nesta empresa e com suporte MCP.</p>
-      <p class="o-muted">Somente leitura: search e read. Todas: inclui propostas de create e write, quando o módulo oferecer essas operações. Nenhum modo permite excluir.</p>
-      <p class="o-muted">Apenas conexões autorizadas nesta empresa recebem as ferramentas. Criação e edição exigem aprovação.</p>
+      <p class="o-muted">Somente leitura: buscar e ler. Todas: inclui criar e atualizar, nos módulos que oferecem. Nenhum modo permite excluir.</p>
+      <p class="o-muted">Catálogo e Etiquetas: criar e editar viram propostas, que exigem aprovação no ERP. Clientes e Conhecimento: criar e atualizar gravam direto, só para os usuários liberados em Ferramentas registradas (começa só por quem gerou).</p>
+      <p class="o-muted">Apenas conexões autorizadas nesta empresa recebem as ferramentas.</p>
     </div>
     <footer>
       <button type="submit" class="o-btn o-btn-primary"{% if not (opcoes|rejectattr("2")|list) %} disabled{% endif %}>Gerar</button>

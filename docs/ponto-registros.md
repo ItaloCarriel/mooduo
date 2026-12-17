@@ -46,3 +46,23 @@ O card **Horas previstas** só mostra número quando há escalas apuradas para t
 o conjunto de vínculos e dias do filtro. Sem cobertura integral, mantém “Sem
 dados para calcular”. Filtros que recortam marcações (tipo, origem e busca) não
 são usados para somar escalas. Isso não classifica faltas nem gera banco de horas.
+
+### Auditoria do tratamento
+
+O serviço de apuração exige motivo vinculado a cada inclusão, desconsideração
+ou ausência integral aprovada. Registre a razão operacional sem diagnóstico,
+atestado ou outro dado pessoal desnecessário. Motivos e marcações tratadas
+ficam na mesma revisão imutável, com o administrador que a gravou. Uma correção
+posterior cria revisão nova e preserva a anterior. Isso não substitui um fluxo
+de solicitação/validação do RH: somente ações previamente aprovadas devem
+chegar a esse serviço interno.
+
+Na homologação, verificar separadamente ausência de escala, folga explícita,
+jornada noturna com data de referência definida e batidas sem tipo. Para o
+Espelho, mostrar separadamente originais e tratamentos, e bloquear a saída
+oficial enquanto o recorte estiver incompleto. Para o AEJ, validar o leiaute
+do Anexo VI e a assinatura CAdES destacada, antes de rotular qualquer arquivo
+como oficial. O AEJ não é PDF; não gerar a partir de uma seleção de batidas
+que não represente o período completo. Referências: [Portaria MTP 671, arts.
+82 a 84](https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/legislacao/portarias-1/portarias-vigentes-3/WORDPortarian671de8denovembrode2021compilada08.12.20261.pdf#page=25)
+e [Perguntas e Respostas do MTE, REP](https://www.gov.br/trabalho-e-emprego/pt-br/assuntos/inspecao-do-trabalho/fiscalizacao-do-trabalho/Perguntas%20e%20Respostas%20REP).

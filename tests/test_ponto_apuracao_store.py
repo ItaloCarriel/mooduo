@@ -7,6 +7,8 @@ from mooduo import clock
 from mooduo.addons.mooduo_ponto.apuracao import EscalaEfetiva, Intervalo
 from mooduo.addons.mooduo_ponto.apuracao_store import gravar_apuracao, horas_previstas
 from mooduo.orm import AccessError, DomainError
+# Inicializa app antes da importação da rota instalada sob demanda.
+from mooduo.web import app as _app  # noqa: F401
 from mooduo.web import ponto_web as web
 
 from .msg_helpers import usuario

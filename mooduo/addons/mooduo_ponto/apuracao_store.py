@@ -19,6 +19,21 @@ def _segundos(valor):
     return int(valor.total_seconds()) if valor is not None else None
 
 
+def motivos_dos_ajustes(referencias, motivos):
+    """Confere a justificativa de cada ajuste sem aceitar referências extras."""
+    referencias = set(referencias)
+    if motivos is None:
+        motivos = {}
+    if not isinstance(motivos, dict) or set(motivos) != referencias:
+        raise DomainError("Informe uma justificativa para cada ajuste, sem referências adicionais.")
+    normalizados = {}
+    for ref, valor in motivos.items():
+        if not isinstance(valor, str) or not 1 <= len(valor.strip()) <= 500:
+            raise DomainError("Cada justificativa deve conter de 1 a 500 caracteres.")
+        normalizados[ref] = valor.strip()
+    return normalizados
+
+
 def gravar_apuracao(
     env,
     *,
@@ -28,13 +43,21 @@ def gravar_apuracao(
     escala: EscalaEfetiva | None,
     inclusoes=(),
     desconsideracoes=(),
+    motivos=None,
     ausencia_integral_aprovada=False,
+    motivo_ausencia=None,
 ):
     """Chamador interno fornece escala efetiva e ajustes que já passaram por aprovação."""
     from ..mooduo_core.models import is_admin
 
     if not env.company_id or not env.user_id or not is_admin(env):
         raise AccessError("Só administradores podem apurar a jornada na empresa ativa.")
+    inclusoes, desconsideracoes = tuple(inclusoes), tuple(desconsideracoes)
+    motivos = motivos_dos_ajustes((a.referencia for a in (*inclusoes, *desconsideracoes)), motivos)
+    ausencia = motivos_dos_ajustes(
+        ("ausencia",) if ausencia_integral_aprovada else (),
+        {"ausencia": motivo_ausencia} if motivo_ausencia is not None else {},
+    )
     conn = env.conn
     vinculo = conn.execute(
         """SELECT parceiro_id FROM ponto_vinculo
@@ -82,6 +105,8 @@ def gravar_apuracao(
     dados = {
         "janelas": None if escala is None else [[_iso(j.inicio), _iso(j.fim)] for j in escala.janelas],
         "ausencia_integral_aprovada": ausencia_integral_aprovada,
+        "motivo_ausencia": ausencia.get("ausencia"),
+        "motivos_ajustes": motivos,
         "tratadas": [{"instante": _iso(b.instante), "tipo": b.tipo, "nsr": b.nsr, "ajuste": b.ajuste}
                      for b in resultado.batidas],
         "desconsideradas": [{"referencia": a.referencia, "nsr": a.nsr} for a in resultado.desconsideradas],

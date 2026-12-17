@@ -1,3 +1,4 @@
+{% import "_ui.html" as ui with context %}
 {% set cid = d.caixa.id %}
 {% set total = d.totais.total_liquido if d.totais else 0 %}
 {% set bruto = d.totais.total_bruto if d.totais else 0 %}
@@ -80,7 +81,7 @@
                 <button class="pc-desconto" type="button" data-abrir="dlg-desconto-item-{{ i.id }}" aria-label="Desconto em {{ i.descricao }}" title="Desconto no item">%</button>
                 <form method="post" action="/pdv/item/{{ i.id }}/tirar" class="pc-inline" data-ajax>
                   <input type="hidden" name="caixa_id" value="{{ cid }}">
-                  <button class="pc-remover" type="submit" aria-label="Remover {{ i.descricao }}" title="Remover item">✕</button>
+                  <button class="o-btn-icon pc-remover" type="submit" aria-label="Remover {{ i.descricao }}" title="Remover item">{{ ui.icon('x') }}</button>
                 </form>
               </td>
             </tr>
@@ -142,7 +143,7 @@
       <label class="o-field">Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
       <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
       <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+        <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
         <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
       </div>
     </form>
@@ -155,7 +156,7 @@
       <label class="o-field">Tipo<select name="tipo"><option value="percentual">Percentual (%)</option><option value="valor">Valor (R$)</option></select></label>
       <label class="o-field">Valor<input name="valor" inputmode="decimal" class="num" value="0"></label>
       <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+        <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
         <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
       </div>
     </form>

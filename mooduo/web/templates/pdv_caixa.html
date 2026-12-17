@@ -31,7 +31,7 @@
       <span id="pdv-conexao" class="pc-conexao" role="status" aria-live="polite">
         <span class="pc-bolinha" aria-hidden="true"></span><span id="pdv-conexao-texto">Sincronizado</span>
       </span>
-      <a class="pc-fechar" id="pdv-btn-fechar" href="/pdv/?lista=1" data-spa="off" title="Voltar à lista de caixas (o caixa continua aberto)" aria-label="Voltar à lista de caixas">✕</a>
+      <a class="pc-fechar" id="pdv-btn-fechar" href="/pdv/?lista=1" data-spa="off" title="Voltar à lista de caixas (o caixa continua aberto)" aria-label="Voltar à lista de caixas">{{ ui.icon('x') }}</a>
     </div>
   </header>
 
@@ -86,7 +86,7 @@
       <div id="pagto-ocultos"></div>
       <h3>3. Confirmar</h3>
       <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Voltar</button>
+        <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
         <button class="o-btn o-btn-primary o-btn-lg pc-acao-ok" type="submit" id="pagto-confirmar" disabled>Confirmar pagamento</button>
       </div>
     </form>
@@ -97,7 +97,7 @@
       <label class="o-field">Valor (R$)<input name="valor" inputmode="decimal" class="num" required></label>
       <label class="o-field">Motivo (mínimo 3 caracteres)<input name="motivo" minlength="3" required></label>
       <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+        <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
         <button class="o-btn o-btn-primary" type="submit">Registrar sangria</button>
       </div>
     </form>
@@ -108,7 +108,7 @@
       <label class="o-field">Valor (R$)<input name="valor" inputmode="decimal" class="num" required></label>
       <label class="o-field">Motivo (mínimo 3 caracteres)<input name="motivo" minlength="3" required></label>
       <div class="o-modal-acoes">
-        <button class="o-btn o-btn-secondary" type="button" data-fechar>Cancelar</button>
+        <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
         <button class="o-btn o-btn-primary" type="submit">Registrar suprimento</button>
       </div>
     </form>
@@ -486,7 +486,7 @@
       e.preventDefault();
       var form = passo.closest('form'), campo = form.querySelector('input[name=quantidade]');
       var v = numero(campo.value) + parseInt(passo.getAttribute('data-passo'), 10);
-      if (v <= 0) { mostrarAviso('A quantidade precisa ser maior que zero. Para tirar o item, use ✕.'); return; }
+      if (v <= 0) { mostrarAviso('A quantidade precisa ser maior que zero. Para tirar o item, use o X do item.'); return; }
       campo.value = String(v);
       form.requestSubmit();
       return;
@@ -500,7 +500,7 @@
       }
       return;
     }
-    var fechar = t.closest('[data-fechar]');
+    var fechar = t.closest('[data-fechar], [data-dialog-close]');
     if (fechar) { e.preventDefault(); var dlg = fechar.closest('dialog'); if (dlg) dlg.close(); }
   });
 

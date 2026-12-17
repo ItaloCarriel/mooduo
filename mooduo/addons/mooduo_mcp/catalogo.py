@@ -68,10 +68,33 @@ def gerar(env, modulo, modo):
         raise ValueError("Selecione um módulo disponível e um modo válido.")
     if modo != "leitura" and not aceita_escrita(modulo):
         raise ValueError("Este módulo só oferece buscar e ler no momento. Escolha “Somente leitura”.")
+    # Dois cliques seguidos em "Gerar" não gravam dois eventos "gerou": o segundo espera o primeiro e já vê a linha.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"mcp-gerar:{env.company_id}:{modulo}",))
+    antes = env.conn.execute("SELECT modo FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s",
+                             (env.company_id,modulo)).fetchone()
+    anterior = antes[0] if antes else None
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE
         SET modo=EXCLUDED.modo,alterado_por=EXCLUDED.alterado_por,alterado_em=now()""",
         (env.company_id,modulo,modo,env.user_id))
+    acao = "gerou" if anterior is None else "regerou" if anterior == modo else "alterou"
+    # clock_timestamp(): duas gerações na mesma transação não empatam e o histórico mantém a ordem real.
+    env.conn.execute("""INSERT INTO mcp_servidor_evento(id,company_id,modulo,acao,modo_anterior,modo,usuario_id,criado_em)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,clock_timestamp())""",(uuid4(),env.company_id,modulo,acao,anterior,modo,env.user_id))
+
+
+def geradas(env):
+    """Estado atual de cada módulo com ferramentas geradas na empresa: (módulo, modo, quem alterou, quando)."""
+    return env.conn.execute("""SELECT f.modulo, f.modo, u.nome, f.alterado_em FROM mcp_modulo_ferramentas f
+        LEFT JOIN core_user u ON u.id=f.alterado_por WHERE f.company_id=%s""",(env.company_id,)).fetchall()
+
+
+def historico(env, limite=50):
+    """Eventos do servidor MCP da empresa, do mais novo para o mais antigo:
+    (módulo, ação, modo anterior, modo, quem, quando)."""
+    return env.conn.execute("""SELECT e.modulo, e.acao, e.modo_anterior, e.modo, u.nome, e.criado_em
+        FROM mcp_servidor_evento e LEFT JOIN core_user u ON u.id=e.usuario_id
+        WHERE e.company_id=%s ORDER BY e.criado_em DESC, e.id LIMIT %s""",(env.company_id,limite)).fetchall()
 
 
 def politica(env):

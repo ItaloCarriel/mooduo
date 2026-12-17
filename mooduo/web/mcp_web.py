@@ -489,12 +489,46 @@ def servidor(request: Request, gerado: bool=False):
     return _pagina(request,ctx,"mcp_servidor.html",gerado=gerado,**pagina)
 
 
+ROTULOS_MODO = {"leitura":"Somente leitura","todas":"Todas"}
+
+
+def _historico_servidor(env, nomes):
+    """Eventos do servidor no formato do histórico lateral dos formulários."""
+    itens = []
+    for modulo, acao, anterior, modo, quem, quando in K.historico(env):
+        nome = nomes.get(modulo, modulo)
+        rotulo = ROTULOS_MODO.get(modo, modo)
+        if acao == "alterou":
+            titulo, texto = f"{nome}: operações alteradas", ""
+            mudancas = [{"old":ROTULOS_MODO.get(anterior, anterior or "—"),"new":rotulo,"label":"Operações"}]
+        else:
+            titulo = f"{nome}: ferramentas geradas" + (" de novo" if acao == "regerou" else "")
+            texto, mudancas = f"Operações: {rotulo}", []
+        itens.append({"title":titulo,"when":quando,"action":"alterado" if acao == "alterou" else "criado",
+                      "changes":mudancas,"texto":texto,"quem":quem})
+    return itens
+
+
 def _servidor_dados(env):
     modulos = K.modulos_geraveis(env)
     opcoes = _opcoes_modulos(env, modulos)
     modos = {codigo: modo for codigo, _, modo in modulos}
+    nomes = {codigo: nome for codigo, nome, _ in opcoes}
+    atuais = {codigo: (quem, quando) for codigo, _, quem, quando in K.geradas(env)}
+    selecionaveis = {codigo for codigo, _, motivo in opcoes if not motivo}   # os que o seletor de "Gerar ferramenta" aceita
+    # Parte de `modulos` (como a tela antiga), não de `opcoes`: módulo com ferramentas geradas nunca some da lista.
+    geradas = sorted(({"codigo":cod,"nome":nomes.get(cod) or nome or cod,"modo":modo,"rotulo":ROTULOS_MODO.get(modo, modo),
+                       "quem":atuais.get(cod, (None, None))[0],"quando":atuais.get(cod, (None, None))[1],
+                       "editavel":cod in selecionaveis}
+                      for cod, nome, modo in modulos if modo), key=lambda g: (g["nome"].casefold(), g["codigo"]))
+    empresa = env.company_id
+    registradas = env.conn.execute("SELECT count(*) FROM mcp_ferramenta WHERE company_id=%s",(empresa,)).fetchone()[0]
+    conhecimento = env.conn.execute("SELECT count(*) FROM mcp_conhecimento WHERE company_id=%s AND arquivado_em IS NULL",
+                                    (empresa,)).fetchone()[0]
     return {"versoes":VERSOES,"recurso_oauth":oauth._recurso(),
             "modulos":[(cod, nome, modos.get(cod)) for cod, nome, _ in opcoes],
+            "geradas":geradas,"historico":_historico_servidor(env, nomes),
+            "n_registradas":registradas,"n_conhecimento":conhecimento,
             "opcoes":opcoes,"escrita_modulos":[cod for cod, _, _ in opcoes if K.aceita_escrita(cod)]}
 
 

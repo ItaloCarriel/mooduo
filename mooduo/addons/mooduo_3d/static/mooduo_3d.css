@@ -410,6 +410,12 @@
 .m3d-vazio > .o-nocontent { padding-top: 12px; }
 @media (max-width: 760px) { .m3d-paraquem .m3d-fmt { min-height: 44px; } .m3d-vazio { padding-top: 40px; } }
 
+/* E6: área de upload dentro de Essencial. */
+.m3d-drop.m3d-relevo { min-width: 0; }
+.m3d-relevo [data-imagem-nome], .m3d-relevo [data-imagem-aviso] { max-width: 100%; overflow-wrap: anywhere; }
+.m3d-relevo [data-imagem-aviso]:empty { display: none; }
+.m3d-relevo p.m3d-relevo-erro { color: var(--mooduo-danger); }
+.m3d-relevo [data-imagem-miniatura] { color: var(--mooduo-text); background: transparent; }
 /* PR B (revisão de design do #364, ressalva 3): Desfazer/Refazer do tamanho dos botões também em telas largas. */
 .m3d-row .m3d-undo { justify-self: start; }
 /* PR B (revisão de design do #364, item 3): no celular a migalha do editor mostra só o passo atual (o nome do projeto ou

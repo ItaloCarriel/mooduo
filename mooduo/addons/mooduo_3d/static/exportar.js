@@ -75,7 +75,8 @@ function receber(m) {
     if (!primeiraCarga) return;   // worker recriado depois de estouro: não gera sozinho
     primeiraCarga = false;
     geracaoInicial = ++seq;
-    worker.postMessage({ tipo: "gerar", id: geracaoInicial, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados });
+    worker.postMessage({ tipo: "gerar", id: geracaoInicial, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados,
+    ativos: Object.fromEntries(Object.values(D.relevo || {}).map(a => [a.id, { contornos: a.contornos }])) });
     timerInicial = setTimeout(() => {
       if (!geracaoInicial) return;
       geracaoInicial = 0;
@@ -133,7 +134,8 @@ function exportar() {
   pedido = { id, formato: f, t0: performance.now() };
   situacao('<div role="status" aria-live="polite"><b>Montando o arquivo ' + ROTULO[f] + "…</b></div>",
     '<button type="button" class="o-btn o-btn-primary o-btn-lg" aria-disabled="true" disabled>Montando…</button><span class="o-muted">Pode continuar nesta página.</span>');
-  worker.postMessage({ tipo: "exportar", id, formato: f, titulo: D.projeto.nome || D.modelo.nome, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados });
+  worker.postMessage({ tipo: "exportar", id, formato: f, titulo: D.projeto.nome || D.modelo.nome, receita: D.receita, valores: D.valores, bloqueados: D.bloqueados,
+    ativos: Object.fromEntries(Object.values(D.relevo || {}).map(a => [a.id, { contornos: a.contornos }])) });
   timer = setTimeout(() => {   // mesmo tempo-limite do editor (parecer A5), em dobro: a exportação gera e escreve
     if (!pedido || pedido.id !== id) return;
     worker.terminate(); pronto = false; criarWorker();

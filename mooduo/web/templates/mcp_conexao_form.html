@@ -66,6 +66,11 @@
       {% endfor %}
     </div>
     {% endif %}
+      <div class="o-field">
+        <label for="mcp-registro">Usar ferramentas registradas</label>
+        <div class="o-field-widget"><input id="mcp-registro" type="checkbox" name="registro" value="true"></div>
+      </div>
+      <p class="o-muted">Libera as ferramentas de Servidor MCP → Ferramentas registradas em que o responsável estiver marcado. Criar e atualizar gravam direto, sem aprovação.</p>
       {% if escrita_etiquetas %}
       <div class="o-field">
         <label for="mcp-escrita-etiquetas">Propor criação e edição de etiquetas gerenciais</label>

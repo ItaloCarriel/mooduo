@@ -1,0 +1,323 @@
+"""Registro de ferramentas MCP, no modelo do mcp.tool do Odoo (operação, campos e permissão por usuário).
+
+O administrador só liga contratos revisados aqui em código: modelo, campos possíveis e operações.
+Nada é descoberto por introspecção, e não há exclusão, métodos genéricos, financeiro nem fiscal.
+A ferramenta vale para a empresa da conexão, para usuários marcados e dentro da ACL do usuário."""
+from contextlib import contextmanager
+from dataclasses import dataclass
+from unicodedata import category, normalize
+from uuid import UUID, uuid4
+
+from psycopg import errors as pgerr
+
+from ...orm import Filter
+from ...orm.env import AccessError
+from . import conexoes as C, consultas as Q
+
+OPERACOES = ("search", "read", "create", "write")
+PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
+ROTULO_OP = {"search": "Buscar", "read": "Ler", "create": "Criar", "write": "Atualizar"}
+ORM_OP = {"search": "read", "read": "read", "create": "create", "write": "write"}
+
+
+class ErroRegistro(ValueError):
+    """Mensagem segura, pode voltar ao cliente MCP."""
+
+
+@dataclass(frozen=True)
+class Campo:
+    rotulo: str
+    tipo: str  # texto | inteiro | booleano
+    limite: tuple = ()  # texto: (max,) ; inteiro: (min, max)
+    padrao: bool = True  # liga por padrão ao registrar; dados pessoais ficam desligados
+    vazio: bool = False  # texto: aceita vazio (grava nulo); por padrão o texto precisa ter conteúdo
+
+
+@dataclass(frozen=True)
+class Contrato:
+    modulo: str
+    titulo: str
+    slug: str
+    busca: str
+    campos: dict
+    operacoes: tuple = OPERACOES
+
+
+CONTRATOS = {
+    "core.parceiro": Contrato("mooduo_core", "Clientes e contatos", "parceiros", "nome", {
+        "nome": Campo("Nome", "texto", (160,)),
+        "email": Campo("E-mail", "texto", (160,), padrao=False, vazio=True),
+        "telefone": Campo("Telefone", "texto", (40,), padrao=False, vazio=True),
+    }),
+    "etiqueta.gerencial": Contrato("mooduo_core", "Etiquetas gerenciais", "etiquetas_gerenciais", "nome", {
+        "nome": Campo("Nome", "texto", (80,)),
+        "cor": Campo("Cor (0 a 11)", "inteiro", (0, 11)),
+        "ativo": Campo("Ativo", "booleano"),
+    }),
+}
+
+
+def nome_da(modelo, operacao):
+    return f"mooduo_{PREFIXO[operacao]}_{CONTRATOS[modelo].slug}"
+
+
+NOMES = {nome_da(m, op): (m, op) for m in CONTRATOS for op in OPERACOES}
+
+
+def contratos_disponiveis(env):
+    """Contratos cujo módulo está instalado e cujo modelo existe nesta empresa."""
+    instalados = {r[0] for r in env.conn.execute(
+        "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
+    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and m in env}
+
+
+def listar(env):
+    return env.conn.execute("""SELECT f.id,f.nome,f.modelo,f.operacao,f.ativa,f.limite_max,
+          (SELECT count(*) FROM mcp_ferramenta_permissao p WHERE p.ferramenta_id=f.id)
+        FROM mcp_ferramenta f WHERE f.company_id=%s ORDER BY f.modelo,f.operacao""", (env.company_id,)).fetchall()
+
+
+def obter(env, id_):
+    f = env.conn.execute("""SELECT id,nome,modelo,operacao,ativa,limite_max FROM mcp_ferramenta
+        WHERE company_id=%s AND id=%s""", (env.company_id, id_)).fetchone()
+    if not f or f[2] not in CONTRATOS:
+        return None
+    campos = {c: (h, o) for c, h, o in env.conn.execute(
+        "SELECT campo,habilitado,obrigatorio FROM mcp_ferramenta_campo WHERE company_id=%s AND ferramenta_id=%s",
+        (env.company_id, id_)).fetchall()}
+    usuarios = {r[0] for r in env.conn.execute(
+        "SELECT user_id FROM mcp_ferramenta_permissao WHERE company_id=%s AND ferramenta_id=%s",
+        (env.company_id, id_)).fetchall()}
+    return {"id": f[0], "nome": f[1], "modelo": f[2], "operacao": f[3], "ativa": f[4], "limite_max": f[5],
+            "campos": campos, "usuarios": usuarios, "contrato": CONTRATOS[f[2]]}
+
+
+def registrar(env, modelo, operacao):
+    contrato = contratos_disponiveis(env).get(modelo)
+    if not contrato or operacao not in contrato.operacoes:
+        raise ErroRegistro("Contrato ou operação indisponível nesta empresa.")
+    id_ = uuid4()
+    if env.conn.execute("""INSERT INTO mcp_ferramenta(id,company_id,nome,modelo,operacao,alterado_por)
+        VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""",
+        (id_, env.company_id, nome_da(modelo, operacao), modelo, operacao, env.user_id)).fetchone() is None:
+        raise ErroRegistro("Esta ferramenta já está registrada.")
+    leitura = operacao in ("search", "read")
+    for campo, c in contrato.campos.items():
+        # Busca e leitura nascem com os campos não pessoais; criação e edição nascem sem campos liberados.
+        env.conn.execute("""INSERT INTO mcp_ferramenta_campo(ferramenta_id,company_id,campo,habilitado)
+            VALUES (%s,%s,%s,%s)""", (id_, env.company_id, campo, leitura and c.padrao))
+    return id_
+
+
+def salvar(env, id_, ativa, limite_max, campos, usuarios):
+    """campos: {campo: (habilitado, obrigatorio)}; usuarios: ids marcados."""
+    f = obter(env, id_)
+    if not f:
+        raise ErroRegistro("Ferramenta não encontrada.")
+    if type(limite_max) is not int or not 1 <= limite_max <= 100:
+        raise ErroRegistro("O limite deve ficar entre 1 e 100.")
+    validos = {uid for uid, _ in C.membros(env)}
+    if not set(usuarios) <= validos:
+        raise ErroRegistro("Selecione apenas usuários ativos desta empresa.")
+    for campo in f["contrato"].campos:
+        hab, obrig = campos.get(campo, (False, False))
+        if f["operacao"] != "create":
+            obrig = False
+        env.conn.execute("""UPDATE mcp_ferramenta_campo SET habilitado=%s,obrigatorio=%s
+            WHERE company_id=%s AND ferramenta_id=%s AND campo=%s""",
+                         (bool(hab), bool(hab and obrig), env.company_id, id_, campo))
+    env.conn.execute("DELETE FROM mcp_ferramenta_permissao WHERE company_id=%s AND ferramenta_id=%s",
+                     (env.company_id, id_))
+    for uid in usuarios:
+        env.conn.execute("""INSERT INTO mcp_ferramenta_permissao(ferramenta_id,company_id,user_id)
+            VALUES (%s,%s,%s)""", (id_, env.company_id, uid))
+    env.conn.execute("""UPDATE mcp_ferramenta SET ativa=%s,limite_max=%s,alterado_por=%s,alterado_em=now()
+        WHERE company_id=%s AND id=%s""", (bool(ativa), limite_max, env.user_id, env.company_id, id_))
+
+
+def remover(env, id_):
+    return bool(env.conn.execute("DELETE FROM mcp_ferramenta WHERE company_id=%s AND id=%s RETURNING id",
+                                 (env.company_id, id_)).fetchone())
+
+
+def _disponivel(env, f):
+    """Ferramenta ativa, módulo instalado, usuário marcado e ACL do ORM."""
+    c = f["contrato"]
+    if not f["ativa"] or f["modelo"] not in env or env.user_id not in f["usuarios"]:
+        return False
+    if not env.conn.execute("SELECT 1 FROM mooduo_module_state WHERE name=%s AND state='installed'",
+                            (c.modulo,)).fetchone():
+        return False
+    if f["operacao"] in c.operacoes and env.acesso.pode(f["modelo"], ORM_OP[f["operacao"]]):
+        if f["operacao"] in ("search", "read") or env.acesso.pode(f["modelo"], "read"):
+            return True
+    return False
+
+
+def ferramenta(env, nome):
+    if nome not in NOMES:
+        return None
+    linha = env.conn.execute("SELECT id FROM mcp_ferramenta WHERE company_id=%s AND nome=%s",
+                             (env.company_id, nome)).fetchone()
+    f = obter(env, linha[0]) if linha else None
+    return f if f and _disponivel(env, f) else None
+
+
+def conexao_do_usuario(env, conexao):
+    return bool(conexao and env.conn.execute(
+        """SELECT 1 FROM mcp_conexao WHERE company_id=%s AND id=%s AND user_id=%s
+             AND revogado_em IS NULL AND expira_em>now() AND (registro OR ferramentas_oauth IS NOT NULL)""", (env.company_id, conexao, env.user_id)).fetchone())
+
+
+def disponiveis(env, conexao):
+    return disponiveis_do_usuario(env) if conexao_do_usuario(env, conexao) else []
+
+
+def disponiveis_do_usuario(env):
+    achadas = []
+    for (id_,) in env.conn.execute("SELECT id FROM mcp_ferramenta WHERE company_id=%s AND ativa ORDER BY nome",
+                                   (env.company_id,)).fetchall():
+        f = obter(env, id_)
+        if f and _disponivel(env, f) and (f["operacao"] in ("search", "read")
+                                          or any(h for h, _ in f["campos"].values())):
+            achadas.append(f)
+    return achadas
+
+
+def _habilitados(f):
+    return [c for c in f["contrato"].campos if f["campos"].get(c, (False, False))[0]]
+
+
+def _propriedade(campo):
+    if campo.tipo == "texto":
+        return {"type": "string", "maxLength": campo.limite[0]}
+    if campo.tipo == "inteiro":
+        return {"type": "integer", "minimum": campo.limite[0], "maximum": campo.limite[1]}
+    return {"type": "boolean"}
+
+
+def definicao(f):
+    c, op = f["contrato"], f["operacao"]
+    props, req = {}, []
+    if op == "search":
+        props = {"limite": {"type": "integer", "minimum": 1, "maximum": f["limite_max"]},
+                 "busca": {"type": "string", "minLength": 2, "maxLength": 120}}
+    elif op == "read":
+        props, req = {"id": {"type": "string", "format": "uuid"}}, ["id"]
+    else:
+        if op == "write":
+            props["id"] = {"type": "string", "format": "uuid"}
+            req.append("id")
+        for campo in _habilitados(f):
+            props[campo] = _propriedade(c.campos[campo])
+            if f["campos"][campo][1]:
+                req.append(campo)
+    verbo = {"search": "Consulta", "read": "Lê pelo identificador", "create": "Cria um registro de",
+             "write": "Atualiza campos de um registro de"}[op]
+    return {"name": f["nome"], "description": f"{verbo} {c.titulo.lower()} da empresa da conexão.",
+            "inputSchema": {"type": "object", "properties": props, "required": req, "additionalProperties": False},
+            "annotations": {"readOnlyHint": op in ("search", "read"), "destructiveHint": False,
+                            "idempotentHint": op in ("search", "read", "write"), "openWorldHint": False}}
+
+
+def _texto(valor, limite, aceita_vazio):
+    if not isinstance(valor, str) or len(valor) > limite * 2 or any(category(ch).startswith("C") for ch in valor):
+        raise ErroRegistro("Texto inválido.")
+    valor = " ".join(normalize("NFC", valor).split())
+    if len(valor) > limite or (not aceita_vazio and not valor):
+        raise ErroRegistro(f"O texto deve ter de {0 if aceita_vazio else 1} a {limite} caracteres.")
+    return valor or None
+
+
+def _valor(campo, c, valor):
+    if c.tipo == "texto":
+        return _texto(valor, c.limite[0], c.vazio)
+    if c.tipo == "inteiro":
+        if type(valor) is not int or not c.limite[0] <= valor <= c.limite[1]:
+            raise ErroRegistro(f"{c.rotulo}: valor fora do intervalo.")
+        return valor
+    if type(valor) is not bool:
+        raise ErroRegistro(f"{c.rotulo}: use verdadeiro ou falso.")
+    return valor
+
+
+@contextmanager
+def _restricoes(env):
+    """Violação de unicidade ou de regra do banco vira erro de cliente; só o savepoint desta gravação é desfeito."""
+    try:
+        with env.conn.transaction():
+            yield
+    except (pgerr.UniqueViolation, pgerr.CheckViolation, pgerr.NotNullViolation) as exc:
+        raise ErroRegistro("O banco recusou os valores (duplicado ou fora da regra do cadastro).") from exc
+
+
+def _uuid(valor):
+    if not isinstance(valor, str) or len(valor) != 36:
+        raise ErroRegistro("Identificador inválido.")
+    try:
+        return UUID(valor)
+    except ValueError as exc:
+        raise ErroRegistro("Identificador inválido.") from exc
+
+
+def _filtro_base(env, f):
+    filtro = Filter.eq("company_id", env.company_id)
+    if "ativo" in env[f["modelo"]]._fields and f["operacao"] in ("search", "read"):
+        filtro = Filter.and_(filtro, Filter.eq("ativo", True))
+    return filtro
+
+
+def _linha(registro, campos):
+    return {"id": str(registro.id), **{c: Q._normal(getattr(registro, c)) for c in campos}}
+
+
+def executar(env, f, args):
+    if not isinstance(args, dict):
+        raise ErroRegistro("Parâmetros inválidos.")
+    if not _disponivel(env, f):
+        raise AccessError("Ferramenta indisponível.")
+    c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
+    habilitados = _habilitados(f)
+    if op == "search":
+        if set(args) - {"busca", "limite"}:
+            raise ErroRegistro("Parâmetro inválido.")
+        limite = args.get("limite", min(20, f["limite_max"]))
+        if type(limite) is not int or not 1 <= limite <= f["limite_max"]:
+            raise ErroRegistro("Limite inválido.")
+        filtro = _filtro_base(env, f)
+        if "busca" in args:
+            q = args["busca"]
+            if not isinstance(q, str) or not 2 <= len(q.strip()) <= 120 or any(ch in q for ch in "%_" + chr(92)):
+                raise ErroRegistro("Busca inválida.")
+            filtro = Filter.and_(filtro, Filter.ilike(c.busca, q.strip()))
+        dados = [_linha(r, habilitados) for r in env[modelo].search(filtro, order="id", limit=limite)]
+        return {"registros": dados, "quantidade": len(dados)}
+    if op == "read":
+        if set(args) != {"id"}:
+            raise ErroRegistro("Parâmetro inválido.")
+        achados = env[modelo].search(Filter.and_(_filtro_base(env, f), Filter.eq("id", _uuid(args["id"]))), limit=1)
+        return {"registros": [_linha(r, habilitados) for r in achados], "quantidade": len(achados)}
+    permitidos = set(habilitados) | ({"id"} if op == "write" else set())
+    if set(args) - permitidos:
+        raise ErroRegistro("Campo não liberado para esta ferramenta.")
+    valores = {}
+    for campo in habilitados:
+        if campo in args:
+            valores[campo] = _valor(campo, c.campos[campo], args[campo])
+        elif op == "create" and f["campos"][campo][1]:
+            raise ErroRegistro(f"Campo obrigatório: {campo}.")
+    if op == "create":
+        if not valores:
+            raise ErroRegistro("Informe ao menos um campo.")
+        with _restricoes(env):
+            novo = env[modelo].create({"company_id": env.company_id, **valores})
+        return {"id": str(novo.id), "criado": valores}
+    if "id" not in args or not valores:
+        raise ErroRegistro("Informe o id e ao menos um campo para atualizar.")
+    registro = env[modelo].search(Filter.and_(Filter.eq("company_id", env.company_id),
+                                              Filter.eq("id", _uuid(args["id"]))), limit=1)
+    if not registro:
+        raise ErroRegistro("Registro não encontrado nesta empresa.")
+    with _restricoes(env):
+        registro.write(valores)
+    return {"id": str(args["id"]), "atualizado": valores}

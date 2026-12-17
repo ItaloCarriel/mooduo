@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import db
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C
-from ..addons.mooduo_mcp import propostas_lote as P
+from ..addons.mooduo_mcp import propostas_lote as P, registro as R
 from ..addons.mooduo_mcp import consultas as Q
 from ..config import settings
 
@@ -53,7 +53,7 @@ def _operacoes_catalogo(env):
 
 def _snapshot(env, escopos, admin):
     """Opcoes exatas desta empresa/usuario, limitadas pelo pedido do cliente."""
-    base = {"leitura": ["search"], "escrita": [], "modulos": [], "consultas": []}
+    base = {"leitura": ["search"], "escrita": [], "modulos": [], "consultas": [], "reg_leitura": [], "reg_escrita": []}
     if not admin:
         return base
     efetivas = _operacoes_catalogo(env)
@@ -63,6 +63,12 @@ def _snapshot(env, escopos, admin):
         op for op in efetivas
         if op != "read" and escopos.intersection({ESCRITA, P.ESCOPO_OP.get(op, K.SCOPE)})
     ]
+    for f in R.disponiveis_do_usuario(env):
+        if f["operacao"] in ("search", "read"):
+            if LEITURA in escopos:
+                base["reg_leitura"].append(f["nome"])
+        elif ESCRITA in escopos:
+            base["reg_escrita"].append(f["nome"])
     if escopos.intersection({LEITURA, ESCOPO_MODULOS}):
         from .mcp_web import _consultas_chave
 
@@ -88,6 +94,9 @@ def _concessao(snapshot, escopos, escrita):
     nomes = [K.NOMES[op] for op in ops if op in K.NOMES]
     nomes.extend(nome for nome, op in P.TOOLS.items() if op in ops)
     nomes.extend(snapshot["consultas"])
+    nomes.extend(snapshot["reg_leitura"])
+    if escrita:
+        nomes.extend(snapshot["reg_escrita"])
     concedidas = [s for s in (ESCOPO, LEITURA) if s in escopos]
     if escrita and ESCRITA in escopos:
         concedidas.append(ESCRITA)
@@ -417,7 +426,7 @@ def instalar_rotas(router):
             "rid": rid, "ate": int(time.time()) + 300,
         }
         return _pagina(request, ctx, "mcp_oauth_consentimento.html", destino=urlsplit(retorno).hostname,
-                       empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"]), rid=rid)
+                       empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]), rid=rid)
 
     @router.post(PREFIXO+"/consent",include_in_schema=False)
     async def consentir(request: Request):
@@ -451,7 +460,7 @@ def instalar_rotas(router):
                 if not C.habilitado(env) or not env.acesso.pode("core.produto", "read"):
                     return None
                 snapshot = _snapshot(env, escopos, admin)
-                if _selo(snapshot) != pend.get("selo") or (quer_escrita and not snapshot["escrita"]):
+                if _selo(snapshot) != pend.get("selo") or (quer_escrita and not (snapshot["escrita"] or snapshot["reg_escrita"])):
                     return None
                 ops, modulos, nomes, concedidas = _concessao(snapshot, escopos, quer_escrita)
                 env.conn.execute("DELETE FROM mcp_oauth_codigo WHERE company_id=%s AND expira_em<now()",(empresa,))

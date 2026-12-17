@@ -56,11 +56,16 @@ def modulos_consulta_ativos(env):
              else segmentos.ligado_sem_configuracao(codigo, {codigo})))}
 
 
+def aceita_escrita(modulo):
+    """Módulos de consulta só têm search e read, exceto os que já têm propostas de criação e edição."""
+    return modulo not in Q.TODAS_VISOES or modulo in {E.ETIQUETA.modulo, "mooduo_ecommerce"}
+
+
 def gerar(env, modulo, modo):
     if modo not in MODOS or modulo not in {m[0] for m in modulos_geraveis(env)}:
         raise ValueError("Selecione um módulo disponível e um modo válido.")
-    if modulo in Q.TODAS_VISOES and modo != "leitura" and modulo not in {E.ETIQUETA.modulo, "mooduo_ecommerce"}:
-        raise ValueError("Este módulo disponibiliza somente search e read no momento.")
+    if modo != "leitura" and not aceita_escrita(modulo):
+        raise ValueError("Este módulo só oferece buscar e ler no momento. Escolha “Somente leitura”.")
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE
         SET modo=EXCLUDED.modo,alterado_por=EXCLUDED.alterado_por,alterado_em=now()""",

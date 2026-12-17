@@ -41,7 +41,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body.o-webclient {
-  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column;
   background: var(--mooduo-surface); color: var(--mooduo-text);
   font: 400 var(--o-fs)/1.5 var(--mooduo-font-body); -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto; font-feature-settings: "kern" 1, "calt" 1;
@@ -383,16 +383,16 @@ body.o-home .o-navbar .o-menu-toggle { display: none; }  /* a home já é a grad
 .o-m2m-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 28rem; vertical-align: middle; }
 .o-m2m-tag { color: var(--mooduo-text); background: var(--mooduo-primary-soft); border-color: transparent; }
 /* etiquetas coloridas: índice 0–11 do cadastro (cor do Odoo) */
-.o-m2m-tag.o-cor-1, .o-rel-tag.o-cor-1 { background: #E3524A; color: #fff; border-color: transparent; }
-.o-m2m-tag.o-cor-2, .o-rel-tag.o-cor-2 { background: #F0883E; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-1, .o-rel-tag.o-cor-1 { background: #C42B22; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-2, .o-rel-tag.o-cor-2 { background: #F0883E; color: #1D1D1F; border-color: transparent; }
 .o-m2m-tag.o-cor-3, .o-rel-tag.o-cor-3 { background: #F5C542; color: #1f1f1f; border-color: transparent; }
-.o-m2m-tag.o-cor-4, .o-rel-tag.o-cor-4 { background: #3FB6C9; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-4, .o-rel-tag.o-cor-4 { background: #3FB6C9; color: #1D1D1F; border-color: transparent; }
 .o-m2m-tag.o-cor-5, .o-rel-tag.o-cor-5 { background: #8E5BD0; color: #fff; border-color: transparent; }
 .o-m2m-tag.o-cor-6, .o-rel-tag.o-cor-6 { background: #E8B98F; color: #1f1f1f; border-color: transparent; }
-.o-m2m-tag.o-cor-7, .o-rel-tag.o-cor-7 { background: #2BA58A; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-7, .o-rel-tag.o-cor-7 { background: #2BA58A; color: #1D1D1F; border-color: transparent; }
 .o-m2m-tag.o-cor-8, .o-rel-tag.o-cor-8 { background: #3A74C9; color: #fff; border-color: transparent; }
-.o-m2m-tag.o-cor-9, .o-rel-tag.o-cor-9 { background: #D6457A; color: #fff; border-color: transparent; }
-.o-m2m-tag.o-cor-10, .o-rel-tag.o-cor-10 { background: #4CAF50; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-9, .o-rel-tag.o-cor-9 { background: #B8325F; color: #fff; border-color: transparent; }
+.o-m2m-tag.o-cor-10, .o-rel-tag.o-cor-10 { background: #4CAF50; color: #1D1D1F; border-color: transparent; }
 .o-m2m-tag.o-cor-11, .o-rel-tag.o-cor-11 { background: #7B61C4; color: #fff; border-color: transparent; }
 .o-list td:has(.o-m2m-tags) { height: auto; min-height: var(--o-row-h); }
 .o-tag-shared { color: var(--mooduo-text-muted); }
@@ -585,6 +585,9 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 .o-modal header { padding: 18px 20px 0; }
 .o-modal h2 { font-size: 1.125rem; }
 .o-modal p { padding: 0 20px; color: var(--mooduo-text-muted); }
+.o-code-scroll { max-height: 60vh; overflow: auto; }
+.o-confirm-just { display: block; margin: 0 0 12px; }
+.o-confirm-just textarea { width: 100%; }
 .o-modal footer { display: flex; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--mooduo-border); background: var(--mooduo-bg); }
 
 /* ---------------------------------------------------------------- Blocos recolhíveis e grades (Cadastro de Produto) */
@@ -688,10 +691,6 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 
 /* ---------------------------------------------------------------- Login */
 body.o-login-page { background: var(--mooduo-bg); }
-body.o-login-page::before {
-  content: ""; position: fixed; inset: 0; z-index: -1;
-  background: var(--mooduo-bg);
-}
 .o-login { flex: 1; display: grid; place-items: center; padding: 32px 16px; }
 .o-login-card { width: min(400px, 100%); background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); box-shadow: var(--mooduo-shadow-lg); padding: 32px 32px 24px; }
 .o-login-brand { display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--mooduo-primary); }
@@ -862,6 +861,8 @@ body.o-login-page::before {
   .o-list tfoot td:empty { display: none; }
   .o-list tfoot td.num { text-align: left; }
   .o-kanban { grid-template-columns: 1fr; }
+  .o-kanban-grouped { flex-direction: column; overflow-x: visible; gap: 20px; }
+  .o-kanban-group { flex: none; width: 100%; min-width: 0; }   /* flex:none: com flex:0 0 300px em coluna a altura viraria 300px */
   .o-kanban:has(.o-kanban-contact) { grid-template-columns: minmax(0, 1fr); }   /* contato: 1 coluna sem o conteúdo alargar o cartão */
   .o-control-panel .o-cp-left { flex-wrap: wrap; }
   .o-btn { min-height: 44px; }

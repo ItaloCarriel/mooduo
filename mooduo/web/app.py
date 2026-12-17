@@ -1465,7 +1465,7 @@ APPS: list[dict] = [
     # nível de submenu, então Operação junta Pagamentos, Balanças e Sincronização numa lista só. Minha segurança
     # fica na página Configurações Gerais (bloco "Minha conta").
     {"key": "configuracoes", "name": "Configurações", "href": "/configuracoes", "module": "mooduo_settings",
-     "prefixes": ("/configuracoes", "/studio"), "menus": [
+     "prefixes": ("/configuracoes", "/studio", "/conta/seguranca"), "menus": [
          ("Configurações Gerais", "/configuracoes"),
          ("Usuários e Empresas", [("Usuários", "/configuracoes/usuarios"), ("Grupos de acesso", "/configuracoes/grupos"), ("Empresas", "/configuracoes/empresas"),
                                   ("Módulos por empresa", "/configuracoes/modulos-empresa")]),

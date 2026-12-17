@@ -244,9 +244,18 @@ def _tem_tabela(env) -> bool:
     return env.conn.execute("SELECT to_regclass('settings_busca_favorita')").fetchone()[0] is not None
 
 
-def consulta_limpa(consulta: str) -> str:
+PONTO_REGISTROS = "ponto.registros"
+PONTO_FAVORITO_PARAMS = frozenset(("q", "f", "g", "inicio", "fim", "tipo", "origem",
+                                  "filial", "centro_custo", "departamento", "gestor", "escala"))
+
+
+def chave_favorito_ponto(empresa) -> str:
+    return f"{PONTO_REGISTROS}:{empresa}"
+
+
+def consulta_limpa(consulta: str, chaves=CHAVES_FAVORITO) -> str:
     """Só os parâmetros de busca (sem página): o que a lista entende ao abrir."""
-    pares = [(k, v) for k, v in parse_qsl((consulta or "").lstrip("?"), keep_blank_values=False) if k in CHAVES_FAVORITO]
+    pares = [(k, v) for k, v in parse_qsl((consulta or "").lstrip("?"), keep_blank_values=False) if k in chaves]
     return urlencode(pares)
 
 
@@ -262,7 +271,10 @@ def listar_favoritos(env, user_id, model: str) -> list[dict]:
 
 def salvar_favorito(env, user_id, model: str, nome: str, consulta: str, padrao: bool = False, compartilhada: bool = False) -> str:
     nome = (nome or "").strip()[:80]
-    consulta = consulta_limpa(consulta)
+    ponto = model.startswith(PONTO_REGISTROS + ":")
+    consulta = consulta_limpa(consulta, PONTO_FAVORITO_PARAMS if ponto else CHAVES_FAVORITO)
+    if ponto:
+        compartilhada = False
     if not nome:
         raise ValueError("Dê um nome à busca.")
     if not consulta:
@@ -281,7 +293,11 @@ def salvar_favorito(env, user_id, model: str, nome: str, consulta: str, padrao: 
 def excluir_favorito(env, user_id, favorito_id) -> bool:
     if not _tem_tabela(env):
         return False
-    cur = env.conn.execute("DELETE FROM settings_busca_favorita WHERE id = %s AND user_id = %s", (favorito_id, user_id))
+    cur = env.conn.execute(
+        """DELETE FROM settings_busca_favorita WHERE id = %s AND user_id = %s
+               AND (model NOT LIKE 'ponto.registros:%%' OR model = %s)""",
+        (favorito_id, user_id, chave_favorito_ponto(env.company_id)),
+    )
     return cur.rowcount > 0
 
 

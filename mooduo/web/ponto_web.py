@@ -8,11 +8,12 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Body, HTTPException, Request
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 
 from mooduo import clock
 from mooduo.addons.mooduo_ponto import servico as P
 
+from . import busca_avancada as busca
 from .app import env_of, load_context, render
 
 router = APIRouter()
@@ -21,6 +22,11 @@ TAMANHO_PAGINA = 50
 TIPOS = {"entrada": "Entrada", "saida": "Saída", "legado": "Não informado"}
 ORIGENS = {"web": "Web", "mobile": "App"}
 VISOES = ("lista", "kanban", "painel")
+FILTROS_RAPIDOS = (("hoje", "periodo", "Hoje"), ("semana", "periodo", "Esta semana"),
+                   ("entrada", "tipo", "Entradas"), ("saida", "tipo", "Saídas"))
+AGRUPAMENTOS = {"funcionario": "Funcionário", "data": "Data", "tipo": "Tipo", "origem": "Origem"}
+ORDENACAO_GRUPO = {"funcionario": "p.nome, m.parceiro_id", "data": "(m.momento AT TIME ZONE %s)::date DESC",
+                    "tipo": "m.tipo", "origem": "m.origem"}
 # Expressões fixas, nunca construídas a partir de identificadores do cliente.
 DIMENSOES = {
     "filial": "v.filial", "centro_custo": "v.centro_custo", "departamento": "v.departamento",
@@ -132,6 +138,19 @@ def _parametros(request, hoje):
     visao = qs.get("visao")
     visao = visao if visao in VISOES else "lista"
     filtros = {k: qs.get(k, "").strip()[:140] for k in ("q", "inicio", "fim", "tipo", "origem", *DIMENSOES)}
+    selecionados = list(dict.fromkeys(k for k in qs.getlist("f") if k in {r[0] for r in FILTROS_RAPIDOS}))
+    if selecionados:
+        filtros["f"] = selecionados
+    grupo = qs.get("g")
+    if grupo in AGRUPAMENTOS:
+        filtros["g"] = grupo
+    periodo = next((k for k in reversed(selecionados) if k in ("hoje", "semana")), "")
+    if periodo and not (filtros["inicio"] or filtros["fim"]):
+        ini = hoje if periodo == "hoje" else hoje - timedelta(days=hoje.weekday())
+        filtros["inicio"], filtros["fim"] = ini.isoformat(), (hoje if periodo == "hoje" else ini + timedelta(days=6)).isoformat()
+    tipos = [k for k in selecionados if k in ("entrada", "saida")]
+    if not filtros["tipo"] and len(tipos) == 1:
+        filtros["tipo"] = tipos[0]
     if visao == "painel" and not (filtros["inicio"] or filtros["fim"]):
         filtros["inicio"] = filtros["fim"] = hoje.isoformat()
     for chave in ("inicio", "fim"):
@@ -159,12 +178,61 @@ def _parametros(request, hoje):
 
 def _url(filtros, caminho=BASE, **trocas):
     params = {**filtros, **trocas}
-    query = urlencode({k: v for k, v in params.items() if v not in (None, "")})
+    query = urlencode({k: v for k, v in params.items() if v not in (None, "")}, doseq=True)
     return f"{caminho}?{query}" if query else caminho
 
 
 def _escopo(ctx, hoje, fuso):
     return [ctx["user"]["id"], ctx["company_id"], hoje, hoje, str(fuso)]
+
+
+def _estado_url(request, filtros):
+    """Links preservam filtros explícitos; atalhos relativos não ficam congelados em datas."""
+    return {k: v for k, v in filtros.items() if k not in ("tipo", "inicio", "fim") or request.query_params.get(k)}
+
+
+def _facetas(estado, visao):
+    rotulos = {"q": "Busca", "inicio": "De", "fim": "Até", "tipo": "Tipo", "origem": "Origem",
+               "filial": "Filial", "centro_custo": "Centro de custo", "departamento": "Departamento",
+               "gestor": "Gestor", "escala": "Escala de trabalho"}
+    for chave, rotulo in rotulos.items():
+        valor = estado.get(chave)
+        if valor:
+            escolha = TIPOS.get(valor, valor) if chave == "tipo" else ORIGENS.get(valor, valor) if chave == "origem" else valor
+            if chave in ("inicio", "fim"):
+                escolha = date.fromisoformat(valor).strftime("%d/%m/%Y")
+            yield {"kind": "text" if chave == "q" else "filter", "label": f"{rotulo}: {escolha}",
+                   "remove": _url(estado, visao=visao, **{chave: None})}
+    selecionados = estado.get("f", [])
+    for chave, _, rotulo in FILTROS_RAPIDOS:
+        if chave in selecionados:
+            yield {"kind": "filter", "label": rotulo,
+                   "remove": _url(estado, visao=visao, f=[k for k in selecionados if k != chave])}
+    if estado.get("g"):
+        yield {"kind": "group", "label": AGRUPAMENTOS[estado["g"]], "remove": _url(estado, visao=visao, g=None)}
+
+
+def _grupos(linhas, grupo, fuso, estado, visao):
+    if not grupo and visao == "kanban":
+        grupo = "tipo"
+    if not grupo:
+        return []
+    def chave(r):
+        return {"funcionario": r[-1], "data": r[2].astimezone(fuso).date(), "tipo": r[3], "origem": r[4]}[grupo]
+
+    saida = []
+    for codigo, itens in groupby(linhas, key=chave):
+        itens = list(itens)
+        primeiro = itens[0]
+        rotulo = {"funcionario": primeiro[1], "data": primeiro[2].astimezone(fuso).strftime("%d/%m/%Y"),
+                  "tipo": TIPOS.get(primeiro[3], "Não informado"), "origem": ORIGENS.get(primeiro[4], "Não informado")}
+        saida.append({"codigo": codigo, "rotulo": rotulo[grupo], "itens": [_fmt(r[:7], estado, visao, fuso) for r in itens]})
+    if visao == "kanban" and not estado.get("g"):
+        dados = {g["codigo"]: g for g in saida}
+        return [dados.get(k, {"rotulo": TIPOS[k], "itens": []}) for k in ("entrada", "saida")] + (
+            [dados[None]] if None in dados else []
+        )
+    return saida
 
 
 def _condicoes(filtros, fuso):
@@ -183,6 +251,8 @@ def _condicoes(filtros, fuso):
     elif filtros["tipo"]:
         clausulas.append("m.tipo = %s")
         args.append(filtros["tipo"])
+    elif {"entrada", "saida"} <= set(filtros.get("f", [])):
+        clausulas.append("m.tipo IN ('entrada', 'saida')")
     if filtros["origem"]:
         clausulas.append("m.origem = %s")
         args.append(filtros["origem"])
@@ -292,6 +362,16 @@ def registros_ponto(request: Request):
         fuso = clock.fuso(env)
         hoje = clock.now().astimezone(fuso).date()
         visao, filtros, pagina = _parametros(request, hoje)
+        estado = _estado_url(request, filtros)
+        favoritos = []
+        if visao != "painel":
+            chave = busca.chave_favorito_ponto(env.company_id)
+            if not request.query_params:
+                favorito = busca.favorito_padrao(env, ctx["user"]["id"], chave)
+                if favorito:
+                    return RedirectResponse(f"{BASE}?visao=lista&{favorito}", status_code=303, headers=_contexto())
+            favoritos = [{**fav, "consulta": f"visao={visao}&{fav['consulta']}"}
+                         for fav in busca.listar_favoritos(env, ctx["user"]["id"], chave)]
         condicoes, params = _condicoes(filtros, fuso)
         consulta = ORIGEM_SQL + condicoes
         args = [*_escopo(ctx, hoje, fuso), *params]
@@ -314,23 +394,32 @@ def registros_ponto(request: Request):
             pagina = min(pagina, max(1, (total + TAMANHO_PAGINA - 1) // TAMANHO_PAGINA))
             ord_sql = ORDEM[filtros["ordem"]]
             direcao = filtros["direcao"]
+            grupo = filtros.get("g") or ("tipo" if visao == "kanban" else "")
+            prefixo = f"{ORDENACAO_GRUPO[grupo]} NULLS LAST, " if grupo else ""
+            args_grupo = (str(fuso),) if grupo == "data" else ()
             linhas = env.conn.execute(
-                "SELECT " + COLUNAS + consulta + f" ORDER BY {ord_sql} {direcao} NULLS LAST, m.nsr DESC"
+                "SELECT " + COLUNAS + ", m.parceiro_id" + consulta + f" ORDER BY {prefixo}{ord_sql} {direcao} NULLS LAST, m.nsr DESC"
                 " LIMIT %s OFFSET %s",
-                (*args, TAMANHO_PAGINA, (pagina - 1) * TAMANHO_PAGINA),
+                (*args, *args_grupo, TAMANHO_PAGINA, (pagina - 1) * TAMANHO_PAGINA),
             ).fetchall()
     offset = (pagina - 1) * TAMANHO_PAGINA
-    links = {v: _url(filtros, visao=v) for v in VISOES}
+    links = {v: _url(estado, visao=v) for v in VISOES}
     links["limpar"] = _url({}, visao=visao)
-    sorts = {k: _url(filtros, visao=visao, ordem=k, direcao=(
+    sorts = {k: _url(estado, visao=visao, ordem=k, direcao=(
         "desc" if filtros["ordem"] == k and filtros["direcao"] == "asc" else "asc"))
         for k in ORDEM}
     resposta = render(
         request, "ponto_registros.html", ctx, visao=visao,
-        registros=[_fmt(l, filtros, visao, fuso) for l in linhas], filtros=filtros, opcoes=opcoes,
+        registros=[_fmt(l[:7], estado, visao, fuso) for l in linhas], filtros=filtros, opcoes=opcoes,
+        grupos=_grupos(linhas, filtros.get("g"), fuso, estado, visao),
+        favoritos=favoritos, busca_modelo=busca.PONTO_REGISTROS if visao != "painel" else "",
+        busca_facetas=list(_facetas(estado, visao)), busca_rapidos=FILTROS_RAPIDOS,
+        busca_grupos=list(AGRUPAMENTOS.items()),
+        busca_hidden={k: v for k, v in {"visao": visao, **estado}.items() if k != "q"},
+        estado=estado,
         paginacao={"rotulo": f"{offset + 1}–{offset + len(linhas)} / {total}" if total else "0 / 0",
-                   "anterior": _url(filtros, visao=visao, pagina=pagina - 1) if pagina > 1 else None,
-                   "proxima": _url(filtros, visao=visao, pagina=pagina + 1) if offset + len(linhas) < total else None},
+                   "anterior": _url(estado, visao=visao, pagina=pagina - 1) if pagina > 1 else None,
+                   "proxima": _url(estado, visao=visao, pagina=pagina + 1) if offset + len(linhas) < total else None},
         links=links, sorts=sorts, indicadores=indicadores, graficos=graficos, integracao_ativa=False,
     )
     resposta.headers.update(_contexto())

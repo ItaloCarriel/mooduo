@@ -125,6 +125,22 @@ def _retornos():
     return aceitos
 
 
+def _loopback(url):
+    """Retorno de app nativo (RFC 8252): http em localhost/127.0.0.1/[::1] com porta explícita, como o Claude Code usa."""
+    try:
+        x = urlsplit(url)
+        return (len(url) <= 250 and x.scheme == "http" and x.hostname in ("localhost", "127.0.0.1", "::1")
+                and x.port is not None and 1024 <= x.port <= 65535 and not x.username and not x.password
+                and not x.fragment and not x.query and x.path.startswith("/") and len(x.path) > 1
+                and not any(ord(ch) < 33 or ch == "\\" for ch in url))
+    except ValueError:
+        return False
+
+
+def _retorno_aceito(url):
+    return isinstance(url, str) and (url in _retornos() or _loopback(url))
+
+
 def _serializador():
     return URLSafeSerializer(settings.secret_key,salt="mooduo-mcp-oauth-cliente-v1",
                              signer_kwargs={"digest_method":hashlib.sha256})
@@ -137,7 +153,7 @@ def _retorno(cliente):
         retorno, nonce = _serializador().loads(cliente)
     except (BadData, TypeError, ValueError):
         return None
-    return retorno if isinstance(retorno,str) and isinstance(nonce,str) and retorno in _retornos() else None
+    return retorno if isinstance(retorno,str) and isinstance(nonce,str) and _retorno_aceito(retorno) else None
 
 
 def _json(obj, status=200):
@@ -335,7 +351,7 @@ def instalar_rotas(router):
         dados = await _corpo(request,"application/json")
         uris = dados.get("redirect_uris") if dados else None
         if (not isinstance(uris,list) or len(uris)!=1 or not isinstance(uris[0],str)
-                or uris[0] not in _retornos()):
+                or not _retorno_aceito(uris[0])):
             return _erro("invalid_redirect_uri")
         if (dados.get("token_endpoint_auth_method","none")!="none"
                 or dados.get("response_types",["code"])!=["code"]

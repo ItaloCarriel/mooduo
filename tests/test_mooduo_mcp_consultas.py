@@ -8,7 +8,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_core import segmentos
-from mooduo.addons.mooduo_mcp import conexoes as C, consultas as Q
+from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q
 from mooduo.modules.manifest import load_manifests
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
@@ -51,8 +51,11 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
             pagina = client.get(url)
             assert 'value="mooduo_clientes">' in pagina.text
             d = {"modulo":mod, "modo":"todas", "mcp_csrf":_formulario(pagina.text)}
-            assert '"mooduo_clientes"' not in pagina.text.split("escritaOk = ")[1].split(";")[0]
-            recusa = client.post(url+"/gerar-ferramentas", data=d)
+            assert '"mooduo_clientes"' in pagina.text.split("escritaOk = ")[1].split(";")[0]  # Clientes tem escrita direta
+            so_leitura = next(m for m in re.findall(r'<option value="(mooduo_[^"]+)">', pagina.text)
+                              if not K.aceita_escrita(m))
+            assert so_leitura not in pagina.text.split("escritaOk = ")[1].split(";")[0]
+            recusa = client.post(url+"/gerar-ferramentas", data={**d, "modulo": so_leitura})
             assert recusa.status_code == 400
             assert "só oferece buscar e ler" in recusa.text and 'data-dialog-open="mcp-gerar-ferramentas"' in recusa.text
             assert client.post(url+"/gerar-ferramentas", data={**d, "modo":"leitura"}).status_code == 303

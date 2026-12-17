@@ -44,6 +44,7 @@ class Contrato:
     campos: dict
     operacoes: tuple = OPERACOES
     bruto: bool = False  # armazenado em tabela própria do MCP, sem modelo do ORM nem ACL do ORM
+    geradores: tuple = ()  # módulos da tela "Gerar ferramenta" cujo modo "Todas" registra este contrato
 
 
 CONTRATOS = {
@@ -51,7 +52,7 @@ CONTRATOS = {
         "nome": Campo("Nome", "texto", (160,)),
         "email": Campo("E-mail", "texto", (160,), padrao=False, vazio=True),
         "telefone": Campo("Telefone", "texto", (40,), padrao=False, vazio=True),
-    }),
+    }, geradores=("mooduo_clientes",)),
     "etiqueta.gerencial": Contrato("mooduo_core", "Etiquetas gerenciais", "etiquetas_gerenciais", "nome", {
         "nome": Campo("Nome", "texto", (80,)),
         "cor": Campo("Cor (0 a 11)", "inteiro", (0, 11)),
@@ -61,8 +62,13 @@ CONTRATOS = {
         "titulo": Campo("Título", "texto", (120,), minimo=3),
         "conteudo": Campo("Conteúdo", "texto", (4000,), multilinha=True),
         "categoria": Campo("Categoria", "opcao", CONH.CATEGORIAS),
-    }, ("search", "create", "write"), bruto=True),
+    }, ("search", "create", "write"), bruto=True, geradores=("mooduo_mcp",)),
 }
+
+
+def gera(modulo):
+    """O modo "Todas" deste módulo da tela Gerar ferramenta registra contratos com escrita direta."""
+    return any(modulo in c.geradores for c in CONTRATOS.values())
 
 
 def nome_da(modelo, operacao):
@@ -141,6 +147,27 @@ def salvar(env, id_, ativa, limite_max, campos, usuarios):
             VALUES (%s,%s,%s)""", (id_, env.company_id, uid))
     env.conn.execute("""UPDATE mcp_ferramenta SET ativa=%s,limite_max=%s,alterado_por=%s,alterado_em=now()
         WHERE company_id=%s AND id=%s""", (bool(ativa), limite_max, env.user_id, env.company_id, id_))
+
+
+def gerar_modulo(env, modulo):
+    """Registra as ferramentas dos contratos do módulo (idempotente), com os campos não pessoais liberados, liberadas
+    só para quem gerou. Campos pessoais e outros usuários ficam para a tela Ferramentas registradas."""
+    criadas = []
+    validos = {uid for uid, _ in C.membros(env)}
+    usuarios = {env.user_id} & validos
+    for modelo, contrato in contratos_disponiveis(env).items():
+        if modulo not in contrato.geradores:
+            continue
+        for operacao in contrato.operacoes:
+            try:
+                id_ = registrar(env, modelo, operacao)
+            except ErroRegistro:
+                continue  # já registrada: mantém a configuração do administrador
+            campos = {campo: (c.padrao, operacao == "create" and c.tipo == "texto" and not c.vazio)
+                      for campo, c in contrato.campos.items()}
+            salvar(env, id_, True, 30, campos, usuarios)
+            criadas.append(nome_da(modelo, operacao))
+    return criadas
 
 
 def remover(env, id_):

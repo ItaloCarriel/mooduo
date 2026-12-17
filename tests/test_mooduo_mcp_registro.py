@@ -257,3 +257,64 @@ def test_conhecimento_compartilhado_busca_grava_e_isola_empresas(make_env):
         assert any(str(linha[0]) == novo["id"] for linha in R.CONH.listar(env))
         assert R.CONH.arquivar(env, UUID(novo["id"])) and not R.CONH.arquivar(env, UUID(novo["id"]))
         assert R.executar(env, nomes["mooduo_buscar_conhecimento"], {"busca": marca})["quantidade"] == 0
+
+
+def test_gerar_todas_em_clientes_registra_ferramentas_de_escrita_direta(make_env, monkeypatch):
+    garantir_modulo_mcp()
+    monkeypatch.setattr(M, "_JANELAS", {})
+    monkeypatch.setattr(segmentos, "_cache", {})
+    monkeypatch.setattr(segmentos, "_perfil_cache", [])
+    nome = "cliente gerado " + uuid4().hex[:8]
+    with make_env("A", rollback=False) as a:
+        cid = a.company_id
+        antes = a.conn.execute("SELECT ativo FROM core_company_module WHERE company_id=%s AND module=%s",
+                               (cid, C.MODULO)).fetchone()
+        a.conn.execute("""INSERT INTO core_company_module(company_id,module,ativo) VALUES (%s,%s,true)
+            ON CONFLICT (company_id,module) DO UPDATE SET ativo=EXCLUDED.ativo""", (cid, C.MODULO))
+        token = C.emitir(a, "Gerar clientes sintético", _admin(a), 7, registro=True)
+        chaves = [r[0] for r in a.conn.execute(
+            "SELECT id FROM mcp_conexao WHERE company_id=%s AND nome LIKE 'Gerar clientes%%'", (cid,)).fetchall()]
+    segmentos.limpar_cache()
+    esperadas = {"mooduo_buscar_parceiros", "mooduo_ler_parceiros", "mooduo_criar_parceiros",
+                 "mooduo_atualizar_parceiros"}
+    try:
+        with TestClient(W.app) as cliente:
+            painel = TestClient(W.app)
+            painel.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+            painel.post("/empresa", data={"company_id": str(cid)})
+            pagina = painel.get("/integracoes/mcp/servidor")
+            csrf = re.search(r'name="mcp_csrf" value="([^"]+)"', pagina.text)[1]
+            dados = {"modulo": "mooduo_clientes", "modo": "todas", "mcp_csrf": csrf}
+            assert painel.post("/integracoes/mcp/servidor/gerar-ferramentas", data=dados,
+                               follow_redirects=False).status_code == 303
+            tools = {t["name"]: t for t in _rpc(cliente, token, "tools/list").json()["result"]["tools"]}
+            assert esperadas <= set(tools)
+            props = tools["mooduo_criar_parceiros"]["inputSchema"]
+            assert props["required"] == ["nome"] and set(props["properties"]) == {"nome"}  # e-mail e telefone ficam fora
+            resposta = _rpc(cliente, token, "tools/call", {"name": "mooduo_criar_parceiros",
+                                                           "arguments": {"nome": nome}}).json()
+            criado = json.loads(resposta["result"]["content"][0]["text"])
+            achado = _rpc(cliente, token, "tools/call", {"name": "mooduo_buscar_parceiros",
+                                                         "arguments": {"busca": nome}}).json()
+            assert json.loads(achado["result"]["content"][0]["text"])["registros"][0]["id"] == criado["id"]
+            fora = _rpc(cliente, token, "tools/call", {"name": "mooduo_criar_parceiros",
+                                                       "arguments": {"nome": nome, "email": "x@y.test"}}).json()
+            assert fora["error"]["code"] == -32602
+            # repetir não duplica nem desfaz o que o administrador ajustou
+            assert painel.post("/integracoes/mcp/servidor/gerar-ferramentas", data=dados,
+                               follow_redirects=False).status_code == 303
+            with make_env("A") as a:
+                total = a.conn.execute("SELECT count(*) FROM mcp_ferramenta WHERE company_id=%s AND modelo='core.parceiro'",
+                                       (cid,)).fetchone()[0]
+            assert total == 4
+    finally:
+        with make_env("A", rollback=False) as a:
+            a.conn.execute("DELETE FROM mcp_ferramenta WHERE company_id=%s", (cid,))
+            a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo='mooduo_clientes'", (cid,))
+            a.conn.execute("DELETE FROM core_parceiro WHERE company_id=%s AND nome=%s", (cid, nome))
+            a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND id = ANY(%s)", (cid, chaves))
+            if antes is None:
+                a.conn.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s", (cid, C.MODULO))
+            else:
+                a.conn.execute("UPDATE core_company_module SET ativo=%s WHERE company_id=%s AND module=%s",
+                               (antes[0], cid, C.MODULO))

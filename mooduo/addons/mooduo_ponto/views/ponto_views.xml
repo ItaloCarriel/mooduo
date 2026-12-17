@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ponto (cadastros da Fase 1): jornada e vínculo do funcionário, em lista, kanban e formulário.
+     Só valem com o módulo mooduo_ponto instalado. As telas são as genéricas (records); o painel de controle
+     (busca, paginação e troca de lista/kanban) vem delas. -->
+<mooduo>
+  <view id="mooduo_ponto.jornada_list" model="ponto.jornada" type="list" priority="10">
+    <list string="Jornadas">
+      <field name="nome" widget="link"/>
+      <field name="regime"/>
+      <field name="minutos_dia"/>
+      <field name="tolerancia_atraso_min"/>
+      <field name="tolerancia_extra_min"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_ponto.jornada_kanban" model="ponto.jornada" type="kanban" priority="10">
+    <kanban default_group_by="regime">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="minutos_dia" class="o-k-line"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_ponto.jornada_form" model="ponto.jornada" type="form" priority="10">
+    <form string="Jornada">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Jornada" placeholder="ex.: Comercial 44h" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="a">
+            <field name="regime"/>
+            <field name="minutos_dia"/>
+          </group>
+          <group name="b">
+            <field name="tolerancia_atraso_min"/>
+            <field name="tolerancia_extra_min"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_ponto.vinculo_list" model="ponto.vinculo" type="list" priority="10">
+    <list string="Vínculos de ponto">
+      <field name="parceiro_id" widget="link"/>
+      <field name="jornada_id"/>
+      <field name="inicio"/>
+      <field name="fim"/>
+      <field name="ativo"/>
+    </list>
+  </view>
+  <view id="mooduo_ponto.vinculo_kanban" model="ponto.vinculo" type="kanban" priority="10">
+    <kanban default_group_by="jornada_id">
+      <templates>
+        <t t-name="card">
+          <field name="parceiro_id" class="o-k-title"/>
+          <field name="inicio" class="o-k-line"/>
+          <footer>
+            <field name="company_id" widget="company_tag"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+  <view id="mooduo_ponto.vinculo_form" model="ponto.vinculo" type="form" priority="10">
+    <form string="Vínculo de ponto">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="parceiro_id" string="Funcionário" placeholder="Escolha o funcionário" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="a">
+            <field name="jornada_id"/>
+            <field name="inicio"/>
+          </group>
+          <group name="b">
+            <field name="fim"/>
+            <field name="ativo"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+</mooduo>

@@ -17,6 +17,7 @@
 </div>
 <div class="o-content o-form-view">
   <div class="o-form-renderer o-form-wide">
+    {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
     {% if gerado %}<div class="o-alert o-alert-info" role="status"><div>Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo.</div></div>{% endif %}
     <div class="o-form-sheet o-mcp-servidor">
       <div class="o-title"><h1>Servidor MCP</h1></div>
@@ -96,6 +97,7 @@
           <option value="leitura" selected>Somente leitura</option>
           <option value="todas">Todas</option>
         </select></div>
+        <p class="o-muted" id="mcp-modo-aviso" hidden>Este módulo só oferece buscar e ler no momento.</p>
       </div>
       <p class="o-muted">A lista mostra todos os módulos do Mooduo. Só é possível gerar ferramentas para módulos ativos nesta empresa e com suporte MCP.</p>
       <p class="o-muted">Somente leitura: search e read. Todas: inclui propostas de create e write, quando o módulo oferecer essas operações. Nenhum modo permite excluir.</p>
@@ -107,4 +109,20 @@
     </footer>
   </form>
 </dialog>
+<script>
+(function () {
+  var modulo = document.getElementById('mcp-modulo-gerar'), modo = document.getElementById('mcp-modo-gerar');
+  var aviso = document.getElementById('mcp-modo-aviso');
+  var escritaOk = {{ escrita_modulos|tojson }};
+  if (!modulo || !modo) return;
+  function ajustar() {
+    var op = modulo.options[modulo.selectedIndex];
+    var escrita = !op || op.value === '' || escritaOk.indexOf(op.value) !== -1;
+    modo.querySelector('option[value="todas"]').disabled = !escrita;
+    if (!escrita) modo.value = 'leitura';
+    aviso.hidden = escrita;
+  }
+  modulo.addEventListener('change', ajustar); ajustar();
+})();
+</script>
 {% endblock %}

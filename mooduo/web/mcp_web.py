@@ -485,12 +485,17 @@ def servidor(request: Request, gerado: bool=False):
     ctx = _contexto(request)
     with _admin_env(ctx) as env:
         _exigir(env)
-        modulos = K.modulos_geraveis(env)
-        opcoes = _opcoes_modulos(env, modulos)
+        pagina = _servidor_dados(env)
+    return _pagina(request,ctx,"mcp_servidor.html",gerado=gerado,**pagina)
+
+
+def _servidor_dados(env):
+    modulos = K.modulos_geraveis(env)
+    opcoes = _opcoes_modulos(env, modulos)
     modos = {codigo: modo for codigo, _, modo in modulos}
-    return _pagina(request,ctx,"mcp_servidor.html",versoes=VERSOES,recurso_oauth=oauth._recurso(),
-                   modulos=[(cod, nome, modos.get(cod)) for cod, nome, _ in opcoes],
-                   opcoes=opcoes,gerado=gerado)
+    return {"versoes":VERSOES,"recurso_oauth":oauth._recurso(),
+            "modulos":[(cod, nome, modos.get(cod)) for cod, nome, _ in opcoes],
+            "opcoes":opcoes,"escrita_modulos":[cod for cod, _, _ in opcoes if K.aceita_escrita(cod)]}
 
 
 @router.post(BASE+"/servidor/gerar-ferramentas")
@@ -506,7 +511,9 @@ def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form("")
                 raise ValueError("Este módulo não está disponível para gerar ferramentas MCP nesta empresa.")
             K.gerar(env,modulo,modo)
         except ValueError as exc:
-            raise HTTPException(400,str(exc)) from exc
+            resposta = _pagina(request,ctx,"mcp_servidor.html",gerado=False,erro_mcp=str(exc),**_servidor_dados(env))
+            resposta.status_code = 400
+            return resposta
     return RedirectResponse(BASE+"/servidor?gerado=1",status_code=303,headers=HEADERS)
 
 

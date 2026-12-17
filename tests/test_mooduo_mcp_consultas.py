@@ -22,7 +22,8 @@ def test_modulos_com_campos_revisados(make_env, monkeypatch):
         definidas = Q.definidas(env)
         assert set(Q.VIEWS) <= definidas
         assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
-        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo"}
+        # mooduo_ponto fica fora do MCP de propósito: a marcação guarda foto e GPS do funcionário e precisa de revisão própria
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo", "mooduo_ponto"}
 
 
 def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
@@ -50,7 +51,10 @@ def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):
             pagina = client.get(url)
             assert 'value="mooduo_clientes">' in pagina.text
             d = {"modulo":mod, "modo":"todas", "mcp_csrf":_formulario(pagina.text)}
-            assert client.post(url+"/gerar-ferramentas", data=d).status_code == 400
+            assert '"mooduo_clientes"' not in pagina.text.split("escritaOk = ")[1].split(";")[0]
+            recusa = client.post(url+"/gerar-ferramentas", data=d)
+            assert recusa.status_code == 400
+            assert "só oferece buscar e ler" in recusa.text and 'data-dialog-open="mcp-gerar-ferramentas"' in recusa.text
             assert client.post(url+"/gerar-ferramentas", data={**d, "modo":"leitura"}).status_code == 303
             diag = {**d, "modulo": C.MODULO, "modo": "leitura"}
             assert client.post(url+"/gerar-ferramentas", data=diag).status_code == 303

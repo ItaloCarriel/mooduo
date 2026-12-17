@@ -476,9 +476,17 @@ def _item_hook(model, vals, rec):
 
 
 def _documento(valor: str) -> str:
-    digitos = "".join(c for c in valor if c.isdigit())
+    """CPF (11 dígitos) ou CNPJ (14) com os dois dígitos verificadores certos. 000.000.000-00 e sequências repetidas
+    não valem: para vender sem documento o caixa usa "Sem CPF"."""
+    from mooduo.addons.mooduo_core.documentos import cnpj_valido, cpf_valido, so_digitos
+
+    digitos = so_digitos(valor)
     if len(digitos) not in (11, 14):
         raise ValueError("Informe um CPF com 11 dígitos ou um CNPJ com 14.")
+    if len(digitos) == 11 and not cpf_valido(digitos):
+        raise ValueError("CPF inválido: confira os números (os dois últimos são dígitos de controle).")
+    if len(digitos) == 14 and not cnpj_valido(digitos):
+        raise ValueError("CNPJ inválido: confira os números (os dois últimos são dígitos de controle).")
     return digitos
 
 

@@ -44,6 +44,18 @@
       </tbody>
     </table>
     {% endif %}
+    {% if cpf_pendentes %}
+    <h2 id="cpf-pendentes">Vendas com CPF/CNPJ pendente</h2>
+    <p class="o-muted">Vendas feitas sem conexão em que o caixa não pôde perguntar o documento. A partir do valor que exige identificação, a NFC-e só sai depois de completar o CPF/CNPJ.</p>
+    <table class="o-list">
+      <thead><tr><th>Venda</th><th class="num">Total</th><th>CPF/CNPJ na nota</th></tr></thead>
+      <tbody>
+      {% for v in cpf_pendentes %}
+        <tr><td>{{ v.numero }}</td><td class="num">{{ v.total|brl }}</td><td><span class="o-badge o-badge-wait">CPF pendente</span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
     <div class="o-modal-acoes">
       <a class="o-btn o-btn-secondary" href="/pdv/caixa/{{ caixa_id }}">Voltar ao caixa</a>
       <button class="o-btn o-btn-primary" type="submit" data-confirm="Fechar o caixa? Depois disso a sessão não recebe mais vendas.">Fechar caixa</button>

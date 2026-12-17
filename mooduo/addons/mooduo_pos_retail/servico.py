@@ -12,6 +12,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from mooduo import clock
 from mooduo.addons.mooduo_core.desconto import checar_limite_desconto, desconto_efetivo
+from mooduo.addons.mooduo_core.documentos import CPF_CONSUMIDOR, cnpj_valido, cpf_valido, so_digitos
 from mooduo.addons.mooduo_pos_base import caixa as _C
 from mooduo.addons.mooduo_pos_base.models import PESO, _desconto_da_linha
 from mooduo.addons.mooduo_settings import sequencia as _seq
@@ -34,6 +35,105 @@ def _reais(valor) -> str:
 
 def _dinheiro(valor) -> Decimal:
     return Decimal(str(valor if valor not in (None, "") else 0)).quantize(CENT, ROUND_HALF_UP)
+
+
+class CpfNaoDecidido(ValueError):
+    """O caixa ainda não perguntou "CPF/CNPJ na nota?": informe o documento ou toque em "Sem CPF" para seguir."""
+
+
+def _pedir_cpf(env) -> bool:
+    """Configuração ``pdv.pedir_cpf`` (padrão ligada): o caixa pergunta o CPF/CNPJ antes de cobrar."""
+    valor = get_value(env, "pdv.pedir_cpf")
+    return True if valor is None else bool(valor)
+
+
+def _documento_valido(doc: str) -> bool:
+    return (len(doc) == 11 and cpf_valido(doc)) or (len(doc) == 14 and cnpj_valido(doc))
+
+
+def formatar_documento(doc: str) -> str:
+    """000.000.000-00 ou 00.000.000/0000-00 (só para a tela do caixa); outro tamanho volta como veio."""
+    d = so_digitos(doc)
+    if len(d) == 11:
+        return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
+    if len(d) == 14:
+        return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
+    return doc or ""
+
+
+def documento_da_venda(env, venda) -> str:
+    """CPF/CNPJ que vai na nota: o digitado no caixa ou o do cliente escolhido. Só conta o que tem dígito verificador
+    certo; o consumidor final padrão (000.000.000-00) não conta. Vazio = a nota sai sem identificação."""
+    digitado = so_digitos(venda.cliente_documento)
+    if digitado and digitado != CPF_CONSUMIDOR and _documento_valido(digitado):
+        return digitado
+    if venda.cliente_id:
+        cadastro = so_digitos(env["core.parceiro"].browse([venda.cliente_id]).cpf_cnpj)
+        if cadastro != CPF_CONSUMIDOR and _documento_valido(cadastro):
+            return cadastro
+    return ""
+
+
+def _limite_fiscal(env, chave: str, company_id):
+    """Valor vigente do parâmetro fiscal (mooduo_fiscal_br/parametros.py); sem módulo fiscal ou sem linha: None."""
+    try:
+        from mooduo.addons.mooduo_fiscal_br import parametros
+    except ImportError:
+        return None
+    return parametros.valor(env, chave, company_id=company_id)
+
+
+def cadastro_com_documento_invalido(env, venda) -> bool:
+    """O cliente escolhido tem CPF/CNPJ preenchido, mas inválido: a nota sai sem ele e o caixa avisa para corrigir."""
+    if not venda.cliente_id:
+        return False
+    cadastro = so_digitos(env["core.parceiro"].browse([venda.cliente_id]).cpf_cnpj)
+    return bool(cadastro) and cadastro != CPF_CONSUMIDOR and bool(cadastro.strip("0")) and not _documento_valido(cadastro)
+
+
+def estado_cpf(env, venda) -> dict:
+    """O que a tela do caixa mostra sobre o CPF/CNPJ na nota desta venda.
+
+    ``exige``: o total chegou ao limite de identificação (fiscal_parametro, >=). Aí o campo aparece mesmo com
+    ``pdv.pedir_cpf`` desligado (pergunta forçada), sem "Sem CPF" e sem o texto de que não é obrigatório."""
+    pedir = _pedir_cpf(env)
+    doc = documento_da_venda(env, venda)
+    situacao = getattr(venda, "cpf_situacao", None) if "cpf_situacao" in venda._fields else None
+    limite = _limite_fiscal(env, "nfce_identificacao_valor", venda.company_id)
+    total = totais(env, venda.id)["total_liquido"] if limite is not None else Decimal("0")
+    exige = limite is not None and total > 0 and total >= limite
+    mostrar = pedir or exige
+    return {"pedir": mostrar, "exige": exige, "limite_formatado": _reais(limite) if exige else "",
+            "documento": doc, "documento_formatado": formatar_documento(doc) if doc else "",
+            "sem_cpf": (not doc) and situacao == "sem_cpf" and not exige,
+            "decidir": mostrar and not doc and (exige or situacao != "sem_cpf"),
+            "cadastro_invalido": cadastro_com_documento_invalido(env, venda)}
+
+
+def _conferir_cpf(env, venda, total: Decimal, *, perguntar: bool, sem_cpf: bool, nfce: bool, offline: bool) -> str | None:
+    """Regras do CPF/CNPJ na nota ao finalizar. Devolve a situação a gravar na venda (ou None) ou recusa com mensagem.
+
+    Os valores de corte vêm de fiscal_parametro (com vigência); sem eles, nada é exigido por valor.
+    Venda offline nunca é recusada (já aconteceu): sem documento fica "pendente"."""
+    doc = documento_da_venda(env, venda)
+    identificacao = _limite_fiscal(env, "nfce_identificacao_valor", venda.company_id)
+    vedada = _limite_fiscal(env, "nfce_vedada_valor", venda.company_id)
+    if nfce and not offline and vedada is not None and total >= vedada:
+        raise ValueError(f"A NFC-e não pode ser usada em venda de {_reais(vedada)} ou mais. "
+                         "Esta venda precisa de NF-e (modelo 55).")
+    if doc:
+        return "informado"
+    exige = identificacao is not None and total >= identificacao
+    if offline:
+        return "sem_cpf" if sem_cpf and not exige else "pendente"
+    if exige:
+        raise ValueError(f"Venda de {_reais(identificacao)} ou mais precisa do CPF ou CNPJ na nota. "
+                         "Informe o documento do cliente.")
+    if sem_cpf or (getattr(venda, "cpf_situacao", None) == "sem_cpf"):
+        return "sem_cpf"
+    if perguntar and _pedir_cpf(env):
+        raise CpfNaoDecidido("Pergunte ao cliente: CPF/CNPJ na nota? Informe o documento ou toque em Sem CPF.")
+    return None
 
 
 def _tem(env, modelo: str) -> bool:
@@ -335,6 +435,63 @@ def definir_cliente(env, venda_id, cliente_id=None, documento: str | None = None
     vals = {"cliente_id": cliente_id or None, "cliente_documento": documento or None}
     if cliente_id:
         vals["cliente_nome"] = env["core.parceiro"].browse([cliente_id]).nome
+    if "cpf_situacao" in venda._fields:
+        vals["cpf_situacao"] = "informado" if documento else None
+    venda.write(vals)
+    return env["pos.venda"].browse([venda.id])
+
+
+def informar_documento(env, venda_id, documento: str):
+    """CPF/CNPJ na nota digitado no caixa. Recusa o que não tem 11 ou 14 dígitos ou dígito verificador certo
+    (a regra está em mooduo_pos_base). O cliente escolhido, se houver, é mantido; o documento digitado vai na nota."""
+    venda = _venda_editavel(env, venda_id)
+    digitos = so_digitos(documento)
+    if not digitos:
+        raise ValueError("Digite o CPF ou o CNPJ, ou toque em Sem CPF.")
+    if len(digitos) == 14 and digitos == _cnpj_da_loja(env):      # rejeição 220 da SEFAZ
+        raise ValueError("Este CNPJ é o da própria loja. Na nota vai o documento de quem compra.")
+    vals = {"cliente_documento": documento}
+    if "cpf_situacao" in venda._fields:
+        vals["cpf_situacao"] = "informado"
+    venda.write(vals)
+    return env["pos.venda"].browse([venda.id])
+
+
+def _cnpj_da_loja(env) -> str:
+    try:
+        return so_digitos(getattr(env.company, "cnpj", "") or "")
+    except Exception:  # noqa: BLE001 — sem empresa ativa: sem como comparar
+        return ""
+
+
+def mascarar_documento(doc: str) -> str:
+    """CPF/CNPJ com só os últimos dígitos à mostra (***.***.**9-10): para nome de cadastro automático e listas."""
+    d = so_digitos(doc)
+    if len(d) == 11:
+        return f"***.***.**{d[8]}-{d[9:]}"
+    if len(d) == 14:
+        return f"**.***.***/****-{d[12:]}"
+    return "***"
+
+
+def vendas_cpf_pendente(env, sessao_id) -> list[dict]:
+    """Vendas da sessão com o CPF/CNPJ pendente (feitas offline sem documento): a tela de fechamento mostra."""
+    if "cpf_situacao" not in env["pos.venda"]._fields:
+        return []
+    vendas = env["pos.venda"].search(Filter.and_(Filter.eq("sessao_id", sessao_id), Filter.eq("cpf_situacao", "pendente")),
+                                     order="numero", limit=200)
+    return [{"id": str(v.id), "numero": v.numero or "", "total": v.total_liquido} for v in vendas]
+
+
+def marcar_sem_cpf(env, venda_id):
+    """O consumidor não quis CPF/CNPJ na nota ("Sem CPF", um toque). Não vale acima do limite de identificação:
+    o limite é conferido ao finalizar."""
+    venda = _venda_editavel(env, venda_id)
+    if venda.cliente_id and documento_da_venda(env, venda):
+        raise ValueError("O cliente escolhido tem CPF/CNPJ no cadastro e ele vai na nota. Tire o cliente para vender sem CPF.")
+    vals = {"cliente_documento": None}
+    if "cpf_situacao" in venda._fields:
+        vals["cpf_situacao"] = "sem_cpf"
     venda.write(vals)
     return env["pos.venda"].browse([venda.id])
 
@@ -422,12 +579,18 @@ def consumidor_padrao(env, venda):
 
 
 def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
-              em_sincronizacao: bool = False, recuperada: bool = False, paga_em=None) -> dict:
+              em_sincronizacao: bool = False, recuperada: bool = False, paga_em=None, perguntar_cpf: bool = False,
+              sem_cpf: bool = False, nfce_automatica: bool = False) -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
 
     ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}].
     ``recuperada`` (só no envio offline): a venda fica na sessão em que aconteceu, mesmo já fechada, para a
-    conciliação do gerente. ``paga_em``: a hora real da venda feita sem conexão."""
+    conciliação do gerente. ``paga_em``: a hora real da venda feita sem conexão.
+
+    CPF/CNPJ na nota (CPF-1): ``perguntar_cpf`` (a tela do caixa) faz a venda sem documento e sem "Sem CPF" voltar como
+    :class:`CpfNaoDecidido`; ``sem_cpf`` é o "Sem CPF" do operador; ``nfce_automatica`` liga o bloqueio da NFC-e
+    acima do limite de vedação. O limite de identificação vale sempre. Quem chama sem esses argumentos (rotinas, testes)
+    não é perguntado. Venda do envio offline fica "pendente" sem documento."""
     _travar(env, "pos_venda", venda_id)          # dois "Finalizar" na mesma venda: o segundo vê a venda já paga
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
@@ -439,6 +602,8 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     if not t["itens"]:
         raise ValueError("A venda está sem itens. Inclua pelo menos um produto.")
     total = t["total_liquido"]
+    situacao_cpf = _conferir_cpf(env, venda, total, perguntar=perguntar_cpf, sem_cpf=sem_cpf, nfce=nfce_automatica,
+                                 offline=em_sincronizacao)
     if not pagamentos:
         raise ValueError("Informe o pagamento.")
     soma = Decimal("0")
@@ -506,6 +671,8 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
 
     fechamento = {"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],
                   "desconto": t["desconto"], "total_liquido": t["total_liquido"], "usuario_id": venda.usuario_id}
+    if situacao_cpf and "cpf_situacao" in venda._fields:
+        fechamento["cpf_situacao"] = situacao_cpf
     if paga_em is not None and em_sincronizacao:
         fechamento["paga_em"] = paga_em
     venda.write(fechamento)
@@ -528,7 +695,9 @@ def _cliente_da_venda(env, venda):
         if achou:
             return achou
         try:
-            return P.create({"nome": venda.cliente_nome or f"Consumidor {doc}", "eh_cliente": True, "cpf_cnpj": doc,
+            # LGPD: o número fica só em cpf_cnpj; o nome (visto em listas e no MCP) leva no máximo a máscara.
+            return P.create({"nome": venda.cliente_nome or f"Consumidor {mascarar_documento(doc)}", "eh_cliente": True,
+                             "cpf_cnpj": doc,
                              "tipo_pessoa": "fisica" if len(doc) == 11 else "juridica"})
         except ValueError:
             pass
@@ -771,6 +940,12 @@ def sincronizar_venda(env, dados: dict) -> dict:
     recuperada = sessao.estado != "aberta"
     vals = {"caixa_id": caixa_id, "sessao_id": sessao.id, "estado": "suspensa",
             "usuario_id": dados.get("usuario_id") or None, "uuid_local": uuid_local}
+    # CPF/CNPJ na nota: o caixa offline de hoje não pergunta; se algum dia mandar ``documento``, só vale o que tem dígito
+    # verificador certo (a venda já aconteceu: documento ruim não derruba a venda, só fica sem ele e pendente).
+    doc_offline = so_digitos(dados.get("documento"))
+    doc_offline_ruim = bool(doc_offline) and not _documento_valido(doc_offline)
+    if doc_offline and not doc_offline_ruim:
+        vals["cliente_documento"] = doc_offline
     if "vendida_em" in env["pos.venda"]._fields:
         vals["vendida_em"] = vendida_em
         if recuperada:
@@ -791,6 +966,8 @@ def sincronizar_venda(env, dados: dict) -> dict:
             avisos.append(f"{env['core.produto'].browse([produto_id]).nome}: pago {_dinheiro(preco_pago)}, "
                           f"cadastro agora {atual}")
     partes = []
+    if doc_offline_ruim:                       # a pendência em si fica em cpf_situacao; aqui só o aviso do documento ruim
+        partes.append("CPF/CNPJ na nota pendente: o documento digitado no caixa era inválido e não foi usado.")
     if recuperada:
         quando = f" ({clock.local(sessao.fechada_em, env):%d/%m/%Y %H:%M})" if sessao.fechada_em else ""
         partes.append(f"Venda offline recebida depois do fechamento do caixa{quando}: conferir na conciliação.")
@@ -804,7 +981,7 @@ def sincronizar_venda(env, dados: dict) -> dict:
                    "valor_recebido": p.get("valor_recebido", p["valor"])} for p in dados.get("pagamentos") or []]
     paga_em = vendida_em if (vendida_em is not None and not aviso_relogio) else None
     r = finalizar(env, venda.id, pagamentos, ignorar_bloqueio=True, em_sincronizacao=True, recuperada=recuperada,
-                  paga_em=paga_em)
+                  paga_em=paga_em, sem_cpf=bool(dados.get("sem_cpf")))
     return {"uuid": str(uuid_local), "numero": r["numero"], "duplicada": False, "venda_id": str(r["venda_id"]),
             "vendida_em": paga_em, "vendida_em_caixa": vendida_em, "recuperada": recuperada,
             "aviso_relogio": aviso_relogio}

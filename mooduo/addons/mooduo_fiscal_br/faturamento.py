@@ -220,14 +220,40 @@ def _ibge_do_cliente(env, parceiro: dict, uf: str) -> str:
     return ""
 
 
-def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55) -> tuple[B.Destinatario | None, str, str]:
+def _documento_nfce_valido(doc: str) -> bool:
+    """CPF (11) ou CNPJ (14) com o dígito verificador certo; o consumidor padrão 000.000.000-00 não conta."""
+    from mooduo.addons.mooduo_core.documentos import cnpj_valido, cpf_valido
+
+    return bool(doc.strip("0")) and ((len(doc) == 11 and cpf_valido(doc)) or (len(doc) == 14 and cnpj_valido(doc)))
+
+
+def _conferir_documento_nfce(doc: str, nome=None) -> None:
+    """CPF/CNPJ que vai no dest da NFC-e precisa ter o dígito verificador certo (a SEFAZ rejeita o resto)."""
+    if not _documento_nfce_valido(doc):
+        quem = f" do cliente {nome}" if nome else ""
+        raise DadoFiscalAusente(f"O CPF/CNPJ{quem} é inválido (dígito verificador): corrija antes de emitir a NFC-e.")
+
+
+def _destinatario(env, parceiro: dict, empresa_uf: str, modelo: int = 55,
+                  emit_doc: str = "") -> tuple[B.Destinatario | None, str, str]:
     """(destinatário, UF de destino, município IBGE de destino). Na NF-e o endereço é OBRIGATÓRIO (rejeição 726); na
-    NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome."""
+    NFC-e o consumidor é opcional e só identifica CPF/CNPJ e nome.
+
+    NFC-e: o documento digitado no caixa já chega conferido (montar_nota_do_pdv). CPF/CNPJ inválido no CADASTRO do
+    cliente não derruba a nota de venda já paga: a nota sai sem dest (o caixa avisa para corrigir o cadastro; acima do
+    limite de identificação a montagem já barrou). Sem nome, o xNome é omitido (nunca um nome inventado)."""
     if modelo == 65:
-        doc = _digitos((parceiro or {}).get("cpf_cnpj"))
-        if len(doc) in (11, 14) and doc.strip("0"):   # 000.000.000-00 é o consumidor final padrão: sem CPF na nota
-            return B.Destinatario(doc, parceiro["nome"], None, ind_ie=9), empresa_uf, ""
-        return None, empresa_uf, ""
+        p = parceiro or {}
+        doc = _digitos(p.get("cpf_cnpj"))
+        if not (len(doc) in (11, 14) and _documento_nfce_valido(doc)):   # 000.000.000-00 / inválido: sem dest
+            return None, empresa_uf, ""
+        if emit_doc and doc == emit_doc:
+            raise DadoFiscalAusente("O CNPJ do comprador é o mesmo da loja que emite a nota (a SEFAZ rejeita: 220). "
+                                    "Corrija o documento da venda.")
+        nome = (p.get("nome") or "").strip()
+        if "*" in nome:                            # nome de cadastro automático com o documento mascarado: não é nome
+            nome = ""
+        return B.Destinatario(doc, nome, None, ind_ie=9), empresa_uf, ""
     if not parceiro:
         return None, empresa_uf, ""
     nome = parceiro.get("nome")
@@ -443,7 +469,7 @@ def _montar(env, parceiro_id, forma_id, linhas: list[dict], observacao, *, serie
                                 + " (Configurações › Empresas).")
     emit_uf = emit.endereco.uf
     parceiro = consumidor or _reg(env, "core.parceiro", parceiro_id)     # consumidor: CPF digitado no caixa, sem cadastro
-    dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf, modelo)
+    dest, uf_dest, mun_dest = _destinatario(env, parceiro, emit_uf, modelo, emit_doc=_digitos(emit.cnpj))
     interestadual = uf_dest != emit_uf
     mun_dest = mun_dest or emit.endereco.cod_municipio
 
@@ -554,17 +580,50 @@ def _linhas_do_pdv(env, venda: dict) -> list[dict]:
     return linhas
 
 
+def _reais_br(v) -> str:
+    return f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _conferir_vedacao_nfce(env, venda: dict, em: dt.date | None = None) -> None:
+    """NFC-e vedada a partir do valor de fiscal_parametro (``nfce_vedada_valor``, com vigência, >=); sem parâmetro, não barra."""
+    from . import parametros
+
+    vedada = parametros.valor(env, parametros.CHAVE_VEDADA, company_id=venda.get("company_id"), em=em)
+    total = _d(venda.get("total_liquido"))
+    if vedada is not None and total >= vedada:
+        raise DadoFiscalAusente(f"A NFC-e não pode ser usada em venda de R$ {_reais_br(vedada)} ou mais. "
+                                "Esta venda precisa de NF-e (modelo 55).")
+
+
+def _conferir_identificacao_nfce(env, venda: dict, em: dt.date | None = None) -> None:
+    """Sem CPF/CNPJ válido, a NFC-e a partir de ``nfce_identificacao_valor`` (>=) não é montada: vira pendência fiscal
+    (a venda já está paga e continua paga; o caixa nunca recusa). A SEFAZ rejeitaria (750)."""
+    from . import parametros
+
+    limite = parametros.valor(env, parametros.CHAVE_IDENTIFICACAO, company_id=venda.get("company_id"), em=em)
+    if limite is not None and _d(venda.get("total_liquido")) >= limite:
+        raise DadoFiscalAusente(f"Venda de R$ {_reais_br(limite)} ou mais: a NFC-e precisa do CPF ou CNPJ do comprador. "
+                                "Complete o documento da venda e emita de novo.")
+
+
 def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = None,
-                       emissao: dt.datetime | None = None, regerar_cancelada: bool = False) -> B.NotaFiscal:
+                       emissao: dt.datetime | None = None, regerar_cancelada: bool = False,
+                       reenvio_contingencia: bool = False) -> B.NotaFiscal:
     """NFC-e a partir da venda paga no PDV: itens com o desconto rateado, as formas de pagamento e o troco.
 
-    ``regerar_cancelada``: só para regerar a contingência impressa e rejeitada de uma venda já cancelada (CA1)."""
+    ``regerar_cancelada``: só para regerar a contingência impressa e rejeitada de uma venda já cancelada (CA1).
+    ``reenvio_contingencia``: a contingência já impressa e rejeitada é corrigida e transmitida de novo (mesmo número e
+    dhEmi). Nesses dois casos as barreiras do CPF-1 (vedação, identificação, documento inválido) não se aplicam: a nota
+    já existe. Os limites são lidos na data da emissão (``emissao``), não na de hoje."""
     venda = _reg(env, "pos.venda", venda_id)
     if not venda:
         raise DadoFiscalAusente("A venda não existe nesta loja.")
     if venda.get("estado") != "paga" and not (regerar_cancelada and venda.get("estado") == "cancelada"):
         raise DadoFiscalAusente("A NFC-e sai de uma venda paga. Finalize a venda no caixa primeiro.")
-    linhas = _linhas_do_pdv(env, venda)
+    reenvio = bool(regerar_cancelada or reenvio_contingencia)
+    dia = emissao.date() if emissao is not None else None
+    if not reenvio:
+        _conferir_vedacao_nfce(env, venda, em=dia)
     pags = [dict(p._records[0]) for p in env["pos.pagamento"].search(Filter.eq("venda_id", venda["id"]), order="criado_em", limit=50)]
     pagamentos, troco = [], ZERO
     for p in pags:
@@ -572,9 +631,27 @@ def montar_nota_do_pdv(env, venda_id, *, serie: int = 1, numero: int | None = No
         pagamentos.append((p["forma_id"], p["valor_recebido"] if tipo == "dinheiro" else p["valor"]))
         troco += _d(p.get("troco"))
     doc = _digitos(venda.get("cliente_documento"))
+    if not doc.strip("0"):                          # vazio ou 000.000.000-00: nada digitado
+        doc = ""
+    if doc and not _documento_nfce_valido(doc):
+        if not reenvio:
+            _conferir_documento_nfce(doc)           # o digitado inválido nunca vai para a nota
+        doc = ""
+    cadastro = (_reg(env, "core.parceiro", venda.get("cliente_id")) or {}) if venda.get("cliente_id") else {}
+    doc_cadastro = _digitos(cadastro.get("cpf_cnpj"))
     consumidor = None
-    if not venda.get("cliente_id") and len(doc) in (11, 14):
-        consumidor = {"cpf_cnpj": doc, "nome": venda.get("cliente_nome") or "CONSUMIDOR"}
+    if doc:                                         # o CPF/CNPJ digitado no caixa vai no dest, com ou sem cliente escolhido
+        # O nome só acompanha quando é do dono do documento: cliente escolhido com o mesmo CPF/CNPJ (nunca o nome de
+        # outra pessoa) ou o nome digitado sem cliente. Sem nome, o xNome sai omitido; nunca "CONSUMIDOR".
+        nome = (venda.get("cliente_nome") or "").strip()
+        if venda.get("cliente_id") and doc != doc_cadastro:
+            nome = ""
+        if nome.upper().startswith("CONSUMIDOR"):
+            nome = ""
+        consumidor = {"cpf_cnpj": doc, "nome": nome}
+    elif not reenvio and not _documento_nfce_valido(doc_cadastro):
+        _conferir_identificacao_nfce(env, venda, em=dia)
+    linhas = _linhas_do_pdv(env, venda)
     return _montar(env, venda.get("cliente_id"), None, linhas, f"Venda {venda.get('numero') or ''} - PDV".strip(),
                    serie=serie, modelo=65, emissao=emissao, numero=numero, pagamentos=pagamentos, troco=troco,
                    consumidor=consumidor)
@@ -668,7 +745,8 @@ def emitir_venda_pdv(env, venda_id, *, permitir_producao: bool = False, em=None,
         serie = (da_venda(e, venda_id) if da_venda is not None else None) or serie_padrao(e, "nfce")
         numero, serie = numero_da_origem(e, origem, "nfce", serie)
         nf = montar_nota_do_pdv(e, venda_id, serie=serie, numero=numero, emissao=emissao,
-                                **({"regerar_cancelada": True} if venda_cancelada else {}))
+                                **({"regerar_cancelada": True} if venda_cancelada else {}),
+                                **({"reenvio_contingencia": True} if anterior is not None and not sem_contingencia else {}))
         if nf.emissao is None:                    # o mesmo instante vira o dhEmi (servico._fixar_data_e_responsavel)
             nf.fuso = nf.fuso or clock.fuso(e)
             nf.emissao = clock.now().astimezone(nf.fuso).replace(microsecond=0)

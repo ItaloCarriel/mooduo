@@ -14,6 +14,7 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
+from mooduo.addons.mooduo_settings.models import set_values
 from mooduo.orm import Filter
 
 from tests.test_pdv_fluxo import _forma, _produto
@@ -46,6 +47,9 @@ def cenario(web_admin, make_env, companies):
         caixa.write({"ponto_estoque_id": ponto.id})
         produto = _produto(env, nome=f"Arroz teste {codigo}", preco="10.00")
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        # Estes testes tratam de venda, troco e nota, não de CPF: a pergunta "CPF/CNPJ na nota?" (pdv.pedir_cpf, padrão
+        # ligado) é testada em test_pdv_tela_cpf_na_nota.py.
+        set_values(env, {"pdv.pedir_cpf": False})
         info = {"caixa_id": str(caixa.id), "produto_id": str(produto.id), "produto": produto.nome,
                 "dinheiro_id": str(dinheiro.id)}
     return info

@@ -141,3 +141,18 @@ def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
                                (existente[0],empresa,C.MODULO))
         with make_env("B",rollback=False) as b:
             b["core.produto"].browse([produto_b]).archive()
+
+
+def test_mcp_anuncia_todos_os_escopos_e_nao_administrador_cai_para_leitura(monkeypatch):
+    monkeypatch.setattr(M,"_JANELAS",{})
+    with TestClient(W.app,base_url=BASE) as c:
+        desafio = c.post("/mcp",json={}).headers["www-authenticate"]
+        for escopo in O.ESCOPOS_PUBLICOS:
+            assert escopo in desafio
+        assert "mcp:read" in desafio and "mcp:write" in desafio
+    completo = set(O.ESCOPOS_PUBLICOS)
+    assert O._escopos_do_usuario(completo, True) == completo
+    assert O._escopos_do_usuario(completo, False) == {O.ESCOPO, O.LEITURA}
+    assert O._escopos_do_usuario({O.ESCOPO}, False) == {O.ESCOPO}
+    assert O._escopos_do_usuario({O.ESCOPO, O.ESCRITA}, False) is None  # pedido explícito de escrita segue negado
+    assert O._escopos_do_usuario({O.ESCOPO, O.ESCOPO_MODULOS}, False) is None

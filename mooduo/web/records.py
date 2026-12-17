@@ -1616,7 +1616,7 @@ def salvar_publicacao_do_produto(
     return RedirectResponse(destino, status_code=303)
 
 
-def _routes(model: str, base: str):
+def _routes(model: str, base: str, *, destino: APIRouter = router):
     async def lista(request: Request, q: str = "", f: list[str] = Query(default=[]), g: str = "",
                     view: str | None = None, offset: int = 0):
         return list_page(request, model, q, f, g, view, offset)
@@ -1640,13 +1640,13 @@ def _routes(model: str, base: str):
     async def arquivar(request: Request, rid: uuid.UUID):
         return bulk_archive(request, model, [str(rid)], base)
 
-    router.add_api_route(base, lista, methods=["GET"], response_class=HTMLResponse)
-    router.add_api_route(base + "/novo", novo, methods=["GET"], response_class=HTMLResponse)
-    router.add_api_route(base, criar, methods=["POST"])
-    router.add_api_route(base + "/arquivar", arquivar_lote, methods=["POST"])
-    router.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
-    router.add_api_route(base + "/{rid:uuid}", salvar, methods=["POST"])
-    router.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
+    destino.add_api_route(base, lista, methods=["GET"], response_class=HTMLResponse)
+    destino.add_api_route(base + "/novo", novo, methods=["GET"], response_class=HTMLResponse)
+    destino.add_api_route(base, criar, methods=["POST"])
+    destino.add_api_route(base + "/arquivar", arquivar_lote, methods=["POST"])
+    destino.add_api_route(base + "/{rid:uuid}", abrir, methods=["GET"], response_class=HTMLResponse)
+    destino.add_api_route(base + "/{rid:uuid}", salvar, methods=["POST"])
+    destino.add_api_route(base + "/{rid:uuid}/arquivar", arquivar, methods=["POST"])
 
 
 @router.get("/api/relacao")

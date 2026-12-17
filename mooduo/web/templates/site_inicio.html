@@ -2,26 +2,26 @@
 {% import "_arch.html" as arch %}
 {% import "_site_config.html" as cfg with context %}
 {% block title %}Site{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/site_admin.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% macro galeria_modelos(acao, botao, atual) %}
-<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;margin-top:8px">
+<div class="site-galeria-modelos">
   {% for m in galeria %}
-  <article style="display:flex;flex-direction:column;border:1px solid var(--mooduo-border,#dcdfdd);border-radius:12px;overflow:hidden;background:var(--mooduo-surface,#fff){% if atual == m.codigo %};outline:2px solid var(--mooduo-primary,#0b6b57);outline-offset:-1px{% endif %}">
+  <article class="site-modelo{% if atual == m.codigo %} is-atual{% endif %}">
     <a href="/site/modelos/{{ m.codigo }}/previa" target="_blank" rel="noopener" title="Abrir a prévia em tela cheia"
-       style="display:block;position:relative;height:210px;overflow:hidden;background:#f3f5f4;border-bottom:1px solid var(--mooduo-border,#dcdfdd)">
-      <iframe src="/site/modelos/{{ m.codigo }}/previa" title="Prévia do modelo {{ m.rotulo }}" loading="lazy" tabindex="-1" aria-hidden="true"
-              style="width:1280px;height:940px;border:0;transform:scale(.25);transform-origin:0 0;pointer-events:none;position:absolute;left:0;top:0"></iframe>
+       class="site-modelo-previa">
+      <iframe src="/site/modelos/{{ m.codigo }}/previa" title="Prévia do modelo {{ m.rotulo }}" loading="lazy" tabindex="-1" aria-hidden="true"></iframe>
     </a>
-    <div style="display:flex;flex-direction:column;gap:8px;padding:14px 16px 16px;flex:1">
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-        <strong style="font-size:15px">{{ m.rotulo }}</strong>
+    <div class="site-modelo-corpo">
+      <div class="site-modelo-titulo">
+        <strong>{{ m.rotulo }}</strong>
         {% if m.b2b %}<span class="o-badge">Para empresas</span>{% endif %}
         {% if atual == m.codigo %}<span class="o-badge o-badge-ok">Em uso</span>{% endif %}
       </div>
-      <p class="o-muted" style="margin:0;font-size:13px">{{ m.frase }}</p>
-      <p class="o-muted" style="margin:0;font-size:12px">{{ m.paginas|join(' · ') }}</p>
-      <div class="o-form-buttons" style="margin-top:auto;padding-top:6px">
-        <form method="post" action="{{ acao }}" style="display:inline"
+      <p class="o-muted site-modelo-frase">{{ m.frase }}</p>
+      <p class="o-muted site-modelo-paginas">{{ m.paginas|join(' · ') }}</p>
+      <div class="o-form-buttons">
+        <form method="post" action="{{ acao }}" class="site-inline"
               {% if acao == '/site/modelo' %}data-confirm="Trocar o modelo substitui o rascunho das páginas do modelo atual. As páginas que você criou continuam."{% endif %}>
           <button class="o-btn {{ 'o-btn-secondary' if atual == m.codigo else 'o-btn-primary' }}" name="modelo" value="{{ m.codigo }}">{{ 'Aplicar de novo' if atual == m.codigo else botao }}</button>
         </form>
@@ -37,10 +37,10 @@
     {{ ui.breadcrumbs([('Site', None)]) }}
     {% if site %}
     <div class="o-form-buttons">
-      <form method="post" action="/site/no-ar" style="display:inline">
+      <form method="post" action="/site/no-ar" class="site-inline">
         <button class="o-btn {{ 'o-btn-secondary' if site.no_ar else 'o-btn-primary' }}" name="ligado" value="{{ '0' if site.no_ar else '1' }}">{{ 'Tirar do ar' if site.no_ar else 'Colocar no ar' }}</button>
       </form>
-      <form method="post" action="/site/publicar" style="display:inline" data-confirm-title="Publicar o site?"
+      <form method="post" action="/site/publicar" class="site-inline" data-confirm-title="Publicar o site?"
             data-confirm="Publica o rascunho salvo de todas as páginas. Se o site estiver fora do ar, ele volta ao ar."
             data-confirm-ok="Publicar todas"><button class="o-btn o-btn-secondary" type="submit">Publicar todas as páginas</button></form>
     </div>
@@ -81,13 +81,13 @@
 
       <div class="o-group">
         <div class="o-group-title">Modelos</div>
-        <p class="o-muted" style="margin:0">As prévias usam o nome, as cores, os produtos e os contatos da empresa. Trocar o modelo substitui o rascunho das páginas que ele criou; as páginas que você adicionou continuam. Depois de aplicar, publique.</p>
+        <p class="o-muted site-sem-margem">As prévias usam o nome, as cores, os produtos e os contatos da empresa. Trocar o modelo substitui o rascunho das páginas que ele criou; as páginas que você adicionou continuam. Depois de aplicar, publique.</p>
         {{ galeria_modelos('/site/modelo', 'Usar este modelo', site.modelo_codigo) }}
       </div>
 
       <div class="o-group">
         <div class="o-group-title">Páginas</div>
-        <p class="o-muted" style="margin:0 0 8px">Para pesquisar, filtrar e salvar buscas favoritas, abra a <a href="/site/conteudo/paginas">lista de páginas</a>.</p>
+        <p class="o-muted site-nota">Para pesquisar, filtrar e salvar buscas favoritas, abra a <a href="/site/conteudo/paginas">lista de páginas</a>.</p>
         <table class="o-list">
           <thead><tr><th>Página</th><th>Endereço</th><th>Dentro de</th><th></th></tr></thead>
           <tbody>
@@ -99,7 +99,7 @@
               <td class="o-form-buttons">
                 <a class="o-btn o-btn-secondary" href="/site/paginas/{{ p.id }}">Editar</a>
                 {% if not p.eh_inicio %}
-                <form method="post" action="/site/paginas/{{ p.id }}/arquivar" style="display:inline" data-confirm="Excluir esta página?">
+                <form method="post" action="/site/paginas/{{ p.id }}/arquivar" class="site-inline" data-confirm="Excluir esta página?">
                   <button class="o-btn o-btn-danger" type="submit">Excluir</button>
                 </form>
                 {% endif %}

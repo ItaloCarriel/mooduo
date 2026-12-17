@@ -1,0 +1,29 @@
+/* Retaguarda do Site (galeria de modelos, definições, menu, redirecionamentos).
+   Só tokens do Mooduo: cartão 8 px, controle 4 px. O tema do site público fica em site.css (--site-raio). */
+.site-galeria-modelos { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; margin-top: 8px; }
+.site-modelo { display: flex; flex-direction: column; border: 1px solid var(--mooduo-border); border-radius: var(--radius-l);
+  overflow: hidden; background: var(--mooduo-surface); }
+.site-modelo.is-atual { outline: 2px solid var(--mooduo-primary); outline-offset: -1px; }
+.site-modelo-previa { display: block; position: relative; height: 210px; overflow: hidden; background: var(--mooduo-bg);
+  border-bottom: 1px solid var(--mooduo-border); }
+.site-modelo-previa iframe { width: 1280px; max-width: none; height: 940px; border: 0; transform: scale(.25); transform-origin: 0 0;
+  pointer-events: none; position: absolute; left: 0; top: 0; }
+.site-modelo-corpo { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; flex: 1; }
+.site-modelo-titulo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.site-modelo-titulo strong { font-size: 15px; }
+.site-modelo-frase { margin: 0; font-size: 13px; }
+.site-modelo-paginas { margin: 0; font-size: 12px; }
+.site-modelo .o-form-buttons { margin-top: auto; padding-top: 6px; }
+.site-inline { display: inline; }
+.site-sem-margem { margin: 0; }
+.site-nota { margin: 0 0 8px; }
+.site-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.site-linha-larga { display: flex; flex-wrap: wrap; gap: 16px; }
+.site-coluna { display: flex; flex-direction: column; gap: 6px; }
+.site-cor { display: inline-flex; align-items: center; gap: 6px; }
+.site-swatch { width: 18px; height: 18px; border-radius: var(--radius-m); background: var(--swatch, transparent); }
+.site-logo-atual { max-height: 64px; max-width: 200px; border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); }
+.site-menu-linha { display: flex; align-items: center; gap: 6px; }
+.site-menu-linha.is-sub { padding-left: 24px; }
+.site-mover { display: inline-flex; gap: 4px; }
+.site-acoes-fim { margin-top: 12px; }

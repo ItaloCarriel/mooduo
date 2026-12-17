@@ -42,9 +42,9 @@
         {% if paleta_atual == 'empresa' %}
         <div class="o-field">
           <span class="o-label">Cores</span>
-          <div class="o-field-widget" style="display:flex;flex-wrap:wrap;align-items:center;gap:12px">
-            <span class="mono" style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:4px;background:{{ cores_empresa.primaria }}"></span>{{ cores_empresa.primaria }}</span>
-            <span class="mono" style="display:inline-flex;align-items:center;gap:6px"><span style="width:18px;height:18px;border-radius:4px;background:{{ cores_empresa.secundaria }}"></span>{{ cores_empresa.secundaria }}</span>
+          <div class="o-field-widget site-linha">
+            <span class="mono site-cor"><span class="site-swatch" style="--swatch: {{ cores_empresa.primaria }}"></span>{{ cores_empresa.primaria }}</span>
+            <span class="mono site-cor"><span class="site-swatch" style="--swatch: {{ cores_empresa.secundaria }}"></span>{{ cores_empresa.secundaria }}</span>
             <a href="/configuracoes/layout">Mudar em Layout de documentos</a>
           </div>
         </div>

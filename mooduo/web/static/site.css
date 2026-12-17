@@ -96,7 +96,7 @@
   background: repeating-linear-gradient(135deg, var(--site-primaria-suave) 0 12px, var(--site-superficie) 12px 24px);
   border: 1px dashed color-mix(in srgb, var(--site-primaria) 40%, transparent); }
 .site-foto-vazia span { font: 600 .78rem/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--site-texto);
-  background: var(--site-fundo); padding: 6px 10px; border-radius: 6px; max-width: 80%; text-align: center; }
+  background: var(--site-fundo); padding: 6px 10px; border-radius: var(--radius-m, 4px); max-width: 80%; text-align: center; }
 
 /* ---------------------------------------------------------------- destaques */
 .site-destaques { list-style: none; margin: 0; padding: 0; display: grid; gap: 32px;

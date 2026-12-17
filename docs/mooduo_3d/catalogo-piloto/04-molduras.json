@@ -1,0 +1,249 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-piloto-moldura-retrato-retangular",
+      "nome": "Moldura retrato retangular",
+      "descricao": "Janela padrão de 66 × 96 mm, rebaixo traseiro de 72 × 102 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "molduras"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "janela_largura",
+            "rotulo": "Largura útil",
+            "tipo": "numero",
+            "padrao": 66,
+            "min": 54,
+            "max": 78,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "janela_altura",
+            "rotulo": "Altura útil",
+            "tipo": "numero",
+            "padrao": 96,
+            "min": 80,
+            "max": 112,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#548275",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$janela_largura + 24",
+              "altura": "$janela_altura + 24",
+              "espessura": 7,
+              "raio": 3
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$janela_largura",
+                  "profundidade": "$janela_altura",
+                  "altura": 9
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$janela_largura + 6",
+                  "profundidade": "$janela_altura + 6",
+                  "altura": 4
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-moldura-quadrada-arredondada",
+      "nome": "Moldura quadrada arredondada",
+      "descricao": "Janela padrão de 77 × 77 mm, rebaixo de 83 × 83 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "molduras"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "janela",
+            "rotulo": "Janela útil",
+            "tipo": "numero",
+            "padrao": 77,
+            "min": 62,
+            "max": 92,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#466A84",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$janela + 26",
+              "altura": "$janela + 26",
+              "espessura": 7,
+              "raio": 11
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": "$janela",
+                  "altura": "$janela",
+                  "espessura": 9,
+                  "raio": 6
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": "$janela + 6",
+                  "altura": "$janela + 6",
+                  "espessura": 4,
+                  "raio": 8
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-moldura-octogonal-circular",
+      "nome": "Moldura octogonal circular",
+      "descricao": "Janela circular padrão de 78 mm, rebaixo traseiro de 84 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "molduras"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "diametro",
+            "rotulo": "Diâmetro útil",
+            "tipo": "numero",
+            "padrao": 78,
+            "min": 66,
+            "max": 90,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#986C5C",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 8,
+              "diametro": "$diametro * 1.2 + 24",
+              "espessura": 7
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": "$diametro",
+                  "altura": 9
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": "$diametro + 6",
+                  "altura": 4
+                },
+                "x": 0,
+                "y": 0,
+                "z": -1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

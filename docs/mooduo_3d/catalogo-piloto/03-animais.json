@@ -1,0 +1,607 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-piloto-coruja-geometrica-de-mesa",
+      "nome": "Coruja geométrica de mesa",
+      "descricao": "Coruja decorativa com olhos e penas gravados em um sólido de base plana.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "animais"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#826149",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 8,
+              "diametro": 56,
+              "espessura": 4
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 41
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 37
+                },
+                "x": 0,
+                "y": 0,
+                "z": 30
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 15,
+                  "espessura": 12
+                },
+                "x": -13,
+                "y": 0,
+                "z": 54
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 15,
+                  "espessura": 12
+                },
+                "x": 13,
+                "y": 0,
+                "z": 54
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 22
+                },
+                "x": -9,
+                "y": -12,
+                "z": 35
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 22
+                },
+                "x": 9,
+                "y": -12,
+                "z": 35
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 8,
+                  "altura": 6
+                },
+                "x": -9,
+                "y": -24,
+                "z": 45,
+                "rx": -90
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 8,
+                  "altura": 6
+                },
+                "x": 9,
+                "y": -24,
+                "z": 45,
+                "rx": -90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 10,
+                  "espessura": 8
+                },
+                "x": 0,
+                "y": -19,
+                "z": 37
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 15
+                },
+                "x": -17,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 15
+                },
+                "x": 17,
+                "y": 0,
+                "z": 13
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 9,
+                  "espessura": 5
+                },
+                "x": 0,
+                "y": -23,
+                "z": 21,
+                "rx": -90
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-gato-sentado-estilizado",
+      "nome": "Gato sentado estilizado",
+      "descricao": "Animal decorativo com orelhas triangulares, focinho e cauda apoiada no pedestal.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "animais"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#986F62",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": 60,
+              "altura": 45,
+              "espessura": 4,
+              "raio": 9
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 38
+                },
+                "x": 0,
+                "y": 3,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 32
+                },
+                "x": 0,
+                "y": 0,
+                "z": 30
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 24
+                },
+                "x": 0,
+                "y": 0,
+                "z": 21
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 19,
+                  "espessura": 13
+                },
+                "x": -12,
+                "y": 0,
+                "z": 50,
+                "rz": 25
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 19,
+                  "espessura": 13
+                },
+                "x": 12,
+                "y": 0,
+                "z": 50,
+                "rz": -25
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 14
+                },
+                "x": -8,
+                "y": -11,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 14
+                },
+                "x": 8,
+                "y": -11,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 12
+                },
+                "x": -5,
+                "y": -13,
+                "z": 38
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 12
+                },
+                "x": 5,
+                "y": -13,
+                "z": 38
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 4,
+                  "altura": 6
+                },
+                "x": -7,
+                "y": -17,
+                "z": 47,
+                "rx": -90
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 4,
+                  "altura": 6
+                },
+                "x": 7,
+                "y": -17,
+                "z": 47,
+                "rx": -90
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 15
+                },
+                "x": 16,
+                "y": 8,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 14
+                },
+                "x": 23,
+                "y": 6,
+                "z": 7
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 12
+                },
+                "x": 25,
+                "y": 1,
+                "z": 12
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 10
+                },
+                "x": 23,
+                "y": -6,
+                "z": 16
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-piloto-tartaruga-de-casco-hexagonal",
+      "nome": "Tartaruga de casco hexagonal",
+      "descricao": "Tartaruga decorativa com casco facetado, pescoço curto e nadadeiras fundidas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "animais"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "escala",
+            "rotulo": "Escala",
+            "tipo": "numero",
+            "padrao": 100,
+            "min": 85,
+            "max": 125,
+            "unidade": "%",
+            "ajuda": "Escala proporcional do modelo sólido."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#648148",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": 81,
+              "altura": 58,
+              "espessura": 4,
+              "raio": 12
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 51,
+                  "altura": 37,
+                  "espessura": 11,
+                  "raio": 13
+                },
+                "x": -4,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 41
+                },
+                "x": -7,
+                "y": 0,
+                "z": 6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 6,
+                  "diametro": 29,
+                  "espessura": 10
+                },
+                "x": -7,
+                "y": 0,
+                "z": 36
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 6,
+                  "diametro": 15,
+                  "espessura": 6
+                },
+                "x": -7,
+                "y": 0,
+                "z": 44
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 25
+                },
+                "x": 26,
+                "y": 0,
+                "z": 5
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "esfera",
+                  "diametro": 15
+                },
+                "x": 11,
+                "y": 0,
+                "z": 7
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 13,
+                  "espessura": 8,
+                  "raio": 4
+                },
+                "x": 7,
+                "y": -20,
+                "z": 3,
+                "rz": -25
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 13,
+                  "espessura": 8,
+                  "raio": 4
+                },
+                "x": 7,
+                "y": 20,
+                "z": 3,
+                "rz": 25
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 12,
+                  "espessura": 8,
+                  "raio": 4
+                },
+                "x": -24,
+                "y": -20,
+                "z": 3,
+                "rz": -15
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "placa_arredondada",
+                  "largura": 20,
+                  "altura": 12,
+                  "espessura": 8,
+                  "raio": 4
+                },
+                "x": -24,
+                "y": 20,
+                "z": 3,
+                "rz": 15
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 3,
+                  "diametro": 14,
+                  "espessura": 8
+                },
+                "x": -32,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "escalar",
+                "fator": "$escala / 100"
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

@@ -3,6 +3,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 .env
+# cópias do .env (backup antes de deploy) trazem segredos: nunca vão para o git
+.env.*
+!.env.example
+env.backup-*
 *.egg-info/
 
 # logs persistentes (docker compose: ./logs:/app/logs)

@@ -59,11 +59,23 @@ código que não estava em produção. A partir de agora:
   if ($LASTEXITCODE -ne 0) { throw "deploy cancelado" }
   docker tag mooduo:candidato-<tema> mooduo:prod-AAAAMMDD
   $env:MOODUO_IMAGEM = "mooduo:prod-AAAAMMDD"
+  $env:MOODUO_LOG_HOST_DIR = "C:\PROJETOS\mooduo\logs"   # logs da produção (ver "Logs da produção")
   docker compose --env-file C:\PROJETOS\mooduo\.env up -d --no-deps app
   ```
   Para o rollback, use a tag `prod-` anterior com o mesmo `up -d --no-deps app`, sem build. A variável do shell
   tem prioridade sobre o `.env`. Para um `up` sem a variável não voltar a `mooduo:dev`, grave a tag atual no `.env` de
   produção (`MOODUO_IMAGEM=mooduo:prod-AAAAMMDD`) a cada deploy. Essa mudança no `.env` é decisão do responsável pela produção.
+
+### Logs da produção
+O compose monta `${MOODUO_LOG_HOST_DIR:-./logs}` em `/app/logs`. O `./logs` é relativo à pasta de onde o `docker compose`
+roda, então um deploy feito de um worktree gravava `app.log`/`errors.log` na pasta **desse worktree**: em 16/12/2026 os
+logs da produção estavam espalhados por `sistema-deploy-main`, `claude-mcp-localhost` e outros, e sumiam junto com o
+worktree removido depois do merge. Defina `MOODUO_LOG_HOST_DIR=C:\PROJETOS\mooduo\logs` na linha do roteiro acima para o
+container de produção sempre gravar na mesma pasta. **Não ponha a variável no `.env`**: os testes rodam com esse mesmo
+`--env-file` e passariam a escrever na pasta de logs da produção. Teste e desenvolvimento seguem com o `./logs` padrão;
+um `up` de produção sem a variável volta a gravar na pasta do worktree, então confira o mount depois de cada deploy.
+Para conferir: `docker inspect mooduo-app-1 --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}'`
+precisa mostrar `.../mooduo/logs -> /app/logs`.
 
 ## Uso (no servidor, depois de criado)
 ```

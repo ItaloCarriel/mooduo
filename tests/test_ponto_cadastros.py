@@ -148,4 +148,10 @@ def test_telas_de_cadastro_entram_no_menu_do_ponto():
         assert CONFIG[modelo]["app"] == "ponto"
         assert CONFIG[modelo]["admin_only"] is True
     ponto = next(a for a in APPS if a["key"] == "ponto")
-    assert ("/x/ponto.jornada" in ponto["prefixes"]) and ("/x/ponto.vinculo" in ponto["prefixes"])
+    from mooduo.web.guarda_modulos import modulo_do_caminho
+
+    for path in ("/ponto/cadastros/jornadas", "/ponto/cadastros/vinculos"):
+        assert modulo_do_caminho(path, [ponto]) == "mooduo_ponto"
+    assert ponto["menus"][-1][1] == [
+        ("Jornadas", "/ponto/cadastros/jornadas"), ("Vínculos", "/ponto/cadastros/vinculos"),
+    ]

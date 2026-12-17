@@ -1,0 +1,61 @@
+.ponto-cp-painel { grid-template-columns: minmax(130px, .18fr) minmax(0, 1fr) auto; }
+.ponto-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.ponto-filtro { display: flex; flex: 1 1 95px; min-width: 0; flex-direction: column; gap: 4px; font-weight: 600; font-size: var(--o-fs-sm); }
+.ponto-filtro :is(select, input), .ponto-periodo input { width: 100%; min-width: 0; min-height: 35px; padding: 5px; border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-sm); background: var(--mooduo-bg); }
+.ponto-filtro select:disabled { color: var(--mooduo-text-muted); }
+.ponto-periodo { display: grid; grid-template-columns: repeat(2,minmax(112px,1fr)); flex: 1 1 225px; gap: 4px; padding: 0; margin: 0; border: 0; min-width: 0; }
+.ponto-periodo legend { padding: 0 0 4px; font-size: var(--o-fs-sm); font-weight: 600; }
+.ponto-filtro-acoes { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.ponto-busca { display: flex; align-items: center; gap: 4px; }
+.ponto-busca > input { flex: 1 1 0; min-width: 0; border: none; background: transparent; }
+.ponto-busca-filtros { flex: 0 0 auto; }
+.ponto-menu-filtros { right: 0; left: auto; width: min(340px, calc(100vw - 40px)); padding: 12px; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.ponto-busca-filtros[open] > .ponto-menu-filtros { display: grid; }
+.ponto-menu-filtros .ponto-filtro-acoes { grid-column: 1 / -1; }
+.ponto-aviso { margin: 12px var(--o-gutter); }
+.ponto-lista { overflow-x: auto; }
+.ponto-lista .o-list { width: 100%; table-layout: fixed; min-width: 590px; }
+.ponto-lista .o-list th:nth-child(2) { width: 12%; }
+.ponto-lista .o-list th:nth-child(3) { width: 34%; }
+.ponto-lista .o-list th:nth-child(4) { width: 24%; }
+.ponto-lista .o-list th:nth-child(5) { width: 17%; }
+.ponto-lista .o-list :is(th,td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ponto-linha { cursor: pointer; }
+.ponto-kanban, .ponto-grade { display: grid; gap: 12px; }
+.ponto-kanban { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); padding: 16px var(--o-gutter); align-items: start; }
+.ponto-kanban h2 { margin: 0 0 10px; }
+.ponto-kanban .ponto-card { margin-bottom: 8px; }
+.ponto-painel { padding: 16px var(--o-gutter); display: grid; gap: 16px; }
+.ponto-aviso-filtro { margin: 0; color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); }
+.ponto-grade-6 { grid-template-columns: repeat(6,minmax(0,1fr)); }
+.ponto-grade-4 { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.ponto-grade-3 { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.ponto-card, .ponto-grafico { border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-lg); padding: 12px; background: var(--mooduo-surface); color: var(--mooduo-text); }
+.ponto-card { display: flex; flex-direction: column; gap: 6px; min-height: 80px; }
+.ponto-card-titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; font-size: var(--o-fs-sm); font-weight: 600; }
+.ponto-card-titulo .o-icon { width: 14px; height: 14px; }
+a.ponto-card:hover { text-decoration: none; border-color: var(--mooduo-primary); }
+.ponto-valor { font-size: 1.25rem; color: var(--mooduo-primary); }
+.ponto-sem-dados, .ponto-card small { font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
+.ponto-grafico h2 { font-size: .94rem; margin-bottom: 8px; }
+.ponto-barra { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto; gap: 8px; align-items: center; min-height: 30px; color: var(--mooduo-text); }
+.ponto-barra meter { width: 100%; accent-color: var(--mooduo-primary); }
+.ponto-barra meter::-webkit-meter-optimum-value { background: var(--mooduo-primary); }
+.ponto-barra meter::-moz-meter-bar { background: var(--mooduo-primary); }
+.ponto-detalhe .o-form-renderer > * { max-width: none; }
+.ponto-detalhe .o-title { padding-bottom: 12px; border-bottom: 1px solid var(--mooduo-border); }
+.ponto-campos, .ponto-campos dd { margin: 0; min-width: 0; }
+.ponto-campos dd { overflow-wrap: anywhere; }
+.ponto-campos .o-field { grid-template-columns: minmax(84px, 1fr) minmax(0, 2fr); }
+@media (max-width: 1100px) { .ponto-grade-6 { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 900px) { .ponto-cp-painel { grid-template-columns: minmax(0,1fr) auto; } }
+@media (max-width: 560px) {
+  .ponto-filtros-painel { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ponto-filtros-painel :is(.ponto-periodo, .ponto-filtro-acoes) { grid-column: 1 / -1; }
+  .ponto-grade { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ponto-painel { gap: 12px; }
+}
+
+.ponto-imprimir-selecao { display: none; }
+.o-action-manager:has(.ponto-lista [data-ponto-selecao]:checked) .ponto-imprimir-selecao { display: block; }
+.ponto-imprimir-grupo { display: block; padding: 8px 12px 2px; color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); }

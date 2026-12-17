@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import db
 from ..addons.mooduo_core import segmentos
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
-from ..addons.mooduo_mcp import propostas_lote as P, registro as R
+from ..addons.mooduo_mcp import conhecimento as CONH, propostas_lote as P, registro as R
 from ..config import settings
 from ..modules.manifest import load_manifests
 from ..orm import Filter
@@ -587,6 +587,26 @@ def ferramenta_remover(request: Request, ferramenta: UUID, mcp_csrf: str=Form(""
         if not R.remover(env,ferramenta):
             raise HTTPException(404)
     return RedirectResponse(f"{BASE}/ferramentas",status_code=303,headers=HEADERS)
+
+
+@router.get(BASE+"/conhecimento")
+def conhecimento(request: Request, arquivado: bool=False):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        linhas = CONH.listar(env)
+    return _pagina(request,ctx,"mcp_conhecimento.html",linhas=linhas,arquivado=arquivado)
+
+
+@router.post(BASE+"/conhecimento/{registro:uuid}/arquivar")
+def conhecimento_arquivar(request: Request, registro: UUID, mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request,mcp_csrf)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        if not CONH.arquivar(env,registro):
+            raise HTTPException(404)
+    return RedirectResponse(BASE+"/conhecimento?arquivado=1",status_code=303,headers=HEADERS)
 
 
 @router.get(BASE+"/requisicoes")

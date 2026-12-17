@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% from '_vazio.html' import vazio as estado_vazio %}
+{% block title %}Conhecimento MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Conhecimento',None)]) }}</div>
+</div>
+<div class="o-content">
+  {% if arquivado %}<div class="o-alert o-alert-info" role="status"><div>Registro arquivado.</div></div>{% endif %}
+  <p class="o-muted">Notas compartilhadas entre as IAs conectadas desta empresa. O texto é escrito por pessoas e IAs: revise e arquive o que estiver errado ou sensível.</p>
+  {% if linhas %}
+  <table class="o-list"><thead><tr><th>Título</th><th>Categoria</th><th>Conteúdo</th><th>Atualizado por</th><th>Em</th><th></th></tr></thead>
+    <tbody>{% for id,categoria,titulo,conteudo,em,autor in linhas %}<tr>
+      <td data-label="Título">{{ titulo }}</td>
+      <td data-label="Categoria">{{ categoria }}</td>
+      <td data-label="Conteúdo" style="white-space:pre-wrap">{{ conteudo }}</td>
+      <td data-label="Atualizado por">{{ autor or '—' }}</td>
+      <td data-label="Em">{{ em.strftime('%d/%m/%Y %H:%M') }}</td>
+      <td><form action="/integracoes/mcp/conhecimento/{{ id }}/arquivar" method="post">{{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}"><button type="submit" class="o-btn o-btn-secondary">Arquivar</button></form></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ estado_vazio('Nenhum conhecimento registrado', 'Registre a ferramenta Conhecimento compartilhado em Ferramentas registradas para as IAs gravarem e consultarem notas.') }}{% endif %}
+</div>
+{% endblock %}

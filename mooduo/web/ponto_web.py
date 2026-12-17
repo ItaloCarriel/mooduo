@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse, Response
 
 from mooduo import clock
 from mooduo.addons.mooduo_ponto import servico as P
+from mooduo.addons.mooduo_ponto.apuracao_store import horas_previstas
 
 from .app import env_of, load_context, render
 
@@ -207,7 +208,7 @@ def _fmt(item, filtros, visao, fuso):
 
 def _vinculos_escopo(conn, ctx, hoje):
     return conn.execute(
-        """SELECT v.parceiro_id, v.filial, v.centro_custo, v.departamento, gu.nome, j.nome
+        """SELECT v.parceiro_id, v.filial, v.centro_custo, v.departamento, gu.nome, j.nome, v.id
              FROM ponto_vinculo v
              JOIN core_user a ON a.id = %s AND a.ativo
              JOIN core_parceiro p ON p.id = v.parceiro_id AND p.ativo
@@ -242,7 +243,7 @@ def _horas_texto(minutos):
     return f"{horas} h {minutos:02d} min" if minutos else f"{horas} h"
 
 
-def _indicadores(conn, consulta, args, filtros, vinculos):
+def _indicadores(conn, consulta, args, filtros, vinculos, empresa):
     # Não estima faltas ou jornada a partir de pares incompletos, nem trata integração desligada como zero.
     calc = conn.execute(
         "SELECT count(*), count(*) FILTER (WHERE m.tipo = 'entrada'),"
@@ -276,6 +277,15 @@ def _indicadores(conn, consulta, args, filtros, vinculos):
                 "valor": _horas_texto(minutos), "nota": "Pares completos no período",
                 "url": _url(filtros, visao="lista"),
             }
+    if filtros["inicio"] and filtros["fim"] and not (filtros["tipo"] or filtros["origem"] or filtros["q"]):
+        previstas = horas_previstas(
+            conn, empresa, (v[-1] for v in selecionados),
+            date.fromisoformat(filtros["inicio"]), date.fromisoformat(filtros["fim"]),
+        )
+        if previstas is not None:
+            indicadores["horas_previstas"] = {
+                "valor": _horas_texto(previstas), "nota": "Escalas apuradas no período",
+            }
     graficos = {"marcacoes": [
         {"label": TIPOS[t], "valor": n, "maximo": max(total, 1),
          "url": _url(filtros, visao="lista", tipo=t)}
@@ -308,7 +318,7 @@ def registros_ponto(request: Request):
         linhas = []
         total = 0
         if visao == "painel":
-            indicadores, graficos = _indicadores(env.conn, consulta, args, filtros, vinculos)
+            indicadores, graficos = _indicadores(env.conn, consulta, args, filtros, vinculos, env.company_id)
         else:
             total = env.conn.execute("SELECT count(*)" + consulta, args).fetchone()[0]
             pagina = min(pagina, max(1, (total + TAMANHO_PAGINA - 1) // TAMANHO_PAGINA))

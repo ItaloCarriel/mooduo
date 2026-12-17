@@ -6,12 +6,16 @@
 .o-mcp-servidor .o-field-widget code { overflow-wrap: anywhere; }
 .o-mcp-servidor .o-mcp-orientacoes { margin-top: 12px; }
 .o-mcp-servidor .o-mcp-orientacoes > p + p { margin-top: 8px; }
+.o-mcp-servidor .o-list tbody tr[data-mcp-modulo] { cursor: pointer; }
+.o-mcp-servidor .o-list tbody tr[data-mcp-modulo]:focus-visible { outline: 2px solid var(--mooduo-primary); outline-offset: -2px; }
+.o-mcp-servidor .o-msg-quem { display: block; margin-top: 2px; }
 </style>
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor',None)]) }}
     <div class="o-form-buttons">
       <button type="button" class="o-btn o-btn-primary" data-dialog-open="mcp-gerar-ferramentas"{% if not opcoes %} disabled{% endif %}>Gerar ferramenta</button>
+      <a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a>
     </div>
   </div>
 </div>
@@ -20,6 +24,16 @@
     {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
     {% if gerado %}<div class="o-alert o-alert-info" role="status"><div>Ferramentas geradas para a empresa ativa. As permissões de cada conexão continuam valendo. Ajuste campos e usuários em <a href="/integracoes/mcp/ferramentas">Ferramentas registradas</a>.</div></div>{% endif %}
     <div class="o-form-sheet o-mcp-servidor">
+      <div class="o-button-box" role="list">
+        <a class="o-smart" role="listitem" href="/integracoes/mcp/ferramentas" title="Ferramentas registradas">
+          <span class="o-smart-ico" aria-hidden="true">{{ ui.icon('settings') }}</span>
+          <span class="o-smart-text"><b class="num">{{ n_registradas }}</b><span>Ferramentas</span></span>
+        </a>
+        <a class="o-smart" role="listitem" href="/integracoes/mcp/conhecimento">
+          <span class="o-smart-ico" aria-hidden="true">{{ ui.icon('file-text') }}</span>
+          <span class="o-smart-text"><b class="num">{{ n_conhecimento }}</b><span>Conhecimento</span></span>
+        </a>
+      </div>
       <div class="o-title"><h1>Servidor MCP</h1></div>
       <div class="o-notebook" data-tabs>
         <div class="o-notebook-headers" role="tablist" aria-label="Configuração do servidor MCP">
@@ -65,19 +79,47 @@
           </div>
         </div>
         <div class="o-notebook-page" role="tabpanel" id="mcp-painel-ferramentas" data-tab-page="ferramentas" aria-labelledby="mcp-aba-ferramentas"{% if not gerado %} hidden{% endif %}>
-          <div class="o-group">
-            <div class="o-group-title">Ferramentas por módulo</div>
-            {% for codigo,nome,modo in modulos if modo %}
-            <div class="o-field"><span class="o-label">{{ nome }}</span><div class="o-field-widget">{{ 'Somente leitura' if modo == 'leitura' else 'Todas' }}</div></div>
-            {% else %}
-            {{ estado_vazio('Nenhuma ferramenta gerada', 'Use “Gerar ferramenta” para começar.', compacto=True) }}
-            {% endfor %}
-          </div>
-          <div class="o-mcp-orientacoes"><a class="o-btn o-btn-secondary" href="/configuracoes/modulos-empresa">Módulos por empresa</a> <a class="o-btn o-btn-secondary" href="/integracoes/mcp/ferramentas">Ferramentas registradas</a> <a class="o-btn o-btn-secondary" href="/integracoes/mcp/conhecimento">Conhecimento</a></div>
+          {% if geradas %}
+          <table class="o-list">
+            <thead><tr><th>Módulo</th><th>Operações</th><th>Alterado por</th><th>Alterado em</th></tr></thead>
+            <tbody>{% for g in geradas %}
+              <tr{% if g.editavel %} data-mcp-modulo="{{ g.codigo }}" data-mcp-modo="{{ g.modo }}" tabindex="0" title="Alterar as operações deste módulo"{% endif %}>
+                <td data-label="Módulo">{{ g.nome }}</td>
+                <td data-label="Operações"><span class="o-badge {{ 'o-badge-info' if g.modo == 'todas' else 'o-badge-muted' }}">{{ g.rotulo }}</span></td>
+                <td data-label="Alterado por">{{ g.quem or '—' }}</td>
+                <td data-label="Alterado em">{{ (g.quando|dt) if g.quando else '—' }}</td>
+              </tr>{% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          {{ estado_vazio('Nenhuma ferramenta gerada', 'Use “Gerar ferramenta” para começar.', compacto=True) }}
+          {% endif %}
         </div>
       </div>
     </div>
   </div>
+  <aside class="o-chatter" aria-label="Histórico">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    {% if historico %}
+    <ol class="o-thread">
+      {% for m in historico %}
+      <li class="o-message">
+        <span class="o-msg-avatar o-msg-{{ m.action }}" aria-hidden="true"><svg viewBox="0 0 56 24"><rect x="2" y="3" width="18" height="18" rx="3" fill="currentColor"/><rect x="33" y="4" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="3"/></svg></span>
+        <div class="o-msg-body">
+          <div class="o-msg-head"><b>{{ m.title }}</b><time>{{ m.when|dt }}</time></div>
+          {% if m.texto %}<p class="o-msg-text">{{ m.texto }}</p>{% endif %}
+          {% if m.changes %}
+          <ul class="o-tracking">
+            {% for c in m.changes %}<li><span class="o-track-old">{{ c.old }}</span> → <span class="o-track-new">{{ c.new }}</span> <small>({{ c.label }})</small></li>{% endfor %}
+          </ul>
+          {% endif %}
+          {% if m.quem %}<small class="o-muted o-msg-quem">{{ m.quem }}</small>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    {% else %}<p class="o-chatter-empty">O histórico do servidor aparece aqui depois que você gerar a primeira ferramenta.</p>{% endif %}
+  </aside>
 </div>
 <dialog id="mcp-gerar-ferramentas" class="o-modal" aria-labelledby="mcp-gerar-titulo">
   <form action="/integracoes/mcp/servidor/gerar-ferramentas" method="post">
@@ -124,6 +166,23 @@
     aviso.hidden = escrita;
   }
   modulo.addEventListener('change', ajustar); ajustar();
+  // Lista de ferramentas geradas: a linha inteira abre "Gerar ferramenta" já no módulo e no modo atuais.
+  var janela = document.getElementById('mcp-gerar-ferramentas');
+  document.querySelectorAll('tr[data-mcp-modulo]').forEach(function (linha) {
+    function abrir() {
+      var opcao = Array.prototype.find.call(modulo.options, function (o) { return o.value === linha.dataset.mcpModulo; });
+      if (opcao && !opcao.disabled) {
+        modulo.value = opcao.value; ajustar();
+        var atual = modo.querySelector('option[value="' + linha.dataset.mcpModo + '"]');
+        if (atual && !atual.disabled) modo.value = atual.value;
+      }
+      if (janela && !janela.open) janela.showModal();
+    }
+    linha.addEventListener('click', abrir);
+    linha.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrir(); }
+    });
+  });
 })();
 </script>
 {% endblock %}

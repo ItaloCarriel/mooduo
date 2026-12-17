@@ -1,6 +1,7 @@
 {% extends "_fragment.html" if fragment else "base.html" %}
 {% import "_vazio.html" as vz %}
 {% block title %}Item {{ it.n }} · NF-e {{ n.numero }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/fiscal.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
 {% macro campo(rotulo, valor, cls='') -%}
@@ -40,7 +41,7 @@
     </div>
   </div>
 
-  <form method="post" action="{{ base }}/dados" data-loading><fieldset {% if not editavel %}disabled{% endif %} style="border:0;padding:0;margin:0">
+  <form method="post" action="{{ base }}/dados" data-loading><fieldset {% if not editavel %}disabled{% endif %} class="ent-fieldset">
     <div class="o-group-title">Cadastro do item</div>
     <div class="o-inner-group"><div class="o-group">
       <div class="o-field"><label for="d-cfop">CFOP de entrada</label><div class="o-field-widget"><input id="d-cfop" name="cfop_entrada" value="{{ it.cfop_entrada or '' }}" class="mono" inputmode="numeric" maxlength="4"></div></div>
@@ -64,17 +65,17 @@
       <div class="o-alert o-alert-info">{{ ui.icon('check') }}<div>Vinculado a <b>{{ produto }}</b>.</div></div>
       {% if editavel %}<form method="post" action="{{ base }}/desvincular" data-confirm="O item volta a ficar sem produto." data-confirm-title="Desfazer o vínculo?" data-confirm-ok="Desfazer"><button class="o-btn o-btn-secondary" type="submit">Desfazer vínculo</button></form>{% endif %}
       {% elif editavel %}
-      <form method="get" action="/entrada/{{ n.id }}" style="display:flex;gap:6px;margin:0 0 8px"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Procurar produto (nome, código ou barras)" style="flex:1"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
+      <form method="get" action="/entrada/{{ n.id }}" class="ent-busca"><input type="hidden" name="item" value="{{ it.n }}"><input name="q" value="{{ q }}" placeholder="Procurar produto (nome, código ou barras)" class="ent-linha-nome"><button class="o-btn o-btn-secondary" type="submit">Procurar</button></form>
       {% for pid, nome, preco in achados %}
-      <form method="post" action="{{ base }}/vincular" style="display:flex;gap:8px;align-items:center;margin:2px 0"><input type="hidden" name="produto_id" value="{{ pid }}"><span style="flex:1">{{ nome }}</span><span class="o-muted">{{ preco|float|brl if preco is not none else '' }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
+      <form method="post" action="{{ base }}/vincular" class="ent-linha"><input type="hidden" name="produto_id" value="{{ pid }}"><span class="ent-linha-nome">{{ nome }}</span><span class="o-muted">{{ preco|float|brl if preco is not none else '' }}</span><button class="o-btn o-btn-secondary" type="submit">Vincular</button></form>
       {% else %}{% if q %}{{ vz.vazio('Nenhum produto para “' ~ q ~ '”.', 'Tente outra palavra.', compacto=True) }}{% endif %}{% endfor %}
-      <form method="post" action="{{ base }}/cadastrar" style="margin-top:10px;display:flex;gap:6px;align-items:center">
+      <form method="post" action="{{ base }}/cadastrar" class="ent-cadastrar">
         <input name="sku" placeholder="Código do novo produto" value="{{ it.codigo_fornecedor }}"><button class="o-btn o-btn-primary" type="submit">Cadastrar produto</button></form>
       {% endif %}
     </div>
 
     <div class="o-notebook-page" data-tab-page="adicionais" role="tabpanel">
-      <form method="post" action="{{ base }}/adicionais" data-loading><fieldset {% if not editavel %}disabled{% endif %} style="border:0;padding:0;margin:0">
+      <form method="post" action="{{ base }}/adicionais" data-loading><fieldset {% if not editavel %}disabled{% endif %} class="ent-fieldset">
         <div class="o-inner-group"><div class="o-group">
           <div class="o-field"><label for="a-lote">Lote</label><input id="a-lote" name="lote" value="{{ ad.get('lote', '') }}"></div>
           <div class="o-field"><label for="a-fab">Fabricação</label><input id="a-fab" name="fabricacao" type="date" value="{{ ad.get('fabricacao', '') }}"></div>

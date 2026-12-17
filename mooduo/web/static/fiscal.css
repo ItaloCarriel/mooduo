@@ -1,0 +1,31 @@
+/* Fiscal: diálogo "Preparar item" e blocos da tela de preparar a nota (antes em <style> e style= no template).
+   Valores mantidos; só o canto do <pre> passa de 6 px para o token de controle (4 px). */
+.o-item-modal .o-field { display:flex; flex-direction:column; align-items:stretch; gap:4px; min-height:0; padding:6px 0 }
+.o-item-modal .o-field .o-label { font-size:12px; color:var(--mooduo-text-muted) }
+.o-item-modal .o-field-widget { width:100% }
+.o-item-modal .o-field-widget input,.o-item-modal .o-field-widget select { width:100%; min-width:0; box-sizing:border-box }
+.o-item-modal .o-inner-group { display:grid; grid-template-columns:1fr 1fr; gap:24px }
+.o-item-abas { display:flex; gap:4px; border-bottom:1px solid var(--mooduo-border); padding:0 24px }
+.o-item-abas button { background:none; border:0; padding:10px 14px; cursor:pointer; color:var(--mooduo-text-muted); border-bottom:2px solid transparent; font-size:14px }
+.o-item-abas button.active { color:var(--mooduo-primary); border-bottom-color:var(--mooduo-primary); font-weight:600 }
+.o-item-pag { display:none }
+.o-item-pag.active { display:block }
+.o-item-pag .o-group { margin-bottom:12px }
+.o-item-modal.fiscal-item-dlg { width: min(900px, 94vw); max-width: none; max-height: 88vh; overflow: auto; }
+.fiscal-uf { width: 4em; }
+.fiscal-info { min-height: 96px; }
+.fiscal-pre { white-space: pre-wrap; word-break: break-all; max-height: 70vh; overflow: auto; border: 1px solid var(--mooduo-border);
+  border-radius: var(--radius-m); padding: 12px; }
+.fiscal-doc-frame { width: 100%; height: 80vh; border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); }
+.fiscal-texto { white-space: pre-wrap; }
+/* Entrada de nota e devolução */
+.ent-scroll { overflow-x: auto; }
+.ent-fieldset { border: 0; padding: 0; margin: 0; }
+.ent-dif { color: var(--mooduo-danger); }
+.ent-acoes { margin-top: 8px; }
+.ent-nota { margin: 0 0 8px; }
+.ent-busca { display: flex; gap: 6px; margin: 0 0 8px; }
+.ent-linha { display: flex; gap: 8px; align-items: center; margin: 2px 0; }
+.ent-linha-nome { flex: 1; }
+.ent-cadastrar { margin-top: 10px; display: flex; gap: 6px; align-items: center; }
+.dev-qtd { text-align: right; min-width: 5rem; }

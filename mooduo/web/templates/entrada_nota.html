@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% import "_arch.html" as arch %}
 {% block title %}Entrada NF-e {{ n.numero }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/fiscal.css?v={{ version }}">{% endblock %}
 {% block content %}
 {% macro qtd(v) -%}{% if v is not none %}{{ '{:f}'.format(v.normalize()).replace('.', ',') }}{% endif %}{%- endmacro %}
 {% macro campo(rotulo, valor, cls='') -%}
@@ -133,7 +134,7 @@
               <button class="o-btn o-btn-primary" type="submit" data-loading-text="Cadastrando…">Cadastrar todos os produtos ({{ sem_produto }})</button></form>
             {% endif %}
           </div>
-          <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+          <div class="o-grid ent-scroll"><table class="o-grid-table">
             <thead><tr><th>#</th><th title="Código no fornecedor">Cód. For.</th><th>Descrição</th><th class="num">Qtd. NF-e</th><th>Un.</th><th class="num">Qtd. estoque</th>
               <th class="num">Valor compra</th><th class="num">Frete CT-e</th><th class="num">Custo</th><th class="num">Total</th>
               <th class="num">Varejo atual → sugerido</th><th>Produto</th><th>Situação</th><th></th></tr></thead>
@@ -169,7 +170,7 @@
         <div class="o-notebook-page" data-tab-page="opcoes" role="tabpanel">
           <form method="post" action="/entrada/{{ n.id }}/opcoes" data-loading>
             <input type="hidden" name="_completo" value="1">
-            <fieldset {% if not rascunho %}disabled{% endif %} style="border:0;padding:0;margin:0">
+            <fieldset {% if not rascunho %}disabled{% endif %} class="ent-fieldset">
             <div class="o-inner-group">
               <div class="o-group">
                 <div class="o-field"><label for="o-sped">Forma de pagamento (SPED)</label><input id="o-sped" name="forma_pgto_sped" value="{{ n.forma_pgto_sped or '' }}"></div>
@@ -203,12 +204,12 @@
               <tbody>{% for l in conf_itens %}
                 <tr><td class="mono">{{ l.codigo }}</td><td>{{ l.descricao }}</td><td>{{ l.unidade }}</td><td class="num">{{ qtd(l.qtd_nota) }}</td>
                   <td class="num"><input name="c_{{ l.id }}" value="{{ qtd(l.qtd_contada) }}" class="num" inputmode="decimal" aria-label="Quantidade contada" {% if conf.estado in ('estornada', 'cancelada') %}disabled{% endif %}></td>
-                  <td class="num">{% if l.diferenca is not none %}<span class="{{ 'o-strong' if l.diferenca != 0 }}" style="{{ 'color:var(--mooduo-danger)' if l.diferenca != 0 }}">{{ '+' if l.diferenca > 0 }}{{ qtd(l.diferenca) }}</span>{% endif %}</td></tr>
+                  <td class="num">{% if l.diferenca is not none %}<span class="{{ 'o-strong ent-dif' if l.diferenca != 0 }}">{{ '+' if l.diferenca > 0 }}{{ qtd(l.diferenca) }}</span>{% endif %}</td></tr>
               {% endfor %}</tbody></table></div>
             {% if conf.estado not in ('estornada', 'cancelada') %}<div class="o-wizard-foot"><button class="o-btn o-btn-primary" type="submit">Salvar contagem</button></div>{% endif %}
           </form>
           {% if conf.estado not in ('estornada', 'cancelada') %}
-          <div class="o-statusbar-buttons" style="margin-top:8px">
+          <div class="o-statusbar-buttons ent-acoes">
             <form method="post" action="/entrada/{{ n.id }}/conferencia/devolver" data-confirm="As quantidades contadas são apagadas e a conferência volta para quem confere." data-confirm-title="Devolver a conferência?" data-confirm-ok="Devolver"><button class="o-btn o-btn-secondary" type="submit">Devolver</button></form>
             <form method="post" action="/entrada/{{ n.id }}/conferencia/cancelar" data-confirm="A conferência é cancelada. A entrada no estoque continua." data-confirm-title="Cancelar a conferência?" data-confirm-ok="Cancelar conferência"><button class="o-btn o-btn-secondary" type="submit">Cancelar conferência</button></form>
           </div>{% endif %}
@@ -223,7 +224,7 @@
         </div>
 
         <div class="o-notebook-page" data-tab-page="impostos" role="tabpanel">
-          <p class="o-muted small" style="margin:0 0 8px">Empresa compradora: <b>{{ uf_empresa or '—' }}</b> · {{ regime_empresa or '—' }} ·
+          <p class="o-muted small ent-nota">Empresa compradora: <b>{{ uf_empresa or '—' }}</b> · {{ regime_empresa or '—' }} ·
             alíquota interna <b>{{ ('%.2f'|format(aliq_interna|float))|replace('.', ',') }}%</b></p>
           {% set tp = namespace(base=0, icms=0, st=0, ipi=0, pis=0, cofins=0, cicms=0, cpc=0) %}
           {% for i in itens %}
@@ -231,7 +232,7 @@
             {% set tp.ipi = tp.ipi + i.ipi_valor|float %}{% set tp.pis = tp.pis + i.pis_valor|float %}{% set tp.cofins = tp.cofins + i.cofins_valor|float %}
             {% set tp.cicms = tp.cicms + i.icms_credito|float %}{% set tp.cpc = tp.cpc + i.credito_pis_cofins|float %}
           {% endfor %}
-          <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table o-impostos">
+          <div class="o-grid ent-scroll"><table class="o-grid-table o-impostos">
             <thead><tr><th>#</th><th>Descrição</th><th>NCM</th><th>CEST</th><th>CFOP</th><th>Orig.</th><th>Grupo de tributação</th><th>Tributação do produto</th><th>CST ICMS</th>
               <th class="num">Base ICMS</th><th class="num" title="Alíquota de ICMS que veio na NF-e">Alíq. interestadual (NF-e)</th>
               <th class="num" title="Alíquota interna do estado da empresa compradora">Alíq. interna (empresa)</th>
@@ -276,8 +277,8 @@
             {% set fc.adic = fc.adic + i.custo_adicional|float %}{% set fc.at = fc.at + (i.icms_apurado|float if i.apuracao == 'antecipacao' else 0) %}
             {% set fc.total = fc.total + i.total_item|float %}
           {% endfor %}
-          <p class="o-muted small" style="margin:0 0 8px">O que compõe o custo de cada item: <b>(+)</b> aumenta, <b>(−)</b> reduz. O custo unitário é o total dividido pela quantidade que entra no estoque.</p>
-          <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table o-custo">
+          <p class="o-muted small ent-nota">O que compõe o custo de cada item: <b>(+)</b> aumenta, <b>(−)</b> reduz. O custo unitário é o total dividido pela quantidade que entra no estoque.</p>
+          <div class="o-grid ent-scroll"><table class="o-grid-table o-custo">
             <thead><tr><th>#</th><th>Descrição</th><th class="num">Mercadoria</th><th class="num">(−) Desconto</th><th class="num">(+) IPI</th><th class="num">(+) ICMS ST da nota</th>
               <th class="num">(+) Frete CT-e</th><th class="num">(+) Outras despesas</th><th class="num">(−) Crédito de ICMS</th><th class="num">(−) Crédito de PIS</th>
               <th class="num">(−) Crédito de COFINS</th><th class="num">(+) ICMS ST / DIFAL apurado</th><th class="num">(=) Total do item</th>
@@ -315,8 +316,8 @@
         </div>
 
         <div class="o-notebook-page" data-tab-page="calculo" role="tabpanel">
-          <p class="o-muted small" style="margin:0 0 8px">Como o ICMS ST, a antecipação (AT) e o DIFAL de cada item foram calculados. Sem imposto cadastrado para o NCM/CEST, o item não é calculado.</p>
-          <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table o-impostos">
+          <p class="o-muted small ent-nota">Como o ICMS ST, a antecipação (AT) e o DIFAL de cada item foram calculados. Sem imposto cadastrado para o NCM/CEST, o item não é calculado.</p>
+          <div class="o-grid ent-scroll"><table class="o-grid-table o-impostos">
             <thead><tr><th>#</th><th>Descrição</th><th>Grupo de tributação</th><th>Apuração</th>
               <th class="num">Base</th><th class="num">MVA</th><th class="num">Base com MVA</th>
               <th class="num">Alíq. interna</th><th class="num">ICMS cheio</th><th class="num">− ICMS da nota</th>

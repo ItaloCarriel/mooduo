@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ cfg.titulo }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/fiscal.css?v={{ version }}">{% endblock %}
 {% block content %}
 <div class="o-control-panel">
   <div class="o-cp-left">{{ ui.breadcrumbs([(cfg.titulo, lista_url), (fatura.nome or 'Fatura', '/financeiro/movimentos/' ~ fatura.id), ('Nova devolução', None)]) }}</div>
@@ -27,7 +28,7 @@
 
       <h3 class="o-group-title">Itens</h3>
       {% if itens %}
-      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+      <div class="o-grid ent-scroll"><table class="o-grid-table">
         <thead><tr><th>Item</th><th class="num">Faturado</th>{% if itens[0].recebido is not none %}<th class="num">Recebido</th>{% endif %}<th class="num">Já devolvido</th><th class="num">Pode devolver</th><th class="num">Valor unitário</th><th class="num">Devolver agora</th></tr></thead>
         <tbody>
         {% for i in itens %}
@@ -38,7 +39,7 @@
             <td class="num">{{ ('%g'|format(i.devolvido|float))|replace('.', ',') }}</td>
             <td class="num">{{ ('%g'|format(i.disponivel|float))|replace('.', ',') }}</td>
             <td class="num">{{ i.preco_unitario|brl }}</td>
-            <td class="num"><input class="o-input" style="text-align:right;min-width:5rem" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
+            <td class="num"><input class="o-input dev-qtd" name="qtd_{{ i.linha_id }}" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Quantidade a devolver de {{ i.descricao }}"{% if not i.disponivel %} disabled{% endif %}></td>
           </tr>
         {% endfor %}
         </tbody>
@@ -168,7 +169,7 @@
 
       {% if anteriores %}
       <h3 class="o-group-title">Devoluções já feitas desta fatura</h3>
-      <div class="o-grid" style="overflow-x:auto"><table class="o-grid-table">
+      <div class="o-grid ent-scroll"><table class="o-grid-table">
         <thead><tr><th>Devolução</th><th>Data</th><th class="num">Valor</th><th>Motivo</th></tr></thead>
         <tbody>
         {% for d in anteriores %}

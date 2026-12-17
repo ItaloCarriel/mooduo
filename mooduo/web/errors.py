@@ -12,6 +12,7 @@ import secrets
 import time
 import traceback
 import urllib.parse
+from http import HTTPStatus
 
 from starlette.concurrency import run_in_threadpool
 
@@ -23,9 +24,35 @@ MAX_BODY = 256 * 1024
 # 4xx que fazem parte do fluxo normal (consulta CNPJ/CEP que não achou, login, etc.): só vão para o app.log
 QUIET_PREFIXES = ("/static/", "/design/", "/favicon", "/api/br/", "/api/log/", "/health", "/apple-touch")
 QUIET_STATUS = {401}
+MAX_CORPO_MOTIVO = 4096         # só o começo da resposta JSON: a recusa ({"erro": "..."}) é curta
+MAX_MOTIVO = 200
+
 
 def new_request_id() -> str:
     return secrets.token_hex(4).upper()
+
+
+def motivo_da_recusa(code: int, detail: str | None, corpo: bytes) -> str | None:
+    """Por que o 4xx foi recusado, para o log não dizer só "HTTP 400 em /x".
+
+    Vem do ``HTTPException.detail`` (o handler do app guarda no contexto) ou do texto de ``erro``/``detail``/
+    ``mensagem`` da resposta JSON. A frase padrão do código ("Not Found", "Method Not Allowed") não diz nada e fica
+    de fora, para 404/405 de endereço digitado continuarem somando numa entrada só."""
+    texto = detail
+    if not texto and corpo:
+        try:
+            dados = json.loads(corpo)
+        except (ValueError, RecursionError):      # JSON cortado ou aninhado demais: sem motivo, o log segue
+            dados = None
+        if isinstance(dados, dict):
+            texto = next((v for k in ("erro", "detail", "mensagem", "message", "error")
+                          if isinstance(v := dados.get(k), str) and v.strip()), None)
+    texto = " ".join(str(texto or "").split())[:MAX_MOTIVO]
+    try:
+        padrao = HTTPStatus(code).phrase
+    except ValueError:
+        padrao = ""
+    return None if not texto or texto.lower() == padrao.lower() else texto
 
 
 def wants_json(scope) -> bool:
@@ -108,14 +135,19 @@ class ErrorMiddleware:
                 return body_msgs.pop(0)
             return await receive()
 
-        status = {"code": None, "started": False}
+        status = {"code": None, "started": False, "json": False, "corpo": b""}
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
                 status["code"] = message["status"]
                 status["started"] = True
                 message.setdefault("headers", [])
+                # Recusa em JSON ({"erro": ...}, {"detail": ...}): guarda o começo do corpo para o log dizer o motivo.
+                status["json"] = status["code"] >= 400 and any(
+                    k.lower() == b"content-type" and b"application/json" in v for k, v in message["headers"])
                 message["headers"] = list(message["headers"]) + [(b"x-request-id", rid.encode())]
+            elif message["type"] == "http.response.body" and status["json"] and len(status["corpo"]) < MAX_CORPO_MOTIVO:
+                status["corpo"] += message.get("body", b"")
             await send(message)
 
         t0 = time.monotonic()
@@ -148,10 +180,13 @@ class ErrorMiddleware:
                 if self.record_db and not ctx["recorded"]:
                     await run_in_threadpool(self._record, ctx, "error", f"HTTP {code} em {path}", None, code, None)
             elif code >= 400:
+                motivo = motivo_da_recusa(code, ctx.get("motivo"), status["corpo"])
+                ctx["motivo"] = motivo
                 log.log(logging.INFO if quiet else logging.WARNING, "%s %s → %s", scope.get("method"), path, code,
-                        extra={**extra, "form": None if quiet else ctx["form"]})
+                        extra={**extra, "form": None if quiet else ctx["form"], **({"motivo": motivo} if motivo else {})})
                 if self.record_db and not quiet and not ctx["recorded"]:
-                    await run_in_threadpool(self._record, ctx, "warning", f"HTTP {code} em {path}", None, code, None,
+                    texto = f"HTTP {code} em {path}" + (f": {motivo}" if motivo else "")
+                    await run_in_threadpool(self._record, ctx, "warning", texto, None, code, None,
                                             situacao_4xx(code, ctx))
             else:
                 log.info("%s %s → %s", scope.get("method"), path, code, extra=extra)
@@ -162,7 +197,8 @@ class ErrorMiddleware:
         record_error(origem="server", nivel=nivel, mensagem=msg, traceback=tb, caminho=ctx["path"],
                      metodo=ctx["method"], http_status=code, request_id=ctx["request_id"],
                      user_id=ctx.get("user_id"), user_login=ctx.get("user"), company_id=ctx.get("company"),
-                     detalhe={"query": ctx["query"], "form": ctx["form"], "referer": ctx.get("referer")},
+                     detalhe={"query": ctx["query"], "form": ctx["form"], "referer": ctx.get("referer"),
+                              "motivo": ctx.get("motivo")},
                      exc_type=exc_type, situacao=situacao)
 
     async def _send_page(self, send, rid, code, scope):

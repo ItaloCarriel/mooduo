@@ -97,3 +97,15 @@ def test_rotas_pwa_e_health_aceitam_head(caminho):
     assert head.status_code == 200, f"HEAD {caminho} -> {head.status_code}"
     assert head.content == b""
     assert head.headers["content-type"] == get.headers["content-type"]
+
+
+def test_raiz_aceita_head_como_o_get():
+    """Sonda de disponibilidade (monitor, borda) usa HEAD /: dava 405 e entrava nos Logs de erro (15/12/2026)."""
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        get = c.get("/", follow_redirects=False)
+        head = c.head("/", follow_redirects=False)
+    assert get.status_code in (200, 302, 303, 307), get.status_code
+    assert head.status_code == get.status_code, f"HEAD / -> {head.status_code}, GET / -> {get.status_code}"
+    assert head.content == b""

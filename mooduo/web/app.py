@@ -368,6 +368,8 @@ async def _http_error(request: Request, exc: StarletteHTTPException):
     from .errors import error_page, wants_json
 
     rc = request_ctx.get() or {}
+    if isinstance(exc.detail, str):
+        rc["motivo"] = exc.detail          # o log de erros diz por que o pedido foi recusado, não só o código
     if exc.status_code not in (403, 404) or wants_json(request.scope) or not rc.get("request_id"):
         return await http_exception_handler(request, exc)
     return HTMLResponse(error_page(rc["request_id"], exc.status_code), status_code=exc.status_code,
@@ -1876,7 +1878,7 @@ def neighbours(env, model: str, rid: uuid.UUID) -> dict:
 # ---------------------------------------------------------------------------
 # Início (grade de apps)
 # ---------------------------------------------------------------------------
-@app.get("/", response_class=HTMLResponse)
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)  # HEAD: sonda de disponibilidade (monitor, borda)
 def home(request: Request):
     ctx = load_context(request)
     with env_of(ctx) as env:

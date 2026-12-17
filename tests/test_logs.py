@@ -256,3 +256,75 @@ def test_visao_nova_sem_modulo_usa_o_modulo_padrao(web, monkeypatch):
     r = web.get("/studio/visoes/nova?model=catalogo.fabricante&vtype=form&inherit=mooduo_catalogo.fabricante_form",
                 follow_redirects=False)
     assert r.status_code == 200 and "mooduo_x_personalizacoes" in r.text
+
+
+# ---------------------------------------------------------------- arquivo embutido e motivo da recusa
+FOTO = "data:image/jpeg;base64," + "/9j/4AAQSkZJRgABAQAASABIAAD/4QBMRXhpZgAA" * 80
+
+
+def test_mask_omite_arquivo_embutido_mas_mantem_texto_comum():
+    out = applog.mask({"foto": FOTO, "itens": [{"assinatura": " " + FOTO}], "obs": "data: não é arquivo",
+                       "url": "https://x.test/a.png"})
+    assert out["foto"] == f"[arquivo omitido: {len(FOTO)} caracteres]"
+    assert out["itens"][0]["assinatura"].startswith("[arquivo omitido:")
+    assert out["obs"] == "data: não é arquivo" and out["url"] == "https://x.test/a.png"
+    assert "/9j/" not in json.dumps(out)
+
+
+def test_motivo_da_recusa():
+    from mooduo.web.errors import motivo_da_recusa
+
+    assert motivo_da_recusa(400, "módulo indisponível", b"") == "módulo indisponível"
+    assert motivo_da_recusa(400, None, '{"erro": "A foto é obrigatória."}'.encode()) == "A foto é obrigatória."
+    assert motivo_da_recusa(422, None, b'{"detail": [{"msg": "x"}]}') is None          # lista de validação: sem texto
+    assert motivo_da_recusa(404, "Not Found", b"") is None                              # frase padrão não diz nada
+    assert motivo_da_recusa(405, "Method Not Allowed", b"") is None
+    assert motivo_da_recusa(400, None, b'{"erro": "corpo cortado') is None             # JSON incompleto
+    assert motivo_da_recusa(400, "linha 1\n  linha 2 " + "x" * 400, b"") == ("linha 1 linha 2 " + "x" * 400)[:200]
+
+
+@pytest.fixture()
+def recusa_routes():
+    """Rotas que recusam de propósito (só nos testes): uma por JSON, outra por HTTPException."""
+    from fastapi import Body, HTTPException
+    from fastapi.responses import JSONResponse
+
+    from mooduo.web.app import app
+
+    def recusa_json(dados: dict = Body(...)):
+        return JSONResponse({"erro": "A foto precisa ter até 2 MB."}, status_code=400)
+
+    def recusa_http(dados: dict = Body(...)):
+        raise HTTPException(400, "Este módulo não está disponível nesta empresa.")
+
+    app.add_api_route("/teste/recusa-json", recusa_json, methods=["POST"])
+    app.add_api_route("/teste/recusa-http", recusa_http, methods=["POST"])
+    yield
+    app.router.routes[:] = [r for r in app.router.routes if getattr(r, "path", "") not in
+                            ("/teste/recusa-json", "/teste/recusa-http")]
+
+
+def test_recusa_4xx_registra_o_motivo_e_nao_grava_a_foto(web, recusa_routes, conn):
+    r = web.post("/teste/recusa-json", json={"foto": FOTO, "latitude": -8.7, "senha": "segredo123"})
+    assert r.status_code == 400
+    rid = r.headers["x-request-id"]
+    rows = _rows(conn, "HTTP 400 em /teste/recusa-json%")
+    assert rows and rows[-1][6] == "HTTP 400 em /teste/recusa-json: A foto precisa ter até 2 MB."
+    detalhe = rows[-1][10]
+    assert detalhe["motivo"] == "A foto precisa ter até 2 MB."
+    assert detalhe["form"]["foto"] == f"[arquivo omitido: {len(FOTO)} caracteres]" and detalhe["form"]["senha"] == "***"
+    linha = [e for e in _lines("app.log") if e.get("request_id") == rid][0]
+    assert linha["motivo"] == "A foto precisa ter até 2 MB." and "/9j/4AAQ" not in json.dumps(linha)
+
+    web.post("/teste/recusa-http", json={"x": 1})
+    rows = _rows(conn, "HTTP 400 em /teste/recusa-http%")
+    assert rows and rows[-1][6] == "HTTP 400 em /teste/recusa-http: Este módulo não está disponível nesta empresa."
+    # motivos diferentes no mesmo endereço não se misturam numa entrada só
+    assert rows[-1][0] != _rows(conn, "HTTP 400 em /teste/recusa-json%")[-1][0]
+
+
+def test_motivo_da_recusa_com_json_aninhado_demais_nao_levanta():
+    from mooduo.web.errors import motivo_da_recusa
+
+    assert motivo_da_recusa(400, None, b'{"erro": ' + b"[" * 4000) is None
+    assert motivo_da_recusa(400, None, b"[" * 4000) is None

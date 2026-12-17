@@ -423,7 +423,6 @@ def main(argv: list[str] | None = None) -> int:
         import json
 
         from .addons.mooduo_core import segmentos
-        from .config import settings
         from .modules.manifest import load_manifests
 
         mans = load_manifests(settings.addons_path)

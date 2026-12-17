@@ -46,6 +46,13 @@ VIEWS = {
     "mooduo_food99": (("pedidos_99food", "pedidos 99Food", "rest.ifood_pedido", "display_id", ("display_id", "estado", "tipo")),),
     # Personalizador 3D: só os metadados do catálogo (sem receita, valores de projeto nem arquivos).
     "mooduo_3d": (("modelos_3d", "modelos do Personalizador 3D", "m3d.modelo", "nome", ("codigo", "nome", "estado")),),
+    # Base central: só o funil, a vitrine e o número da publicação. Sem nome, e-mail, telefone nem texto legal.
+    "mooduo_crm": (("funil_leads", "leads do CRM da Mooduo por etapa e origem, sem dados pessoais", "crm.lead", None,
+                    ("estado", "origem", "ramo", "plano_interesse", "criado_em")),),
+    "mooduo_planos": (("planos_mooduo", "planos da Mooduo e a versao vigente", "pln.plano", "nome",
+                       ("codigo", "nome", "situacao", "visivel_site")),),
+    "mooduo_institucional": (("publicacoes_site", "publicacoes do site da Mooduo", "inst.publicacao", None,
+                              ("numero", "criado_em", "vigente", "purge")),),
     "mooduo_entregas": (("entregas_recebimentos", "entregas e recebimentos", "ped.carrinho", "nome", ("nome", "tipo", "estado", "data")),),
 }
 

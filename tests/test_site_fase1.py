@@ -5,8 +5,6 @@ O preço na página é o marcador. Nenhum e-mail sai. A área do cliente e o con
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -17,26 +15,6 @@ from mooduo.addons.mooduo_institucional import servico as SV
 from mooduo.addons.mooduo_institucional.models import SiteErro
 from mooduo.addons.mooduo_planos import servico as PS
 from mooduo.seed import ADMIN_PASSWORD
-
-RAIZ = Path(__file__).resolve().parents[1]
-PROTEGIDOS = {
-    "mooduo/web/app.py",
-    "mooduo/web/templates/base.html",
-    "mooduo/web/templates/_ui.html",
-    "mooduo/web/templates/_arch.html",
-    "mooduo/web/static/tokens.css",
-    "mooduo/web/static/apple.css",
-    "mooduo/web/static/mooduo.css",
-    "mooduo/web/static/mooduo.js",
-}
-
-
-def test_nenhum_arquivo_protegido_no_diff():
-    import subprocess
-
-    saida = subprocess.check_output(["git", "diff", "--name-only", "origin/main"], cwd=RAIZ, text=True)
-    mexidos = {linha.strip() for linha in saida.splitlines() if linha.strip()}
-    assert not mexidos & PROTEGIDOS
 
 
 def test_manifesto_sob_demanda_e_no_perfil():

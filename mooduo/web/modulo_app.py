@@ -18,8 +18,8 @@ def ligar(modulo: str, router, app_def: dict) -> None:
     from mooduo.web.app import APPS, ROTAS_SOB_DEMANDA, _exigir_modulo, app
 
     if not any(a.get("module") == modulo for a in APPS):
-        idx = next((i for i, a in enumerate(APPS) if a.get("key") == "apps"), len(APPS))
-        APPS.insert(idx, app_def)
+        # Depois de Configurações: a faixa pdv…apps…configurações da home não muda de lugar.
+        APPS.append(app_def)
     # Lista vazia: o ``carregar_rotas`` não tenta importar um ``*_web`` pelo nome.
     # A presença na chave faz o middleware responder 404 quando o módulo não está instalado.
     ROTAS_SOB_DEMANDA.setdefault(modulo, [])

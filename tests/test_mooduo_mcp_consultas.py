@@ -22,7 +22,8 @@ def test_modulos_com_campos_revisados(make_env, monkeypatch):
         definidas = Q.definidas(env)
         assert set(Q.VIEWS) <= definidas
         assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
-        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo"}
+        # mooduo_ponto fica fora do MCP de propósito: a marcação guarda foto e GPS do funcionário e precisa de revisão própria
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo", "mooduo_ponto"}
 
 
 def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):

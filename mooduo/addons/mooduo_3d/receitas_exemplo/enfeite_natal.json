@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Noel",
+      "max_len": 10,
+      "ajuda": "Nome no centro da estrela.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "pontas",
+      "rotulo": "Pontas",
+      "tipo": "inteiro",
+      "padrao": 5,
+      "min": 5,
+      "max": 8,
+      "passo": 1,
+      "unidade": "—",
+      "ajuda": "Quantidade de pontas da estrela.",
+      "secao": "forma"
+    },
+    {
+      "chave": "tamanho",
+      "rotulo": "Tamanho",
+      "tipo": "numero",
+      "padrao": 80,
+      "min": 60,
+      "max": 120,
+      "passo": 5,
+      "unidade": "mm",
+      "ajuda": "Diâmetro da estrela, de ponta a ponta.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "cor_base",
+      "rotulo": "Cor da estrela",
+      "tipo": "cor",
+      "padrao": "#F9A825",
+      "ajuda": "Cor da estrela.",
+      "secao": "cores"
+    },
+    {
+      "chave": "cor_texto",
+      "rotulo": "Cor do nome",
+      "tipo": "cor",
+      "padrao": "#B71C1C",
+      "ajuda": "Cor do nome.",
+      "secao": "cores"
+    }
+  ],
+  "partes": [
+    {
+      "id": "estrela",
+      "cor": "$cor_base",
+      "forma": {
+        "tipo": "estrela",
+        "pontas": "$pontas",
+        "diametro_externo": "$tamanho",
+        "diametro_interno": "$tamanho * 0.55",
+        "espessura": 3
+      },
+      "operacoes": [
+        {
+          "op": "borda",
+          "distancia": 1,
+          "junta": "redonda"
+        },
+        {
+          "op": "argola",
+          "diametro_externo": 8,
+          "diametro_interno": 4,
+          "espessura": 2,
+          "posicao": "topo"
+        }
+      ]
+    },
+    {
+      "id": "nome",
+      "cor": "$cor_texto",
+      "forma": {
+        "tipo": "texto",
+        "texto": "$nome",
+        "tamanho": "$tamanho / 8",
+        "espessura": 1.2,
+        "ajustar_largura": "$tamanho * 0.45"
+      },
+      "operacoes": [
+        {
+          "op": "mover",
+          "z": 3
+        }
+      ]
+    }
+  ],
+  "geracao": "auto",
+  "saidas": [
+    "stl",
+    "obj",
+    "3mf"
+  ]
+}

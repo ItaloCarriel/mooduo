@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "nome",
+      "rotulo": "Nome do pet",
+      "tipo": "texto",
+      "padrao": "Thor",
+      "max_len": 10,
+      "ajuda": "Nome gravado na tag.",
+      "secao": "essencial",
+      "obrigatorio": true
+    },
+    {
+      "chave": "formato",
+      "rotulo": "Formato",
+      "tipo": "forma",
+      "padrao": "coracao",
+      "opcoes": [
+        "coracao",
+        "poligono_regular"
+      ],
+      "ajuda": "Coração ou hexágono.",
+      "secao": "forma"
+    },
+    {
+      "chave": "largura",
+      "rotulo": "Largura",
+      "tipo": "numero",
+      "padrao": 35,
+      "min": 25,
+      "max": 50,
+      "passo": 1,
+      "unidade": "mm",
+      "ajuda": "Largura da tag.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "cor",
+      "rotulo": "Cor",
+      "tipo": "cor",
+      "padrao": "#E91E63",
+      "ajuda": "Cor da tag.",
+      "secao": "cores"
+    }
+  ],
+  "partes": [
+    {
+      "id": "tag",
+      "cor": "$cor",
+      "forma": {
+        "tipo": "$formato",
+        "largura": "$largura",
+        "espessura": 3,
+        "lados": 6,
+        "diametro": "$largura"
+      },
+      "operacoes": [
+        {
+          "op": "relevo_texto",
+          "texto": "$nome",
+          "tamanho": "$largura / 5",
+          "altura": -0.8,
+          "ajustar_largura": "$largura * 0.6"
+        },
+        {
+          "op": "furo",
+          "diametro": 3.5,
+          "y": "$largura * 0.3"
+        }
+      ]
+    }
+  ],
+  "geracao": "auto",
+  "saidas": [
+    "stl",
+    "obj",
+    "3mf"
+  ]
+}

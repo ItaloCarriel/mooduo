@@ -4,13 +4,20 @@ O que o banco garante fica em ``migrations/0001_3d.sql``: RLS por empresa (o glo
 empresa coerente entre modelo, versão, parâmetro, variante, ajuste salvo e projeto, versão publicada imutável e
 exportação que não muda nem some (auditoria). Aqui ficam os campos, a recusa clara de gravar no catálogo global e a
 regra dos ajustes salvos (D22, em ``acesso.py``).
+
+Etapa E2: a versão só grava receita válida no esquema v1 (``receitas.py``); o hash da receita e as versões do esquema e
+do motor saem da própria receita.
 """
 
 from __future__ import annotations
 
+import uuid
+
 from mooduo.orm import AccessError, Model, fields
+from mooduo.orm.domain import Filter, Raw
 
 from . import acesso as A3
+from . import receitas as R3
 
 ESTADOS_MODELO = [("rascunho", "Rascunho"), ("publicado", "Publicado"), ("arquivado", "Arquivado")]
 LICENCAS = [("mooduo", "Mooduo"), ("empresa", "Da empresa"), ("cc_by", "CC BY"), ("cc_by_sa", "CC BY-SA"), ("outra", "Outra")]
@@ -108,6 +115,31 @@ class ModeloVersao(_Global):
     publicado_em = fields.Datetime("Publicada em")
     publicado_por = fields.UUID("Publicada por")
     notas = fields.Text("Notas")
+    # E5a (migração 0003): o trabalho em andamento do construtor, só na versão em preparo (publicado_em nulo). Pode
+    # estar inválido; a receita acima segue sendo a última válida. A migração não guarda quem nem quando: isso volta
+    # na resposta do salvar.
+    rascunho = fields.Json("Rascunho do construtor")
+
+    def create_batch(self, rows):
+        if isinstance(rows, list):
+            rows = [_preparar_receita(dict(r)) if isinstance(r, dict) else r for r in rows]
+        return super().create_batch(rows)
+
+    def write(self, vals):
+        if isinstance(vals, dict) and "receita" in vals:
+            vals = _preparar_receita(dict(vals))
+        return super().write(vals)
+
+
+def _preparar_receita(vals: dict) -> dict:
+    """E2: a receita só entra válida (esquema v1, ``receitas.validar_receita``; recusa com ReceitaInvalida, que é um
+    DomainError com a lista de erros). O hash e as versões do esquema e do motor vêm dela."""
+    if "receita" in vals:
+        R3.exigir_receita_valida(vals["receita"])
+        vals["hash_receita"] = R3.hash_receita(vals["receita"])
+        vals["schema_versao"] = int(vals["receita"]["schema"])
+        vals.setdefault("motor_versao", R3.motor_versao())
+    return vals
 
 
 class Parametro(_Global):
@@ -217,6 +249,24 @@ class Projeto(_Empresa):
     alterado_em = fields.Datetime("Alterado em")
     ativo = fields.Boolean("Ativo", default=True)
 
+    def _rule_domain(self):
+        """D27: o Usuário vê, altera e duplica só os próprios projetos; o Administrador do Personalizador 3D (e o
+        sistema) vê todos os da empresa. A regra fica no modelo para valer em qualquer rota, no MCP e nas etapas
+        seguintes (venda, exportação), como a D22 faz com os ajustes salvos."""
+        dom = super()._rule_domain()
+        env = self.env
+        if env.user_id is None or A3.e_administrador(env.acesso):
+            return dom
+        return Filter.and_(dom, Filter.eq("usuario_id", str(env.user_id)))
+
+    def create_batch(self, rows):
+        env = self.env
+        if env.user_id is not None and not A3.e_administrador(env.acesso):
+            for r in rows if isinstance(rows, list) else []:
+                if str(r.get("usuario_id") or "") != str(env.user_id):
+                    raise AccessError("Você só cria projetos para você mesmo.")
+        return super().create_batch(rows)
+
 
 class Ativo(_Global):
     """Imagem enviada, contorno, fonte ou malha pronta (o arquivo fica em msg_arquivo)."""
@@ -262,3 +312,38 @@ class Exportacao(_Empresa):
     arquivo_id = fields.UUID("Arquivo guardado")
     gerado_por = fields.UUID("Gerado por")
     gerado_em = fields.Datetime("Gerado em")
+
+    def _projetos_do_usuario(self, ids: list[str]) -> set[str]:
+        """Dos ids pedidos, os projetos que são do usuário (consulta só esses ids, não a lista inteira dele)."""
+        if not ids:
+            return set()
+        rows = self.env.conn.execute("SELECT id::text FROM m3d_projeto WHERE usuario_id = %s AND id = ANY(%s::uuid[])",
+                                     (str(self.env.user_id), ids)).fetchall()
+        return {r[0] for r in rows}
+
+    def _rule_domain(self):
+        """D27 também na exportação (A3 do #361): o Usuário vê só as exportações dos próprios projetos; o Administrador
+        do Personalizador 3D (e o sistema) vê todas as da empresa. O RLS do banco continua por empresa."""
+        dom = super()._rule_domain()
+        env = self.env
+        if env.user_id is None or A3.e_administrador(env.acesso):
+            return dom
+        # A15 do #362: subconsulta no banco em vez de carregar a lista de projetos do usuário para o Python.
+        return Filter.and_(dom, Raw("t.projeto_id IN (SELECT p.id FROM m3d_projeto p WHERE p.usuario_id = %s)",
+                                    (str(env.user_id),)))
+
+    def create_batch(self, rows):
+        env = self.env
+        if env.user_id is not None and not A3.e_administrador(env.acesso):
+            lista = rows if isinstance(rows, list) else []
+            pedidos = []
+            for r in lista:
+                try:
+                    pedidos.append(str(uuid.UUID(str(r.get("projeto_id") or ""))))
+                except ValueError:
+                    raise AccessError("Você só registra exportação dos seus projetos.") from None
+            meus = self._projetos_do_usuario(sorted(set(pedidos)))
+            for pid in pedidos:
+                if pid not in meus:
+                    raise AccessError("Você só registra exportação dos seus projetos.")
+        return super().create_batch(rows)

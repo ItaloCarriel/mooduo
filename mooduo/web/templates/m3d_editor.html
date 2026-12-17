@@ -1,0 +1,136 @@
+{% extends "base.html" %}
+{% block title %}{{ (projeto.nome if projeto else modelo.nome) }} · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
+{% macro ico(nome) -%}
+{%- if nome == 'desfazer' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>
+{%- elif nome == 'refazer' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg>
+{%- elif nome == 'chev' -%}<svg class="m3d-ico m3d-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+{%- elif nome == 'cadeado' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+{%- elif nome == 'esq' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4"/></svg>
+{%- elif nome == 'dir' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4"/></svg>
+{%- elif nome == 'cima' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5z"/><path d="M3 8v8l9 5 9-5V8" opacity=".35"/></svg>
+{%- elif nome == 'frente' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/><path d="M5 9h14" opacity=".35"/></svg>
+{%- elif nome == 'centro' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+{%- elif nome == 'mais' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+{%- elif nome == 'menos' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+{%- elif nome == 'baixar' -%}<svg class="m3d-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>
+{%- elif nome == 'estrela' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.8 6 6.5.7-4.9 4.4 1.4 6.4L12 16.8 6.2 20l1.4-6.4L2.7 9.2l6.5-.7z"/></svg>
+{%- elif nome == 'esfera' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5"/><circle cx="12" cy="3.8" r="1.8"/></svg>
+{%- elif nome == 'coracao' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S3 14 3 8.6A4.6 4.6 0 0 1 12 6.4a4.6 4.6 0 0 1 9 2.2C21 14 12 20 12 20z"/></svg>
+{%- elif nome == 'placa_arredondada' -%}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="10" rx="2.5"/></svg>
+{%- else -%}<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+{%- endif -%}
+{%- endmacro %}
+{% macro cabeca(c, id_label=None) -%}
+<div class="m3d-f-head">{% if id_label %}<label for="{{ id_label }}">{{ c.rotulo }}</label>{% else %}<span class="m3d-lab" id="l-{{ c.chave }}">{{ c.rotulo }}</span>{% endif %}
+  {%- if c.selo %}<span class="m3d-pro" title="Exige o plano {{ c.selo }}">{{ ico('cadeado') }}{{ c.selo }}</span>{% endif %}
+  <button type="button" class="m3d-q" aria-label="Ajuda: {{ c.rotulo }}" aria-expanded="false" aria-controls="tip-{{ c.chave }}">?</button>
+  <div class="m3d-tip" id="tip-{{ c.chave }}" role="note" hidden><b>{{ c.rotulo }}</b>{% if c.tipo == 'fonte' %}8 fontes de licença aberta (OFL), escolhidas para imprimir bem em relevo. Bebas Neue só tem letras maiúsculas. Pacifico funciona melhor em nome curto e peça grande.{% else %}{{ c.ajuda }}{% endif %}</div>
+  {%- if c.tipo == 'texto' %}<span class="m3d-lim" data-contador="{{ c.chave }}">{{ (c.valor or '')|length }}/{{ c.max_len }}</span>{% endif %}
+  {%- if c.tipo in ('numero', 'inteiro') %}<span class="m3d-lim">{{ c.min_txt }}–{{ c.max_txt }}{% if c.unidade %} {{ c.unidade }}{% endif %}</span>{% endif %}
+</div>
+{%- endmacro %}
+{% macro campo(c) -%}
+<div class="m3d-f" data-campo="{{ c.chave }}" data-tipo="{{ c.tipo }}"{% if c.bloqueado %} aria-disabled="true"{% endif %}>
+{%- if c.tipo == 'texto' %}
+  {{ cabeca(c, 'f-' ~ c.chave) }}
+  <input type="text" id="f-{{ c.chave }}" name="{{ c.chave }}" value="{{ c.valor or '' }}" maxlength="{{ c.max_len }}" autocomplete="off"{% if c.bloqueado %} disabled{% endif %}>
+{%- elif c.tipo in ('numero', 'inteiro') %}
+  {{ cabeca(c, 'n-' ~ c.chave) }}
+  <div class="m3d-measure"><input type="range" data-par="{{ c.chave }}" min="{{ c.min }}" max="{{ c.max }}" step="{{ c.passo }}" value="{{ c.valor }}" aria-label="{{ c.rotulo }}, de {{ c.min_txt }} a {{ c.max_txt }}" tabindex="-1"{% if c.bloqueado %} disabled{% endif %}>
+  <div class="m3d-num"><input type="text" inputmode="decimal" id="n-{{ c.chave }}" name="{{ c.chave }}" value="{{ c.valor_txt }}" data-min="{{ c.min }}" data-max="{{ c.max }}" data-inteiro="{{ 1 if c.tipo == 'inteiro' else 0 }}" aria-describedby="lim-{{ c.chave }}"{% if c.bloqueado %} disabled{% endif %}>{% if c.unidade %}<span>{{ c.unidade }}</span>{% endif %}</div></div>
+  <span id="lim-{{ c.chave }}" hidden>Mínimo {{ c.min_txt }}, máximo {{ c.max_txt }}{% if c.unidade %} {{ c.unidade }}{% endif %}</span>
+{%- elif c.tipo == 'cor' %}
+  {{ cabeca(c) }}
+  <div class="m3d-colors" role="radiogroup" aria-labelledby="l-{{ c.chave }}">
+  {%- for nome, hexa in c.cores %}<label class="o-swatch" title="{{ nome }}"><input type="radio" name="{{ c.chave }}" value="{{ hexa }}" aria-label="{{ nome }}" data-nome="{{ nome }}"{% if hexa == c.valor %} checked{% endif %}{% if c.bloqueado %} disabled{% endif %}><span style="--sw:{{ hexa }}"></span></label>{% endfor -%}
+  </div>
+{%- elif c.tipo == 'escolha' %}
+  {{ cabeca(c, 'f-' ~ c.chave) }}
+  <select id="f-{{ c.chave }}" name="{{ c.chave }}" data-json="1"{% if c.bloqueado %} disabled{% endif %}>{% for v, rot, sel in c.opcoes %}<option value="{{ v }}"{% if sel %} selected{% endif %}>{{ rot }}</option>{% endfor %}</select>
+{%- elif c.tipo == 'fonte' %}
+  {{ cabeca(c, 'f-' ~ c.chave) }}
+  <select id="f-{{ c.chave }}" name="{{ c.chave }}"{% if c.bloqueado %} disabled{% endif %}>{% for v, rot, tem in c.opcoes %}<option value="{{ v }}"{% if v == c.valor %} selected{% endif %}{% if not tem %} disabled{% endif %}>{{ rot }}{% if not tem %} (indisponível){% endif %}</option>{% endfor %}</select>
+{%- elif c.tipo == 'forma' %}
+  {{ cabeca(c) }}
+  <div class="m3d-shapes" role="radiogroup" aria-labelledby="l-{{ c.chave }}">{% for v, rot in c.opcoes %}<label class="m3d-shape"><input type="radio" name="{{ c.chave }}" value="{{ v }}"{% if v == c.valor %} checked{% endif %}{% if c.bloqueado %} disabled{% endif %}>{{ ico(v) }}{{ rot }}</label>{% endfor %}</div>
+{%- elif c.tipo == 'booleano' %}
+  <label class="m3d-switchrow o-switch"><span>{{ c.rotulo }}{% if c.selo %} <span class="m3d-pro">{{ ico('cadeado') }}{{ c.selo }}</span>{% endif %}</span><input type="checkbox" name="{{ c.chave }}"{% if c.valor %} checked{% endif %}{% if c.bloqueado %} disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span></label>
+{%- endif %}
+</div>
+{%- endmacro %}
+{% block content %}
+{% set voltar = '/3d/projetos' if projeto else '/3d' %}
+<div class="o-control-panel m3d-cp-nocenter">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Projetos', '/3d/projetos') if projeto else ('Catálogo de modelos', '/3d/modelos'), ((projeto.nome if projeto else modelo.nome), None)]) }}
+  </div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right m3d-cp-actions">
+    {% set cor_situacao = {'rascunho': 'o-badge-wait', 'salvo': 'o-badge-ok', 'baixado': 'o-badge-info', 'modelo_arquivado': 'o-badge-muted', 'encomendado': 'o-badge-info'} %}
+    {% if projeto and modelo.arquivado %}<span class="o-badge o-badge-muted m3d-savestate" role="status" id="m3d-savestate" data-estado="modelo_arquivado">Modelo arquivado</span>
+    {% elif projeto %}<span class="o-badge {{ cor_situacao.get(projeto.estado, 'o-badge-muted') }} m3d-savestate" role="status" id="m3d-savestate" data-estado="{{ projeto.estado }}">{{ projeto.estado_rotulo }}</span>
+    {% else %}<span class="o-badge o-badge-wait m3d-savestate" role="status" id="m3d-savestate">Não salvo</span>{% endif %}
+    {% if projeto %}<form method="post" action="/3d/projetos/{{ projeto.id }}/duplicar" class="m3d-hide-sm"><button type="submit" class="o-btn o-btn-secondary">Duplicar</button></form>{% endif %}
+    <a class="o-btn o-btn-secondary m3d-hide-sm" href="{{ voltar }}" data-descartar>Descartar</a>
+    <button type="button" class="o-btn o-btn-primary" id="m3d-salvar">Salvar</button>
+  </div>
+</div>
+<div class="m3d-editor">
+  <form class="m3d-col" id="m3d-form" onsubmit="return false" aria-label="Ajustes do modelo" novalidate>
+    <div class="m3d-col-head">
+      <div class="m3d-model"><div><b>{{ modelo.nome }}</b><small>{% if modelo.categoria %}{{ modelo.categoria }} · {% endif %}{{ 'Mooduo' if modelo.global else 'Da empresa' }} · versão {{ modelo.versao }}{% if projeto and projeto.dono_nome %} · de {{ projeto.dono_nome }}{% endif %}{% if modelo.arquivado %} <span class="o-badge o-badge-muted">Modelo arquivado</span>{% endif %}</small></div><a class="o-btn o-btn-secondary" href="/3d/modelos" title="Catálogo de modelos">Trocar</a></div>
+      <div class="m3d-row">
+        {% if variantes %}<div class="m3d-f"><div class="m3d-f-head"><label for="f-variante">Variante</label></div><select id="f-variante" name="__variante">{% for v in variantes %}<option value="{{ v.id }}"{% if v.id == variante_id %} selected{% endif %}>{{ v.nome }}{% if v.padrao %} (padrão){% endif %}</option>{% endfor %}</select></div>{% endif %}
+        <div class="m3d-f"><div class="m3d-f-head"><label for="f-projeto">Nome do projeto</label></div><input type="text" id="f-projeto" name="__nome" value="{{ projeto.nome if projeto else modelo.nome }}" maxlength="120" autocomplete="off"></div>
+        <div class="m3d-undo" role="group" aria-label="Histórico de edição"><button type="button" id="m3d-desfazer" aria-label="Desfazer" title="Desfazer (Ctrl+Z)" disabled>{{ ico('desfazer') }}</button><button type="button" id="m3d-refazer" aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled>{{ ico('refazer') }}</button></div>
+      </div>
+    </div>
+    <div class="m3d-blk"><h2 class="m3d-blk-title">Ajustes salvos</h2>
+      <div class="m3d-presets"><label class="o-sr-only" for="f-preset" style="position:absolute;left:-9999px">Ajuste salvo</label>
+        <select id="f-preset" name="__preset"><option value="">Escolha um ajuste salvo…</option>{% for a in ajustes %}<option value="{{ a.id }}">{{ 'Padrão da empresa: ' if a.padrao_da_casa }}{{ a.nome }}{{ ' 🔒' if a.bloqueado }}</option>{% endfor %}</select>
+        <button type="button" class="o-btn o-btn-secondary" id="m3d-preset-salvar" aria-controls="m3d-preset-novo">Novo ajuste</button><button type="button" class="o-btn o-btn-secondary" id="m3d-preset-excluir" hidden>Excluir</button><button type="button" class="o-btn o-btn-secondary" id="m3d-restaurar">Restaurar padrão</button>
+      </div>
+      <div class="m3d-preset-novo" id="m3d-preset-novo" hidden>
+        <div class="m3d-f"><div class="m3d-f-head"><label for="f-preset-nome">Nome do ajuste</label></div><input type="text" id="f-preset-nome" name="__preset_nome" maxlength="120" autocomplete="off"></div>
+        {% if admin %}{% set casa = ajustes|selectattr('padrao_da_casa')|first %}<fieldset class="m3d-fmts m3d-paraquem"><legend>Para quem vale</legend><div class="o-choices">
+          <label class="o-choice m3d-fmt"><input type="radio" name="__preset_escopo" value="meu" checked><span><b>Só para mim</b><small>Só você vê e usa.</small></span></label>
+          <label class="o-choice m3d-fmt"><input type="radio" name="__preset_escopo" value="empresa"><span><b>Para a empresa</b> {{ ico('cadeado') }}<small>Todos veem e usam. Só o Administrador altera.</small></span></label>
+          <label class="o-choice m3d-fmt"><input type="radio" name="__preset_escopo" value="padrao"><span><b>Padrão da empresa</b> {{ ico('cadeado') }}<small id="m3d-preset-casa-txt">É o que abre primeiro e o que “Restaurar padrão” usa. Só existe um{% if casa %}: este troca “{{ casa.nome }}”{% endif %}.</small></span></label>
+        </div></fieldset>{% endif %}
+        <div class="m3d-f-err" id="m3d-preset-err" role="alert" hidden></div>
+        <div class="m3d-cp-actions"><button type="button" class="o-btn o-btn-primary" id="m3d-preset-confirmar">Salvar ajuste</button><button type="button" class="o-btn o-btn-secondary" id="m3d-preset-cancelar">Cancelar</button></div>
+      </div>
+    </div>
+    <div class="m3d-blk" style="padding-bottom:4px;border-bottom:0"><h2 class="m3d-blk-title" style="margin:0">Ajustes</h2></div>
+    {% for s in secoes %}
+    <details class="m3d-sec"{% if s.aberta %} open{% endif %}><summary>{{ s.titulo }}{% if s.selo %} <span class="m3d-pro">{{ ico('cadeado') }}{{ s.selo }}</span>{% endif %}<span class="m3d-sec-sum">· {{ s.resumo }}</span>{{ ico('chev') }}</summary><div class="m3d-sec-body">
+      {% if s.selo %}<div class="m3d-lockmsg">{{ ico('cadeado') }}<span><b>{{ s.titulo }}: plano {{ s.selo }}.</b> No seu plano a peça sai com os valores padrão do modelo. Para liberar, fale com o administrador da sua empresa.</span></div>{% endif %}
+      {% for c in s.campos %}{{ campo(c) }}{% endfor %}
+      {% if s.chave == 'cores' %}<p class="m3d-colnote">Cada cor vira uma parte separada do modelo (impressora multicor).</p>{% endif %}
+    </div></details>
+    {% endfor %}
+  </form>
+  <section class="m3d-stage" aria-label="Modelo 3D">
+    <div class="m3d-stage-head"><h2>Modelo 3D</h2><span class="m3d-dims" id="m3d-dims"></span>
+      <div class="m3d-viewbar" role="toolbar" aria-label="Controles da prévia">
+        {% for v, t in [('esq', 'Girar para a esquerda'), ('dir', 'Girar para a direita'), ('cima', 'Vista de cima (C)'), ('frente', 'Vista de frente (F)'), ('centro', 'Centralizar (0)'), ('mais', 'Aproximar (+)'), ('menos', 'Afastar (−)')] %}<button type="button" data-view="{{ v }}" title="{{ t }}" aria-label="{{ t }}" disabled>{{ ico(v) }}</button>{% endfor %}
+      </div>
+    </div>
+    <div class="m3d-view" id="m3d-view">
+      <div class="m3d-over" id="m3d-over" role="status"><span class="m3d-spinner lg" aria-hidden="true"></span><b>Carregando o motor 3D…</b><p>Só demora assim na primeira vez.</p></div>
+      <span class="o-badge o-badge-wait m3d-flag" id="m3d-stale-flag" hidden>Prévia desatualizada</span>
+      <canvas class="m3d-canvas" id="m3d-canvas" tabindex="0" role="img" aria-label="Prévia 3D" hidden></canvas>
+      <span class="m3d-hint" id="m3d-hint" hidden>Arraste para girar · role para aproximar</span>
+    </div>
+    <div class="m3d-stage-foot">
+      <div class="m3d-status" role="status" aria-live="polite" id="m3d-status"><span class="m3d-dot wait"></span><span>Carregando o motor 3D…</span></div><span class="o-badge o-badge-wait m3d-offline" id="m3d-offline" role="status" hidden>Sem internet</span>
+      <span class="m3d-autotag" id="m3d-autotag" hidden>Gera sozinha</span>
+      <button type="button" class="o-btn o-btn-secondary" id="m3d-gerar" disabled>Gerar 3D</button>
+      <button type="button" class="o-btn o-btn-primary" id="m3d-baixar" aria-disabled="true" disabled title="Gere o modelo com os ajustes atuais para baixar">{{ ico('baixar') }} Baixar</button>
+    </div>
+  </section>
+</div>
+<script type="application/json" id="m3d-dados">{{ boot|tojson }}</script>
+<script type="module" src="/3d/static/{{ chave }}/editor.js"></script>
+{% endblock %}

@@ -1,0 +1,213 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "lado",
+      "rotulo": "Lado",
+      "tipo": "numero",
+      "padrao": 30,
+      "min": 20,
+      "max": 60,
+      "unidade": "mm",
+      "ajuda": "Lado do cubo."
+    },
+    {
+      "chave": "gravar",
+      "rotulo": "Gravar",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "Liga a gravação."
+    },
+    {
+      "chave": "logo",
+      "rotulo": "Logo",
+      "tipo": "imagem",
+      "ajuda": "Imagem já vetorizada (E6).",
+      "obrigatorio": false
+    },
+    {
+      "chave": "rotulo",
+      "rotulo": "Rótulo",
+      "tipo": "texto",
+      "padrao": "OK",
+      "max_len": 8,
+      "ajuda": "Texto em relevo."
+    },
+    {
+      "chave": "ajuste",
+      "rotulo": "Ajuste",
+      "tipo": "escolha",
+      "padrao": 2,
+      "opcoes": [
+        {
+          "valor": 1,
+          "rotulo": "Pouco"
+        },
+        {
+          "valor": 2,
+          "rotulo": "Médio"
+        }
+      ],
+      "ajuda": "Escolha numérica usada em expressão."
+    }
+  ],
+  "partes": [
+    {
+      "id": "furador",
+      "auxiliar": true,
+      "forma": {
+        "tipo": "esfera",
+        "diametro": "$lado * 0.6"
+      },
+      "operacoes": [
+        {
+          "op": "mover",
+          "z": "$lado - $lado * 0.3"
+        }
+      ]
+    },
+    {
+      "id": "corpo",
+      "cor": "#FFFFFF",
+      "forma": {
+        "tipo": "caixa",
+        "largura": "$lado",
+        "profundidade": "$lado",
+        "altura": "$lado"
+      },
+      "operacoes": [
+        {
+          "op": "subtrair",
+          "parte": "furador"
+        },
+        {
+          "op": "unir",
+          "forma": {
+            "tipo": "cilindro",
+            "diametro": 8,
+            "altura": 10
+          },
+          "x": "$lado / 2",
+          "rz": 0
+        },
+        {
+          "op": "intersectar",
+          "forma": {
+            "tipo": "caixa",
+            "largura": "$lado + 20",
+            "profundidade": "$lado + 20",
+            "altura": "$lado - 2"
+          }
+        },
+        {
+          "op": "furo",
+          "diametro": 4,
+          "x": "-$lado / 4",
+          "y": "-$lado / 4"
+        },
+        {
+          "op": "argola",
+          "diametro_externo": 10,
+          "diametro_interno": 6,
+          "espessura": 3,
+          "posicao": "base"
+        },
+        {
+          "op": "relevo_texto",
+          "se": "$gravar",
+          "texto": "$rotulo",
+          "tamanho": 8,
+          "altura": 0.6
+        },
+        {
+          "op": "relevo_imagem",
+          "imagem": "$logo",
+          "largura": 10,
+          "altura": -0.5,
+          "x": 5,
+          "y": 5
+        },
+        {
+          "op": "girar",
+          "z": "15 * $ajuste"
+        },
+        {
+          "op": "escalar",
+          "fator": 1.1
+        },
+        {
+          "op": "espelhar",
+          "eixo": "x"
+        },
+        {
+          "op": "mover",
+          "x": -40
+        }
+      ]
+    },
+    {
+      "id": "selo",
+      "cor": "#E53935",
+      "forma": {
+        "tipo": "poligono_regular",
+        "lados": 6,
+        "diametro": 20,
+        "espessura": 2
+      },
+      "operacoes": [
+        {
+          "op": "borda",
+          "distancia": -1,
+          "junta": "chanfro"
+        },
+        {
+          "op": "borda",
+          "distancia": 0.5,
+          "junta": "quadrada"
+        },
+        {
+          "op": "unir",
+          "forma": {
+            "tipo": "contorno_de_imagem",
+            "imagem": "$logo",
+            "largura": 20,
+            "espessura": 2
+          },
+          "y": 15
+        },
+        {
+          "op": "mover",
+          "x": 30
+        }
+      ]
+    },
+    {
+      "id": "pronta",
+      "cor": "#3949AB",
+      "forma": {
+        "tipo": "modelo_base",
+        "malha": "tetra",
+        "escala": 10
+      },
+      "operacoes": [
+        {
+          "op": "mover",
+          "y": -35
+        }
+      ]
+    }
+  ],
+  "limites": {
+    "triangulos_max": 200000,
+    "caixa_max_mm": [
+      250,
+      250,
+      250
+    ]
+  },
+  "geracao": "botao",
+  "saidas": [
+    "3mf"
+  ]
+}

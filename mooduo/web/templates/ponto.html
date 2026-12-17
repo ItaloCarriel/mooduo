@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Ponto{% endblock %}
+{% block content %}
+<div class="o-inner-group">
+  <h1>Ponto eletrônico</h1>
+  <p class="o-muted">Bata o ponto com a câmera e o GPS. O registro recebe a hora do servidor e não pode ser alterado depois.</p>
+
+  <div class="o-alert" id="ponto-msg" role="status" aria-live="polite" hidden></div>
+
+  <video id="ponto-video" playsinline muted hidden style="max-width: 100%;"></video>
+  <canvas id="ponto-canvas" hidden></canvas>
+
+  <p><button type="button" id="ponto-bater" class="btn-primario">Bater ponto</button></p>
+
+  <h2>Últimas marcações</h2>
+  {% if registros %}
+  <table class="o-table" aria-label="Marcações de ponto">
+    <thead><tr><th>Nº (NSR)</th><th>Data e hora</th><th>Origem</th><th>Foto</th></tr></thead>
+    <tbody>
+      {% for r in registros %}
+      <tr>
+        <td>{{ r.nsr }}</td>
+        <td>{{ r.momento }}</td>
+        <td>{{ 'Web' if r.origem == 'web' else 'App' }}</td>
+        <td><a href="/ponto/foto/{{ r.nsr }}" target="_blank" rel="noopener">Ver foto</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  {{ vz.vazio('Nenhuma marcação ainda.', compacto=True) }}
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  var botao = document.getElementById('ponto-bater');
+  var video = document.getElementById('ponto-video');
+  var canvas = document.getElementById('ponto-canvas');
+  var aviso = document.getElementById('ponto-msg');
+
+  function dizer(texto, erro) {
+    aviso.hidden = false;
+    aviso.textContent = texto;
+    aviso.classList.toggle('o-alert-erro', !!erro);
+  }
+
+  function localizacao() {
+    return new Promise(function (ok, falha) {
+      if (!navigator.geolocation) { falha(new Error('Este aparelho não tem GPS.')); return; }
+      navigator.geolocation.getCurrentPosition(ok, function () {
+        falha(new Error('Não foi possível obter a localização. Autorize o GPS e tente de novo.'));
+      }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+  }
+
+  function foto(fluxo) {
+    video.srcObject = fluxo;
+    video.hidden = false;
+    return video.play().then(function () {
+      // Espera um quadro real da câmera antes de capturar.
+      return new Promise(function (ok) { setTimeout(ok, 400); });
+    }).then(function () {
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+      video.hidden = true;
+      return canvas.toDataURL('image/jpeg', 0.85);
+    });
+  }
+
+  botao.addEventListener('click', function () {
+    botao.disabled = true;
+    dizer('Obtendo localização e câmera…');
+    var fluxo = null;
+    var dados = {};
+    localizacao().then(function (pos) {
+      dados.latitude = pos.coords.latitude;
+      dados.longitude = pos.coords.longitude;
+      dados.precisao = pos.coords.accuracy;
+      return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' }, audio: false });
+    }).then(function (f) {
+      fluxo = f;
+      return foto(f);
+    }).then(function (imagem) {
+      dados.foto = imagem;
+      if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); });
+      dizer('Registrando marcação…');
+      return fetch('/ponto/marcar', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(dados)
+      });
+    }).then(function (resp) {
+      return resp.json().then(function (corpo) {
+        if (!resp.ok) throw new Error(corpo.erro || 'Não foi possível registrar o ponto.');
+        return corpo;
+      });
+    }).then(function (corpo) {
+      dizer('Ponto registrado (nº ' + corpo.nsr + ').');
+      setTimeout(function () { window.location.reload(); }, 1200);
+    }).catch(function (erro) {
+      if (fluxo) fluxo.getTracks().forEach(function (t) { t.stop(); });
+      dizer(erro.message || 'Não foi possível registrar o ponto.', true);
+      botao.disabled = false;
+    });
+  });
+})();
+</script>
+{% endblock %}

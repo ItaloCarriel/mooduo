@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{# Administração do Personalizador 3D, E5a: os modelos da empresa (Rascunho | Publicado | Arquivado), Novo modelo e o
+   pacote JSON. Só o Administrador do 3D (conferido na rota). Os modelos do catálogo Mooduo não aparecem aqui (Q2). #}
+{% block title %}Modelos · Administração do Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css"><link rel="stylesheet" href="/3d/static/{{ chave }}/construtor.css"><link rel="stylesheet" href="/static/importar.css?v={{ version }}">{% endblock %}
+{% set rotulo_estado = {'rascunho': 'Rascunho', 'publicado': 'Publicado', 'arquivado': 'Arquivado'} %}
+{% set cor_estado = {'rascunho': 'o-badge-wait', 'publicado': 'o-badge-ok', 'arquivado': 'o-badge-muted'} %}
+{% macro href_aba(aba_='') -%}
+/3d/admin/modelos{% if aba_ %}?aba={{ aba_ }}{% endif %}{% if q %}{{ '&' if aba_ else '?' }}q={{ q|urlencode }}{% endif %}
+{%- endmacro %}
+{% set ns = namespace(facets=[]) %}
+{% if q %}{% set ns.facets = ns.facets + [{'kind': 'search', 'label': q, 'remove': '/3d/admin/modelos' ~ ('?aba=' ~ aba if aba else '')}] %}{% endif %}
+{% if aba %}{% set ns.facets = ns.facets + [{'kind': 'filter', 'label': rotulo_estado.get(aba, aba), 'remove': '/3d/admin/modelos' ~ ('?q=' ~ q|urlencode if q else '')}] %}{% endif %}
+{% block content %}
+{% set filtros_adm %}
+<div class="o-search-col">
+  <h3>{{ ui.icon('filter') }} Filtros</h3>
+  <a class="o-search-opt{% if not aba %} on{% endif %}" href="{{ href_aba() }}"><span class="o-check">{% if not aba %}{{ ui.icon('check') }}{% endif %}</span>Todos <span class="o-count">{{ contagem.values()|sum }}</span></a>
+  {% for chave_, rot in abas %}<a class="o-search-opt{% if aba == chave_ %} on{% endif %}" href="{{ href_aba(chave_) }}"><span class="o-check">{% if aba == chave_ %}{{ ui.icon('check') }}{% endif %}</span>{{ rot }} <span class="o-count">{{ contagem[chave_] }}</span></a>{% endfor %}
+</div>
+{% endset %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', '/3d/modelos'), ('Modelos da empresa', None)]) }}</div>
+  <div class="o-cp-center">{{ ui.searchview('/3d/admin/modelos', q, ns.facets, hidden={'aba': aba}, placeholder='Buscar modelos…', custom_filters=filtros_adm) }}</div>
+  <div class="o-cp-right m3d-cp-actions">
+    <details class="o-dropdown o-io-menu" data-dropdown>
+      <summary class="o-btn-icon" title="Importar ou exportar" aria-label="Importar ou exportar">{{ ui.icon('settings') }}</summary>
+      <div class="o-dropdown-menu o-dropdown-end" role="menu">
+        <details class="o-io-sub">
+          <summary class="o-dropdown-item">{{ ui.icon('upload') }} Importar registros {{ ui.icon('chev-right') }}</summary>
+          <div class="o-dropdown-fly" role="menu">
+            <button type="button" class="o-dropdown-item" data-dialog-open="dlg-pacote-json">{{ ui.icon('list') }} Pacote (JSON)</button>
+          </div>
+        </details>
+        <a class="o-dropdown-item" href="/3d/admin/pacote/exportar">{{ ui.icon('download') }} Exportar todos os modelos</a>
+      </div>
+    </details>
+    <a class="o-btn o-btn-primary" href="/3d/admin/modelos/novo">Novo modelo</a>
+  </div>
+</div>
+<div class="o-content m3d-p3d">
+  {% if erro %}<p class="m3d-f-err m3d-adm-erro" role="alert" id="m3d-adm-erro">{{ erro }}</p>{% endif %}
+  {% if aviso %}<p class="m3d-adm-ok" role="status">{{ aviso }}</p>{% endif %}
+  {% if not itens %}
+  <div class="m3d-vazio"><span class="m3d-empty-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>
+    {% if q %}{{ vz.vazio('Nenhum modelo com “' ~ q ~ '”', 'Confira a grafia ou procure por outra palavra.', url='/3d/admin/modelos', botao='Limpar a busca') }}
+    {% else %}{{ vz.vazio('Nenhum modelo da empresa' ~ (' nesta situação' if aba else ''), 'Comece de uma forma-base (placa, medalhão, chaveiro, tag ou enfeite) e publique quando estiver pronto.', url='/3d/admin/modelos/novo', botao='Novo modelo') }}{% endif %}
+  </div>
+  {% else %}
+  <table class="o-list m3d-adm-lista">
+    <thead><tr><th>Nome</th><th class="m3d-hide-sm">Código</th><th>Situação</th><th class="num m3d-hide-sm">Versão</th><th class="num m3d-hide-sm">Alterado em</th></tr></thead>
+    <tbody>
+    {% for m in itens %}<tr>
+      <td><a href="/3d/admin/modelos/{{ m.id }}">{{ m.nome }}</a></td>
+      <td class="m3d-hide-sm m3d-cod">{{ m.codigo }}</td>
+      <td><span class="o-badge {{ cor_estado.get(m.estado, 'o-badge-muted') }}">{{ rotulo_estado.get(m.estado, m.estado) }}</span>{% if m.em_edicao and m.estado != 'rascunho' %} <span class="o-badge o-badge-info">Em edição</span>{% endif %}</td>
+      <td class="num m3d-hide-sm">{{ ('v' ~ m.versao) if m.versao else '—' }}</td>
+      <td class="num m3d-hide-sm">{{ m.alterado_em|dt if m.alterado_em else '—' }}</td>
+    </tr>{% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+<dialog class="o-modal m3d-pacote-modal" id="dlg-pacote-json" aria-labelledby="h-pacote-json">
+  <form method="post" action="/3d/admin/pacote/importar" enctype="multipart/form-data">
+    <header>
+      <h2 id="h-pacote-json">Importar pacote (JSON)</h2>
+      <button type="button" class="o-btn-icon" data-dialog-close aria-label="Fechar">{{ ui.icon('x') }}</button>
+    </header>
+    <p>Os modelos entram como rascunho da empresa. Nada é publicado.</p>
+    <div class="m3d-pacote-corpo">
+      <label class="imp-zona" data-imp-zona>
+        <span class="imp-zona-ico" aria-hidden="true">{{ ui.icon('upload') }}</span>
+        <strong>Arraste o pacote para cá</strong>
+        <span class="imp-zona-ajuda">ou clique para escolher · JSON</span>
+        <span class="imp-zona-nome" data-imp-nome></span>
+        <input type="file" name="arquivo" accept="application/json,.json" required>
+      </label>
+      <label class="o-check-item"><input type="checkbox" name="como_copia" value="1"> <span>Se o código já existir, importar como cópia</span></label>
+    </div>
+    <footer>
+      <button class="o-btn o-btn-primary" type="submit" data-imp-enviar>Importar</button>
+      <button class="o-btn o-btn-secondary" type="button" data-dialog-close>Cancelar</button>
+    </footer>
+  </form>
+</dialog>
+<script src="/static/importar.js?v={{ version }}" defer></script>
+{% endblock %}

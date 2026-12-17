@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{# E5a, Novo modelo (design-e5 §3.1): nome, código (opcional) e a forma-base. Cria o modelo em rascunho com a versão 1 em
+   preparo e abre o construtor. #}
+{% block title %}Novo modelo · Personalizador 3D{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css"><link rel="stylesheet" href="/3d/static/{{ chave }}/construtor.css">{% endblock %}
+{% block content %}
+<div class="o-control-panel m3d-cp-nocenter">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Modelos da empresa', '/3d/admin/modelos'), ('Novo modelo', None)]) }}</div>
+  <div class="o-cp-center"></div>
+  <div class="o-cp-right m3d-cp-actions">
+    <a class="o-btn o-btn-secondary" href="/3d/admin/modelos" data-descartar>Descartar</a>
+    <button type="submit" form="m3d-novo" class="o-btn o-btn-primary">Criar e abrir</button>
+  </div>
+</div>
+<div class="o-content o-form-view m3d-adm">
+  <form id="m3d-novo" class="o-form-sheet m3d-novo" method="post" action="/3d/admin/modelos/novo" novalidate>
+    <div class="o-title"><label for="f-nome" class="o-title-label">Nome do modelo <span class="o-req" aria-hidden="true">*</span></label>
+      <h1><input id="f-nome" name="nome" value="{{ dados.nome or '' }}" maxlength="80" required autocomplete="off"{% if erros.nome %} aria-invalid="true" aria-describedby="e-nome"{% endif %} autofocus></h1>
+      {% if erros.nome %}<p class="m3d-f-err" id="e-nome">{{ erros.nome }}</p>{% endif %}</div>
+    <div class="o-field m3d-novo-cod"><label for="f-codigo">Código</label><div class="o-field-widget">
+      <input id="f-codigo" name="codigo" value="{{ dados.codigo or '' }}" maxlength="60" pattern="[a-z0-9][a-z0-9-]+" autocomplete="off" placeholder="Sai do nome se ficar vazio"{% if erros.codigo %} aria-invalid="true" aria-describedby="e-codigo"{% endif %}>
+      {% if erros.codigo %}<p class="m3d-f-err" id="e-codigo">{{ erros.codigo }}</p>{% endif %}</div></div>
+    <fieldset class="m3d-fmts m3d-formas"><legend>Começar de <span class="o-req" aria-hidden="true">*</span></legend>
+      {% if erros.forma %}<p class="m3d-f-err">{{ erros.forma }}</p>{% endif %}
+      <div class="o-choices">
+      {% for f in formas %}<label class="o-choice m3d-fmt"><input type="radio" name="forma" value="{{ f.codigo }}"{% if (dados.forma or formas[0].codigo) == f.codigo %} checked{% endif %}><span><b>{{ f.nome }}</b><small>{{ f.descricao }}</small></span></label>{% endfor %}
+      </div>
+    </fieldset>
+  </form>
+</div>
+{% endblock %}

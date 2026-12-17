@@ -15,6 +15,9 @@ from typing import NoReturn
 
 import pytest
 
+# A14 do #361: nos testes, nada de pré-compressão do motor 3D em segundo plano (thread escrevendo no disco).
+os.environ.setdefault("MOODUO_3D_SEM_PRE_COMPRESSAO", "1")
+
 from tests._banco_teste import e_banco_de_teste, nome_banco_teste, papel_banco_teste
 
 

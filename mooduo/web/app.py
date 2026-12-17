@@ -1452,6 +1452,11 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
+    # Ponto eletrônico (mooduo_ponto, instalado sob demanda): bater o ponto e ver as marcações.
+    {"key": "ponto", "name": "Ponto", "href": "/ponto", "module": "mooduo_ponto",
+     "prefixes": ("/ponto", "/x/ponto.jornada", "/x/ponto.vinculo"),
+     "menus": [("Bater ponto", "/ponto"),
+               ("Configuração", [("Jornadas", "/x/ponto.jornada"), ("Vínculos", "/x/ponto.vinculo")])]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
      "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
@@ -1499,7 +1504,7 @@ APPS: list[dict] = [
      "menus": [("Planos", "/planos"), ("Versões", "/planos/versoes")]},
     # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
     {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
-     "menus": [("Catálogo", "/3d")]},
+     "menus": [("Projetos", "/3d"), ("Catálogo de modelos", "/3d/modelos")]},
     # CRM (base central, sob demanda): leads do site, do teste grátis e de indicação. ``custom``: _ui.html não tem ícone
     # de app para o CRM (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
     {"key": "crm", "name": "CRM", "href": "/crm/leads", "module": "mooduo_crm", "prefixes": ("/crm",),
@@ -1552,7 +1557,7 @@ ADMIN_MENUS = {"Usuários e Empresas", "Comunicação", "Métodos de entrega"}
 # Módulos técnicos: só quem o administrador marcou como desenvolvedor.
 DEV_MENUS = {"Técnico"}
 MODULE_APP = {a["module"]: a["key"] for a in APPS if not a.get("href")}
-MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv",
+MODULE_APP.update({"mooduo_core": "catalogo", "mooduo_sync": "sincronizacao", "mooduo_pos_base": "pdv", "mooduo_ponto": "ponto",
                    "mooduo_pos_retail": "pdv", "mooduo_settings": "configuracoes", "mooduo_mcp": "mcp", "mooduo_whatsapp": "whatsapp_meta"})
 
 
@@ -2432,6 +2437,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_entregas": ["entregas_web"],                    # painel (/entregas) e registro por item
     "mooduo_locacao": ["locacao_web", "locacao_assinatura_web"],                      # contratos, retirada e devolução, disponibilidade (/locacao)
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
+    "mooduo_ponto": ["ponto_web", "ponto_cadastros_web"],   # tela de ponto (/ponto) e cadastros de jornada e vínculo
     "mooduo_mcp": ["mcp_web"],
     "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
     "mooduo_planos": ["planos_web"],                        # base central: planos e versões (/planos)

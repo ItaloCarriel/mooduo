@@ -1,0 +1,98 @@
+{
+  "schema": 1,
+  "unidade": "mm",
+  "parametros": [
+    {
+      "chave": "nome",
+      "rotulo": "Nome",
+      "tipo": "texto",
+      "padrao": "Lucas",
+      "max_len": 12,
+      "ajuda": "Nome em relevo no chaveiro.",
+      "secao": "essencial",
+      "obrigatorio": true
+    },
+    {
+      "chave": "comprimento",
+      "rotulo": "Comprimento",
+      "tipo": "numero",
+      "padrao": 50,
+      "min": 35,
+      "max": 80,
+      "passo": 1,
+      "unidade": "mm",
+      "ajuda": "Comprimento do chaveiro sem a argola.",
+      "secao": "essencial"
+    },
+    {
+      "chave": "argola",
+      "rotulo": "Argola",
+      "tipo": "booleano",
+      "padrao": true,
+      "ajuda": "Liga ou desliga a argola para a corrente.",
+      "secao": "forma"
+    },
+    {
+      "chave": "cor_base",
+      "rotulo": "Cor da base",
+      "tipo": "cor",
+      "padrao": "#1565C0",
+      "ajuda": "Cor do corpo do chaveiro.",
+      "secao": "cores"
+    },
+    {
+      "chave": "cor_texto",
+      "rotulo": "Cor do nome",
+      "tipo": "cor",
+      "padrao": "#FFFFFF",
+      "ajuda": "Cor do nome em relevo.",
+      "secao": "cores"
+    }
+  ],
+  "partes": [
+    {
+      "id": "corpo",
+      "cor": "$cor_base",
+      "forma": {
+        "tipo": "placa_arredondada",
+        "largura": "$comprimento",
+        "altura": 16,
+        "espessura": 2.5,
+        "raio": 8
+      },
+      "operacoes": [
+        {
+          "op": "argola",
+          "se": "$argola",
+          "diametro_externo": 9,
+          "diametro_interno": 5,
+          "espessura": 2.5,
+          "posicao": "esquerda"
+        }
+      ]
+    },
+    {
+      "id": "nome",
+      "cor": "$cor_texto",
+      "forma": {
+        "tipo": "texto",
+        "texto": "$nome",
+        "tamanho": 8,
+        "espessura": 1,
+        "ajustar_largura": "$comprimento - 8"
+      },
+      "operacoes": [
+        {
+          "op": "mover",
+          "z": 2.5
+        }
+      ]
+    }
+  ],
+  "geracao": "auto",
+  "saidas": [
+    "stl",
+    "obj",
+    "3mf"
+  ]
+}

@@ -707,6 +707,10 @@ def preparar_rascunho(env, dev_id):
     serie = FT.serie_padrao(env, "nfe")
     numero, serie = FT.numero_da_origem(env, origem, "nfe", serie)
     nf = montar_nota_da_devolucao(env, dev.id, serie=serie, modelo=55, numero=numero)
+    # Ajuste SINIEF 32/25 cl. 3ª §9º: a devolução de compra (tpNF=1) não pode referenciar NFC-e nem usar 5929/6929;
+    # a devolução de venda (tpNF=0) que referencia a NFC-e do cliente segue normal
+    from mooduo.addons.mooduo_fiscal_br.sinief_32_25 import exigir_permitida
+    exigir_permitida(nf, momento_transmissao(env))
     nf.ambiente = ambiente_configurado(env)
     nfe, chave = B.montar(nf)
     # pacote da matriz no momento de agora, no fuso da empresa (não o dhEmi), nunca um nome fixo. É rascunho: na

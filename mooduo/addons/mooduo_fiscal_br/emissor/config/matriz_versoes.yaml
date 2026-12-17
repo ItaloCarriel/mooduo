@@ -67,7 +67,7 @@ documentos:
         verificar: true
         nivel_rtc: 1
       - id: PL_010i
-        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        nt: "2025.002 v1.60 + v1.61 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
         vigencia_inicio: "2026-12-14"   # produção: NT 2025.002 v1.60 (cronograma) e Ato Técnico Conjunto 13/2026 art. 1º
         xsd: *xsd_nfe
         verificar: true
@@ -97,7 +97,7 @@ documentos:
         verificar: true
         nivel_rtc: 1
       - id: PL_010i
-        nt: "2025.002 v1.60 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
+        nt: "2025.002 v1.60 + v1.61 (etapa 1); NT 2026.005 v1.01; NT 2026.011"
         vigencia_inicio: "2026-12-14"
         xsd: *xsd_nfe
         verificar: true

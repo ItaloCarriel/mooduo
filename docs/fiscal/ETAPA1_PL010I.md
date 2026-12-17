@@ -1,7 +1,7 @@
 # Etapa 1 da NT 2026.005 / PL 010i: guarda do IBS/CBS, virada de 14/12/2026 e rollback
 
 Plano: AM-10 (Arquiteto Mooduo), Etapa 1 (E1.1, E1.2, E1.3). Entra em produção em **14/12/2026** (Ato Técnico
-Conjunto 13/2026; NT 2025.002 v1.60, etapa 1). A troca é **por data** na matriz de versões: o código novo pode ir ao ar
+Conjunto 13/2026; NT 2025.002 v1.60 + v1.61, etapa 1). A troca é **por data** na matriz de versões: o código novo pode ir ao ar
 antes; até 13/12 tudo sai no PL_010h, de 14/12 em diante no PL_010i.
 
 ## O que mudou
@@ -78,10 +78,18 @@ Nenhuma fonte oficial diz se o schema vale pelo dhEmi ou pelo recebimento. A reg
   inesperado.
 - **`checar-fiscal` no roteiro de deploy**: `deploy/README.md` e `scripts/checar_fiscal_antes_do_deploy.ps1`.
 
-### Pendência (não implementada)
-- **Evento e211120**: o `Eventos_RTC.zip` baixado da SVRS em 07/12/2026 traz o `e211120`, que não está na pasta Evento
-  do PL_010h nem do PL_010i instalados no repositório (pode ser outra versão do zip). Conferir quando o sistema passar
-  a gerar eventos RTC; hoje não gera, então não há impacto.
+### Evento e211120: não implementar (pendência fechada em 14/12/2026)
+- **Evento e211120**: **não implementar**. O evento foi **extinto na NT 2025.002 v1.40**. Por isso não está na pasta
+  Evento do PL_010h nem do PL_010i instalados no repositório, embora o `Eventos_RTC.zip` baixado da SVRS em
+  07/12/2026 ainda o trouxesse (zip de versão anterior). Nenhum código gera ou espera esse evento.
+
+### Ajuste SINIEF 32/25, cláusula 3ª, §9º (desde 14/12/2026)
+- `mooduo_fiscal_br/sinief_32_25.py`: a NF-e (modelo 55) de saída (tpNF=1) que referencia NFC-e (refNFe com chave modelo
+  65), exceto a complementar (finNFe=2), e a NF-e com CFOP 5929/6929 são recusadas **antes da transmissão**, com
+  mensagem em português. Não dependemos das rejeições 679/375 da SEFAZ (não confirmadas).
+- Pontos de checagem: `servico.emitir_nfe` (porta única: fatura, pedido, devolução e contingência),
+  `nfe_devolucao.preparar_rascunho` (rascunho da devolução de compra) e a tela de conferência `/fiscal/fatura/<id>`
+  (aviso). A devolução de venda (tpNF=0) que referencia a NFC-e do cliente continua permitida. O builder não mudou.
 
 ## Ensaio de virada (antes de cada deploy que mexa na matriz)
 ```

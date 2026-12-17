@@ -18,3 +18,20 @@ Permanecem pendentes: Espelho de Ponto Eletrônico, AEJ, Inconsistências/Ocorr�
 3. Abrir Lista/Kanban/Painel/Form com funcionário, gestor da equipe, terceiro não autorizado e segunda empresa. Conferir filtros, limites, paginação e bloqueio da foto fora do titular.
 4. Imprimir NSRs selecionados e checar que qualquer NSR não autorizado invalida a seleção inteira. Testar desktop e celular.
 5. Abrir Jornadas e Vínculos pelo próprio menu, testar Busca e abrir os registros a partir de cada indicador.
+
+## Base de apuração em desenvolvimento
+
+O cálculo diário recebe um recorte explícito e uma escala efetiva por dia: `None`
+significa escala desconhecida; uma escala conhecida sem intervalos significa folga.
+Ele não deriva horários do regime ou da carga diária, nem classifica automaticamente
+a ausência de registros como falta. Janelas noturnas podem atravessar a meia-noite.
+As durações comparam instantes com fuso, sem adotar o horário do servidor por padrão.
+
+Ajustes previamente aprovados entram em uma sequência tratada separada: desconsiderações
+referenciam o NSR original e inclusões têm referência própria. O cálculo não grava no
+banco, não altera o registro original, não autoriza ajustes e não conta batidas antigas
+sem tipo como entrada ou saída. A camada que integrar o cálculo deverá verificar empresa,
+vínculo, permissões, aprovação dos ajustes e o recorte da jornada.
+
+Esta base não gera saldo, abono, falta oficial ou arquivos regulatórios. Persistência
+versionada, integração aos indicadores e aos relatórios permanecem pendentes.

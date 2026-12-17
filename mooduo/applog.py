@@ -39,14 +39,24 @@ def log_dir() -> Path:
     return Path(os.getenv("MOODUO_LOG_DIR") or Path.cwd() / "logs")
 
 
+# Arquivo embutido no corpo (foto do ponto, assinatura, anexo): ``data:image/jpeg;base64,...``.
+_DATA_URL = re.compile(r"\s*data:[^,]{0,120};base64,", re.I)
+
+
 def mask(data):
-    """Esconde senhas e segredos (por nome do campo) num dict/lista de pares."""
+    """Esconde senhas e segredos (por nome do campo) e arquivos embutidos (``data:...;base64,``) num dict/lista.
+
+    Foto de funcionário, assinatura e anexo não vão para o log nem para a tabela de erros, nem os primeiros
+    caracteres: o cabeçalho do JPEG já traz a miniatura EXIF. Fica só o tamanho, para diagnosticar."""
     if isinstance(data, dict):
         return {k: ("***" if _SECRET.search(str(k)) and v not in ("", None) else mask(v)) for k, v in data.items()}
     if isinstance(data, (list, tuple)):
         return [mask(v) for v in data]
-    if isinstance(data, str) and len(data) > 2000:
-        return data[:2000] + "…"
+    if isinstance(data, str):
+        if _DATA_URL.match(data):
+            return f"[arquivo omitido: {len(data)} caracteres]"
+        if len(data) > 2000:
+            return data[:2000] + "…"
     return data
 
 

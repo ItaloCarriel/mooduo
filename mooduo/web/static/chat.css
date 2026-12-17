@@ -40,7 +40,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   font-size: 13px; color: var(--mooduo-text-muted); }
 .ch-previa.ch-tem-nao-lidas { color: var(--mooduo-text); }
 .ch-nao-lidas { flex: none; display: inline-flex; align-items: center; justify-content: center;
-  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px;
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-pill);
   background: var(--mooduo-primary); color: var(--mooduo-on-primary); font-size: 12px; font-weight: 600; }
 .ch-silenciado { flex: none; display: inline-flex; color: var(--mooduo-text-muted); }
 .ch-silenciado .ch-icone { width: 16px; height: 16px; }
@@ -53,7 +53,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-direto-novo { display: flex; flex-direction: column; gap: 6px; padding: 8px 16px 4px; }
 .ch-direto-linha { display: flex; gap: 6px; }
 .ch-direto-linha select { flex: 1; min-width: 0; font: inherit; min-height: 40px; padding: 4px 8px;
-  border: 1px solid var(--mooduo-border); border-radius: 8px; background: var(--mooduo-surface); color: var(--mooduo-text); }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-l); background: var(--mooduo-surface); color: var(--mooduo-text); }
 
 /* ---------- conversa ---------- */
 .ch-conversa-tela { display: flex; flex-direction: column; min-width: 0; min-height: 0;
@@ -80,20 +80,20 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-menu summary:hover { background: var(--mooduo-primary-tint); color: var(--mooduo-text); }
 .ch-menu:not([open]) .ch-menu-lista { display: none; }
 .ch-menu-lista { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 8px;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-l);
   box-shadow: var(--mooduo-shadow-pop); padding: 6px; display: flex; flex-direction: column; }
 .ch-menu-lista form { margin: 0; }
 .ch-menu-lista button, .ch-menu-lista a { display: block; width: 100%; text-align: left; font: inherit;
-  padding: 10px 12px; border: 0; border-radius: 6px; background: none; color: var(--mooduo-text);
+  padding: 10px 12px; border: 0; border-radius: var(--radius-m); background: none; color: var(--mooduo-text);
   text-decoration: none; cursor: pointer; box-sizing: border-box; }
 .ch-menu-lista button:hover, .ch-menu-lista a:hover { background: var(--mooduo-primary-tint); }
 
-.ch-config { flex: none; margin: 10px 16px 0; border: 1px solid var(--mooduo-border); border-radius: 8px;
+.ch-config { flex: none; margin: 10px 16px 0; border: 1px solid var(--mooduo-border); border-radius: var(--radius-l);
   padding: 8px 16px; background: var(--mooduo-surface); max-height: 40%; overflow-y: auto; }
 .ch-config summary { cursor: pointer; list-style: none; }
 .ch-config-form { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .ch-config-form input, .ch-config-form select { font: inherit; padding: 6px 8px;
-  border: 1px solid var(--mooduo-border); border-radius: 6px; background: var(--mooduo-surface); color: var(--mooduo-text); }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); background: var(--mooduo-surface); color: var(--mooduo-text); }
 
 .ch-abas { flex: none; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
   background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); padding: 0 16px; }
@@ -111,7 +111,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-buscar-wrap::details-content { display: flex; flex: 1 1 auto; min-width: 0; }
 .ch-buscar { display: flex; gap: 6px; flex: 1; min-width: 0; padding: 6px 0; }
 .ch-buscar input[type="search"] { font: inherit; min-height: 40px; min-width: 0; flex: 1 1 0; width: 0; padding: 4px 12px;
-  border: 1px solid var(--mooduo-border); border-radius: 999px; background: var(--mooduo-bg); color: var(--mooduo-text); }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-pill); background: var(--mooduo-bg); color: var(--mooduo-text); }
 .ch-buscar button { flex: none; }
 
 .ch-rolagem { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px clamp(12px, 5%, 72px) 8px; }
@@ -119,11 +119,11 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-titulo-aba { font-size: 1rem; margin: 0 0 8px; }
 .ch-fio { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .ch-dia { display: flex; justify-content: center; margin: 14px 0 8px; }
-.ch-dia span { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 8px;
+.ch-dia span { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-l);
   padding: 4px 12px; font-size: 12px; font-weight: 600; color: var(--mooduo-text-muted);
   font-variant-numeric: tabular-nums; }
 .ch-mais { display: flex; justify-content: center; margin: 8px 0; }
-.ch-anteriores { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 999px;
+.ch-anteriores { background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-pill);
   padding: 6px 14px; font-size: var(--o-fs-sm); text-decoration: none; }
 
 /* balões */
@@ -133,7 +133,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-meu { justify-content: flex-end; }
 .ch-balao-col { position: relative; display: flex; flex-direction: column; max-width: min(65%, 640px); min-width: 0; }
 .ch-meu .ch-balao-col { align-items: flex-end; }
-.ch-balao { position: relative; max-width: 100%; padding: 7px 30px 5px 10px; border-radius: 8px; font-size: 14px; line-height: 1.4;
+.ch-balao { position: relative; max-width: 100%; padding: 7px 30px 5px 10px; border-radius: var(--radius-l); font-size: 14px; line-height: 1.4;
   background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); color: var(--mooduo-text);
   box-shadow: 0 1px 1px rgb(0 0 0 / 6%); overflow-wrap: anywhere; }
 .ch-outro .ch-balao { border-top-left-radius: 2px; }
@@ -154,21 +154,21 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-mencoes { margin-top: 4px; font-size: var(--o-fs-sm); color: var(--mooduo-text-muted); }
 .ch-apagada { font-style: italic; color: var(--mooduo-text-muted); }
 .ch-citacao { margin: 2px 0 6px; padding: 6px 10px; border-left: 3px solid var(--mooduo-primary);
-  border-radius: 4px; font-size: var(--o-fs-sm); color: var(--mooduo-text-muted);
+  border-radius: var(--radius-m); font-size: var(--o-fs-sm); color: var(--mooduo-text-muted);
   background: color-mix(in srgb, var(--mooduo-bg) 65%, transparent); }
 .ch-citacao b { display: block; color: var(--mooduo-primary); }
 .ch-citacao span { white-space: pre-wrap; }
 .ch-citacao a { margin-left: 8px; }
 .ch-anexos { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .ch-anexo { display: flex; flex-direction: column; gap: 2px; max-width: 340px; font-size: var(--o-fs-sm); }
-.ch-anexo img, .ch-anexo video { display: block; max-width: 100%; max-height: 320px; border-radius: 6px;
+.ch-anexo img, .ch-anexo video { display: block; max-width: 100%; max-height: 320px; border-radius: var(--radius-m);
   border: 1px solid var(--mooduo-border); background: var(--mooduo-surface); }
 .ch-anexo audio { width: 300px; max-width: 100%; }
 .ch-anexo-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-reacoes { display: flex; gap: 4px; flex-wrap: wrap; margin: -8px 8px 0; position: relative; z-index: 1; }
 .ch-meu .ch-reacoes { justify-content: flex-end; }
 .ch-reacoes form { margin: 0; }
-.ch-reacao { border: 1px solid var(--mooduo-border); border-radius: 999px; padding: 1px 8px;
+.ch-reacao { border: 1px solid var(--mooduo-border); border-radius: var(--radius-pill); padding: 1px 8px;
   background: var(--mooduo-surface); color: var(--mooduo-text); font: inherit; font-size: var(--o-fs-sm);
   cursor: pointer; box-shadow: 0 1px 2px rgb(0 0 0 / 8%); }
 .ch-reacao-eu { border-color: var(--mooduo-primary); background: var(--mooduo-primary-tint); }
@@ -185,14 +185,14 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-msg-menu-lista details:not([open]) > :not(summary) { display: none; }
 .ch-msg-menu-lista { position: absolute; right: 0; top: calc(100% + 2px); z-index: 40; min-width: 200px;
   max-width: min(280px, calc(100vw - 24px)); background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); border-radius: 10px; box-shadow: var(--mooduo-shadow-pop);
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); box-shadow: var(--mooduo-shadow-pop);
   padding: 6px; display: flex; flex-direction: column; }
 .ch-outro .ch-msg-menu-lista { right: auto; left: 0; }
 .ch-msg-menu.ch-abre-cima .ch-msg-menu-lista { top: auto; bottom: calc(100% + 2px); }
 .ch-msg-menu-lista form { margin: 0; }
 .ch-msg-menu-lista > a, .ch-msg-menu-lista > button, .ch-msg-menu-lista > form > button,
 .ch-msg-menu-lista > details > summary { display: flex; align-items: center; justify-content: flex-start; width: 100%; min-height: 44px;
-  text-align: left; font: inherit; font-size: 15px; padding: 8px 12px; border: 0; border-radius: 6px;
+  text-align: left; font: inherit; font-size: 15px; padding: 8px 12px; border: 0; border-radius: var(--radius-m);
   background: none; color: var(--mooduo-text); text-decoration: none; cursor: pointer; list-style: none; }
 .ch-msg-menu-lista > details > summary::-webkit-details-marker { display: none; }
 .ch-msg-menu-lista > a:hover, .ch-msg-menu-lista > button:hover,
@@ -201,24 +201,24 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-msg-menu-lista .ch-msg-apagar { color: var(--mooduo-danger); }
 .ch-msg-menu-lista details form { display: flex; flex-direction: column; gap: 6px; padding: 6px; }
 .ch-msg-menu-lista textarea { width: 100%; min-height: 60px; resize: vertical; padding: 6px 8px; font: inherit;
-  border: 1px solid var(--mooduo-border); border-radius: 6px; background: var(--mooduo-surface); color: var(--mooduo-text); }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); background: var(--mooduo-surface); color: var(--mooduo-text); }
 .ch-emojis-painel { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 6px; }
 .ch-emojis-painel form { margin: 0; }
-.ch-emoji { border: 0; background: none; font-size: 1.15rem; cursor: pointer; padding: 6px; border-radius: 6px; }
+.ch-emoji { border: 0; background: none; font-size: 1.15rem; cursor: pointer; padding: 6px; border-radius: var(--radius-m); }
 .ch-emoji:hover { background: var(--mooduo-primary-tint); }
 .ch-lista-anexos { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
 .ch-lista-anexos li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 8px; padding: 10px 14px; }
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-l); padding: 10px 14px; }
 .ch-de-canal { margin-top: 14px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 
 /* campo de digitar */
 .ch-composer { flex: none; margin: 0; max-width: 100%; padding: 8px clamp(12px, 3%, 48px) 10px; }
 .ch-resposta-faixa { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 14px;
   margin-bottom: 6px; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border);
-  border-left: 3px solid var(--mooduo-primary); border-radius: 8px; font-size: var(--o-fs-sm); }
+  border-left: 3px solid var(--mooduo-primary); border-radius: var(--radius-l); font-size: var(--o-fs-sm); }
 .ch-resposta-faixa span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ch-composer-linha { display: flex; align-items: flex-end; gap: 4px; max-width: 100%; min-width: 0; background: var(--mooduo-surface);
-  border: 1px solid var(--mooduo-border); border-radius: 26px; padding: 5px 6px 5px 10px; }
+  border: 1px solid var(--mooduo-border); border-radius: var(--radius-m); padding: 5px 6px 5px 10px; }
 .ch-composer-linha:focus-within { border-color: var(--mooduo-primary); }
 .ch-composer-linha textarea { flex: 1; min-width: 0; border: 0; outline: none; resize: none; font: inherit;
   font-size: 15px; line-height: 1.4; padding: 9px 4px; max-height: 132px; overflow-y: auto;
@@ -240,7 +240,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-emojis { position: relative; }
 .ch-emojis:not([open]) .ch-emojis-cima { display: none; }
 .ch-emojis-cima { position: absolute; left: 0; bottom: calc(100% + 10px); z-index: 40; width: 296px;
-  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: 12px;
+  background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--radius-l);
   box-shadow: var(--mooduo-shadow-pop); padding: 8px; }
 .ch-composer-pe { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 4px 12px 0;
   font-size: 12px; }

@@ -10,6 +10,6 @@ dialog.o-linha > header { display: flex; align-items: center; justify-content: s
   box-shadow: var(--mooduo-shadow-pop); font-size: 13px; text-align: left; }
 .o-dev-modal-menu[hidden] { display: none; }
 .o-dev-modal-cab { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--mooduo-text-muted); }
-.o-dev-modal-menu a { display: block; padding: 6px 8px; color: var(--mooduo-text); text-decoration: none; border-radius: 6px; }
+.o-dev-modal-menu a { display: block; padding: 6px 8px; color: var(--mooduo-text); text-decoration: none; border-radius: var(--radius-s); }
 .o-dev-modal-menu a:hover { background: var(--mooduo-bg); }
 .o-dev-modal-menu a small { display: block; color: var(--mooduo-text-muted); font-family: ui-monospace, monospace; font-size: 11px; }

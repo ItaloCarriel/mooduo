@@ -2,7 +2,7 @@
 .imp-fundo { background: var(--mooduo-bg); min-height: calc(100vh - 110px); }
 .imp { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
 .imp-passos { display: flex; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; font-size: 13px; color: var(--mooduo-text-muted); }
-.imp-passos li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 18px; }
+.imp-passos li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: var(--radius-pill); }
 .imp-passos li + li::before { content: ""; width: 24px; height: 1px; background: var(--mooduo-border-strong); margin-right: 8px; }
 .imp-passos b { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
   background: var(--mooduo-surface); border: 1px solid var(--mooduo-border-strong); font-size: 12px; }

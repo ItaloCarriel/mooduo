@@ -16,7 +16,7 @@ from mooduo.orm import AccessError, DomainError, Filter, Model, computed, fields
 
 REGIMES = [("mensalista", "Mensalista"), ("horista", "Horista"), ("flexivel", "Flexível"), ("movel", "Móvel")]
 CAMPOS_JORNADA = ("minutos_dia", "tolerancia_atraso_min", "tolerancia_extra_min")
-CAMPOS_VINCULO = ("parceiro_id", "jornada_id", "inicio", "fim", "ativo")
+CAMPOS_VINCULO = ("parceiro_id", "jornada_id", "inicio", "fim", "ativo", "gestor_id")
 
 
 def _exigir_admin(env, acao: str) -> None:
@@ -44,6 +44,13 @@ def _checar_vinculo(env, v: dict, id_atual=None) -> None:
     inicio, fim = _data(v.get("inicio")), _data(v.get("fim"))
     if fim and inicio and fim < inicio:
         raise DomainError("A data de fim não pode ser anterior à data de início.")
+    if v.get("gestor_id") and not env.conn.execute(
+        """SELECT 1 FROM core_user u WHERE u.id = %s AND u.ativo
+           AND (u.company_id = %s OR EXISTS (
+               SELECT 1 FROM core_user_company uc WHERE uc.user_id = u.id AND uc.company_id = %s))""",
+        (v["gestor_id"], env.company_id, env.company_id),
+    ).fetchone():
+        raise DomainError("Escolha um gestor ativo com acesso a esta empresa.")
     if not v.get("ativo", True):
         return
     jornada_ativa = env["ponto.jornada"].search_count(Filter.and_(
@@ -108,6 +115,11 @@ class Vinculo(_Empresa):
 
     parceiro_id = fields.Many2one("core.parceiro", "Funcionário", required=True, check_company=True)
     jornada_id = fields.Many2one("ponto.jornada", "Jornada", required=True, check_company=True)
+    gestor_id = fields.Many2one("core.user", "Gestor responsável",
+                               help="Este usuário poderá consultar os registros do vínculo, mas não editá-los.")
+    filial = fields.Char("Filial")
+    centro_custo = fields.Char("Centro de custo")
+    departamento = fields.Char("Departamento")
     inicio = fields.Date("Início do vínculo", required=True, default=lambda env: clock.hoje(env))
     fim = fields.Date("Fim do vínculo", help="Em branco enquanto o vínculo estiver em vigor.")
     ativo = fields.Boolean("Ativo", default=True)

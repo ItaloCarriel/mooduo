@@ -1,0 +1,882 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-marcador-de-vaso-ponta-chanfrada",
+      "nome": "Marcador de vaso ponta chanfrada",
+      "descricao": "Placa lisa de identificação para inserir em terra macia.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 28,
+            "min": 22,
+            "max": 34,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 134,
+            "min": 129,
+            "max": 139,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 15,
+                  "profundidade": 25,
+                  "altura": 6
+                },
+                "x": -12,
+                "y": -66,
+                "rz": 28
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 15,
+                  "profundidade": 25,
+                  "altura": 6
+                },
+                "x": 12,
+                "y": -66,
+                "rz": -28
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-placa-de-canteiro-com-dois-furos",
+      "nome": "Placa de canteiro com dois furos",
+      "descricao": "Etiqueta com ponto para cordão nas duas laterais.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 103,
+            "min": 97,
+            "max": 109,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 51,
+            "min": 46,
+            "max": 56,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 5,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 5,
+                "x": -38
+              },
+              {
+                "op": "furo",
+                "diametro": 5,
+                "x": 38
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-base-de-vaso-com-drenos-em-cruz",
+      "nome": "Base de vaso com drenos em cruz",
+      "descricao": "Apoio perfurado para pequenos vasos; sem vedação.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 105,
+            "min": 99,
+            "max": 111,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 6
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": -23,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 23,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 0,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 0,
+                "y": -23
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 0,
+                "y": 23
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-apoio-quadrado-para-vaso-com-pes",
+      "nome": "Apoio quadrado para vaso com pés",
+      "descricao": "Quatro pés integrados proporcionam espaço sob o vaso leve.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 102,
+            "min": 96,
+            "max": 108,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 102,
+            "min": 97,
+            "max": 107,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 7
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 15,
+                  "altura": 8
+                },
+                "x": -34,
+                "y": -34,
+                "z": -6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 15,
+                  "altura": 8
+                },
+                "x": -34,
+                "y": 34,
+                "z": -6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 15,
+                  "altura": 8
+                },
+                "x": 34,
+                "y": -34,
+                "z": -6
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 15,
+                  "altura": 8
+                },
+                "x": 34,
+                "y": 34,
+                "z": -6
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-ferramentas-pequenas-de-jardinagem",
+      "nome": "Porta ferramentas pequenas de jardinagem",
+      "descricao": "Duas cavidades abertas para guardar itens manuais.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 134,
+            "min": 126,
+            "max": 142,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 75,
+            "min": 70,
+            "max": 80,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 32
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 32
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 30
+                },
+                "x": 0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-suporte-para-tres-tutores-em-bancada",
+      "nome": "Suporte para três tutores em bancada",
+      "descricao": "Cavidades para organizar tutores pequenos quando guardados.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 97,
+            "min": 91,
+            "max": 103,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 46,
+            "min": 41,
+            "max": 51,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 30,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 9,
+                  "altura": 30
+                },
+                "x": -27,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 12,
+                  "altura": 30
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 15,
+                  "altura": 30
+                },
+                "x": 27,
+                "y": 0,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-anel-para-separar-mudas-em-bancada",
+      "nome": "Anel para separar mudas em bancada",
+      "descricao": "Anel aberto no centro para delimitar grupos de mudas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 84,
+            "min": 78,
+            "max": 90,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 8
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": "$largura - 14",
+                  "altura": 12
+                }
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 18,
+                  "profundidade": 40,
+                  "altura": 12
+                },
+                "y": 34
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-grade-para-escorrer-acessorios-do-jardim",
+      "nome": "Grade para escorrer acessórios do jardim",
+      "descricao": "Placa plana com canais transversais de drenagem.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 125,
+            "min": 119,
+            "max": 131,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 86,
+            "min": 81,
+            "max": 91,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 93,
+                  "profundidade": 5,
+                  "altura": 7
+                },
+                "y": -24
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 93,
+                  "profundidade": 5,
+                  "altura": 7
+                },
+                "y": -12
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 93,
+                  "profundidade": 5,
+                  "altura": 7
+                },
+                "y": 0
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 93,
+                  "profundidade": 5,
+                  "altura": 7
+                },
+                "y": 12
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 93,
+                  "profundidade": 5,
+                  "altura": 7
+                },
+                "y": 24
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-de-triagem-de-envelopes-de-sementes",
+      "nome": "Bandeja de triagem de envelopes de sementes",
+      "descricao": "Três nichos para envelopes secos de tamanhos pequenos.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 139,
+            "min": 131,
+            "max": 147,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 77,
+            "min": 72,
+            "max": 82,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 26,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 26
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 24
+                },
+                "x": -23.166666666666668,
+                "z": 1
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 24
+                },
+                "x": 23.166666666666668,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-placa-circular-de-vaso-com-alca",
+      "nome": "Placa circular de vaso com alça",
+      "descricao": "Etiqueta circular com furo largo para amarração.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "jardinagem-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 62,
+            "min": 56,
+            "max": 68,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 4
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 22,
+                  "altura": 4
+                },
+                "y": 32
+              },
+              {
+                "op": "furo",
+                "diametro": 9,
+                "y": 33
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

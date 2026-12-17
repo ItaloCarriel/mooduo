@@ -1,0 +1,915 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-porta-preco-de-balcao-em-canal",
+      "nome": "Porta-preço de balcão em canal",
+      "descricao": "Canal transversal para um cartão de preço.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 105,
+            "min": 99,
+            "max": 111,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 43,
+            "min": 38,
+            "max": 48,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 17,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 91,
+                  "profundidade": 4,
+                  "altura": 16
+                },
+                "y": 2,
+                "rx": 13,
+                "z": 10
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-expositor-de-dois-cartoes-paralelos",
+      "nome": "Expositor de dois cartões paralelos",
+      "descricao": "Exibe duas fichas no mesmo apoio.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 117,
+            "min": 111,
+            "max": 123,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 58,
+            "min": 53,
+            "max": 63,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 20,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 94,
+                  "profundidade": 4,
+                  "altura": 17
+                },
+                "y": -11,
+                "rx": 10,
+                "z": 8
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 94,
+                  "profundidade": 4,
+                  "altura": 17
+                },
+                "y": 11,
+                "rx": 10,
+                "z": 8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-expositor-escalonado-em-tres-alturas",
+      "nome": "Expositor escalonado em três alturas",
+      "descricao": "Degraus para itens leves, como caixas de amostra.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 116,
+            "min": 110,
+            "max": 122,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 78,
+            "min": 73,
+            "max": 83,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 5,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 98,
+                  "profundidade": 46,
+                  "altura": 9
+                },
+                "y": 10,
+                "z": 4
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 81,
+                  "profundidade": 21,
+                  "altura": 17
+                },
+                "y": 20,
+                "z": 4
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-tabuleiro-com-quatro-bases-de-amostras",
+      "nome": "Tabuleiro com quatro bases de amostras",
+      "descricao": "Quatro rebaixos em quadrado para amostras de embalagem.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 97,
+            "min": 91,
+            "max": 103,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 84,
+            "min": 79,
+            "max": 89,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 10,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 10
+                },
+                "x": -22,
+                "y": -18,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 10
+                },
+                "x": -22,
+                "y": 18,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 10
+                },
+                "x": 22,
+                "y": -18,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 10
+                },
+                "x": 22,
+                "y": 18,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-mostruario-de-cinco-miniaturas",
+      "nome": "Mostruário de cinco miniaturas",
+      "descricao": "Apoios alternados para miniaturas com base circular.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 140,
+            "min": 134,
+            "max": 146,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 70,
+            "min": 65,
+            "max": 75,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 10,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 10
+                },
+                "x": -49,
+                "y": -7,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 10
+                },
+                "x": -24,
+                "y": 8,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 10
+                },
+                "x": 0,
+                "y": -7,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 10
+                },
+                "x": 24,
+                "y": 8,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 10
+                },
+                "x": 49,
+                "y": -7,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-organizador-de-cartoes-de-visita",
+      "nome": "Organizador de cartões de visita",
+      "descricao": "Bandeja aberta para cartões; ajuste a largura pelo editor.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 103,
+            "min": 95,
+            "max": 111,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 72,
+            "min": 67,
+            "max": 77,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 20
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 20
+                },
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-descanso-de-tag-inclinado-para-prateleira",
+      "nome": "Descanso de tag inclinado para prateleira",
+      "descricao": "Encaixe central robusto para etiqueta rígida.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 70,
+            "min": 64,
+            "max": 76,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 49,
+            "min": 44,
+            "max": 54,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 20
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 54,
+                  "profundidade": 7,
+                  "altura": 17
+                },
+                "rx": 20,
+                "z": 10
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-pedestal-octogonal-de-miniaturas",
+      "nome": "Pedestal octogonal de miniaturas",
+      "descricao": "Base alta para peças leves e pequenas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 88,
+            "min": 82,
+            "max": 94,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 8,
+              "diametro": "$largura",
+              "espessura": 8
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 8,
+                  "diametro": 58,
+                  "espessura": 15
+                },
+                "z": 7
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-base-dupla-para-cartoes-em-angulo",
+      "nome": "Base dupla para cartões em ângulo",
+      "descricao": "Dois rasgos cruzados permitem posições alternativas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 104,
+            "min": 98,
+            "max": 110,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 77,
+            "min": 72,
+            "max": 82,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 20,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 66,
+                  "profundidade": 4,
+                  "altura": 14
+                },
+                "rz": -28,
+                "z": 10
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 66,
+                  "profundidade": 4,
+                  "altura": 14
+                },
+                "rz": 28,
+                "z": 10
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-perfurada-de-exposicao",
+      "nome": "Bandeja perfurada de exposição",
+      "descricao": "Placa com aberturas em disposição alternada.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "exposicao-e-varejo"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 125,
+            "min": 119,
+            "max": 131,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 75,
+            "min": 70,
+            "max": 80,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 7,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": -38,
+                "y": -20
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": -38,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": -38,
+                "y": 20
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": -12,
+                "y": -20
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": -12,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": -12,
+                "y": 20
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": 12,
+                "y": -20
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": 12,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": 12,
+                "y": 20
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": 38,
+                "y": -20
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": 38,
+                "y": 0
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": 38,
+                "y": 20
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

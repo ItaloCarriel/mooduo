@@ -1,0 +1,924 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-bandeja-de-mesa-com-dois-nichos",
+      "nome": "Bandeja de mesa com dois nichos",
+      "descricao": "Organiza chaves, moeda e acessórios pequenos em dois compartimentos.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 122,
+            "min": 114,
+            "max": 130,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 75,
+            "min": 70,
+            "max": 80,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 16,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 16
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 14
+                },
+                "x": 0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-clipes-tres-nichos",
+      "nome": "Porta-clipes três nichos",
+      "descricao": "Separa três tamanhos de clipes em uma peça compacta.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 96,
+            "min": 88,
+            "max": 104,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 50,
+            "min": 45,
+            "max": 55,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 18,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 18
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 16
+                },
+                "x": -16.0,
+                "z": 1
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 16
+                },
+                "x": 16.0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-berco-para-quatro-marcadores",
+      "nome": "Berço para quatro marcadores",
+      "descricao": "Reúne quatro marcadores na vertical; confira o diâmetro de 17 mm.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 94,
+            "min": 88,
+            "max": 100,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 46,
+            "min": 41,
+            "max": 51,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 36,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 36
+                },
+                "x": -30,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 36
+                },
+                "x": -10,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 36
+                },
+                "x": 10,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 17,
+                  "altura": 36
+                },
+                "x": 30,
+                "y": 0,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-lapis-em-quincunce",
+      "nome": "Porta-lápis em quincunce",
+      "descricao": "Cinco encaixes de 11 mm mantêm lápis separados.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 68,
+            "min": 62,
+            "max": 74,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 58,
+            "min": 53,
+            "max": 63,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 31,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 11,
+                  "altura": 31
+                },
+                "x": -17,
+                "y": -14,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 11,
+                  "altura": 31
+                },
+                "x": 17,
+                "y": -14,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 11,
+                  "altura": 31
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 11,
+                  "altura": 31
+                },
+                "x": -17,
+                "y": 14,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 11,
+                  "altura": 31
+                },
+                "x": 17,
+                "y": 14,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-suporte-de-cartao-inclinado",
+      "nome": "Suporte de cartão inclinado",
+      "descricao": "Encaixe transversal para cartão, sem ferragens.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 95,
+            "min": 89,
+            "max": 101,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 48,
+            "min": 43,
+            "max": 53,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 18,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 12",
+                  "profundidade": 3,
+                  "altura": 14
+                },
+                "rx": 12,
+                "z": 10
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-guia-de-cabos-quatro-ranhuras",
+      "nome": "Guia de cabos quatro ranhuras",
+      "descricao": "Assenta cabos soltos na mesa; não atua como isolante.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 80,
+            "min": 74,
+            "max": 86,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 35,
+            "min": 30,
+            "max": 40,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 10,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": 40,
+                  "altura": 8
+                },
+                "x": -24,
+                "z": 5
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": 40,
+                  "altura": 8
+                },
+                "x": -8,
+                "z": 5
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": 40,
+                  "altura": 8
+                },
+                "x": 8,
+                "z": 5
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": 40,
+                  "altura": 8
+                },
+                "x": 24,
+                "z": 5
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-berco-de-celular-com-passagem-central",
+      "nome": "Berço de celular com passagem central",
+      "descricao": "Apoia celular sem capa grossa, com abertura para o cabo.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 86,
+            "min": 80,
+            "max": 92,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 72,
+            "min": 67,
+            "max": 77,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 13,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 62,
+                  "profundidade": 13,
+                  "altura": 13
+                },
+                "y": 10,
+                "rx": 15,
+                "z": 6
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 18,
+                  "profundidade": 35,
+                  "altura": 15
+                },
+                "y": 19,
+                "z": 4
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-carimbos-de-bancada",
+      "nome": "Porta-carimbos de bancada",
+      "descricao": "Cavidade alta para guardar carimbos pequenos.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 66,
+            "min": 58,
+            "max": 74,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 69,
+            "min": 64,
+            "max": 74,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 35,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 35
+                },
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-guia-de-anotacoes-com-dois-rasgos",
+      "nome": "Guia de anotações com dois rasgos",
+      "descricao": "Mantém dois cartões de anotação separados.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 106,
+            "min": 100,
+            "max": 112,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 60,
+            "min": 55,
+            "max": 65,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 19,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 83,
+                  "profundidade": 4,
+                  "altura": 15
+                },
+                "y": -13,
+                "rx": 8,
+                "z": 8
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 83,
+                  "profundidade": 4,
+                  "altura": 15
+                },
+                "y": 13,
+                "rx": 8,
+                "z": 8
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-passa-cabo-de-bancada-com-tres-furos",
+      "nome": "Passa-cabo de bancada com três furos",
+      "descricao": "Placa de arrumação para cabos com pontas pequenas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "mesa-e-escritorio"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 78,
+            "min": 72,
+            "max": 84,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 39,
+            "min": 34,
+            "max": 44,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 5,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 10,
+                "x": -20
+              },
+              {
+                "op": "furo",
+                "diametro": 12
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": 21
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

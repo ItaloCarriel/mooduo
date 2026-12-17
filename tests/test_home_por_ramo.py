@@ -1,5 +1,5 @@
 """Home por ramo: ordem dos apps (ramo → PDV → Vendas → Compras → Catálogo → Clientes → Financeiro → A Pagar → A Receber
-→ Fiscal → Frete → Site → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e
+→ Fiscal → Frete → Site → Chat → Ponto → WhatsApp → Apps → Configurações), sem as telas de apoio (Notas recebidas, Entrada de mercadoria, Estoque e
 Sincronização ficam dentro do app dono) e com Apps só para o administrador."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.seed import ADMIN_PASSWORD, DEMO_PASSWORD  # senhas descartáveis dos testes (tests/conftest.py)
 
-COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "apps", "configuracoes", "whatsapp_meta"]
+COMUNS = ["vendas", "compras", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal", "ponto", "apps", "configuracoes", "whatsapp_meta"]
 # ramo (core_company.atividade) → ícones esperados na home do administrador, em ordem (sem Site: não é de nenhum ramo)
 RAMOS = {
     "servicos.barbearia": ["barbearia", *COMUNS],
@@ -100,9 +100,9 @@ def test_ordem_da_lista_e_studio_antes_de_apps(monkeypatch):
         assert chaves.index(ramo) < chaves.index("servicos") < chaves.index("pdv")
     # A Pagar e A Receber ficam logo depois do Financeiro (tiles nativos: não dependem de módulo opcional)
     # produção: o WhatsApp (Meta) fica depois do Chat e antes de Apps
-    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 16] == [
+    assert chaves[chaves.index("pdv"):chaves.index("pdv") + 17] == [
         "pdv", "vendas", "compras", "entregas", "catalogo", "contatos", "financeiro", "a_pagar", "a_receber", "fiscal",
-        "frete", "site", "chat", "whatsapp", "apps", "configuracoes"]
+        "frete", "site", "chat", "ponto", "whatsapp", "apps", "configuracoes"]
     monkeypatch.setattr(A, "custom_apps", lambda conn: [{"key": "x_meu", "name": "Meu app", "href": "/x/meu",
                                                          "module": "x_meu", "ready": True, "menus": []}])
     lista = [a["key"] for a in A.apps_for(set(), conn=object())]

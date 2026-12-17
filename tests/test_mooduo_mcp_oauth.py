@@ -34,6 +34,24 @@ def test_mcp_oauth_descoberta_e_cliente(monkeypatch):
         assert c.get("https://example.test"+O.METADATA).status_code == 404
 
 
+def test_mcp_oauth_retorno_localhost_de_app_nativo(monkeypatch):
+    monkeypatch.setattr(M,"_JANELAS",{})
+    bons = ("http://localhost:54545/callback","http://127.0.0.1:61000/oauth/callback","http://[::1]:8123/cb")
+    ruins = ("http://localhost/callback","http://localhost:80/callback","http://localhost:54545","http://localhost:54545/",
+             "https://localhost:54545/callback","http://localhost:54545/callback?x=1","http://localhost:54545/cb#f",
+             "http://user@localhost:54545/callback","http://localhost.evil.test:54545/callback",
+             "http://127.0.0.2:54545/callback","http://0.0.0.0:54545/callback","http://localhost:99999/callback",
+             "http://localhost:54545\\@evil.test/callback")
+    with TestClient(W.app,base_url=BASE) as c:
+        for url in bons:
+            r = c.post(PATH+"/register",json={"redirect_uris":[url]})
+            assert r.status_code == 201, url
+            assert O._retorno(r.json()["client_id"]) == url
+        for url in ruins:
+            assert c.post(PATH+"/register",json={"redirect_uris":[url]}).status_code == 400, url
+        assert O._retorno("x") is None
+
+
 def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
     monkeypatch.setattr(M,"_JANELAS",{})
     nome = "sintetico oauth "+uuid4().hex

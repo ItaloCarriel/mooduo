@@ -35,3 +35,14 @@ vínculo, permissões, aprovação dos ajustes e o recorte da jornada.
 
 Esta base não gera saldo, abono, falta oficial ou arquivos regulatórios. Persistência
 versionada, integração aos indicadores e aos relatórios permanecem pendentes.
+
+A persistência grava revisões em separado, com ator, recorte, escala efetiva e
+referências das batidas e dos ajustes. Não altera marcações originais ou revisões
+anteriores. Uma requisição repetida com a mesma entrada retorna a revisão existente;
+recortes sobrepostos de dias diferentes são recusados. A operação é um serviço
+interno para o fluxo de RH, ainda sem formulário de configuração ou aprovação.
+
+O card **Horas previstas** só mostra número quando há escalas apuradas para todo
+o conjunto de vínculos e dias do filtro. Sem cobertura integral, mantém “Sem
+dados para calcular”. Filtros que recortam marcações (tipo, origem e busca) não
+são usados para somar escalas. Isso não classifica faltas nem gera banco de horas.

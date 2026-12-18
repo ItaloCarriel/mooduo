@@ -45,7 +45,7 @@
 {% set tipos = op.get('tipo', []) %}
 {% set origens = [{'valor':'web','rotulo':'Web'},{'valor':'mobile','rotulo':'App'}] %}
 {% set org = [('filial','Filial'),('centro_custo','Centro de custo'),('departamento','Departamento'),('gestor','Gestor'),('escala','Escala de trabalho')] %}
-<div class="o-control-panel ponto-cp{% if modo == 'painel' %} ponto-cp-painel{% endif %}">
+<div class="o-control-panel ponto-cp{% if modo == 'painel' %} ponto-cp-painel{% else %} ponto-cp-consulta{% endif %}">
   <div class="o-cp-left">
     {% if modo == 'lista' and registros %}
     <details class="o-dropdown o-action-menu ponto-imprimir-selecao">
@@ -169,7 +169,7 @@
   </div>
 {% else %}
   <form id="ponto-imprimir" method="get" action="/ponto/relatorios/registros-por-origem" target="_blank" rel="noopener" data-spa="off" hidden></form>
-  <div class="o-content o-list-rolagem ponto-lista" tabindex="0" aria-label="Lista de marcações">
+  <div class="o-content o-list-rolagem ponto-lista" data-list-scroll tabindex="0" aria-label="Lista de marcações">
     <table class="o-list" aria-label="Registros de ponto">
       <thead><tr><th scope="col" class="o-list-select"><input type="checkbox" data-ponto-selecionar-todos aria-label="Selecionar todos desta página"></th>{% for chave, rotulo in [('nsr','NSR'),('funcionario','Funcionário'),('momento','Data e hora'),('tipo','Tipo'),('origem','Origem')] %}
         <th scope="col"{% if f.get('ordem') == chave %} aria-sort="{{ 'ascending' if f.get('direcao') == 'asc' else 'descending' }}"{% endif %}>

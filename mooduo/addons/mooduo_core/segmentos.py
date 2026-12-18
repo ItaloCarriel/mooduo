@@ -73,6 +73,11 @@ OPCIONAIS: dict[str, dict] = {
                   "descricao": "Catálogo de modelos 3D que o cliente personaliza (texto, cores e formas) e baixa em "
                                "STL, OBJ ou 3MF.",
                   "dados": ["m3d_projeto"]},
+    # Planos (base central): catálogo de planos da própria Mooduo. Nenhum ramo liga e ``so_a_mao`` o deixa desligado
+    # em toda empresa até o administrador ligar em Apps (na base interna); cliente nenhum vê o app.
+    "mooduo_planos": {"rotulo": "Planos da Mooduo",
+                      "descricao": "Catálogo versionado dos planos vendidos pela Mooduo (base central).",
+                      "dados": ["pln_plano"], "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

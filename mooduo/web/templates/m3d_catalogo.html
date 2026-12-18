@@ -54,7 +54,7 @@
     <tbody>
       {% for m in modelos %}
       <tr data-href="/3d/editor/{{ m.id }}">
-        <td><a class="o-row-link m3d-nome-modelo" href="/3d/editor/{{ m.id }}">{{ icone(m, 'm3d-lthumb') }}<span>{{ m.nome }}</span></a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td>
+        <td data-label="Nome"><a class="o-row-link m3d-nome-modelo" href="/3d/editor/{{ m.id }}">{{ icone(m, 'm3d-lthumb') }}<span>{{ m.nome }}</span></a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td>
         <td data-label="Família">{{ m.categoria or 'Sem família' }}</td>
         <td data-label="Origem">{{ origem_selo(m) }}</td>
       </tr>

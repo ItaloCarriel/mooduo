@@ -30,6 +30,7 @@ def test_lista_do_catalogo(monkeypatch):
         assert 'aria-sort="ascending"' in html
         assert 'm3d-ptable' not in html
         assert 'href="/3d/editor/0"' in html
+        assert 'data-label="Nome"' in html
         assert 'aria-label="Próxima"' in html
         outra = c.get("/3d/modelos?view=list&offset=10000").text
         assert outra.count('data-href="/3d/editor/') == 3

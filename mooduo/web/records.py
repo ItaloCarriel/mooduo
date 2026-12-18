@@ -1195,13 +1195,13 @@ def estoque_do_produto(env, produto_id) -> dict:
 
 
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
-              xml_id=None, form_action=None, app_qs: str = "") -> dict:
+              xml_id=None, form_action=None, app_qs: str = "", incluir_foto_ponto: bool = True) -> dict:
     cfg = cfg_do_ramo(env, config_for(model), model)
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
     foto_vinculo = None
-    if model == "ponto.vinculo" and rec and ctx["user"].get("is_admin"):
+    if incluir_foto_ponto and model == "ponto.vinculo" and rec and ctx["user"].get("is_admin"):
         from .ponto_cadastros_web import foto_na_ficha
 
         foto_vinculo = foto_na_ficha(env, rec, root)
@@ -1364,11 +1364,6 @@ def form_new(request: Request, model: str):
         data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if embed:
             data["form_action"] = _com_embed(data["form_action"], True)
-            if data["R"].extra.pop("ponto_foto_referencia", None):
-                notebook = data["form_arch"].find("./sheet/notebook")
-                aba = notebook.find("./page[@name='identificacao']") if notebook is not None else None
-                if aba is not None:
-                    notebook.remove(aba)
             return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
@@ -1388,8 +1383,10 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
         if cfg.get("antes_form"):
             cfg["antes_form"](env)
         xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
-        if request.query_params.get("embed") == "1":     # aberto pela seta de um campo: só o formulário, numa janela
+        embed = request.query_params.get("embed") == "1"
+        data = _form_ctx(env, ctx, model, rec, tab=request.query_params.get("tab"), xml_id=xml_id,
+                         form_action=action, app_qs=_app_qs(request), incluir_foto_ponto=not embed)
+        if embed:     # aberto pela seta de um campo: só o formulário, numa janela
             data["form_action"] = _com_embed(data["form_action"], True)
             if data["R"].extra.pop("produto_ecommerce", None):
                 notebook = data["form_arch"].find(".//notebook")
@@ -1561,7 +1558,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 toast(request, "error", msg)
                 return RedirectResponse(cfg["base"], status_code=303)
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
-            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
+            data = _form_ctx(env, ctx, model, rec, submitted=submitted, error=msg, xml_id=xml_id,
+                             form_action=action, app_qs=_app_qs(request), incluir_foto_ponto=not embed)
             if embed:
                 data["form_action"] = _com_embed(data["form_action"], True)
                 return render(request, "rel_embed.html", ctx, **data)

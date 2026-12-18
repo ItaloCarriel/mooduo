@@ -96,6 +96,10 @@ def test_persistencia_cifrada_escopo_e_eventos(make_env):
             F.tem(env, uuid4())
         F.guardar(env, v.id, _sintetica(), "image/png")
         assert F.tem(env, v.id)
+        novo_funcionario = funcionario(env, "Pessoa sintética diferente")
+        with pytest.raises(DomainError, match="Remova a foto de referência"):
+            v.write({"parceiro_id": novo_funcionario.id})
+        assert F.tem(env, v.id)
         primeira = F.ler(env, v.id)
         cifrada, = env.conn.execute("SELECT foto_cifrada FROM ponto_foto_referencia WHERE vinculo_id=%s", (v.id,)).fetchone()
         assert primeira.startswith(b"\xff\xd8")

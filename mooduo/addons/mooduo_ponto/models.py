@@ -157,6 +157,14 @@ class Vinculo(_Empresa):
         _exigir_admin(self.env, "alterar")
         for rec in self:
             trocou_funcionario = "parceiro_id" in vals and str(vals["parceiro_id"]) != str(rec.parceiro_id)
+            if trocou_funcionario:
+                # Serializa a troca com a inclusão de foto, que trava o mesmo vínculo.
+                self.env.conn.execute("SELECT id FROM ponto_vinculo WHERE id = %s FOR UPDATE", (rec.id,))
+                foto = self.env.conn.execute(
+                    "SELECT 1 FROM ponto_foto_referencia WHERE vinculo_id = %s", (rec.id,),
+                ).fetchone()
+                if foto:
+                    raise DomainError("Remova a foto de referência antes de trocar o funcionário do vínculo.")
             _checar_vinculo(self.env, {**{c: getattr(rec, c) for c in CAMPOS_VINCULO}, **vals},
                             id_atual=rec.id, checar_funcionario=trocou_funcionario)
         return super().write(vals)

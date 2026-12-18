@@ -16,7 +16,11 @@
       <small class="o-muted">JPEG ou PNG, até 4 MiB.</small>
     </div>
   </div>
-  <button class="o-btn o-btn-primary" type="submit" form="ponto-foto-enviar">{{ 'Substituir foto' if foto.tem else 'Cadastrar foto' }}</button>
   {% endif %}
-  {% if foto.tem %}<button class="o-btn o-btn-secondary" type="submit" form="ponto-foto-remover">Remover foto</button>{% endif %}
+  {% if foto.ativo or foto.tem %}
+  <div class="o-statusbar-buttons">
+    {% if foto.ativo %}<button class="o-btn o-btn-primary" type="submit" form="ponto-foto-enviar">{{ 'Substituir foto' if foto.tem else 'Cadastrar foto' }}</button>{% endif %}
+    {% if foto.tem %}<button class="o-btn o-btn-secondary" type="submit" form="ponto-foto-remover">Remover foto</button>{% endif %}
+  </div>
+  {% endif %}
 </div>

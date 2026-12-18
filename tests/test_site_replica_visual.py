@@ -1,0 +1,48 @@
+"""Checa a composição institucional sem banco nem dados de clientes."""
+
+from mooduo.addons.mooduo_institucional.blocos_site import validar_blocos
+from mooduo.addons.mooduo_institucional.modelos_site import pagina_do_modelo
+from mooduo.site_publico.paginas import DadosSite, renderizar_pagina
+
+
+def _home():
+    pagina = pagina_do_modelo("completo", "/")
+    return {**pagina, "blocos": validar_blocos(pagina["blocos"])}
+
+
+def test_home_junta_imagem_publicada_ao_destaque_sem_duplicar():
+    pagina = _home()
+    iid = "cc65fd9a-9f64-4609-91ee-4f6102a1b030"
+    pagina["blocos"][1]["props"]["imagem"] = iid
+    dados = DadosSite({"nome_fantasia": "Mooduo"}, {}, imagens={iid: ("png", b"fixture")})
+    html = renderizar_pagina(dados, pagina)
+    assert html.count(f"/img/{iid}.png") == 1
+    assert 'class="hero hero-com-imagem"' in html
+    assert 'fetchpriority="high"' in html
+    assert 'class="figura hero-figura"' in html
+    assert html.index("Financeiro · DRE") < html.index("Apps por ramo")
+
+
+def test_sem_imagem_disponivel_mantem_blocos_e_sem_aceite_oculta_formulario():
+    pagina = _home()
+    dados = DadosSite({"nome_fantasia": "Mooduo"}, {})
+    html = renderizar_pagina(dados, pagina)
+    assert "hero-com-imagem" not in html
+    assert "Apps por ramo" in html
+    assert "<form" not in html
+
+
+def test_formulario_e_navegacao_usam_rotas_nativas():
+    pagina = _home()
+    dados = DadosSite(
+        {}, {}, paginas=[pagina, {"caminho": "/solucoes", "nome": "Soluções"}],
+        aceite="Versão vigente",
+    )
+    html = renderizar_pagina(dados, pagina)
+    assert 'href="#conteudo"' in html and 'id="conteudo"' in html
+    assert '<details class="navegacao-mobile">' in html
+    assert 'method="post" action="/contato/envio"' in html
+    assert 'name="aceite" value="1" required' in html
+    assert 'href="/privacidade"' in html
+    assert "Versão vigente" in html
+

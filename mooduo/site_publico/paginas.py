@@ -143,13 +143,14 @@ def _rotulo(p: dict) -> str:
     return f'<p class="rotulo">{_e(p["rotulo"])}</p>' if p.get("rotulo") else ""
 
 
-def _bloco_hero(p: dict, dados: DadosSite) -> str:
+def _bloco_hero(p: dict, dados: DadosSite, figura: str = "") -> str:
     if not p.get("titulo"):
         return ""
-    return ('<section class="hero"><div class="contenedor">'
+    layout = " hero-com-imagem" if figura else ""
+    return (f'<section class="hero{layout}"><div class="contenedor hero-layout"><div class="hero-texto">'
             f'{_rotulo(p)}<h1>{_e(p["titulo"])}</h1>'
             f'{"<p class=lead>" + _e(p["texto"]) + "</p>" if p.get("texto") else ""}'
-            f'{_botao(p.get("botao"), p.get("link"), dados)}</div></section>')
+            f'{_botao(p.get("botao"), p.get("link"), dados)}</div>{figura}</div></section>')
 
 
 def _bloco_texto(p: dict, dados: DadosSite) -> str:
@@ -175,13 +176,17 @@ def _src_imagem(iid: str, dados: DadosSite) -> str:
     return f"/img/{iid}.{_EXTENSAO_SRC[extensao]}"
 
 
-def _figura(iid: str, legenda: str, dados: DadosSite, classe: str = "figura") -> str:
+def _figura(
+    iid: str, legenda: str, dados: DadosSite, classe: str = "figura", *, destaque: bool = False,
+) -> str:
     src = _src_imagem(iid, dados)
     if not src:
         return ""
     texto = legenda.strip() or "Imagem do sistema"
-    return (f'<figure class="{classe}"><img src="{_e(src)}" alt="{_e(texto)}" loading="lazy">'
-            f"<figcaption>{_e(legenda)}</figcaption></figure>")
+    prioridade = ' fetchpriority="high"' if destaque else ' loading="lazy"'
+    legenda_html = f"<figcaption>{_e(legenda)}</figcaption>" if legenda else ""
+    return (f'<figure class="{classe}"><img src="{_e(src)}" alt="{_e(texto)}"{prioridade}>'
+            f"{legenda_html}</figure>")
 
 
 def _bloco_imagem(p: dict, dados: DadosSite) -> str:
@@ -248,7 +253,7 @@ def _bloco_ramos(p: dict, dados: DadosSite) -> str:
         lista = "".join(f"<li>{_e(x)}</li>" for x in ja)
         itens.append(f'<article class="cartao">{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3>'
                      + (f"<ul>{lista}</ul>" if lista else "") + "</article>")
-    grade = f'<div class="grade">{"".join(itens)}</div>' if itens else ""
+    grade = f'<div class="grade grade-ramos">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)
 
 
@@ -319,8 +324,8 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
     intro = f'<p class="intro">{_e(p["intro"])}</p>' if p.get("intro") else ""
     botao = _e(p.get("botao") or "Enviar")
     return (
-        '<section class="bloco" id="fale"><div class="contenedor estreito">'
-        f"{cabeca}{intro}"
+        '<section class="bloco" id="fale"><div class="contenedor contato-layout">'
+        f'<div class="contato-texto">{cabeca}{intro}</div>'
         '<form class="formulario" method="post" action="/contato/envio">'
         '<div class="campo"><label for="f-nome">Nome</label>'
         '<input id="f-nome" name="nome" required maxlength="120" autocomplete="name"></div>'
@@ -330,7 +335,7 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
         '<input id="f-telefone" name="telefone" required maxlength="20" inputmode="tel" autocomplete="tel"></div>'
         '<div class="campo"><label for="f-empresa">Empresa (opcional)</label>'
         '<input id="f-empresa" name="empresa" maxlength="120" autocomplete="organization"></div>'
-        '<div class="campo"><label for="f-mensagem">Mensagem (opcional)</label>'
+        '<div class="campo campo-largo"><label for="f-mensagem">Mensagem (opcional)</label>'
         '<textarea id="f-mensagem" name="mensagem" rows="4" maxlength="1000"></textarea></div>'
         '<div class="campo-mel" aria-hidden="true"><label>Deixe este campo vazio'
         '<input name="website" tabindex="-1" autocomplete="off"></label></div>'
@@ -349,7 +354,18 @@ _BLOCOS = {"formulario": _bloco_formulario, "hero": _bloco_hero, "texto": _bloco
 
 def _corpo(pagina: dict, dados: DadosSite) -> str:
     partes = []
-    for bloco in pagina.get("blocos") or []:
+    blocos = pagina.get("blocos") or []
+    inicio = 0
+    if (pagina.get("caminho") == "/" and len(blocos) >= 2
+            and blocos[0].get("tipo") == "hero" and blocos[1].get("tipo") == "imagem"):
+        props = blocos[0].get("props") or {}
+        img = blocos[1].get("props") or {}
+        figura = _figura(img.get("imagem") or "", img.get("legenda") or "", dados,
+                         "figura hero-figura", destaque=True)
+        if figura and props.get("titulo"):
+            partes.append(_bloco_hero(props, dados, figura))
+            inicio = 2
+    for bloco in blocos[inicio:]:
         render = _BLOCOS.get(bloco.get("tipo"))
         if render:
             partes.append(render(bloco.get("props") or {}, dados))
@@ -403,16 +419,20 @@ _SIMBOLO_MARCA = ('<svg class="marca-simbolo" viewBox="0 0 54 28" aria-hidden="t
 def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: str, css_base: str) -> str:
     demo = '<a class="botao" href="/contato">Ver a demonstração</a>'
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
+    menu = _menu(dados, atual)
     return (
         "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{_e(titulo)}</title>{desc}"
         f'<link rel="stylesheet" href="{css_base}/tema.css"><link rel="stylesheet" href="{css_base}/site.css">'
         "</head><body>"
+        '<a class="pular-conteudo" href="#conteudo">Ir para o conteúdo</a>'
         '<header class="topo"><div class="contenedor topo-linha">'
         f'<a class="marca" href="/">{_SIMBOLO_MARCA}<span>{_e(_nome_empresa(dados))}</span></a>'
-        f'<nav aria-label="Principal">{_menu(dados, atual)}</nav>{demo}</div></header>'
-        f"<main>{corpo}</main>{_rodape(dados)}</body></html>\n"
+        f'<nav class="navegacao-desktop" aria-label="Principal">{menu}{demo}</nav>'
+        '<details class="navegacao-mobile"><summary>Menu</summary>'
+        f'<nav aria-label="Principal">{menu}{demo}</nav></details></div></header>'
+        f'<main id="conteudo">{corpo}</main>{_rodape(dados)}</body></html>\n'
     )
 
 

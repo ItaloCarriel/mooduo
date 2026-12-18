@@ -17,12 +17,18 @@ MODELOS: dict[str, dict] = {
              "blocos": [
                  {"tipo": "hero", "props": {"titulo": "Gestão completa, do caixa ao contábil.",
                                              "texto": "Vendas, estoque, fiscal e financeiro em um só sistema, com apps para o seu ramo.",
-                                             "botao": "Fale com a Mooduo", "link": "/contato"}},
+                                             "botao": "Ver a demonstração", "link": "/contato",
+                                             "rotulo": "Sistema de gestão para empresas brasileiras"}},
                  {"tipo": "imagem", "props": {"imagem": "", "legenda": "Financeiro · DRE"}},
-                 {"tipo": "diferenciais", "props": {"titulo": "Feito para a rotina brasileira.",
-                                                    "itens": "8 | ramos com telas próprias\n"
-                                                             "5 | relatórios contábeis em PDF\n"
-                                                             "1 | cadastro para vendas, fiscal e financeiro"}},
+                 {"tipo": "texto", "props": {"titulo": "Um sistema só, organizado como a sua empresa.",
+                                              "rotulo": "A Mooduo",
+                                              "corpo": "Para quem precisa vender, emitir nota e fechar o mês no mesmo lugar. "
+                                                       "Cada ramo liga os apps que usa, e todos compartilham o mesmo cadastro.",
+                                              "estilo": "duas-colunas"}},
+                 {"tipo": "diferenciais", "props": {"titulo": "",
+                                                    "itens": "Apps por ramo | Telas próprias para cada segmento.\n"
+                                                             "Fiscal brasileiro | NF-e e NFC-e no mesmo sistema.\n"
+                                                             "Do caixa ao contábil | Do lançamento ao fechamento em um só lugar."}},
                  {"tipo": "ramos", "props": {"titulo": "Telas pensadas para cada ramo.",
                                              "intro": "Comece pelo app do seu negócio. Vendas, fiscal e financeiro vêm junto."}},
                  {"tipo": "galeria", "props": {"titulo": "Telas do dia a dia", "imagem_1": "", "imagem_2": "",

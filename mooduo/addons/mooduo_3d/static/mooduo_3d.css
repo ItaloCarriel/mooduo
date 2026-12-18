@@ -419,3 +419,17 @@
   .m3d-cp-nocenter .o-breadcrumb li:not(.active) { display: none; }
   .m3d-cp-nocenter .o-breadcrumb li.active::before { content: none; }
 }
+
+
+/* O catálogo usa a tabela e a rolagem nativas, sem o cartão móvel da lista de projetos. */
+.m3d-mtable { min-width: 620px; background: var(--mooduo-surface); }
+.m3d-col-familia { width: 180px; }
+.m3d-col-origem { width: 150px; }
+.m3d-mtable .m3d-nome-modelo, .m3d-mtable .m3d-ordem { display: inline-flex; align-items: center; gap: 8px; vertical-align: middle; }
+.m3d-mtable .m3d-ordem { color: inherit; }
+.m3d-mtable .m3d-ordem svg { width: 14px; height: 14px; }
+.m3d-mtable .m3d-ordem-asc { transform: rotate(180deg); }
+.m3d-mtable .m3d-lthumb { flex: none; }
+@media (max-width: 700px) {
+  .m3d-catalogo-cp .o-cp-right { flex-wrap: wrap; row-gap: 4px; }
+}

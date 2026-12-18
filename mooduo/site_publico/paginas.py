@@ -139,11 +139,15 @@ def _botao(rotulo: str, link: str, dados: DadosSite, classe: str = "botao") -> s
     return f'<a class="{classe}" href="{destino}">{_e(rotulo)}</a>'
 
 
+def _rotulo(p: dict) -> str:
+    return f'<p class="rotulo">{_e(p["rotulo"])}</p>' if p.get("rotulo") else ""
+
+
 def _bloco_hero(p: dict, dados: DadosSite) -> str:
     if not p.get("titulo"):
         return ""
     return ('<section class="hero"><div class="contenedor">'
-            f'<h1>{_e(p["titulo"])}</h1>'
+            f'{_rotulo(p)}<h1>{_e(p["titulo"])}</h1>'
             f'{"<p class=lead>" + _e(p["texto"]) + "</p>" if p.get("texto") else ""}'
             f'{_botao(p.get("botao"), p.get("link"), dados)}</div></section>')
 
@@ -151,9 +155,13 @@ def _bloco_hero(p: dict, dados: DadosSite) -> str:
 def _bloco_texto(p: dict, dados: DadosSite) -> str:
     if not (p.get("titulo") or p.get("corpo")):
         return ""
-    classe = "destaque" if p.get("estilo") == "destaque" else ""
     titulo = f"<h2>{_e(p['titulo'])}</h2>" if p.get("titulo") else ""
-    return f'<section class="bloco {classe}"><div class="contenedor estreito">{titulo}{_paragrafos(p.get("corpo"))}</div></section>'
+    if p.get("estilo") == "duas-colunas":
+        return ('<section class="bloco"><div class="contenedor"><div class="duas">'
+                f'<div>{_rotulo(p)}{titulo}</div><div class="duas-texto">{_paragrafos(p.get("corpo"))}</div>'
+                '</div></div></section>')
+    classe = "destaque" if p.get("estilo") == "destaque" else ""
+    return f'<section class="bloco {classe}"><div class="contenedor estreito">{_rotulo(p)}{titulo}{_paragrafos(p.get("corpo"))}</div></section>'
 
 
 _EXTENSAO_SRC = {"png": "png", "jpg": "jpg", "webp": "webp"}
@@ -355,6 +363,8 @@ def _rodape(dados: DadosSite) -> str:
         contatos.append(f'<a href="mailto:{_e(d["email_publico"])}">{_e(d["email_publico"])}</a>')
     if emp.get("municipio"):
         contatos.append(f'{_e(emp.get("municipio"))}/{_e(emp.get("uf"))}')
+    if d.get("link_entrar"):
+        contatos.append(f'<a href="{_e(d["link_entrar"])}">Entrar no sistema</a>')
     paginas = "".join(f'<a href="{_e(p["caminho"])}">{_e(p["nome"])}</a>'
                       for p in sorted(dados.paginas, key=lambda x: (x.get("ordem", 10), x["nome"])))
     enc = ""
@@ -372,9 +382,7 @@ def _rodape(dados: DadosSite) -> str:
 
 
 def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: str, css_base: str) -> str:
-    entrar = ""
-    if dados.dados.get("link_entrar"):
-        entrar = f'<a class="botao botao-ghost" href="{_e(dados.dados["link_entrar"])}">Entrar</a>'
+    demo = '<a class="botao" href="/contato">Ver a demonstração</a>'
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
     return (
         "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
@@ -384,7 +392,7 @@ def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: 
         "</head><body>"
         '<header class="topo"><div class="contenedor topo-linha">'
         f'<a class="marca" href="/">{_e(_nome_empresa(dados))}</a>'
-        f'<nav aria-label="Principal">{_menu(dados, atual)}</nav>{entrar}</div></header>'
+        f'<nav aria-label="Principal">{_menu(dados, atual)}</nav>{demo}</div></header>'
         f"<main>{corpo}</main>{_rodape(dados)}</body></html>\n"
     )
 

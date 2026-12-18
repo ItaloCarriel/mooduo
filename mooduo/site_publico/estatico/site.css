@@ -109,7 +109,15 @@ p { margin: 0 0 16px; }
 .rodape .legal { max-width: 1120px; margin: 32px auto 0; padding: 20px 20px 28px; font-size: .85rem; opacity: .75;
                  border-top: 1px solid rgba(255, 255, 255, .15); }
 
+/* rótulo acima do título e bloco de duas colunas */
+.rotulo { margin: 0 0 16px; font-size: .9rem; color: #5B5563; letter-spacing: .02em; }
+.duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+.duas h2 { margin: 0; }
+.duas-texto { font-size: 1.15rem; color: #5B5563; }
+.duas-texto p:last-child { margin-bottom: 0; }
+
 @media (max-width: 640px) {
+  .duas { grid-template-columns: 1fr; gap: 16px; }
   .hero { padding: 60px 0 56px; }
   .bloco { padding: 44px 0; }
   .topo-linha { padding-top: 12px; padding-bottom: 12px; }

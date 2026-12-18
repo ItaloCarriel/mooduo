@@ -17,12 +17,12 @@ from .models import InstErro
 # "título | texto"), escolha (opções em ``opcoes``), imagem (id de uma imagem enviada em Imagens do Site; vazio = nenhuma).
 TIPOS: dict[str, dict] = {
     "hero": {"rotulo": "Destaque", "ajuda": "A primeira faixa da página: título grande e um botão.",
-             "campos": [("titulo", "Título", "texto", 120, ""), ("texto", "Texto", "longo", 400, ""),
+             "campos": [("rotulo", "Rótulo acima do título", "texto", 60, ""), ("titulo", "Título", "texto", 120, ""), ("texto", "Texto", "longo", 400, ""),
                         ("botao", "Botão", "texto", 40, ""), ("link", "Link do botão", "link", 300, "")]},
     "texto": {"rotulo": "Texto", "ajuda": "Um título e parágrafos. Separe parágrafos com uma linha em branco.",
-              "campos": [("titulo", "Título", "texto", 120, ""), ("corpo", "Texto", "longo", 4000, ""),
-                         ("estilo", "Estilo", "escolha", 0, "")],
-              "opcoes": {"estilo": ["normal", "destaque"]}},
+              "campos": [("rotulo", "Rótulo acima do título", "texto", 60, ""), ("titulo", "Título", "texto", 120, ""),
+                         ("corpo", "Texto", "longo", 4000, ""), ("estilo", "Estilo", "escolha", 0, "")],
+              "opcoes": {"estilo": ["normal", "destaque", "duas-colunas"]}},
     "cards": {"rotulo": "Cartões", "ajuda": "Uma grade de cartões: uma linha por cartão, no formato título | texto.",
               "campos": [("titulo", "Título", "texto", 120, ""), ("itens", "Cartões", "itens", 12, "")]},
     "ramos": {"rotulo": "Ramos atendidos", "ajuda": "Lista automática dos ramos marcados como visíveis.",

@@ -1,0 +1,216 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Planos (base central): plano e versões. Publicada, a versão só muda a vitrine do site, o fim da vigência e os ids
+     nos gateways; preço, limites, módulos e fiscal ficam travados (a tela, o ORM e o banco). Mudar = Nova versão. -->
+<mooduo>
+
+  <!-- ============================================================ Plano -->
+  <view id="mooduo_planos.plano_list" model="pln.plano" type="list" priority="10">
+    <list string="Planos">
+      <field name="codigo" widget="link"/>
+      <field name="nome"/>
+      <field name="versao_vigente_id"/>
+      <field name="preco_mensal_txt"/>
+      <field name="preco_anual_txt"/>
+      <field name="visivel_site"/>
+      <field name="ordem"/>
+      <field name="situacao" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_planos.plano_form" model="pln.plano" type="form" priority="10">
+    <form string="Plano">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome do plano" placeholder="Ex.: [Plano 1]" required="1"/></h1>
+        </div>
+        <group name="main">
+          <group name="identidade" string="Identidade">
+            <field name="codigo" required="1" readonly="id" placeholder="Ex.: essencial"/>
+            <field name="resumo"/>
+          </group>
+          <group name="vigente" string="Versão vigente" invisible="not id">
+            <field name="versao_vigente_id" readonly="1"/>
+            <field name="situacao" readonly="1"/>
+            <field name="preco_mensal_txt" readonly="1"/>
+            <field name="preco_anual_txt" readonly="1"/>
+            <field name="visivel_site" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="versoes" string="Versões" invisible="not id">
+            <field name="versao_ids" widget="grid" nolabel="1" readonly="1">
+              <list>
+                <field name="numero"/>
+                <field name="estado"/>
+                <field name="valido_de"/>
+                <field name="valido_ate"/>
+                <field name="trial_dias"/>
+              </list>
+            </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="gerencial" string="Gerencial">
+                <field name="ativo"/>
+                <field name="criado_em" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_planos.plano_search" model="pln.plano" type="search" priority="10">
+    <search string="Buscar planos…">
+      <field name="nome"/>
+      <field name="codigo"/>
+      <filter name="publicados" string="Publicados" domain='[["situacao", "=", "publicada"]]'/>
+      <filter name="rascunhos" string="Só rascunhos" domain='[["situacao", "=", "rascunho"]]'/>
+      <filter name="encerrados" string="Encerrados" domain='[["situacao", "=", "encerrada"]]'/>
+      <separator/>
+      <filter name="no_site" string="Visíveis no site" domain='[["visivel_site", "=", true]]'/>
+      <separator/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo", "=", false]]'/>
+      <filter name="group_situacao" string="Situação" group_by="situacao"/>
+    </search>
+  </view>
+
+  <!-- ============================================================ Versão do plano -->
+  <view id="mooduo_planos.versao_list" model="pln.versao" type="list" priority="10">
+    <list string="Versões dos planos">
+      <field name="plano_id" widget="link"/>
+      <field name="numero"/>
+      <field name="valido_de"/>
+      <field name="valido_ate"/>
+      <field name="trial_dias"/>
+      <field name="visivel_site"/>
+      <field name="estado" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_planos.versao_form" model="pln.versao" type="form" priority="10">
+    <form string="Versão do plano">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="plano_id" required="1" readonly="id"/></h1>
+          <p><field name="numero" readonly="1"/></p>
+        </div>
+        <group name="main">
+          <group name="vigencia" string="Vigência">
+            <field name="valido_de" required="1" readonly="estado and estado != 'rascunho'"/>
+            <field name="valido_ate" readonly="estado == 'encerrada'"/>
+            <field name="trial_dias" readonly="estado and estado != 'rascunho'"/>
+          </group>
+          <group name="site" string="Site">
+            <field name="visivel_site"/>
+            <field name="ordem"/>
+            <field name="destaque"/>
+            <field name="selo"/>
+            <field name="botao_rotulo"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="precos" string="Preços">
+            <field name="preco_ids" widget="grid" nolabel="1" readonly="estado and estado != 'rascunho'">
+              <list>
+                <field name="periodicidade"/>
+                <field name="valor_centavos"/>
+                <field name="moeda"/>
+              </list>
+            </field>
+          </page>
+          <page name="limites" string="Limites">
+            <field name="limite_ids" widget="grid" nolabel="1" readonly="estado and estado != 'rascunho'">
+              <list>
+                <field name="chave"/>
+                <field name="tipo"/>
+                <field name="valor"/>
+                <field name="ilimitado"/>
+                <field name="rotulo_site"/>
+                <field name="ordem"/>
+              </list>
+            </field>
+          </page>
+          <page name="modulos" string="Módulos e add-ons">
+            <field name="item_ids" widget="grid" nolabel="1" readonly="estado and estado != 'rascunho'">
+              <list>
+                <field name="tipo"/>
+                <field name="modulo"/>
+                <field name="rotulo"/>
+                <field name="incluido"/>
+                <field name="valor_addon_centavos"/>
+                <field name="periodicidade_addon"/>
+                <field name="ramo"/>
+                <field name="ordem"/>
+              </list>
+            </field>
+          </page>
+          <page name="fiscal" string="Fiscal">
+            <group name="fiscal_g">
+              <group name="nfse" string="NFS-e">
+                <field name="item_lc116" readonly="estado and estado != 'rascunho'"/>
+                <field name="codigo_trib_nacional" readonly="estado and estado != 'rascunho'"/>
+                <field name="nbs" readonly="estado and estado != 'rascunho'"/>
+                <field name="descricao_fiscal" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="contabil" string="Contabilidade">
+                <field name="conta_receita" readonly="estado and estado != 'rascunho'"/>
+                <field name="conta_receita_diferida" readonly="estado and estado != 'rascunho'"/>
+                <field name="taxa_implantacao_centavos" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+            <group name="fiscal_g2">
+              <group name="reajuste" string="Reajuste">
+                <field name="reajuste_indice" readonly="estado and estado != 'rascunho'"/>
+                <field name="reajuste_data_base" readonly="estado and estado != 'rascunho'"/>
+              </group>
+              <group name="desconto" string="Desconto">
+                <field name="desconto_tipo" readonly="estado and estado != 'rascunho'"/>
+                <field name="desconto_percentual" readonly="estado and estado != 'rascunho'"
+                       invisible="desconto_tipo != 'percentual'"/>
+                <field name="desconto_valor_centavos" readonly="estado and estado != 'rascunho'"
+                       invisible="desconto_tipo != 'valor'"/>
+                <field name="desconto_prazo_meses" readonly="estado and estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="gateways" string="Gateways">
+            <field name="gateway_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="gateway"/>
+                <field name="periodicidade"/>
+                <field name="id_externo"/>
+              </list>
+            </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="botao" string="Botão do site">
+                <field name="botao_link"/>
+              </group>
+              <group name="publicacao" string="Publicação">
+                <field name="publicado_em" readonly="1"/>
+                <field name="publicado_por" readonly="1"/>
+                <field name="encerrado_em" readonly="1"/>
+              </group>
+            </group>
+            <group name="notas" string="Observação">
+              <field name="observacao" nolabel="1"/>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_planos.versao_search" model="pln.versao" type="search" priority="10">
+    <search string="Buscar versões…">
+      <field name="plano_id"/>
+      <filter name="rascunhos" string="Rascunhos" domain='[["estado", "=", "rascunho"]]'/>
+      <filter name="publicadas" string="Publicadas" domain='[["estado", "=", "publicada"]]'/>
+      <filter name="encerradas" string="Encerradas" domain='[["estado", "=", "encerrada"]]'/>
+      <separator/>
+      <filter name="no_site" string="Visíveis no site" domain='[["visivel_site", "=", true]]'/>
+      <filter name="group_plano" string="Plano" group_by="plano_id"/>
+      <filter name="group_estado" string="Situação" group_by="estado"/>
+    </search>
+  </view>
+
+</mooduo>

@@ -1,0 +1,133 @@
+/* Fontes da identidade (SIL OFL, ver estatico/fontes): Sora nos títulos, IBM Plex Sans no corpo. */
+@font-face { font-family: "Sora"; src: url("fontes/Sora-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+/* Site da Mooduo (snapshot). As cores, a fonte e os cantos vêm de tema.css (variáveis --cor-* e --raio). */
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; font-family: var(--fonte); color: var(--cor-texto); background: var(--cor-fundo);
+       font-size: 16px; line-height: 1.6; }
+a { color: var(--cor-primaria); }
+a:focus-visible { outline: 3px solid var(--cor-primaria); outline-offset: 3px; border-radius: 4px; }
+h1, h2, h3 { line-height: 1.2; font-family: var(--fonte-titulo, var(--fonte)); }
+h1, h2 { letter-spacing: -.02em; }
+p { margin: 0 0 16px; }
+.contenedor { max-width: 1120px; margin: 0 auto; padding: 0 20px; }
+.contenedor.estreito { max-width: 760px; }
+
+/* cabeçalho */
+.topo { position: sticky; top: 0; z-index: 10; background: var(--cor-fundo);
+        border-bottom: 1px solid rgba(0, 0, 0, .12); }
+.topo-linha { display: flex; align-items: center; gap: 20px; min-height: 68px; flex-wrap: wrap; }
+.marca { display: inline-flex; align-items: center; gap: 10px; font-family: var(--fonte-titulo, var(--fonte)); font-weight: 700;
+         font-size: 1.25rem; letter-spacing: -.045em; color: var(--cor-texto); text-decoration: none; margin-right: auto; }
+.marca-simbolo { width: 38px; height: 20px; color: var(--cor-primaria); flex: none; }
+.topo nav { display: flex; gap: 20px; flex-wrap: wrap; }
+.topo nav a { color: var(--cor-texto); text-decoration: none; font-weight: 500; opacity: .85; }
+.topo nav a:hover { opacity: 1; color: var(--cor-primaria); }
+.topo nav a[aria-current="page"] { color: var(--cor-primaria); opacity: 1; }
+
+/* botões */
+.botao { display: inline-block; background: var(--cor-primaria); color: var(--cor-sobre-primaria);
+         padding: 12px 22px; border-radius: var(--raio); text-decoration: none; font-weight: 600;
+         border: 1px solid var(--cor-primaria); line-height: 1.2; }
+.botao:hover { background: var(--cor-texto); border-color: var(--cor-texto); color: #FFFFFF; }
+.botao-ghost { background: transparent; color: var(--cor-primaria); }
+.botao-ghost:hover { background: var(--cor-secundaria); color: var(--cor-primaria); border-color: var(--cor-primaria); }
+.botao-claro { background: #FFFFFF; color: var(--cor-texto); border-color: #FFFFFF; }
+
+/* destaque da página */
+.hero { background: var(--cor-fundo); color: var(--cor-texto); padding: 72px 0 48px; border-bottom: 1px solid rgba(0, 0, 0, .08); }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.25rem); letter-spacing: -.02em; margin: 0 0 16px; max-width: 820px; }
+.hero .lead { font-size: 1.15rem; max-width: 620px; color: #4A4650; margin: 0 0 32px; }
+
+/* blocos */
+.bloco { padding: 64px 0; }
+.bloco h2 { font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.01em; margin: 0 0 12px; }
+.bloco .intro { color: #5B5563; margin: 0 0 32px; max-width: 640px; }
+.bloco.destaque { background: var(--cor-secundaria); }
+.hero .botao { padding: 14px 26px; }
+.bloco.destaque p { font-size: 1.15rem; }
+.grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; }
+.cartao { background: transparent; border-top: 2px solid var(--cor-texto); border-radius: 0; padding: 20px 0 0; }
+.cartao h3 { margin: 0 0 8px; font-size: 1.1rem; }
+.cartao p { color: #5B5563; margin: 0; }
+.cartao ul { margin: 12px 0 0; padding-left: 18px; color: #5B5563; }
+.plano .preco { font-size: 1.9rem; font-weight: 700; margin: 16px 0 4px; color: var(--cor-primaria); }
+.plano .preco span { font-size: .95rem; font-weight: 400; color: #5B5563; }
+.plano .anual { margin: 0; color: #5B5563; font-size: .9rem; }
+
+/* chamada para ação */
+.chamada .faixa { display: flex; align-items: center; justify-content: space-between; gap: 24px; flex-wrap: wrap;
+                  background: var(--cor-texto); color: #FFFFFF; border-radius: 8px; padding: 40px; }
+.chamada h2 { color: #FFFFFF; margin-bottom: 6px; }
+.chamada p { margin: 0; opacity: .9; }
+
+/* contato e documentos legais */
+.contatos { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; max-width: 640px; }
+.contatos li { padding: 14px 18px; background: #FFFFFF; border: 1px solid rgba(0, 0, 0, .07); border-radius: var(--raio); }
+.legal-texto h1 { font-size: 2rem; margin: 0 0 8px; }
+.legal-texto .vigencia { color: #5B5563; margin: 0 0 32px; }
+.legal-texto h2 { font-size: 1.25rem; margin: 32px 0 8px; }
+
+/* imagens, faixa de destaques e telas */
+.figura { margin: 0; }
+.figura img { display: block; width: 100%; height: auto; border-radius: 8px;
+              border: 1px solid rgba(0, 0, 0, .12); }
+.figura figcaption { font-size: .9rem; color: #5B5563; margin-top: 10px; }
+.figura-larga { max-width: 1000px; margin: 0 auto; }
+.bloco-faixa { background: transparent; }
+.destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 32px; counter-reset: item; }
+.destaques > div { border-top: 1px solid var(--cor-texto); padding-top: 16px; }
+.destaques > div::before { counter-increment: item; content: counter(item, decimal-leading-zero); display: block; font-size: .8rem; color: #5B5563; letter-spacing: .04em; margin-bottom: 24px; }
+.destaque-numero strong { display: block; font-size: 1.15rem; color: var(--cor-texto); line-height: 1.3; font-weight: 600; }
+.destaque-numero span { display: block; margin-top: 8px; color: #5B5563; }
+.galeria { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; }
+
+/* página de retorno do formulário */
+.pagina-aviso { padding: 64px 20px; }
+
+/* formulário de contato */
+.formulario { display: grid; gap: 16px; max-width: 560px; }
+.campo { display: grid; gap: 6px; }
+.campo label, .aceite { font-weight: 500; }
+.campo input, .campo textarea { font: inherit; padding: 12px 14px; border: 1px solid rgba(0, 0, 0, .18);
+                                border-radius: var(--raio); background: #FFFFFF; color: var(--cor-texto); }
+.campo input:focus-visible, .campo textarea:focus-visible { outline: 3px solid var(--cor-primaria); outline-offset: 1px; }
+.aceite { display: flex; gap: 10px; align-items: flex-start; font-size: .95rem; color: #5B5563; }
+.aceite input { margin-top: 5px; }
+.campo-mel { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* rodapé */
+.rodape { background: var(--cor-texto); color: #E9E5EE; padding: 48px 0 0; }
+.rodape a { color: #FFFFFF; }
+.rodape p { margin: 0 0 8px; }
+.rodape .contenedor { padding-bottom: 8px; }
+.rodape-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 32px; }
+.marca-rodape { font-weight: 700; font-size: 1.1rem; color: #FFFFFF; }
+.titulo-rodape { font-weight: 600; color: #FFFFFF; }
+.links-rodape { display: flex; flex-direction: column; gap: 6px; }
+.rodape .legal { max-width: 1120px; margin: 32px auto 0; padding: 20px 20px 28px; font-size: .85rem; opacity: .75;
+                 border-top: 1px solid rgba(255, 255, 255, .15); }
+
+/* rótulo acima do título e bloco de duas colunas */
+.rotulo { margin: 0 0 16px; font-size: .9rem; color: #5B5563; letter-spacing: .02em; }
+.duas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 48px; align-items: start; }
+.duas h2 { margin: 0; }
+.duas-texto { font-size: 1.15rem; color: #5B5563; }
+.duas-texto p:last-child { margin-bottom: 0; }
+.ramo-icone { display: block; width: 48px; height: 48px; margin-bottom: 16px; }
+
+@media (max-width: 640px) {
+  .topo-linha { gap: 10px 16px; }
+  .topo nav { gap: 14px; }
+  .topo .botao { padding: 10px 16px; font-size: .95rem; }
+  .hero h1 { font-size: 2rem; }
+  .hero .botao { width: 100%; text-align: center; }
+  .chamada .faixa { padding: 28px 22px; }
+  .duas { grid-template-columns: 1fr; gap: 16px; }
+  .hero { padding: 60px 0 56px; }
+  .bloco { padding: 44px 0; }
+  .topo-linha { padding-top: 12px; padding-bottom: 12px; }
+}

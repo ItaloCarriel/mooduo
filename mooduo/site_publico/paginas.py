@@ -20,6 +20,7 @@ from functools import lru_cache
 
 from mooduo.addons.mooduo_core import documentos as DOC
 from mooduo.site_publico.catalogo import INTEGRACOES, MODULOS, RAMOS_PADRAO
+from mooduo.site_publico.modulos_detalhes import DESTAQUES, DETALHES, RAMO_MODULO
 
 ESTATICOS_DIR = pathlib.Path(__file__).resolve().parent / "estatico"
 ESTATICOS = {"site.css": "estatico/site.css"}
@@ -303,23 +304,97 @@ def _bloco_ramos(p: dict, dados: DadosSite) -> str:
             f'<li class="ramo-etiqueta ramo-etiqueta--{_TOM_MODULO.get(x.casefold(), "azul")}">{_e(x)}</li>'
             for x in ja
         )
+        modulo = RAMO_MODULO.get(r.get("ramo"))
+        nome = _e(r["rotulo"])
+        if modulo and _indice_modulos(dados):
+            nome = f'<a href="{_destino_modulo(modulo)}">{nome}</a>'
         itens.append(
             f'<article class="cartao cartao-ramo"><div class="ramo-cabecalho">'
-            f'{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3></div>'
+            f'{_icone_ramo(r.get("ramo", ""))}<h3>{nome}</h3></div>'
             + (f'<ul class="ramo-modulos" role="list">{lista}</ul>' if lista else "") + "</article>"
         )
     grade = f'<div class="grade grade-ramos">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)
 
 
+_MODULOS_POR_ID = {codigo: (grupo, nome, texto) for grupo, itens in MODULOS for codigo, nome, texto in itens}
+_ICONES_CATALOGO = pathlib.Path(__file__).resolve().parents[1] / "web" / "templates" / "icones" / "apps"
+
+
+def _indice_modulos(dados: DadosSite) -> str:
+    """Só adiciona a navegação automática aos sites que já exibem um catálogo."""
+    for pagina in dados.paginas:
+        if any(b.get("tipo") == "catalogo_modulos" for b in pagina.get("blocos") or []):
+            return f'{pagina["caminho"]}#modulos'
+    return ""
+
+
+def _destino_modulo(codigo: str) -> str:
+    return "/modulos/" + DETALHES[codigo][0]
+
+
+@lru_cache(maxsize=40)
+def _icone_modulo(codigo: str) -> str:
+    icone = DETALHES[codigo][1]
+    svg = (_ICONES_CATALOGO / f"{icone}.svg").read_text(encoding="utf-8").strip()
+    return svg.replace("<svg ", '<svg aria-hidden="true" focusable="false" ', 1)
+
+
+def _cartao_modulo(codigo: str, *, resumo: bool = True) -> str:
+    _grupo, nome, texto = _MODULOS_POR_ID[codigo]
+    descricao = f'<p>{_e(texto)}</p>' if resumo else ""
+    return (f'<article class="oferta-card card-modulo"><a href="{_destino_modulo(codigo)}">'
+            f'<span class="card-modulo-icone">{_icone_modulo(codigo)}</span>'
+            f'<h3>{_e(nome)}</h3>{descricao}'
+            f'<span class="card-modulo-seta" aria-hidden="true">→</span></a></article>')
+
+
 def _bloco_catalogo(p: dict, _dados: DadosSite) -> str:
     grupos = []
-    for titulo, modulos in MODULOS:
-        itens = "".join(f'<article class="oferta-card"><h3>{_e(nome)}</h3><p>{_e(texto)}</p></article>'
-                        for _, nome, texto in modulos)
-        grupos.append(f'<details class="oferta-grupo"><summary>{_e(titulo)}</summary>'
+    for i, (titulo, modulos) in enumerate(MODULOS):
+        itens = "".join(_cartao_modulo(codigo) for codigo, _, _ in modulos)
+        inicial = " open" if i == 0 else ""
+        grupos.append(f'<details class="oferta-grupo"{inicial}><summary>{_e(titulo)}</summary>'
                       f'<div class="oferta-grade">{itens}</div></details>')
-    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-lista">{"".join(grupos)}</div>')
+    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-lista">{"".join(grupos)}</div>', "modulos")
+
+
+def _destaques_modulos(indice: str) -> str:
+    cards = "".join(_cartao_modulo(codigo, resumo=False) for codigo in DESTAQUES)
+    corpo = (f'<div class="grade-modulos-inicio">{cards}</div>'
+             f'<p class="modulos-todos"><a class="botao botao-ghost" href="{_e(indice)}">Ver todos os módulos</a></p>')
+    return _secao("Explore os módulos da Mooduo", "Selecione um módulo para ver o que ele faz no dia a dia.",
+                  corpo, "explorar-modulos")
+
+
+def _pagina_modulo(dados: DadosSite, codigo: str, indice: str) -> str:
+    grupo, nome, descricao = _MODULOS_POR_ID[codigo]
+    _, _, chamada, passos, aviso = DETALHES[codigo]
+    atual = _destino_modulo(codigo)
+    contato = next((p["caminho"] for p in dados.paginas if p.get("caminho") == "/contato"), "")
+    if not contato and any(b.get("tipo") == "formulario" for p in dados.paginas if p.get("caminho") == "/"
+                           for b in (p.get("blocos") or [])):
+        contato = "/#fale"
+    cta = _botao("Solicitar demonstração", contato, dados) if contato else ""
+    topo = (f'<section class="modulo-topo"><div class="contenedor">'
+            f'<nav class="modulo-trilha" aria-label="Localização">'
+            f'<a href="/">Início</a><span aria-hidden="true">/</span><a href="{_e(indice)}">Módulos</a>'
+            f'<span aria-hidden="true">/</span><span aria-current="page">{_e(nome)}</span></nav>'
+            f'<div class="modulo-hero-grid"><div class="modulo-texto"><p class="rotulo">{_e(grupo)}</p>'
+            f'<h1>{_e(nome)}</h1><p class="modulo-chamada">{_e(chamada)}</p>'
+            f'<div class="modulo-acoes">{cta}<a class="botao botao-ghost" href="#na-pratica">Como funciona</a></div>'
+            f'</div><div class="modulo-selo-grande">{_icone_modulo(codigo)}</div></div></div></section>')
+    lista = "".join(f'<li><span aria-hidden="true">{i:02d}</span><p>{_e(passo)}</p></li>'
+                    for i, passo in enumerate(passos, 1))
+    nota = f'<p class="modulo-nota">{_e(aviso)}</p>' if aviso else ""
+    fluxo = (f'<section class="bloco bloco-modulo-fluxo" id="na-pratica"><div class="contenedor">'
+             f'<h2>Como funciona na prática</h2><ol class="modulo-passos" role="list">{lista}</ol>'
+             f'{nota}</div></section>')
+    chaves = [chave for chave, (secao, _, _) in _MODULOS_POR_ID.items() if grupo == secao and chave != codigo]
+    relacionados = _secao("Explore também", "", '<div class="oferta-grade">'
+                          + "".join(_cartao_modulo(chave) for chave in chaves[:3]) + "</div>")
+    return _casca(dados, titulo=f"{nome} | {_nome_empresa(dados) or 'Mooduo'}", descricao=descricao, atual=atual,
+                  corpo=topo + fluxo + relacionados, css_base="")
 
 
 _ARQUIVOS_MARCA = {
@@ -468,7 +543,10 @@ def _corpo(pagina: dict, dados: DadosSite) -> str:
         if figura and props.get("titulo"):
             partes.append(_bloco_hero(props, dados, figura))
             inicio = 2
-    for bloco in blocos[inicio:]:
+    indice = _indice_modulos(dados) if pagina.get("caminho") == "/" else ""
+    if indice and inicio:
+        partes.append(_destaques_modulos(indice))
+    for pos, bloco in enumerate(blocos[inicio:]):
         tipo = bloco.get("tipo")
         props = bloco.get("props") or {}
         render = _BLOCOS.get(tipo)
@@ -476,6 +554,8 @@ def _corpo(pagina: dict, dados: DadosSite) -> str:
             render = _bloco_fluxo_solucoes
         if render:
             partes.append(render(props, dados))
+        if indice and not inicio and pos == 0:
+            partes.append(_destaques_modulos(indice))
     return "".join(partes)
 
 
@@ -487,6 +567,10 @@ def _menu(dados: DadosSite, atual: str) -> str:
             continue
         marca = ' aria-current="page"' if p["caminho"] == atual else ""
         itens.append(f'<a href="{_e(p["caminho"])}"{marca}>{_e(p["nome"])}</a>')
+    indice = _indice_modulos(dados)
+    if indice:
+        marca = ' aria-current="true"' if atual.startswith("/modulos/") else ""
+        itens.append(f'<a href="{_e(indice)}"{marca}>Módulos</a>')
     return "".join(itens)
 
 
@@ -561,11 +645,17 @@ def _404(dados: DadosSite) -> str:
 def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str | bytes]:
     """Todas as páginas e arquivos do snapshot. ``url_base`` (ex.: https://mooduo.com.br) só vai ao sitemap e ao robots."""
     base = url_base.rstrip("/")
-    arquivos: dict[str, str] = {}
+    arquivos: dict[str, str | bytes] = {}
     rotas = []
     for pagina in sorted(dados.paginas, key=lambda x: (x.get("ordem", 10), x["nome"])):
         arquivos[_arquivo(pagina)] = renderizar_pagina(dados, pagina)
         rotas.append(pagina["caminho"])
+    indice = _indice_modulos(dados)
+    if indice:
+        for codigo in _MODULOS_POR_ID:
+            rota = _destino_modulo(codigo)
+            arquivos[f"{rota[1:]}.html"] = _pagina_modulo(dados, codigo, indice)
+            rotas.append(rota)
     arquivos["404.html"] = _404(dados)
     arquivos["tema.css"] = tema_css(dados.tema)
     urls = "".join(f"<url><loc>{_e(base + r)}</loc></url>" for r in rotas)

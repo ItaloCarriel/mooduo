@@ -58,7 +58,7 @@
             <field name="visivel"/>
           </group>
           <group name="texto" string="No site">
-            <field name="ja_vem" placeholder="Uma linha por item (até três)"/>
+            <field name="ja_vem" placeholder="Uma linha por item (até quatro)"/>
           </group>
         </group>
       </sheet>

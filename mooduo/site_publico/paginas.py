@@ -10,13 +10,16 @@ Bloco sem dado some (ex.: "planos" sem plano publicado não mostra a seção): a
 
 from __future__ import annotations
 
+import base64
 import html
 import pathlib
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 
 from mooduo.addons.mooduo_core import documentos as DOC
+from mooduo.site_publico.catalogo import INTEGRACOES, MODULOS, RAMOS_PADRAO
 
 ESTATICOS_DIR = pathlib.Path(__file__).resolve().parent / "estatico"
 ESTATICOS = {"site.css": "estatico/site.css"}
@@ -143,13 +146,14 @@ def _rotulo(p: dict) -> str:
     return f'<p class="rotulo">{_e(p["rotulo"])}</p>' if p.get("rotulo") else ""
 
 
-def _bloco_hero(p: dict, dados: DadosSite) -> str:
+def _bloco_hero(p: dict, dados: DadosSite, figura: str = "") -> str:
     if not p.get("titulo"):
         return ""
-    return ('<section class="hero"><div class="contenedor">'
+    layout = " hero-com-imagem" if figura else ""
+    return (f'<section class="hero{layout}"><div class="contenedor hero-layout"><div class="hero-texto">'
             f'{_rotulo(p)}<h1>{_e(p["titulo"])}</h1>'
             f'{"<p class=lead>" + _e(p["texto"]) + "</p>" if p.get("texto") else ""}'
-            f'{_botao(p.get("botao"), p.get("link"), dados)}</div></section>')
+            f'{_botao(p.get("botao"), p.get("link"), dados)}</div>{figura}</div></section>')
 
 
 def _bloco_texto(p: dict, dados: DadosSite) -> str:
@@ -175,13 +179,17 @@ def _src_imagem(iid: str, dados: DadosSite) -> str:
     return f"/img/{iid}.{_EXTENSAO_SRC[extensao]}"
 
 
-def _figura(iid: str, legenda: str, dados: DadosSite, classe: str = "figura") -> str:
+def _figura(
+    iid: str, legenda: str, dados: DadosSite, classe: str = "figura", *, destaque: bool = False,
+) -> str:
     src = _src_imagem(iid, dados)
     if not src:
         return ""
     texto = legenda.strip() or "Imagem do sistema"
-    return (f'<figure class="{classe}"><img src="{_e(src)}" alt="{_e(texto)}" loading="lazy">'
-            f"<figcaption>{_e(legenda)}</figcaption></figure>")
+    prioridade = ' fetchpriority="high"' if destaque else ' loading="lazy"'
+    legenda_html = f"<figcaption>{_e(legenda)}</figcaption>" if legenda else ""
+    return (f'<figure class="{classe}"><img src="{_e(src)}" alt="{_e(texto)}"{prioridade}>'
+            f"{legenda_html}</figure>")
 
 
 def _bloco_imagem(p: dict, dados: DadosSite) -> str:
@@ -219,6 +227,35 @@ def _bloco_cards(p: dict, dados: DadosSite) -> str:
     return f'<section class="bloco"><div class="contenedor">{titulo}<div class="grade">{"".join(itens)}</div></div></section>'
 
 
+_TITULO_FLUXO_SOLUCOES = "Como o sistema organiza o trabalho"
+_ICONES_FLUXO_SOLUCOES = {
+    "apps por ramo": '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
+                     '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    "fiscal brasileiro": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+                         '<path d="M14 2v6h6M8 14l2 2 5-5"/>',
+    "do caixa ao contábil": '<path d="M3 3v18h18"/><path d="M8 16v-4m5 4V8m5 8V5"/>',
+}
+
+
+def _bloco_fluxo_solucoes(p: dict, dados: DadosSite) -> str:
+    itens = []
+    for linha in p.get("itens") or []:
+        titulo = linha.get("titulo") or ""
+        desenho = _ICONES_FLUXO_SOLUCOES.get(titulo.strip().casefold(), '<rect x="5" y="5" width="14" height="14" rx="4"/>')
+        itens.append(
+            '<article class="fluxo-solucao">'
+            '<span class="fluxo-solucao-icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+            ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            f'{desenho}</svg></span><div><h3>{_e(titulo)}</h3><p>{_e(linha.get("texto"))}</p></div></article>'
+        )
+    if not itens:
+        return ""
+    return ('<section class="bloco bloco-fluxo-solucoes"><div class="contenedor">'
+            '<div class="fluxo-solucoes"><span class="fluxo-solucoes-selo">Uma só plataforma</span>'
+            f'<h2>{_e(p["titulo"])}</h2>'
+            f'<div class="grade grade-fluxo-solucoes">{"".join(itens)}</div></div></div></section>')
+
+
 def _secao(titulo: str, intro: str, corpo: str, ancora: str = "") -> str:
     if not corpo:
         return ""
@@ -241,15 +278,86 @@ def _icone_ramo(codigo: str) -> str:
     return svg.replace("<svg ", '<svg class="ramo-icone" aria-hidden="true" focusable="false" ', 1)
 
 
+_TOM_MODULO = {
+    "financeiro": "verde", "fiscal": "verde",
+    "estoque": "ambar", "compras": "ambar",
+    "clientes": "violeta", "vendas": "rosa",
+    "vacinas": "verde", "banho e tosa": "rosa", "controle de pets": "violeta",
+    "caixa e vendas": "rosa", "código de barras": "azul", "balança": "violeta", "baixa de estoque": "ambar",
+    "controle de mesas": "verde", "comandas": "rosa", "adicionais": "ambar",
+    "sku por variação": "violeta", "estoque por variação": "ambar",
+    "agenda": "violeta", "unhas": "rosa", "estética": "verde", "barba": "verde",
+    "quilometragem": "violeta", "orçamentos": "rosa", "ordens de serviço": "verde",
+    "checklist de reparo": "violeta", "peças": "ambar",
+}
+
+
 def _bloco_ramos(p: dict, dados: DadosSite) -> str:
     itens = []
     for r in dados.ramos:
-        ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:3]
-        lista = "".join(f"<li>{_e(x)}</li>" for x in ja)
-        itens.append(f'<article class="cartao">{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3>'
-                     + (f"<ul>{lista}</ul>" if lista else "") + "</article>")
-    grade = f'<div class="grade">{"".join(itens)}</div>' if itens else ""
+        ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:4]
+        padrao = RAMOS_PADRAO.get(r.get("ramo"))
+        if padrao and (not ja or tuple(x.casefold() for x in ja) == padrao[0]):
+            ja = padrao[1]
+        lista = "".join(
+            f'<li class="ramo-etiqueta ramo-etiqueta--{_TOM_MODULO.get(x.casefold(), "azul")}">{_e(x)}</li>'
+            for x in ja
+        )
+        itens.append(
+            f'<article class="cartao cartao-ramo"><div class="ramo-cabecalho">'
+            f'{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3></div>'
+            + (f'<ul class="ramo-modulos" role="list">{lista}</ul>' if lista else "") + "</article>"
+        )
+    grade = f'<div class="grade grade-ramos">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)
+
+
+def _bloco_catalogo(p: dict, _dados: DadosSite) -> str:
+    grupos = []
+    for titulo, modulos in MODULOS:
+        itens = "".join(f'<article class="oferta-card"><h3>{_e(nome)}</h3><p>{_e(texto)}</p></article>'
+                        for _, nome, texto in modulos)
+        grupos.append(f'<details class="oferta-grupo"><summary>{_e(titulo)}</summary>'
+                      f'<div class="oferta-grade">{itens}</div></details>')
+    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-lista">{"".join(grupos)}</div>')
+
+
+_ARQUIVOS_MARCA = {
+    "mooduo_whatsapp": "whatsapp.svg",
+    "mooduo_infinitepay": "infinitepay.svg",
+    "mercadopago": "mercadopago.svg",
+    "mooduo_entrega_correios": "correios.svg",
+    "mooduo_entrega_uber": "uber-direct.png",
+    "mooduo_entrega_99": "99entrega.png",
+    "mooduo_food99": "99food.png",
+    "google": "google.svg",
+}
+
+
+@lru_cache(maxsize=len(_ARQUIVOS_MARCA))
+def _integracao_marca(codigo: str) -> str:
+    arquivo = _ARQUIVOS_MARCA.get(codigo)
+    if not arquivo:
+        return ""
+    raw = (ESTATICOS_DIR / "marcas" / arquivo).read_bytes()
+    mime = "image/svg+xml" if arquivo.endswith(".svg") else "image/png"
+    data = base64.b64encode(raw).decode("ascii")
+    classe = " oferta-logo-uber" if codigo == "mooduo_entrega_uber" else ""
+    # O nome do serviço permanece visível ao lado; a marca é decorativa.
+    return (f'<div class="oferta-logo{classe}"><img src="data:{mime};base64,{data}" alt="" '
+            'width="128" height="44" loading="lazy" decoding="async"></div>')
+
+
+def _bloco_integracoes(p: dict, _dados: DadosSite) -> str:
+    itens = "".join(
+        f'<article class="oferta-card oferta-integracao">{_integracao_marca(codigo)}'
+        f'<p class="oferta-categoria">{_e(grupo)}</p>'
+        f'<h3>{_e(nome)}</h3><p>{_e(texto)}</p>'
+        f'<span class="ramo-etiqueta ramo-etiqueta--{"ambar" if "liberação" in estado else "verde"}">'
+        f'{_e(estado)}</span></article>'
+        for codigo, nome, grupo, texto, estado in INTEGRACOES
+    )
+    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-grade">{itens}</div>')
 
 
 def _cards_planos(planos: list[dict]) -> str:
@@ -319,8 +427,8 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
     intro = f'<p class="intro">{_e(p["intro"])}</p>' if p.get("intro") else ""
     botao = _e(p.get("botao") or "Enviar")
     return (
-        '<section class="bloco" id="fale"><div class="contenedor estreito">'
-        f"{cabeca}{intro}"
+        '<section class="bloco" id="fale"><div class="contenedor contato-layout">'
+        f'<div class="contato-texto">{cabeca}{intro}</div>'
         '<form class="formulario" method="post" action="/contato/envio">'
         '<div class="campo"><label for="f-nome">Nome</label>'
         '<input id="f-nome" name="nome" required maxlength="120" autocomplete="name"></div>'
@@ -330,7 +438,7 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
         '<input id="f-telefone" name="telefone" required maxlength="20" inputmode="tel" autocomplete="tel"></div>'
         '<div class="campo"><label for="f-empresa">Empresa (opcional)</label>'
         '<input id="f-empresa" name="empresa" maxlength="120" autocomplete="organization"></div>'
-        '<div class="campo"><label for="f-mensagem">Mensagem (opcional)</label>'
+        '<div class="campo campo-largo"><label for="f-mensagem">Mensagem (opcional)</label>'
         '<textarea id="f-mensagem" name="mensagem" rows="4" maxlength="1000"></textarea></div>'
         '<div class="campo-mel" aria-hidden="true"><label>Deixe este campo vazio'
         '<input name="website" tabindex="-1" autocomplete="off"></label></div>'
@@ -344,15 +452,30 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
 _BLOCOS = {"formulario": _bloco_formulario, "hero": _bloco_hero, "texto": _bloco_texto, "cards": _bloco_cards, "ramos": _bloco_ramos,
            "planos": _bloco_planos, "contato": _bloco_contato, "chamada": _bloco_chamada,
            "documento": _bloco_documento, "imagem": _bloco_imagem, "diferenciais": _bloco_diferenciais,
-           "galeria": _bloco_galeria}
+           "galeria": _bloco_galeria, "catalogo_modulos": _bloco_catalogo, "integracoes": _bloco_integracoes}
 
 
 def _corpo(pagina: dict, dados: DadosSite) -> str:
     partes = []
-    for bloco in pagina.get("blocos") or []:
-        render = _BLOCOS.get(bloco.get("tipo"))
+    blocos = pagina.get("blocos") or []
+    inicio = 0
+    if (pagina.get("caminho") == "/" and len(blocos) >= 2
+            and blocos[0].get("tipo") == "hero" and blocos[1].get("tipo") == "imagem"):
+        props = blocos[0].get("props") or {}
+        img = blocos[1].get("props") or {}
+        figura = _figura(img.get("imagem") or "", img.get("legenda") or "", dados,
+                         "figura hero-figura", destaque=True)
+        if figura and props.get("titulo"):
+            partes.append(_bloco_hero(props, dados, figura))
+            inicio = 2
+    for bloco in blocos[inicio:]:
+        tipo = bloco.get("tipo")
+        props = bloco.get("props") or {}
+        render = _BLOCOS.get(tipo)
+        if pagina.get("caminho") == "/solucoes" and tipo == "cards" and props.get("titulo") == _TITULO_FLUXO_SOLUCOES:
+            render = _bloco_fluxo_solucoes
         if render:
-            partes.append(render(bloco.get("props") or {}, dados))
+            partes.append(render(props, dados))
     return "".join(partes)
 
 
@@ -403,16 +526,20 @@ _SIMBOLO_MARCA = ('<svg class="marca-simbolo" viewBox="0 0 54 28" aria-hidden="t
 def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: str, css_base: str) -> str:
     demo = '<a class="botao" href="/contato">Ver a demonstração</a>'
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
+    menu = _menu(dados, atual)
     return (
         "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{_e(titulo)}</title>{desc}"
         f'<link rel="stylesheet" href="{css_base}/tema.css"><link rel="stylesheet" href="{css_base}/site.css">'
         "</head><body>"
+        '<a class="pular-conteudo" href="#conteudo">Ir para o conteúdo</a>'
         '<header class="topo"><div class="contenedor topo-linha">'
         f'<a class="marca" href="/">{_SIMBOLO_MARCA}<span>{_e(_nome_empresa(dados))}</span></a>'
-        f'<nav aria-label="Principal">{_menu(dados, atual)}</nav>{demo}</div></header>'
-        f"<main>{corpo}</main>{_rodape(dados)}</body></html>\n"
+        f'<nav class="navegacao-desktop" aria-label="Principal">{menu}{demo}</nav>'
+        '<details class="navegacao-mobile"><summary>Menu</summary>'
+        f'<nav aria-label="Principal">{menu}{demo}</nav></details></div></header>'
+        f'<main id="conteudo">{corpo}</main>{_rodape(dados)}</body></html>\n'
     )
 
 

@@ -53,5 +53,14 @@ def test_card_de_ramo_mantem_nome_e_modulos_sem_inventar_link():
     ), _home())
     assert '<article class="cartao cartao-ramo">' in html
     assert '<h3>Restaurante</h3>' in html
-    assert '<ul class="ramo-modulos" role="list"><li>Vendas</li><li>Financeiro &amp; caixa</li></ul>' in html
+    assert '<ul class="ramo-modulos" role="list">' in html
+    assert 'ramo-etiqueta--rosa">Vendas</li>' in html
+    assert 'ramo-etiqueta--azul">Financeiro &amp; caixa</li>' in html
     assert "<a " not in html.split('<article class="cartao cartao-ramo">', 1)[1].split("</article>", 1)[0]
+
+def test_mesmo_modulo_tem_cor_consistente_em_todos_os_ramos():
+    html = renderizar_pagina(DadosSite({}, {}, ramos=[
+        {"ramo": "restaurante", "rotulo": "Restaurante", "ja_vem": "Vendas\nFinanceiro"},
+        {"ramo": "servicos.salao", "rotulo": "Salão", "ja_vem": "financeiro\nClientes"},
+    ]), _home()).casefold()
+    assert html.count('ramo-etiqueta--verde">financeiro</li>') == 2

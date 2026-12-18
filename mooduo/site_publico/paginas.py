@@ -246,11 +246,21 @@ def _icone_ramo(codigo: str) -> str:
     return svg.replace("<svg ", '<svg class="ramo-icone" aria-hidden="true" focusable="false" ', 1)
 
 
+_TOM_MODULO = {
+    "financeiro": "verde", "fiscal": "verde",
+    "estoque": "ambar", "compras": "ambar",
+    "clientes": "violeta", "vendas": "rosa",
+}
+
+
 def _bloco_ramos(p: dict, dados: DadosSite) -> str:
     itens = []
     for r in dados.ramos:
         ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:3]
-        lista = "".join(f"<li>{_e(x)}</li>" for x in ja)
+        lista = "".join(
+            f'<li class="ramo-etiqueta ramo-etiqueta--{_TOM_MODULO.get(x.casefold(), "azul")}">{_e(x)}</li>'
+            for x in ja
+        )
         itens.append(
             f'<article class="cartao cartao-ramo"><div class="ramo-cabecalho">'
             f'{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3></div>'

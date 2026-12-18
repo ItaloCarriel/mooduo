@@ -164,10 +164,16 @@ p { margin: 0 0 16px; }
 .cartao-ramo .ramo-modulos {
   display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 14px 0 0; padding: 0;
 }
-.ramo-modulos li {
-  max-width: 100%; padding: 3px 9px; border: 1px solid #0b6b571c; border-radius: 6px;
-  color: var(--cor-texto); background: var(--cor-fundo); font-size: .82rem; line-height: 1.4;
+/* Cores constantes por função, com fundo suave e texto escuro. */
+.ramo-etiqueta {
+  max-width: 100%; padding: 3px 9px; border: 1px solid var(--etiqueta-borda); border-radius: 999px;
+  color: var(--etiqueta-texto); background: var(--etiqueta-fundo); font-size: .82rem; line-height: 1.4;
 }
+.ramo-etiqueta--azul { --etiqueta-fundo: #e5f3fa; --etiqueta-texto: #144e66; --etiqueta-borda: #c9e3ef; }
+.ramo-etiqueta--verde { --etiqueta-fundo: #e2f5ea; --etiqueta-texto: #17513a; --etiqueta-borda: #c3e7d0; }
+.ramo-etiqueta--ambar { --etiqueta-fundo: #fff1d7; --etiqueta-texto: #674009; --etiqueta-borda: #f0d8aa; }
+.ramo-etiqueta--violeta { --etiqueta-fundo: #efe8fa; --etiqueta-texto: #513580; --etiqueta-borda: #ddd0f1; }
+.ramo-etiqueta--rosa { --etiqueta-fundo: #fae8ed; --etiqueta-texto: #772d4c; --etiqueta-borda: #efccd9; }
 .contato-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
                    align-items: start; gap: clamp(24px, 5vw, 64px); }
 .contato-layout .formulario { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -9,7 +9,7 @@ from time import monotonic
 from urllib.parse import urlencode
 from uuid import UUID
 
-from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from psycopg.errors import UniqueViolation
 from starlette.concurrency import run_in_threadpool
@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 from .. import db
 from ..addons.mooduo_core import segmentos
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
-from ..addons.mooduo_mcp import conhecimento as CONH, propostas_lote as P, registro as R
+from ..addons.mooduo_mcp import conhecimento as CONH, fotos as F, propostas_lote as P, registro as R
 from ..config import settings
 from ..modules.manifest import load_manifests
 from ..orm import Filter
@@ -140,6 +140,8 @@ def _catalogo(env, escopo, conexao=None):
         return {"tools": _restringir_catalogo(env, conexao, consulta)}
     busca = [FERRAMENTA] if "search" in ops else []
     disponiveis = busca + [K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)] + consulta
+    if F.disponivel(env, ops):
+        disponiveis.append(F.definicao())
     return {"tools": _restringir_catalogo(env, conexao, disponiveis)}
 
 
@@ -163,7 +165,7 @@ def _chamar(env, parametros):
 def _ferramenta_conhecida(nome):
     """Só nomes do catálogo entram na auditoria; texto arbitrário do cliente nunca é guardado."""
     return isinstance(nome,str) and (nome in P.TOOLS or nome in E.TOOLS or nome in Q.TOOLS
-                                     or nome in K.NOMES.values() or nome in R.NOMES)
+                                     or nome in K.NOMES.values() or nome in R.NOMES or nome == F.NOME)
 
 
 def _processar(token, corpo, versao):
@@ -235,6 +237,15 @@ def _processar(token, corpo, versao):
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
                 except (ValueError, AccessError):
                     return audit(_erro(ident,-32602,"Ferramenta ou parâmetros inválidos."),metodo)
+            if nome == F.NOME:
+                try:
+                    with anonimo.conn.transaction():
+                        if not _disponivel(env, escopo) or not F.disponivel(env, K.permitidas(env, conexao)):
+                            raise AccessError("Ferramenta indisponivel.")
+                        resposta = _texto(F.propor(env, conexao, params.get("arguments", {})))
+                    return audit(_resposta(ident, result=resposta), metodo, "ok")
+                except (ValueError, AccessError):
+                    return audit(_erro(ident, -32602, "Ferramenta ou parâmetros inválidos."), metodo)
             if isinstance(nome, str) and nome in Q.TOOLS:
                 try:
                     with anonimo.conn.transaction():
@@ -643,6 +654,88 @@ def conhecimento_arquivar(request: Request, registro: UUID, mcp_csrf: str=Form("
         if not CONH.arquivar(env,registro):
             raise HTTPException(404)
     return RedirectResponse(BASE+"/conhecimento?arquivado=1",status_code=303,headers=HEADERS)
+
+
+def _pagina_fotos(request, ctx, status=200, **extra):
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        envios = F.listar(env)
+    resp = _pagina(request, ctx, "mcp_fotos.html", envios=envios, **extra)
+    resp.status_code = status
+    return resp
+
+
+@router.get(BASE+"/fotos")
+def fotos(request: Request):
+    return _pagina_fotos(request, _contexto(request))
+
+
+@router.post(BASE+"/fotos")
+async def fotos_enviar(request: Request, arquivos: list[UploadFile]=File(...), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request, mcp_csrf)
+    arquivos = [a for a in arquivos if a.filename]
+    if not arquivos or len(arquivos) > 10:
+        return _pagina_fotos(request, ctx, 400, erro_mcp="Escolha de 1 a 10 fotos JPG, PNG ou WebP.")
+    lidos = [(a.filename, await a.read(F.MAX_ENVIO+1)) for a in arquivos]
+
+    def gravar():
+        novos, erros = [], []
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            for nome, dados in lidos:
+                try:
+                    with env.conn.transaction():
+                        novos.append((nome, F.enviar(env, nome, dados)))
+                except ValueError as exc:
+                    erros.append(f"{nome[:60]}: {exc}")
+        return novos, erros
+
+    novos, erros = await run_in_threadpool(gravar)
+    return _pagina_fotos(request, ctx, 200 if novos else 400, novos=novos, erros=erros)
+
+
+@router.get(BASE+"/propostas-foto/{proposta:uuid}")
+def revisar_foto(request: Request, proposta: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        dados = F.obter(env, proposta)
+        if not dados:
+            raise HTTPException(404)
+    return _pagina(request, ctx, "mcp_proposta_foto.html", proposta=proposta, dados=dados)
+
+
+@router.get(BASE+"/propostas-foto/{proposta:uuid}/imagem")
+def imagem_foto(request: Request, proposta: UUID):
+    ctx = _contexto(request)
+    with _admin_env(ctx) as env:
+        _exigir(env)
+        dados = F.obter(env, proposta)
+        foto = F.imagem(env, proposta) if dados and dados[5] != "rejeitada" else None
+        if not foto:
+            raise HTTPException(404)
+    return Response(foto, media_type="image/jpeg", headers={**HEADERS, "Cache-Control": "private, no-store",
+                    "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": "inline"})
+
+
+@router.post(BASE+"/propostas-foto/{proposta:uuid}")
+def aprovar_foto(request: Request, proposta: UUID, decisao: str=Form(""), mcp_csrf: str=Form("")):
+    ctx = _contexto(request)
+    _csrf_admin(request, mcp_csrf)
+    if decisao not in {"aprovar", "rejeitar"}:
+        raise HTTPException(400)
+    try:
+        with _admin_env(ctx) as env:
+            _exigir(env)
+            F.decidir(env, proposta, decisao == "aprovar")
+    except LookupError as exc:
+        raise HTTPException(404) from exc
+    except ValueError as exc:
+        raise HTTPException(409, "Proposta indisponível. Peça uma nova prévia.") from exc
+    except AccessError as exc:
+        raise HTTPException(403) from exc
+    return RedirectResponse(f"{BASE}/propostas-foto/{proposta}", status_code=303, headers=HEADERS)
 
 
 @router.get(BASE+"/requisicoes")

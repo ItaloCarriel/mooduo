@@ -18,7 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import db
 from ..addons.mooduo_mcp import catalogo as K, conexoes as C
-from ..addons.mooduo_mcp import propostas_lote as P, registro as R
+from ..addons.mooduo_mcp import fotos as F, propostas_lote as P, registro as R
 from ..addons.mooduo_mcp import consultas as Q
 from ..config import settings
 
@@ -103,6 +103,8 @@ def _concessao(snapshot, escopos, escrita):
     modulos = snapshot["modulos"]
     nomes = [K.NOMES[op] for op in ops if op in K.NOMES]
     nomes.extend(nome for nome, op in P.TOOLS.items() if op in ops)
+    if "write" in ops:
+        nomes.append(F.NOME)  # a foto do produto é uma proposta de edição: segue a permissão de editar produtos
     nomes.extend(snapshot["consultas"])
     nomes.extend(snapshot["reg_leitura"])
     if escrita:

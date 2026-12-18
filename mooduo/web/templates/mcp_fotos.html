@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from '_vazio.html' import vazio as estado_vazio %}
+{% block title %}Enviar fotos para o MCP{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Servidor','/integracoes/mcp/servidor'),('Enviar fotos',None)]) }}
+  <div class="o-form-buttons">
+    <button type="submit" form="mcp-fotos" class="o-btn o-btn-primary">Enviar</button>
+  </div>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  {% if erro_mcp %}<p role="alert" class="o-alert o-alert-danger">{{ erro_mcp }}</p>{% endif %}
+  {% for e in erros or [] %}<p role="alert" class="o-alert o-alert-danger">{{ e }}</p>{% endfor %}
+  {% if novos %}<div class="o-alert o-alert-info" role="status"><div>
+    Fotos recebidas. Passe o código ao Claude, junto com o SKU do produto (por exemplo: “troque a foto do SKU 160 pela foto FT-ABC234”). Cada código vale 30 minutos e serve uma vez.
+    <ul>{% for nome,codigo in novos %}<li><code>{{ codigo }}</code> · {{ nome }}</li>{% endfor %}</ul>
+  </div></div>{% endif %}
+  <form id="mcp-fotos" class="o-form-sheet" method="post" action="/integracoes/mcp/fotos" enctype="multipart/form-data">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-title"><h1>Enviar fotos de produto</h1></div>
+    <p>As fotos ficam guardadas por 30 minutos só para esta empresa e este usuário. O Claude propõe a troca da foto principal e você aprova na tela de proposta; nada é gravado no produto antes disso.</p>
+    <div class="o-group">
+      <div class="o-field"><label class="o-label" for="mcp-fotos-arquivos">Fotos</label>
+        <div class="o-field-widget"><input type="file" id="mcp-fotos-arquivos" name="arquivos" accept="image/jpeg,image/png,image/webp" multiple required>
+          <small class="o-field-help">Até 10 fotos JPG, PNG ou WebP, de até 4 MB cada. O Mooduo reduz e limpa os metadados.</small></div></div>
+    </div>
+  </form>
+  <h2>Códigos ainda válidos</h2>
+  {% if envios %}
+  <table class="o-list"><thead><tr><th>Código</th><th>Arquivo</th><th>Tamanho</th><th>Expira às</th></tr></thead>
+    <tbody>{% for codigo,nome,tamanho,expira in envios %}<tr>
+      <td data-label="Código"><code>{{ codigo }}</code></td><td data-label="Arquivo">{{ nome }}</td>
+      <td data-label="Tamanho">{{ (tamanho / 1024)|round|int }} KB</td><td data-label="Expira às">{{ expira.strftime('%H:%M') }}</td>
+    </tr>{% endfor %}</tbody>
+  </table>
+  {% else %}{{ estado_vazio('Nenhuma foto aguardando', 'Envie uma foto para gerar o código que o Claude usa na proposta.') }}{% endif %}
+</div></div>
+{% endblock %}

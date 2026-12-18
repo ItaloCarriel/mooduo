@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Revisar proposta de foto{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">
+  {{ ui.breadcrumbs([('Conexões MCP','/integracoes/mcp'),('Revisar proposta',None)]) }}
+  {% if dados[5] == 'pendente' and dados[6] %}
+  <div class="o-form-buttons">
+    <button type="submit" form="mcp-proposta" name="decisao" value="aprovar" class="o-btn o-btn-primary">Aprovar e gravar</button>
+    <button type="submit" form="mcp-proposta" name="decisao" value="rejeitar" class="o-btn o-btn-secondary">Rejeitar</button>
+  </div>
+  {% endif %}
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer">
+  <form id="mcp-proposta" class="o-form-sheet" method="post" action="/integracoes/mcp/propostas-foto/{{ proposta }}">
+    {{ csrf_campo() }}
+    <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
+    <div class="o-title"><h1>Proposta de foto do produto</h1></div>
+    <p>{{ active_company }} · SKU {{ dados[2] }} · {{ dados[5] if dados[6] or dados[5]!='pendente' else 'expirada' }}</p>
+    <div class="o-group">
+      <div class="o-field"><span class="o-label">Foto atual</span><div class="o-field-widget">{{ 'Será substituída' if dados[4] else 'O produto não tem foto' }}</div></div>
+      {% if dados[5] != 'rejeitada' %}
+      <div class="o-field"><span class="o-label">Foto proposta</span><div class="o-field-widget">
+        <img src="/integracoes/mcp/propostas-foto/{{ proposta }}/imagem" alt="Foto proposta para o SKU {{ dados[2] }}" style="max-width:320px;max-height:320px;border:1px solid var(--mooduo-border,#ddd)"></div></div>
+      {% endif %}
+    </div>
+    <p>A aprovação só altera a foto principal deste produto na empresa ativa.</p>
+  </form>
+</div></div>
+{% endblock %}

@@ -521,7 +521,7 @@ def test_telas_diferenciais_e_imagem_sem_arquivo_nao_aparecem_vazias(make_env, t
     assert "<figure" not in home                       # imagem sem escolha não aparece
     solucoes = (tmp_path / "1" / "solucoes.html").read_text(encoding="utf-8")
     assert "Um sistema só" in solucoes and "/contato" in solucoes
-    assert "--cor-primaria:#0E6B5A" in (tmp_path / "1" / "tema.css").read_text(encoding="utf-8").replace(" ", "")
+    assert "--cor-primaria:#0B6B57" in (tmp_path / "1" / "tema.css").read_text(encoding="utf-8").replace(" ", "")
 
 
 def test_modelo_completo_tem_solucoes_no_menu(make_env):

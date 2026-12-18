@@ -19,12 +19,12 @@ from mooduo.addons.mooduo_core import documentos as DOC
 
 ESTATICOS = {"site.css": "estatico/site.css"}
 TITULOS_LEGAIS = {"privacidade": "Política de privacidade", "termos": "Termos de uso"}
-FONTES_CSS = {"Inter": "Inter, system-ui, sans-serif",
+FONTES_CSS = {"Mooduo": "Sora, 'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
               "Sistema": "system-ui, -apple-system, 'Segoe UI', sans-serif",
               "Serifada": "Georgia, 'Times New Roman', serif"}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
-_PADRAO = {"cor_primaria": "#7A3E9D", "cor_secundaria": "#F4EFFA", "cor_fundo": "#FFFFFF", "cor_texto": "#1F1B24",
-           "fonte": "Inter", "raio": "12px"}
+_PADRAO = {"cor_primaria": "#0B6B57", "cor_secundaria": "#E2F0EC", "cor_fundo": "#FFFFFF", "cor_texto": "#1B1D21",
+           "fonte": "Mooduo", "raio": "12px"}
 
 
 @dataclass
@@ -61,7 +61,7 @@ def tema_css(tema: dict | None) -> str:
     primaria = _cor(t["cor_primaria"], _PADRAO["cor_primaria"])
     sobre = "#FFFFFF" if _luminancia(primaria) < 0.4 else "#1F1B24"
     raio = t["raio"] if t["raio"] in ("0", "8px", "12px", "16px") else _PADRAO["raio"]
-    fonte = FONTES_CSS.get(t["fonte"], FONTES_CSS["Inter"])
+    fonte = FONTES_CSS.get(t["fonte"], FONTES_CSS["Mooduo"])
     return (":root{"
             f"--cor-primaria:{primaria};--cor-sobre-primaria:{sobre};"
             f"--cor-secundaria:{_cor(t['cor_secundaria'], _PADRAO['cor_secundaria'])};"

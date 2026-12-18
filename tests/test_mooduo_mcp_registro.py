@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, escrita as E
-from mooduo.addons.mooduo_mcp import propostas_lote as P, registro as R
+from mooduo.addons.mooduo_mcp import fotos as F, propostas_lote as P, registro as R
 from mooduo.orm.env import AccessError
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W, mcp_web as M
@@ -36,7 +36,7 @@ def _habilitar(f_id, env, **campos):
 
 
 def test_nomes_do_registro_nao_colidem_com_outras_ferramentas():
-    outros = set(Q.TOOLS) | set(E.TOOLS) | set(P.TOOLS) | set(K.NOMES.values())
+    outros = set(Q.TOOLS) | set(E.TOOLS) | set(P.TOOLS) | set(K.NOMES.values()) | {F.NOME}
     assert not outros & set(R.NOMES)
     assert len(R.NOMES) == sum(len(c.operacoes) for c in R.CONTRATOS.values())
 

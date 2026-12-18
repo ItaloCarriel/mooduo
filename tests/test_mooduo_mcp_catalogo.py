@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from mooduo import db
 from mooduo.addons.mooduo_core import segmentos
-from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C
+from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C, fotos as F
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
 from mooduo.web import mcp_oauth as O, mcp_web as M
@@ -108,7 +108,7 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             tok=autorizar("e", True, "synthetic-catalogo-escrita")
             assert K.SCOPE in tok["scope"]
             token=tok["access_token"]
-            assert {x["name"] for x in _rpc(app,token,"tools/list")["result"]["tools"]}==set(K.NOMES.values())
+            assert {x["name"] for x in _rpc(app,token,"tools/list")["result"]["tools"]}==set(K.NOMES.values())|{F.NOME}
             assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[K.NOMES["search"]]
 
             def call(op,args,erro=False):

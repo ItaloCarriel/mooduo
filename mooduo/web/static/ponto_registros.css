@@ -1,3 +1,6 @@
+@media (min-width: 1100px) {
+  .ponto-cp-consulta { grid-template-columns: minmax(0, 1fr) clamp(560px, 44vw, 920px) minmax(0, 1fr); }
+}
 .ponto-cp-painel { grid-template-columns: minmax(130px, .18fr) minmax(0, 1fr) auto; }
 .ponto-filtros { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .ponto-filtro { display: flex; flex: 1 1 95px; min-width: 0; flex-direction: column; gap: 4px; font-weight: 600; font-size: var(--o-fs-sm); }
@@ -22,6 +25,8 @@
 .ponto-aviso { margin: 12px var(--o-gutter); }
 .ponto-lista { overflow-x: auto; }
 .ponto-lista .o-list { width: 100%; table-layout: fixed; min-width: 590px; }
+/* O cabeçalho global usa o deslocamento da página; esta tabela rola no próprio contêiner. */
+.ponto-lista .o-list thead th { position: static; }
 .ponto-lista .o-list th:nth-child(2) { width: 12%; }
 .ponto-lista .o-list th:nth-child(3) { width: 34%; }
 .ponto-lista .o-list th:nth-child(4) { width: 24%; }

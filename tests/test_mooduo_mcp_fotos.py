@@ -121,8 +121,10 @@ def test_ferramenta_de_foto_aparece_e_funciona_pelo_mcp_e_pela_tela(make_env, mo
     monkeypatch.setattr(segmentos, "_perfil_cache", [])
     sku = "foto-web-" + uuid4().hex[:8]
     with make_env("A", rollback=False) as base:
+        empresa = base.company_id
+        anterior = base.conn.execute("SELECT ativo FROM core_company_module WHERE company_id=%s AND module=%s",
+                                     (empresa, C.MODULO)).fetchone()
         env, token, conexao = _preparar(base)
-        empresa = env.company_id
         pid = env[PRODUTO].create({"sku": sku, "nome": "Pela tela"}).id
         somente = C.emitir(env, "Somente busca", env.user_id, 7)
     try:
@@ -168,6 +170,13 @@ def test_ferramenta_de_foto_aparece_e_funciona_pelo_mcp_e_pela_tela(make_env, mo
             c.execute("DELETE FROM mcp_foto_envio WHERE company_id=%s", (empresa,))
             c.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND nome IN ('Fotos de teste','Somente busca')", (empresa,))
             c.execute("DELETE FROM core_produto WHERE id=%s", (pid,))
+            c.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s", (empresa, "mooduo_catalogo"))
+            c.execute("DELETE FROM mcp_servidor_evento WHERE company_id=%s AND modulo=%s", (empresa, "mooduo_catalogo"))
+            if anterior is None:
+                c.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s", (empresa, C.MODULO))
+            else:
+                c.execute("UPDATE core_company_module SET ativo=%s WHERE company_id=%s AND module=%s",
+                          (anterior[0], empresa, C.MODULO))
 
 
 def test_concessao_oauth_inclui_a_foto_so_com_escrita_de_produto():

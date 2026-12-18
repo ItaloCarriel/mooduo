@@ -229,9 +229,9 @@ def _secao(titulo: str, intro: str, corpo: str, ancora: str = "") -> str:
 
 
 # Ícone de cada ramo: os mesmos desenhos de app do sistema (templates/icones/apps). Ramo sem ícone cai no genérico.
-_ICONE_RAMO = {"varejo": "pdv", "restaurante": "restaurante", "loja_roupas": "loja_roupas", "petshop": "petshop",
-               "salao": "salao_beleza", "barbearia": "barbearia", "oficina": "oficina_autopecas",
-               "refrigeracao": "refrigeracao"}
+_ICONE_RAMO = {"varejo": "pdv", "restaurante": "restaurante", "varejo.vestuario": "loja_roupas",
+               "varejo.petshop": "petshop", "servicos.salao": "salao_beleza", "servicos.barbearia": "barbearia",
+               "varejo.oficina": "oficina_autopecas", "varejo.refrigeracao": "refrigeracao"}
 _ICONES_APPS = pathlib.Path(__file__).resolve().parent / "estatico" / "icones"
 
 
@@ -394,6 +394,12 @@ def _rodape(dados: DadosSite) -> str:
             f'{_cnpj_formatado(emp.get("cnpj"))}</p></footer>')
 
 
+# Símbolo da marca (brand book §05): quadrado cheio à esquerda e vazado à direita. Logo provisório, até o arquivo oficial.
+_SIMBOLO_MARCA = ('<svg class="marca-simbolo" viewBox="0 0 54 28" aria-hidden="true" focusable="false">'
+                  '<rect x="0" y="2" width="24" height="24" rx="6" fill="currentColor"/>'
+                  '<rect x="32" y="4" width="20" height="20" rx="4.5" fill="none" stroke="currentColor" stroke-width="4"/></svg>')
+
+
 def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: str, css_base: str) -> str:
     demo = '<a class="botao" href="/contato">Ver a demonstração</a>'
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
@@ -404,7 +410,7 @@ def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: 
         f'<link rel="stylesheet" href="{css_base}/tema.css"><link rel="stylesheet" href="{css_base}/site.css">'
         "</head><body>"
         '<header class="topo"><div class="contenedor topo-linha">'
-        f'<a class="marca" href="/">{_e(_nome_empresa(dados))}</a>'
+        f'<a class="marca" href="/">{_SIMBOLO_MARCA}<span>{_e(_nome_empresa(dados))}</span></a>'
         f'<nav aria-label="Principal">{_menu(dados, atual)}</nav>{demo}</div></header>'
         f"<main>{corpo}</main>{_rodape(dados)}</body></html>\n"
     )

@@ -20,7 +20,9 @@ p { margin: 0 0 16px; }
 .topo { position: sticky; top: 0; z-index: 10; background: var(--cor-fundo);
         border-bottom: 1px solid rgba(0, 0, 0, .12); }
 .topo-linha { display: flex; align-items: center; gap: 20px; min-height: 68px; flex-wrap: wrap; }
-.marca { font-weight: 700; font-size: 1.1rem; color: var(--cor-texto); text-decoration: none; margin-right: auto; }
+.marca { display: inline-flex; align-items: center; gap: 10px; font-family: var(--fonte-titulo, var(--fonte)); font-weight: 700;
+         font-size: 1.25rem; letter-spacing: -.045em; color: var(--cor-texto); text-decoration: none; margin-right: auto; }
+.marca-simbolo { width: 38px; height: 20px; color: var(--cor-primaria); flex: none; }
 .topo nav { display: flex; gap: 20px; flex-wrap: wrap; }
 .topo nav a { color: var(--cor-texto); text-decoration: none; font-weight: 500; opacity: .85; }
 .topo nav a:hover { opacity: 1; color: var(--cor-primaria); }

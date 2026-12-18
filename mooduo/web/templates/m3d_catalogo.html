@@ -36,10 +36,10 @@
   {% endif %}
 </div>
 {% endset %}
-<div data-lista-celular="1" data-control-panel class="o-control-panel m3d-catalogo-cp">
+<div data-control-panel class="o-control-panel m3d-catalogo-cp">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', None)]) }}</div>
   <div class="o-cp-center">{{ ui.searchview('/3d/modelos', q, ns.facets, hidden={'view': view, 'origem': origem, 'familia': familia, 'ordem': ordem if view == 'list' else '', 'direcao': direcao if view == 'list' else ''}, placeholder='Buscar modelos…', custom_filters=filtros_cat) }}</div>
-  <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{% if view == 'list' %}{{ ui.pager(offset, limite, total_filtrado) }}{% endif %}{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
+  <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{% if view == 'list' %}{{ ui.pager(offset, limite, total_filtrado) }}{% endif %}{{ ui.view_switcher(view, ('kanban',) if celular else ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
 </div>
 <div class="o-content m3d-p3d">
   {% if modelos and view == 'kanban' %}

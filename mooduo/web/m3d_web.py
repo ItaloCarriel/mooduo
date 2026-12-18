@@ -20,7 +20,7 @@ from ..addons.mooduo_3d import construtor as K3
 from ..addons.mooduo_3d import editor as E3
 from ..addons.mooduo_3d import receitas as R3
 from ..orm import AccessError, DomainError
-from .app import env_of, load_context, render
+from .app import eh_celular, env_of, load_context, render
 
 router = APIRouter()
 E3.pre_comprimir_em_segundo_plano()   # A4 do #361: .br/.gz prontos antes do primeiro usuário depois do deploy
@@ -106,7 +106,8 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         admin = A3.e_admin_empresa(env.acesso)
     view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
-    view = view or "kanban"
+    celular = eh_celular(request)
+    view = "kanban" if celular else (view or "kanban")
     familias: dict[str, int] = {}
     for m in modelos:
         familias[m["categoria"] or "Sem família"] = familias.get(m["categoria"] or "Sem família", 0) + 1
@@ -131,10 +132,11 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
         filtrados = filtrados[offset:offset + limite]
 
     resp = render(request, "m3d_catalogo.html", ctx, modelos=filtrados, total=len(modelos), q=(q or "").strip(),
-                  admin=admin, view=view, origem=origem, familia=familia, familias=sorted(familias.items()),
+                  admin=admin, view=view, celular=celular, origem=origem, familia=familia,
+                  familias=sorted(familias.items()),
                   ordem=ordem, direcao=direcao, offset=offset, limite=limite, total_filtrado=total_filtrado,
                   chave=E3.chave_arquivos())
-    return _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
+    return resp if celular else _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
 
 
 # --------------------------------------------------------------------------- arquivos do motor e da tela

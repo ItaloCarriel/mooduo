@@ -431,7 +431,6 @@
 .m3d-mtable .m3d-ordem-asc { transform: rotate(180deg); }
 .m3d-mtable .m3d-lthumb { flex: none; }
 @media (max-width: 700px) {
-  .o-control-panel.m3d-catalogo-cp:has(.o-pager) { grid-template-columns: minmax(0, 1fr); }
-  .m3d-catalogo-cp .o-cp-right { flex-wrap: wrap; row-gap: 4px; }
-  .m3d-catalogo-cp:has(.o-pager) .o-cp-right { justify-content: space-between; }
+  /* Evita mostrar a tabela antes de a primeira visita gravar o cookie de viewport. */
+  .m3d-mtable, .m3d-catalogo-cp .o-pager, .m3d-catalogo-cp .o-switch-view { display: none; }
 }

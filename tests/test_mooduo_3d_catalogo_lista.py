@@ -40,3 +40,12 @@ def test_lista_do_catalogo(monkeypatch):
         assert 'aria-sort="descending"' in ordem
         assert 'name="ordem" value="nome"' in ordem
         assert "Nada encontrado" in c.get("/3d/modelos?view=list&q=incorreto").text
+        c.cookies.set("o_cel", "1")
+        mobile = c.get("/3d/modelos?view=list&q=Modelo&origem=empresa")
+        assert "m3d-card" in mobile.text and "m3d-mtable" not in mobile.text
+        assert 'title="Lista"' not in mobile.text and 'title="Kanban"' in mobile.text
+        assert 'data-href="/3d/editor/41"' not in mobile.text and 'href="/3d/editor/41"' not in mobile.text
+        assert 'data-q="Modelo"' in mobile.text
+        assert not any(k.startswith("m3d_modelos_visao_") for k in mobile.cookies)
+        c.cookies.set("o_cel", "0")
+        assert "m3d-mtable" in c.get("/3d/modelos").text

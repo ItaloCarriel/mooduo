@@ -1343,7 +1343,8 @@ def form_new(request: Request, model: str):
         for campo in config_for(model).get("prefill", ()):      # ex.: clicar num horário da agenda
             valor = (request.query_params.get(campo) or "").strip()
             fld = registry.get(model)._fields.get(campo)
-            if valor and fld is not None:
+            if valor and fld is not None and not (isinstance(fld, F.Selection)
+                                                  and valor not in {k for k, _rotulo in fld.selection}):
                 try:
                     defaults[campo] = (uuid.UUID(valor) if isinstance(fld, F.Many2one)
                                        else __import__("datetime").datetime.fromisoformat(valor) if isinstance(fld, F.Datetime) else valor)
@@ -1881,6 +1882,7 @@ def _rest(base, title, one, plural, new_label, **extra):
 
 CONFIG.update({
     "rest.comanda": _rest("/restaurante", "Comandas", "comanda", "comandas", "Nova comanda", female=True, no_archive=True,
+                          prefill=("tipo",),
                           empty_text="A comanda nasce na mesa, na retirada ou no delivery; o preço fica gravado no pedido.",
                           stages=[("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]),
     "rest.item": _rest("/restaurante/itens", "Itens do cardápio", "item do cardápio", "itens do cardápio", "Novo item",

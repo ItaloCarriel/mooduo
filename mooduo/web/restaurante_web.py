@@ -509,7 +509,7 @@ def _dados_painel(env, mesa_id=None, comanda_id=None) -> dict:
     return d
 
 
-def _dados_fechar(env, rid, dividir: int = 0) -> dict:
+def _dados_fechar(env, rid, dividir: int = 0, forma_escolhida: str = "") -> dict:
     comanda = env["rest.comanda"].browse([rid])
     if not comanda:
         raise RestauranteErro("Comanda não encontrada nesta empresa.")
@@ -532,7 +532,7 @@ def _dados_fechar(env, rid, dividir: int = 0) -> dict:
     return {"id": comanda.id, "itens": itens, "formas": _formas_salao(env, pix_ligado), "nome": comanda.nome, "estado": comanda.estado, "mesa": mesa.nome if mesa else "",
             "mesa_id": comanda.mesa_id, "tipo": _TIPO_COMANDA.get(comanda.tipo, comanda.tipo), "c": c, "pagamentos": pags,
             "n_itens": len(vivos), "pendentes": pendentes, "partes": partes, "aviso": aviso, "dividir": dividir,
-            "dividir_ligado": _dividir_ligado(env), "pix_ligado": pix_ligado,
+            "dividir_ligado": _dividir_ligado(env), "pix_ligado": pix_ligado, "forma_escolhida": forma_escolhida,
             "fiscal_obs": comanda.fiscal_obs or "", "fatura": bool(comanda.movimento_id),
             "pode_fechar": comanda.estado == "aberta" and bool(vivos) and pendentes == 0 and c["a_pagar"] <= 0 and c["pendente"] <= 0}
 
@@ -636,7 +636,7 @@ def salao_fechar_modal(request: Request, rid: uuid.UUID, dividir: int = 0):
     return _fragmento(request, ctx, "restaurante_salao_fechar.html", d=d)
 
 
-def _modal_apos(request, rid, fn, ok, dividir: int = 0):
+def _modal_apos(request, rid, fn, ok, dividir: int = 0, forma: str = ""):
     env_of, friendly_error, load_context, _render, _toast = _web()
     ctx = load_context(request)
     msg, erro = None, None
@@ -648,7 +648,7 @@ def _modal_apos(request, rid, fn, ok, dividir: int = 0):
         erro = _erro_txt(exc, friendly_error)
     try:
         with env_of(ctx) as env:
-            d = _dados_fechar(env, rid, dividir)
+            d = _dados_fechar(env, rid, dividir, forma_escolhida=forma)
     except Exception as exc:  # noqa: BLE001
         d, erro = None, _erro_txt(exc, friendly_error)
     return _fragmento(request, ctx, "restaurante_salao_fechar.html", d=d, ok=msg, erro=erro)
@@ -674,7 +674,7 @@ def salao_pagar(request: Request, rid: uuid.UUID, forma: str = Form("dinheiro"),
 
         return "Pagamento registrado." + (f" Troco: {reais(troco)}." if troco > 0 else "")
 
-    return _modal_apos(request, rid, f, ok, dividir)
+    return _modal_apos(request, rid, f, ok, dividir, forma=forma)
 
 
 @router.post("/restaurante/mapa/comanda/{rid}/taxa", response_class=HTMLResponse)

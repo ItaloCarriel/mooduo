@@ -59,7 +59,7 @@ TEMA_PADRAO = {"cor_primaria": "#0B6B57", "cor_secundaria": "#E2F0EC", "cor_fund
                "cor_texto": "#1B1D21", "fonte": "Mooduo", "raio": "12px"}
 # "Mooduo" é a identidade do brand book (Sora nos títulos e IBM Plex Sans no corpo). Inter, Sistema e Serifada
 # continuam aceitos para sites que já salvaram o tema.
-FONTES = {"Mooduo": "Sora, 'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
+FONTES = {"Mooduo": "'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
           "Sistema": "system-ui, -apple-system, 'Segoe UI', sans-serif",
           "Serifada": "Georgia, 'Times New Roman', serif"}
 RAIOS = ("0", "8px", "12px", "16px")

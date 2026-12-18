@@ -29,7 +29,7 @@
         <div class="o-group-title">Letra e cantos</div>
         <div class="o-field"><label for="fonte">Fonte</label>
           <div class="o-field-widget"><select id="fonte" name="fonte">
-            {% for f in fontes %}<option value="{{ f }}"{% if f == tema.fonte %} selected{% endif %}>{{ {'Inter': 'Moderna (Inter)', 'Sistema': 'Do aparelho', 'Serifada': 'Serifada'}[f] }}</option>{% endfor %}
+            {% for f in fontes %}<option value="{{ f }}"{% if f == tema.fonte %} selected{% endif %}>{{ {'Mooduo': 'Mooduo (Sora e IBM Plex Sans)', 'Inter': 'Moderna (Inter)', 'Sistema': 'Do aparelho', 'Serifada': 'Serifada'}[f] }}</option>{% endfor %}
           </select></div></div>
         <div class="o-field"><label for="raio">Cantos</label>
           <div class="o-field-widget"><select id="raio" name="raio">

@@ -24,7 +24,9 @@ ESTATICOS = {"site.css": "estatico/site.css"}
 FONTES_ARQUIVOS = ("Sora-Variable.ttf", "IBMPlexSans-Regular.woff2", "IBMPlexSans-Medium.woff2",
                    "IBMPlexSans-SemiBold.woff2")
 TITULOS_LEGAIS = {"privacidade": "Política de privacidade", "termos": "Termos de uso"}
-FONTES_CSS = {"Mooduo": "Sora, 'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
+# Mooduo: IBM Plex Sans no texto corrido; os títulos usam FONTES_TITULO (Sora), como manda o brand book.
+FONTES_TITULO = {"Mooduo": "Sora, 'IBM Plex Sans', system-ui, sans-serif"}
+FONTES_CSS = {"Mooduo": "'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
               "Sistema": "system-ui, -apple-system, 'Segoe UI', sans-serif",
               "Serifada": "Georgia, 'Times New Roman', serif"}
 _HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
@@ -66,13 +68,15 @@ def tema_css(tema: dict | None) -> str:
     primaria = _cor(t["cor_primaria"], _PADRAO["cor_primaria"])
     sobre = "#FFFFFF" if _luminancia(primaria) < 0.4 else "#1F1B24"
     raio = t["raio"] if t["raio"] in ("0", "8px", "12px", "16px") else _PADRAO["raio"]
-    fonte = FONTES_CSS.get(t["fonte"], FONTES_CSS["Mooduo"])
+    chave = t["fonte"] if t["fonte"] in FONTES_CSS else "Mooduo"
+    fonte = FONTES_CSS[chave]
+    titulo = FONTES_TITULO.get(chave, fonte)
     return (":root{"
             f"--cor-primaria:{primaria};--cor-sobre-primaria:{sobre};"
             f"--cor-secundaria:{_cor(t['cor_secundaria'], _PADRAO['cor_secundaria'])};"
             f"--cor-fundo:{_cor(t['cor_fundo'], _PADRAO['cor_fundo'])};"
             f"--cor-texto:{_cor(t['cor_texto'], _PADRAO['cor_texto'])};"
-            f"--raio:{raio};--fonte:{fonte}"
+            f"--raio:{raio};--fonte:{fonte};--fonte-titulo:{titulo}"
             "}\n")
 
 

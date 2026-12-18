@@ -1,0 +1,26 @@
+name: mooduo_planos
+display_name: "Planos"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Base central"
+summary: "Catálogo de planos da Mooduo (base central): plano com código estável e versões. A versão publicada não muda; mudar preço, limite, módulo ou campo fiscal é publicar uma versão nova."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings]
+auto_install: false
+on_demand: true           # só na base central (perfil mooduo_interno): não entra nas bases dos clientes
+models:
+  - pln.plano
+  - pln.versao
+  - pln.preco
+  - pln.limite
+  - pln.item
+  - pln.gateway
+multi_company:
+  transactional_models: [pln.plano, pln.versao, pln.preco, pln.limite, pln.item, pln.gateway]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

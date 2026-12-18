@@ -1,0 +1,22 @@
+name: mooduo_crm
+display_name: "CRM"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Base central"
+summary: "CRM mínimo da Mooduo (base central): leads do site, do teste grátis e de indicação, com o consentimento registrado (imutável) e a ação Anonimizar para o pedido do titular."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_clientes]
+auto_install: false
+on_demand: true           # só na base central (perfil mooduo_interno): não entra nas bases dos clientes
+models:
+  - crm.lead
+  - crm.lead_consentimento
+multi_company:
+  transactional_models: [crm.lead, crm.lead_consentimento]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

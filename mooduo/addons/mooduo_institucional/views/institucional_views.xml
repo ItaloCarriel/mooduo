@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_institucional.dados_form" model="inst.dados" type="form" priority="10">
+    <form string="Dados públicos">
+      <sheet>
+        <div class="oe_title" name="title"><h1>Dados públicos</h1></div>
+        <group name="main">
+          <group name="contato" string="Contato">
+            <field name="whatsapp"/>
+            <field name="email_publico"/>
+            <field name="telefone_publico"/>
+            <field name="mostrar_endereco"/>
+          </group>
+          <group name="encarregado" string="Encarregado de dados">
+            <field name="encarregado_nome"/>
+            <field name="encarregado_email"/>
+            <field name="encarregado_canal"/>
+            <field name="encarregado_designado"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="site" string="Site">
+            <group name="site_g">
+              <group name="teste" string="Teste e demonstração">
+                <field name="teste_ativo"/>
+                <field name="teste_dias"/>
+                <field name="demo_url"/>
+                <field name="mostrar_entrar"/>
+              </group>
+              <group name="redes" string="Redes">
+                <field name="rede_instagram"/>
+                <field name="rede_linkedin"/>
+                <field name="rede_youtube"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_institucional.dados_list" model="inst.dados" type="list" priority="10">
+    <list string="Dados públicos">
+      <field name="email_publico" widget="link"/>
+      <field name="whatsapp"/>
+      <field name="encarregado_nome"/>
+      <field name="teste_ativo"/>
+      <field name="mostrar_entrar"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.dados_search" model="inst.dados" type="search" priority="10">
+    <search string="Buscar dados públicos…"><field name="email_publico"/><field name="encarregado_nome"/></search>
+  </view>
+
+  <view id="mooduo_institucional.ramo_list" model="inst.ramo" type="list" priority="10">
+    <list string="Ramos do site">
+      <field name="rotulo" widget="link"/>
+      <field name="atividade"/>
+      <field name="ordem"/>
+      <field name="visivel"/>
+      <field name="card"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.ramo_form" model="inst.ramo" type="form" priority="10">
+    <form string="Ramo do site">
+      <sheet>
+        <div class="oe_title" name="title"><h1><field name="rotulo" placeholder="Pet shop"/></h1></div>
+        <group name="main">
+          <group name="quem" string="Ramo">
+            <field name="atividade"/>
+            <field name="ordem"/>
+            <field name="visivel"/>
+            <field name="card"/>
+          </group>
+          <group name="linhas" string="Já vem com">
+            <field name="linha_1"/>
+            <field name="linha_2"/>
+            <field name="linha_3"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_institucional.ramo_search" model="inst.ramo" type="search" priority="10">
+    <search string="Buscar ramo…">
+      <field name="rotulo"/>
+      <filter name="visiveis" string="Visíveis" domain='[["visivel","=",true]]'/>
+      <filter name="cards" string="Cards da Home" domain='[["card","=",true]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_institucional.documento_list" model="inst.documento" type="list" priority="10">
+    <list string="Documentos legais">
+      <field name="tipo" widget="link"/>
+      <field name="numero"/>
+      <field name="vigente_de"/>
+      <field name="publicado_em"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.documento_form" model="inst.documento" type="form" priority="10">
+    <form string="Documento legal">
+      <sheet>
+        <div class="oe_title" name="title"><h1><field name="tipo"/></h1></div>
+        <group name="main">
+          <group name="vigencia" string="Versão">
+            <field name="numero" readonly="1"/>
+            <field name="vigente_de" readonly="publicado_em"/>
+            <field name="publicado_em" readonly="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="texto" string="Texto">
+            <field name="texto" nolabel="1" readonly="publicado_em"/>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="gerencial" string="Integridade">
+                <field name="sha256" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_institucional.documento_search" model="inst.documento" type="search" priority="10">
+    <search string="Buscar documento…">
+      <filter name="privacidade" string="Privacidade" domain='[["tipo","=","privacidade"]]'/>
+      <filter name="termos" string="Termos" domain='[["tipo","=","termos"]]'/>
+      <filter name="publicados" string="Publicados" domain='[["publicado_em","preenchido",null]]'/>
+    </search>
+  </view>
+
+  <view id="mooduo_institucional.rodape_form" model="inst.rodape" type="form" priority="10">
+    <form string="Rodapé">
+      <sheet>
+        <div class="oe_title" name="title"><h1>Rodapé</h1></div>
+        <group name="main">
+          <group name="texto" string="Texto legal">
+            <field name="texto_legal" nolabel="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="links" string="Links">
+            <field name="link_ids" widget="grid" nolabel="1">
+              <list>
+                <field name="rotulo"/>
+                <field name="url"/>
+                <field name="ordem"/>
+              </list>
+            </field>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_institucional.rodape_list" model="inst.rodape" type="list" priority="10">
+    <list string="Rodapé">
+      <field name="texto_legal" widget="link"/>
+    </list>
+  </view>
+
+  <view id="mooduo_institucional.publicacao_list" model="inst.publicacao" type="list" priority="10">
+    <list string="Publicações">
+      <field name="numero" widget="link"/>
+      <field name="criado_em"/>
+      <field name="criado_por"/>
+      <field name="vigente"/>
+      <field name="purge" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_institucional.publicacao_form" model="inst.publicacao" type="form" priority="10">
+    <form string="Publicação">
+      <sheet>
+        <div class="oe_title" name="title"><h1>Publicação <field name="numero" readonly="1"/></h1></div>
+        <group name="main">
+          <group name="quem" string="Registro">
+            <field name="criado_em" readonly="1"/>
+            <field name="criado_por" readonly="1"/>
+            <field name="vigente" readonly="1"/>
+            <field name="purge" readonly="1"/>
+            <field name="sha256" readonly="1"/>
+          </group>
+        </group>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_institucional.publicacao_search" model="inst.publicacao" type="search" priority="10">
+    <search string="Buscar publicação…">
+      <filter name="vigente" string="Vigente" domain='[["vigente","=",true]]'/>
+    </search>
+  </view>
+</mooduo>

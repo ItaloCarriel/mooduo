@@ -410,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     lg.add_argument("--nivel-arquivo", default="WARNING", choices=["INFO", "WARNING", "ERROR"])
     lg.add_argument("--limite", type=int, default=500)
     sub.add_parser("checar-fiscal", help="confere a matriz de versões fiscal e os XSD oficiais (antes do deploy; sem banco)")
+    sub.add_parser("site-catalogo", help="ramos do cadastro e módulos instaláveis, em JSON (o que o site pode citar)")
     a = p.parse_args(argv)
     if a.cmd == "logs":
         logging.basicConfig(level=logging.WARNING)
@@ -418,6 +419,19 @@ def main(argv: list[str] | None = None) -> int:
         from .addons.mooduo_fiscal_br.emissor.checagem import main as checar_fiscal
 
         return checar_fiscal([])
+    if a.cmd == "site-catalogo":
+        import json
+
+        from .addons.mooduo_core import segmentos
+        from .modules.manifest import load_manifests
+
+        mans = load_manifests(settings.addons_path)
+        print(json.dumps({
+            "ramos": [{"codigo": c, "rotulo": r} for c, r, _m, _s in segmentos.ATIVIDADES],
+            "modulos": [{"codigo": n, "nome": m.display_name or n}
+                        for n, m in sorted(mans.items()) if m.installable],
+        }, ensure_ascii=False, indent=2))
+        return 0
     from .applog import setup_logging
 
     setup_logging("relay" if a.cmd == "relay" else "app")

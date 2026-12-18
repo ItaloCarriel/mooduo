@@ -46,3 +46,12 @@ def test_formulario_e_navegacao_usam_rotas_nativas():
     assert 'href="/privacidade"' in html
     assert "Versão vigente" in html
 
+
+def test_card_de_ramo_mantem_nome_e_modulos_sem_inventar_link():
+    html = renderizar_pagina(DadosSite(
+        {}, {}, ramos=[{"ramo": "restaurante", "rotulo": "Restaurante", "ja_vem": "Vendas\nFinanceiro & caixa"}],
+    ), _home())
+    assert '<article class="cartao cartao-ramo">' in html
+    assert '<h3>Restaurante</h3>' in html
+    assert '<ul class="ramo-modulos" role="list"><li>Vendas</li><li>Financeiro &amp; caixa</li></ul>' in html
+    assert "<a " not in html.split('<article class="cartao cartao-ramo">', 1)[1].split("</article>", 1)[0]

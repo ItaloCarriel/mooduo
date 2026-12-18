@@ -251,8 +251,11 @@ def _bloco_ramos(p: dict, dados: DadosSite) -> str:
     for r in dados.ramos:
         ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:3]
         lista = "".join(f"<li>{_e(x)}</li>" for x in ja)
-        itens.append(f'<article class="cartao">{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3>'
-                     + (f"<ul>{lista}</ul>" if lista else "") + "</article>")
+        itens.append(
+            f'<article class="cartao cartao-ramo"><div class="ramo-cabecalho">'
+            f'{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3></div>'
+            + (f'<ul class="ramo-modulos" role="list">{lista}</ul>' if lista else "") + "</article>"
+        )
     grade = f'<div class="grade grade-ramos">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)
 

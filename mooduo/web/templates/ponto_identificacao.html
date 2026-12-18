@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Fotos de referência{% endblock %}
+{% block content %}
+{% set ficha = '/ponto/cadastros/vinculos/' ~ vinculo_id %}
+{% set rota = ficha ~ '/identificacao' %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Vínculos de ponto','/ponto/cadastros/vinculos'),(nome_vinculo,ficha),('Identificação',none)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer">
+    <section class="o-form-sheet" aria-labelledby="foto-referencia-title">
+      <h1 id="foto-referencia-title">Foto de referência</h1>
+      <p>Cadastro restrito a administradores. Esta foto ainda não é usada para reconhecimento facial.</p>
+      {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ erro }}</div>{% endif %}
+      {% if tem %}
+      <img src="{{ rota }}/foto" width="128" height="128" alt="Foto de referência cadastrada">
+      {% else %}<p>Nenhuma foto cadastrada.</p>{% endif %}
+      {% if ativo %}
+      <form method="post" action="{{ rota }}" enctype="multipart/form-data" data-spa="off">
+        {{ csrf_campo() }}
+        <input type="hidden" name="funcionario" value="{{ funcionario }}">
+        <input type="hidden" name="acao" value="guardar">
+        <label for="foto-referencia">Selecionar foto (JPEG ou PNG, até 4 MiB)</label>
+        <input id="foto-referencia" type="file" name="foto" accept="image/jpeg,image/png" required>
+        <button class="o-btn o-btn-primary" type="submit">{{ 'Substituir foto' if tem else 'Cadastrar foto' }}</button>
+      </form>
+      {% else %}<p>Ative o vínculo antes de cadastrar uma foto.</p>{% endif %}
+      {% if tem %}
+      <form method="post" action="{{ rota }}" enctype="multipart/form-data" data-spa="off"
+            data-confirm="Remover a foto de referência deste vínculo?" data-confirm-ok="Remover foto">
+        {{ csrf_campo() }}
+        <input type="hidden" name="funcionario" value="{{ funcionario }}">
+        <input type="hidden" name="acao" value="remover">
+        <button class="o-btn o-btn-secondary" type="submit">Remover foto</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

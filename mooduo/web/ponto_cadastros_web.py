@@ -7,8 +7,14 @@ do módulo. ``/x`` continua reservado aos cadastros do Studio. O painel usa os m
 from __future__ import annotations
 
 from urllib.parse import urlencode
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from starlette.datastructures import UploadFile
+
+from mooduo.addons.mooduo_ponto import foto_referencia as fotos
+from mooduo.orm import AccessError, DomainError
 
 from .app import env_of, load_context, render
 
@@ -34,7 +40,10 @@ if "ponto.vinculo" not in _RECORDS_CONFIG:
         archive_one="deixa de bater ponto nesta empresa a partir de agora; as marcações anteriores continuam guardadas.",
         archive_many="Os funcionários selecionados deixam de bater ponto nesta empresa; as marcações anteriores continuam guardadas.")
     _cfg_vinculo.update({"app": "ponto", "breadcrumb_root": ("Ponto", "/ponto"),
-                         "painel_url": "/ponto/cadastros/vinculos/painel"})
+                         "painel_url": "/ponto/cadastros/vinculos/painel",
+                         "flow_buttons": lambda rec: [{"method": "get", "label": "Fotos de referência",
+                                                        "url": f"/ponto/cadastros/vinculos/{rec.id}/identificacao",
+                                                        "spa": "off"}]})
     _RECORDS_CONFIG["ponto.vinculo"] = _cfg_vinculo
 
 
@@ -87,3 +96,89 @@ def painel_cadastro(request: Request, cadastro: str, q: str = ""):
                   rota=cfg["painel_url"], q=busca, cards=cards,
                   visoes={"list": _lista_cadastro(base, busca=busca), "kanban": _lista_cadastro(base, busca=busca,
                           visao="kanban"), "painel": cfg["painel_url"] + ("?" + urlencode({"q": busca}) if busca else "")})
+
+_FOTO_BASE = "/ponto/cadastros/vinculos/{vinculo_id}/identificacao"
+_SEM_CACHE = fotos.CABECALHOS_PRIVADOS
+
+
+def _identificacao(request: Request, vinculo_id: UUID, *, erro: str = "", status: int = 200):
+    ctx = load_context(request)
+    bloqueio = _admin_block(request, ctx, _RECORDS_CONFIG["ponto.vinculo"])
+    if bloqueio:
+        return bloqueio
+    with env_of(ctx) as env:
+        try:
+            tem = fotos.tem(env, vinculo_id)
+            rec = env["ponto.vinculo"].browse([vinculo_id])
+            if not rec:
+                raise HTTPException(404)
+            dados = rec._records[0]
+            nome = rec.display_name
+        except AccessError:
+            raise HTTPException(403, headers=_SEM_CACHE) from None
+        except DomainError:
+            raise HTTPException(404, headers=_SEM_CACHE) from None
+    resp = render(request, "ponto_identificacao.html", ctx, vinculo_id=vinculo_id,
+                  funcionario=dados["parceiro_id"], nome_vinculo=nome, ativo=dados["ativo"], tem=tem, erro=erro)
+    resp.headers.update(_SEM_CACHE)
+    resp.status_code = status
+    return resp
+
+
+@router.get(_FOTO_BASE)
+def foto_identificacao(request: Request, vinculo_id: UUID):
+    return _identificacao(request, vinculo_id)
+
+
+@router.get(_FOTO_BASE + "/foto")
+def foto_privada(request: Request, vinculo_id: UUID):
+    ctx = load_context(request)
+    bloqueio = _admin_block(request, ctx, _RECORDS_CONFIG["ponto.vinculo"])
+    if bloqueio:
+        return bloqueio
+    with env_of(ctx) as env:
+        try:
+            foto = fotos.ler(env, vinculo_id)
+        except AccessError:
+            raise HTTPException(403, headers=_SEM_CACHE) from None
+        except DomainError:
+            raise HTTPException(404, headers=_SEM_CACHE) from None
+    if foto is None:
+        raise HTTPException(404, headers=_SEM_CACHE)
+    return Response(foto, media_type=fotos.MIME_NORMALIZADO, headers=_SEM_CACHE)
+
+
+@router.post(_FOTO_BASE)
+async def foto_alterar(request: Request, vinculo_id: UUID):
+    ctx = load_context(request)
+    bloqueio = _admin_block(request, ctx, _RECORDS_CONFIG["ponto.vinculo"])
+    if bloqueio:
+        return bloqueio
+    try:
+        tamanho = int(request.headers.get("content-length", ""))
+    except ValueError:
+        tamanho = -1
+    if not 0 <= tamanho <= fotos.LIMITE_UPLOAD + 8192:
+        return _identificacao(request, vinculo_id, erro="Envie uma foto de até 4 MiB.", status=413)
+    try:
+        async with request.form(max_files=1, max_fields=4, max_part_size=8192) as form:
+            try:
+                funcionario = UUID(str(form.get("funcionario", "")))
+            except ValueError:
+                raise DomainError("Abra novamente a identificação do funcionário.") from None
+            acao = form.get("acao")
+            arquivo = form.get("foto")
+            if acao == "guardar" and isinstance(arquivo, UploadFile):
+                dados = await arquivo.read(fotos.LIMITE_UPLOAD + 1)
+                with env_of(ctx) as env:
+                    fotos.guardar(env, vinculo_id, dados, arquivo.content_type or "", esperado=funcionario)
+            elif acao == "remover" and arquivo is None:
+                with env_of(ctx) as env:
+                    fotos.remover(env, vinculo_id, esperado=funcionario)
+            else:
+                raise DomainError("Selecione uma foto ou escolha remover.")
+    except AccessError:
+        raise HTTPException(403, headers=_SEM_CACHE) from None
+    except DomainError as exc:
+        return _identificacao(request, vinculo_id, erro=str(exc), status=422)
+    return RedirectResponse(_FOTO_BASE.format(vinculo_id=vinculo_id), status_code=303, headers=_SEM_CACHE)

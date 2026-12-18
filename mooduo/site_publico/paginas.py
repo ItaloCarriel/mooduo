@@ -11,13 +11,18 @@ Bloco sem dado some (ex.: "planos" sem plano publicado não mostra a seção): a
 from __future__ import annotations
 
 import html
+import pathlib
 import re
 from dataclasses import dataclass, field
 from datetime import date
 
 from mooduo.addons.mooduo_core import documentos as DOC
 
+ESTATICOS_DIR = pathlib.Path(__file__).resolve().parent / "estatico"
 ESTATICOS = {"site.css": "estatico/site.css"}
+# Arquivos de fonte da identidade: vão para ``fontes/`` em cada publicação (bytes) e a prévia do sistema também os serve.
+FONTES_ARQUIVOS = ("Sora-Variable.ttf", "IBMPlexSans-Regular.woff2", "IBMPlexSans-Medium.woff2",
+                   "IBMPlexSans-SemiBold.woff2")
 TITULOS_LEGAIS = {"privacidade": "Política de privacidade", "termos": "Termos de uso"}
 FONTES_CSS = {"Mooduo": "Sora, 'IBM Plex Sans', system-ui, sans-serif", "Inter": "Inter, system-ui, sans-serif",
               "Sistema": "system-ui, -apple-system, 'Segoe UI', sans-serif",
@@ -409,6 +414,8 @@ def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str | bytes]:
     arquivos["sitemap.xml"] = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                                f'<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>\n')
     arquivos["robots.txt"] = f"User-agent: *\nAllow: /\n\nSitemap: {base}/sitemap.xml\n"
+    for nome in FONTES_ARQUIVOS:
+        arquivos[f"fontes/{nome}"] = (ESTATICOS_DIR / "fontes" / nome).read_bytes()
     for iid, (extensao, conteudo) in dados.imagens.items():         # bytes: a publicação grava como está
         arquivos[f"img/{iid}.{_EXTENSAO_SRC[extensao]}"] = conteudo
     return arquivos

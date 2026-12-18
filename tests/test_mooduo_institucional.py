@@ -551,3 +551,20 @@ def test_tela_de_imagens_envia_e_mostra_a_imagem(conn, make_env, monkeypatch):
                               files={"arquivo": ("x.txt", b"nao e imagem", "text/plain")})
             assert recusado.status_code == 200 and "PNG, JPEG ou WebP" in recusado.text
             assert c.get("/institucional/imagens/00000000-0000-7000-8000-000000000000/arquivo").status_code == 404
+
+
+def test_publicacao_inclui_as_fontes_e_o_site_so_serve_os_nomes_da_lista(make_env, tmp_path, monkeypatch):
+    monkeypatch.setattr(SITE, "RAIZ", tmp_path)
+    with make_env("A") as env:
+        _preparar_site(env)
+        S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
+    pasta = tmp_path / "1"
+    for nome in ("Sora-Variable.ttf", "IBMPlexSans-Regular.woff2", "IBMPlexSans-Medium.woff2",
+                 "IBMPlexSans-SemiBold.woff2"):
+        assert (pasta / "fontes" / nome).read_bytes()[:4] in (b"\x00\x01\x00\x00", b"wOF2")
+
+    cliente = TestClient(SITE.app)
+    fonte = cliente.get("/fontes/IBMPlexSans-Regular.woff2")
+    assert fonte.status_code == 200 and fonte.headers["content-type"] == "font/woff2"
+    assert cliente.get("/fontes/../../atual").status_code == 404
+    assert cliente.get("/fontes/outro.ttf").status_code == 404

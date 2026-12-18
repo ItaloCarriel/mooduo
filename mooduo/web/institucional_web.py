@@ -367,6 +367,17 @@ def previa_site_css(request: Request):
                     headers={"Cache-Control": "no-store"})
 
 
+@router.get(f"{BASE}/previa/fontes/{{nome}}")
+def previa_fonte(request: Request, nome: str):
+    from ..site_publico.paginas import FONTES_ARQUIVOS
+    load_context(request)
+    if nome not in FONTES_ARQUIVOS:
+        return Response("Arquivo não encontrado.", status_code=404)
+    tipo = "font/ttf" if nome.endswith(".ttf") else "font/woff2"
+    return Response((IS.ESTATICOS_DIR / "fontes" / nome).read_bytes(), media_type=tipo,
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 @router.get(f"{BASE}/previa/tema.css")
 def previa_tema_css(request: Request):
     with env_of(load_context(request)) as env:

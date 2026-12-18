@@ -22,6 +22,9 @@ RAIZ = pathlib.Path(os.environ.get("MOODUO_SITE_SNAPSHOT_DIR", "/app/data/site")
 # Pasta com permissão de escrita (separada do snapshot, que é só leitura): cada envio do formulário vira um JSON aqui.
 ENTRADA = pathlib.Path(os.environ.get("MOODUO_SITE_ENTRADA_DIR", "/app/data/entrada"))
 LIMITE_ENVIOS = 5                  # por IP, na janela
+# Mesma lista de paginas.FONTES_ARQUIVOS (este app não importa o módulo: fica sem dependências do sistema).
+FONTES_ARQUIVOS = ("Sora-Variable.ttf", "IBMPlexSans-Regular.woff2", "IBMPlexSans-Medium.woff2",
+                   "IBMPlexSans-SemiBold.woff2")
 JANELA_SEGUNDOS = 600
 _ENVIOS: dict[str, list[float]] = {}
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -138,6 +141,15 @@ def pagina(caminho: str):
     pasta = pasta_atual()
     if pasta is None:
         return HTMLResponse(MANUTENCAO, status_code=503, headers={"Retry-After": "600"})
+    if chave.startswith("/fontes/"):             # fontes da identidade: só os nomes de FONTES_ARQUIVOS
+        nome = chave[len("/fontes/"):]
+        if nome not in FONTES_ARQUIVOS:
+            return HTMLResponse("Arquivo não encontrado.", status_code=404)
+        arquivo_fonte = pasta / "fontes" / nome
+        if not arquivo_fonte.is_file():
+            return HTMLResponse("Arquivo não encontrado.", status_code=404)
+        tipo_fonte = "font/ttf" if nome.endswith(".ttf") else "font/woff2"
+        return FileResponse(arquivo_fonte, media_type=tipo_fonte, headers={"Cache-Control": "public, max-age=86400"})
     if chave.startswith("/img/"):                 # imagem da publicação: só nomes gerados pelo sistema
         nome = chave[len("/img/"):]
         if not IMAGEM_RE.match(nome):

@@ -1,3 +1,8 @@
+/* Fontes da identidade (SIL OFL, ver estatico/fontes): Sora nos títulos, IBM Plex Sans no corpo. */
+@font-face { font-family: "Sora"; src: url("fontes/Sora-Variable.ttf") format("truetype"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-Medium.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; src: url("fontes/IBMPlexSans-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 /* Site da Mooduo (snapshot). As cores, a fonte e os cantos vêm de tema.css (variáveis --cor-* e --raio). */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }

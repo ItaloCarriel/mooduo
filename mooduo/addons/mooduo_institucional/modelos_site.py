@@ -33,6 +33,9 @@ MODELOS: dict[str, dict] = {
                                              "intro": "Comece pelo app do seu negócio. Vendas, fiscal e financeiro vêm junto."}},
                  {"tipo": "galeria", "props": {"titulo": "Telas do dia a dia", "imagem_1": "", "imagem_2": "",
                                                "imagem_3": ""}},
+                 {"tipo": "integracoes", "props": {"titulo": "Integrações da Mooduo",
+                                                  "intro": "Conecte pagamentos, entregas, atendimento e outros serviços. "
+                                                           "A disponibilidade depende da configuração de cada empresa."}},
                  {"tipo": "planos", "props": {"titulo": "Escolha como começar.",
                                               "intro": "Os planos e os valores são publicados pela Mooduo."}},
                  {"tipo": "formulario", "props": {"titulo": "Fale com a Mooduo.",
@@ -50,6 +53,8 @@ MODELOS: dict[str, dict] = {
                                                       "Fiscal brasileiro | NF-e e NFC-e, com NCM, CEST e tributação no cadastro do produto.\n"
                                                       "Do caixa ao contábil | Faturas, extrato e conciliação até o DRE e o balanço, com PDF."}},
                  {"tipo": "ramos", "props": {"titulo": "Ramos atendidos", "intro": ""}},
+                 {"tipo": "catalogo_modulos", "props": {"titulo": "Módulos e funcionalidades",
+                                                       "intro": "Abra cada área para conhecer o que os módulos fazem."}},
                  {"tipo": "chamada", "props": {"titulo": "Quer ver o sistema no seu ramo?",
                                                "texto": "A equipe mostra o sistema com dados de exemplo.",
                                                "botao": "Fale com a Mooduo", "link": "/contato"}},

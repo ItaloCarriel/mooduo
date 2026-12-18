@@ -69,7 +69,7 @@ class Ramo(_Empresa):
 
     ramo = fields.Selection(segmentos.OPCOES, "Ramo", required=True, help="Da lista de ramos do sistema.")
     rotulo = fields.Char("Rótulo comercial", required=True)
-    ja_vem = fields.Text("Já vem com", help="Até 3 linhas, uma por item.")
+    ja_vem = fields.Text("Já vem com", help="Até 4 linhas, uma por item.")
     ordem = fields.Integer("Ordem", default=10)
     visivel = fields.Boolean("Visível no site", default=False)
 

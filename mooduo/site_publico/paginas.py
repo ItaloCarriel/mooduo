@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date
 
 from mooduo.addons.mooduo_core import documentos as DOC
+from mooduo.site_publico.catalogo import INTEGRACOES, MODULOS, RAMOS_PADRAO
 
 ESTATICOS_DIR = pathlib.Path(__file__).resolve().parent / "estatico"
 ESTATICOS = {"site.css": "estatico/site.css"}
@@ -250,13 +251,23 @@ _TOM_MODULO = {
     "financeiro": "verde", "fiscal": "verde",
     "estoque": "ambar", "compras": "ambar",
     "clientes": "violeta", "vendas": "rosa",
+    "vacinas": "verde", "banho e tosa": "rosa", "controle de pets": "violeta",
+    "caixa e vendas": "rosa", "código de barras": "azul", "balança": "violeta", "baixa de estoque": "ambar",
+    "controle de mesas": "verde", "comandas": "rosa", "adicionais": "ambar",
+    "sku por variação": "violeta", "estoque por variação": "ambar",
+    "agenda": "violeta", "unhas": "rosa", "estética": "verde", "barba": "verde",
+    "quilometragem": "violeta", "orçamentos": "rosa", "ordens de serviço": "verde",
+    "checklist de reparo": "violeta", "peças": "ambar",
 }
 
 
 def _bloco_ramos(p: dict, dados: DadosSite) -> str:
     itens = []
     for r in dados.ramos:
-        ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:3]
+        ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:4]
+        padrao = RAMOS_PADRAO.get(r.get("ramo"))
+        if padrao and (not ja or tuple(x.casefold() for x in ja) == padrao[0]):
+            ja = padrao[1]
         lista = "".join(
             f'<li class="ramo-etiqueta ramo-etiqueta--{_TOM_MODULO.get(x.casefold(), "azul")}">{_e(x)}</li>'
             for x in ja
@@ -268,6 +279,27 @@ def _bloco_ramos(p: dict, dados: DadosSite) -> str:
         )
     grade = f'<div class="grade grade-ramos">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)
+
+
+def _bloco_catalogo(p: dict, _dados: DadosSite) -> str:
+    grupos = []
+    for titulo, modulos in MODULOS:
+        itens = "".join(f'<article class="oferta-card"><h3>{_e(nome)}</h3><p>{_e(texto)}</p></article>'
+                        for _, nome, texto in modulos)
+        grupos.append(f'<details class="oferta-grupo"><summary>{_e(titulo)}</summary>'
+                      f'<div class="oferta-grade">{itens}</div></details>')
+    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-lista">{"".join(grupos)}</div>')
+
+
+def _bloco_integracoes(p: dict, _dados: DadosSite) -> str:
+    itens = "".join(
+        f'<article class="oferta-card"><p class="oferta-categoria">{_e(grupo)}</p>'
+        f'<h3>{_e(nome)}</h3><p>{_e(texto)}</p>'
+        f'<span class="ramo-etiqueta ramo-etiqueta--{"ambar" if "liberação" in estado else "verde"}">'
+        f'{_e(estado)}</span></article>'
+        for _, nome, grupo, texto, estado in INTEGRACOES
+    )
+    return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-grade">{itens}</div>')
 
 
 def _cards_planos(planos: list[dict]) -> str:
@@ -362,7 +394,7 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
 _BLOCOS = {"formulario": _bloco_formulario, "hero": _bloco_hero, "texto": _bloco_texto, "cards": _bloco_cards, "ramos": _bloco_ramos,
            "planos": _bloco_planos, "contato": _bloco_contato, "chamada": _bloco_chamada,
            "documento": _bloco_documento, "imagem": _bloco_imagem, "diferenciais": _bloco_diferenciais,
-           "galeria": _bloco_galeria}
+           "galeria": _bloco_galeria, "catalogo_modulos": _bloco_catalogo, "integracoes": _bloco_integracoes}
 
 
 def _corpo(pagina: dict, dados: DadosSite) -> str:

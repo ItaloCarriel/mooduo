@@ -18,6 +18,8 @@ from html import escape
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
+from . import chat_publico
+
 RAIZ = pathlib.Path(os.environ.get("MOODUO_SITE_SNAPSHOT_DIR", "/app/data/site"))
 # Pasta com permissão de escrita (separada do snapshot, que é só leitura): cada envio do formulário vira um JSON aqui.
 ENTRADA = pathlib.Path(os.environ.get("MOODUO_SITE_ENTRADA_DIR", "/app/data/entrada"))
@@ -135,6 +137,9 @@ def saude():
     return JSONResponse({"ok": True, "publicacao": pasta.name if pasta else None})
 
 
+chat_publico.registrar(app, pasta_atual)
+
+
 @app.get("/{caminho:path}")
 def pagina(caminho: str):
     chave = "/" + caminho.strip("/") if caminho.strip("/") else "/"
@@ -172,5 +177,9 @@ def pagina(caminho: str):
         if not caminho_arquivo.is_file():
             return HTMLResponse("Página não encontrada.", status_code=404)
     status = 404 if arquivo == "404.html" else 200
+    if arquivo.endswith(".html"):
+        com_chat = chat_publico.pagina_com_chat(caminho_arquivo, status)
+        if com_chat is not None:
+            return com_chat
     return FileResponse(caminho_arquivo, media_type=tipo, status_code=status,
                         headers={"Cache-Control": "public, max-age=300"})

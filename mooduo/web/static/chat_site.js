@@ -1,6 +1,7 @@
 (() => {
     const caixa = document.querySelector('[data-site-caixa]'), fio = document.querySelector('[data-site-fio]');
     if (!caixa) return;
+    if (fio) fio.parentElement.scrollTop = fio.parentElement.scrollHeight;
     function el(tag, classe, texto) {
         const item = document.createElement(tag); item.className = classe;
         if (texto) item.textContent = texto;

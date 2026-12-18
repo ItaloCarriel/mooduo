@@ -301,7 +301,7 @@ async def chat_site_responder(request: Request, cid: uuid.UUID):
     env_of, _fe, load_context, _render, toast = _web()
     ctx = load_context(request)
     form = await request.form()
-    volta = f"/chat/site/{cid}#fim"
+    volta = f"/chat/site/{cid}"
     with env_of(ctx) as env:
         _exigir_chat(env)
         cfg = _site_cfg(env)

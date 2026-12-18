@@ -221,3 +221,23 @@ p { margin: 0 0 16px; }
 .oferta-logo img { display: block; width: 100%; height: 38px; object-fit: contain; object-position: left center; }
 .oferta-logo-uber { background: #142328; border-radius: 6px; padding: 0 6px; }
 .oferta-logo-uber img { object-position: center; }
+
+/* Pilares da página Soluções. Não altera os demais blocos genéricos de cards. */
+.bloco-fluxo-solucoes { padding-block: clamp(10px, 3vw, 36px); }
+.fluxo-solucoes { padding: clamp(18px, 3.1vw, 36px); border: 1px solid #d8e7e1; border-radius: 22px;
+  background: linear-gradient(125deg, #eaf5ef 0%, #f8fbfa 63%, #f3f7f5 100%); }
+.fluxo-solucoes-selo { display: inline-block; color: #116148; background: #dcefe5; border-radius: 999px;
+  font-weight: 600; font-size: .78rem; padding: 4px 10px; margin-bottom: 10px; }
+.fluxo-solucoes h2 { margin-bottom: clamp(16px, 2.1vw, 24px); }
+.grade-fluxo-solucoes { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(10px, 1.5vw, 16px); }
+.fluxo-solucao { min-width: 0; display: flex; gap: 13px; align-items: flex-start; padding: clamp(13px, 1.5vw, 20px);
+  border: 1px solid #dce8e3; border-radius: 15px; background: #fff; box-shadow: 0 4px 14px #15383108; }
+.fluxo-solucao-icone { display: grid; place-items: center; flex: none; width: 38px; height: 38px;
+  border-radius: 11px; background: #e1f2e8; color: #0e6c4d; }
+.fluxo-solucao:nth-child(2) .fluxo-solucao-icone { background: #ebeffb; color: #3f588e; }
+.fluxo-solucao:nth-child(3) .fluxo-solucao-icone { background: #f6eee0; color: #76501c; }
+.fluxo-solucao-icone svg { width: 21px; height: 21px; }
+.fluxo-solucao h3 { margin: 2px 0 6px; font-size: 1rem; }
+.fluxo-solucao p { margin: 0; color: #405550; font-size: .95rem; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 840px) { .grade-fluxo-solucoes { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) { .fluxo-solucoes { padding: 14px; border-radius: 17px; } }

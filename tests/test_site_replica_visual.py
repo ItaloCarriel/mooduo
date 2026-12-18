@@ -122,3 +122,16 @@ def test_integracoes_identificadas_usam_logos_locais_sem_conexao_externa():
     assert html.count('src="data:image/') == 8
     assert 'alt="" width="128" height="44"' in html
     assert "Uber Direct" in html
+
+
+def test_pilares_na_pagina_solucoes_sem_mudar_outros_cards():
+    pagina = pagina_do_modelo("completo", "/solucoes")
+    pagina["blocos"] = validar_blocos(pagina["blocos"])
+    html = renderizar_pagina(DadosSite({}, {}), pagina)
+    assert 'class="bloco bloco-fluxo-solucoes"' in html
+    assert html.count('class="fluxo-solucao"') == 3
+    assert "Apps por ramo" in html and "Fiscal brasileiro" in html and "Do caixa ao contábil" in html
+    assert "NF-e e NFC-e" in html and "Faturas, extrato e conciliação" in html
+    outro = renderizar_pagina(DadosSite({}, {}), {**pagina, "caminho": "/outros"})
+    assert 'class="fluxo-solucao"' not in outro
+    assert outro.count('class="cartao"') >= 3

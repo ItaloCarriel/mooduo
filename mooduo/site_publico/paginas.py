@@ -227,6 +227,35 @@ def _bloco_cards(p: dict, dados: DadosSite) -> str:
     return f'<section class="bloco"><div class="contenedor">{titulo}<div class="grade">{"".join(itens)}</div></div></section>'
 
 
+_TITULO_FLUXO_SOLUCOES = "Como o sistema organiza o trabalho"
+_ICONES_FLUXO_SOLUCOES = {
+    "apps por ramo": '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>'
+                     '<rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    "fiscal brasileiro": '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>'
+                         '<path d="M14 2v6h6M8 14l2 2 5-5"/>',
+    "do caixa ao contábil": '<path d="M3 3v18h18"/><path d="M8 16v-4m5 4V8m5 8V5"/>',
+}
+
+
+def _bloco_fluxo_solucoes(p: dict, dados: DadosSite) -> str:
+    itens = []
+    for linha in p.get("itens") or []:
+        titulo = linha.get("titulo") or ""
+        desenho = _ICONES_FLUXO_SOLUCOES.get(titulo.strip().casefold(), '<rect x="5" y="5" width="14" height="14" rx="4"/>')
+        itens.append(
+            '<article class="fluxo-solucao">'
+            '<span class="fluxo-solucao-icone"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"'
+            ' stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">'
+            f'{desenho}</svg></span><div><h3>{_e(titulo)}</h3><p>{_e(linha.get("texto"))}</p></div></article>'
+        )
+    if not itens:
+        return ""
+    return ('<section class="bloco bloco-fluxo-solucoes"><div class="contenedor">'
+            '<div class="fluxo-solucoes"><span class="fluxo-solucoes-selo">Uma só plataforma</span>'
+            f'<h2>{_e(p["titulo"])}</h2>'
+            f'<div class="grade grade-fluxo-solucoes">{"".join(itens)}</div></div></div></section>')
+
+
 def _secao(titulo: str, intro: str, corpo: str, ancora: str = "") -> str:
     if not corpo:
         return ""
@@ -440,9 +469,13 @@ def _corpo(pagina: dict, dados: DadosSite) -> str:
             partes.append(_bloco_hero(props, dados, figura))
             inicio = 2
     for bloco in blocos[inicio:]:
-        render = _BLOCOS.get(bloco.get("tipo"))
+        tipo = bloco.get("tipo")
+        props = bloco.get("props") or {}
+        render = _BLOCOS.get(tipo)
+        if pagina.get("caminho") == "/solucoes" and tipo == "cards" and props.get("titulo") == _TITULO_FLUXO_SOLUCOES:
+            render = _bloco_fluxo_solucoes
         if render:
-            partes.append(render(bloco.get("props") or {}, dados))
+            partes.append(render(props, dados))
     return "".join(partes)
 
 

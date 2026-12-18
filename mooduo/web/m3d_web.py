@@ -8,6 +8,7 @@ fora do menu do app.py) e o pacote JSON. Os arquivos do motor saem pré-comprimi
 
 from __future__ import annotations
 
+import unicodedata
 import uuid
 
 from fastapi import APIRouter, HTTPException, Request
@@ -19,7 +20,7 @@ from ..addons.mooduo_3d import construtor as K3
 from ..addons.mooduo_3d import editor as E3
 from ..addons.mooduo_3d import receitas as R3
 from ..orm import AccessError, DomainError
-from .app import env_of, load_context, render
+from .app import eh_celular, env_of, load_context, render
 
 router = APIRouter()
 E3.pre_comprimir_em_segundo_plano()   # A4 do #361: .br/.gz prontos antes do primeiro usuário depois do deploy
@@ -95,7 +96,8 @@ def inicio(request: Request, q: str = "", escopo: str = "meus", aba: str = "", v
 
 
 @router.get("/3d/modelos", response_class=HTMLResponse)
-def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", familia: str = ""):
+def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", familia: str = "",
+             ordem: str = "", direcao: str = "", offset: int = 0):
     ctx = load_context(request)
     with env_of(ctx) as env:
         try:
@@ -104,16 +106,37 @@ def catalogo(request: Request, q: str = "", view: str = "", origem: str = "", fa
             raise HTTPException(403, "Sem acesso ao Personalizador 3D.") from None
         admin = A3.e_admin_empresa(env.acesso)
     view, _ = _lembrar(request, _ck(ctx, "m3d_modelos_visao"), view, VISOES)
-    view = view or "kanban"
+    celular = eh_celular(request)
+    view = "kanban" if celular else (view or "kanban")
     familias: dict[str, int] = {}
     for m in modelos:
         familias[m["categoria"] or "Sem família"] = familias.get(m["categoria"] or "Sem família", 0) + 1
     origem = origem if origem in ("empresa", "mooduo") else ""
     filtrados = [m for m in modelos if (not origem or m["global"] == (origem == "mooduo"))
                  and (not familia or (m["categoria"] or "Sem família") == familia)]
-    resp = render(request, "m3d_catalogo.html", ctx, modelos=filtrados, total=len(modelos), q=(q or "").strip(), admin=admin,
-                  view=view, origem=origem, familia=familia, familias=sorted(familias.items()), chave=E3.chave_arquivos())
-    return _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
+    total_filtrado, limite = len(filtrados), 40
+    ordem = ordem if ordem in ("nome", "familia", "origem") else "nome"
+    direcao = "desc" if direcao == "desc" else "asc"
+    if view == "list":
+        def normalizar(valor):
+            return "".join(c for c in unicodedata.normalize("NFKD", valor.casefold()) if not unicodedata.combining(c))
+
+        chave = {
+            "nome": lambda m: m["nome"],
+            "familia": lambda m: m["categoria"] or "Sem família",
+            "origem": lambda m: "Mooduo" if m["global"] else "Da empresa",
+        }[ordem]
+        filtrados.sort(key=lambda m: (normalizar(chave(m)), normalizar(m["nome"]), str(m["id"])),
+                       reverse=direcao == "desc")
+        offset = min(max(offset, 0) // limite, max(0, total_filtrado - 1) // limite) * limite
+        filtrados = filtrados[offset:offset + limite]
+
+    resp = render(request, "m3d_catalogo.html", ctx, modelos=filtrados, total=len(modelos), q=(q or "").strip(),
+                  admin=admin, view=view, celular=celular, origem=origem, familia=familia,
+                  familias=sorted(familias.items()),
+                  ordem=ordem, direcao=direcao, offset=offset, limite=limite, total_filtrado=total_filtrado,
+                  chave=E3.chave_arquivos())
+    return resp if celular else _guardar(resp, request, **{_ck(ctx, "m3d_modelos_visao"): view})
 
 
 # --------------------------------------------------------------------------- arquivos do motor e da tela

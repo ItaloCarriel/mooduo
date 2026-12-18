@@ -4,8 +4,8 @@
    Modelo arquivado não aparece aqui e não oferece "Novo projeto". Sem faixa explicativa. #}
 {% block title %}Catálogo de modelos · Personalizador 3D{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/3d/static/{{ chave }}/mooduo_3d.css">{% endblock %}
-{% macro url(view_=None, origem_=None, familia_=None, q_=None) -%}
-/3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% set qq = q if q_ is none else q_ %}{% if qq %}&q={{ qq|urlencode }}{% endif %}
+{% macro url(view_=None, origem_=None, familia_=None, q_=None, ordem_=None, direcao_=None) -%}
+/3d/modelos?view={{ view_ or view }}{% set o = origem if origem_ is none else origem_ %}{% if o %}&origem={{ o }}{% endif %}{% set f = familia if familia_ is none else familia_ %}{% if f %}&familia={{ f|urlencode }}{% endif %}{% set qq = q if q_ is none else q_ %}{% if qq %}&q={{ qq|urlencode }}{% endif %}{% if (view_ or view) == 'list' %}&ordem={{ ordem_ or ordem }}&direcao={{ direcao_ or direcao }}{% endif %}
 {%- endmacro %}
 {% set ns = namespace(facets=[]) %}
 {% if q %}{% set ns.facets = ns.facets + [{'kind': 'search', 'label': q, 'remove': url(q_='')}] %}{% endif %}
@@ -16,6 +16,13 @@
 <span class="m3d-model-thumb {{ cls }}">{% if m.miniatura %}<img src="/3d/modelos/{{ m.id }}/miniatura" alt="Miniatura do modelo {{ m.nome }}" loading="lazy">{% else %}<span class="m3d-picon" role="img" aria-label="Ícone do modelo {{ m.nome }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Zm0 0v9m0 0 8-4.5M12 12l-8-4.5"/></svg></span>{% endif %}</span>
 {%- endmacro %}
 {% macro origem_selo(m) -%}{% if m.global %}<span class="o-badge o-badge-info">Mooduo</span>{% else %}<span class="o-badge o-badge-muted">Da empresa</span>{% endif %}{%- endmacro %}
+{% macro coluna(campo, titulo) -%}
+<th scope="col"{% if ordem == campo %} aria-sort="{{ 'descending' if direcao == 'desc' else 'ascending' }}"{% endif %}>
+  <a class="m3d-ordem" href="{{ url(ordem_=campo, direcao_='desc' if ordem == campo and direcao == 'asc' else 'asc') }}">
+    {{ titulo }}{% if ordem == campo %}{{ ui.icon('chev-down', 'm3d-ordem-asc' if direcao == 'asc' else '') }}{% endif %}
+  </a>
+</th>
+{%- endmacro %}
 {% block content %}
 {% set filtros_cat %}
 <div class="o-search-col">
@@ -29,10 +36,10 @@
   {% endif %}
 </div>
 {% endset %}
-<div data-lista-celular="1" class="o-control-panel">
+<div data-control-panel class="o-control-panel m3d-catalogo-cp">
   <div class="o-cp-left">{{ ui.breadcrumbs([('Catálogo de modelos', None)]) }}</div>
-  <div class="o-cp-center">{{ ui.searchview('/3d/modelos', q, ns.facets, hidden={'view': view, 'origem': origem, 'familia': familia}, placeholder='Buscar modelos…', custom_filters=filtros_cat) }}</div>
-  <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{{ ui.view_switcher(view, ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
+  <div class="o-cp-center">{{ ui.searchview('/3d/modelos', q, ns.facets, hidden={'view': view, 'origem': origem, 'familia': familia, 'ordem': ordem if view == 'list' else '', 'direcao': direcao if view == 'list' else ''}, placeholder='Buscar modelos…', custom_filters=filtros_cat) }}</div>
+  <div class="o-cp-right m3d-vs">{% if admin %}<a class="o-btn o-btn-secondary m3d-adm-link" href="/3d/admin/modelos">Administração</a>{% endif %}{% if view == 'list' %}{{ ui.pager(offset, limite, total_filtrado) }}{% endif %}{{ ui.view_switcher(view, ('kanban',) if celular else ('list', 'kanban'), urls={'list': url('list'), 'kanban': url('kanban')}) }}</div>
 </div>
 <div class="o-content m3d-p3d">
   {% if modelos and view == 'kanban' %}
@@ -41,9 +48,18 @@
       <div class="m3d-card-body"><h2><a href="/3d/editor/{{ m.id }}">{{ m.nome }}</a></h2><div class="m3d-card-meta">{% if m.categoria %}<span>{{ m.categoria }}</span>{% endif %}{{ origem_selo(m) }}</div><a class="o-btn o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></div></article>{% endfor %}
   </div>
   {% elif modelos %}
-  <table class="o-list m3d-ptable m3d-mtable">
-    <thead><tr><th class="c-thumb"><span class="m3d-sr">Miniatura</span></th><th>Nome</th><th class="c-mod">Família</th><th class="c-sit">Origem</th><th class="c-acao"><span class="m3d-sr">Ação</span></th></tr></thead>
-    <tbody>{% for m in modelos %}<tr><td class="c-thumb">{{ icone(m, 'm3d-lthumb') }}</td><td data-label="Nome" class="c-nome"><a class="o-row-link" href="/3d/editor/{{ m.id }}">{{ m.nome }}</a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td><td data-label="Família" class="c-mod">{{ m.categoria or '' }}</td><td data-label="Origem" class="c-sit">{{ origem_selo(m) }}{% if m.categoria %}<span class="m3d-sit-data">{{ m.categoria }}</span>{% endif %}</td><td class="c-acao"><a class="o-btn o-btn-sm o-btn-secondary" href="/3d/editor/{{ m.id }}" aria-label="Personalizar {{ m.nome }}">Personalizar</a></td></tr>{% endfor %}</tbody>
+  <table class="o-list m3d-mtable" aria-label="Catálogo de modelos">
+    <colgroup><col><col class="m3d-col-familia"><col class="m3d-col-origem"></colgroup>
+    <thead><tr>{{ coluna('nome', 'Nome') }}{{ coluna('familia', 'Família') }}{{ coluna('origem', 'Origem') }}</tr></thead>
+    <tbody>
+      {% for m in modelos %}
+      <tr data-href="/3d/editor/{{ m.id }}">
+        <td data-label="Nome"><a class="o-row-link m3d-nome-modelo" href="/3d/editor/{{ m.id }}">{{ icone(m, 'm3d-lthumb') }}<span>{{ m.nome }}</span></a>{% if m.destaque %} <span class="o-badge o-badge-ok">Destaque</span>{% endif %}</td>
+        <td data-label="Família">{{ m.categoria or 'Sem família' }}</td>
+        <td data-label="Origem">{{ origem_selo(m) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
   </table>
   {% elif q or origem or familia %}
   {{ vz.vazio('Nada encontrado' ~ (' para “' ~ q ~ '”' if q else ''), 'Confira a grafia ou procure por outra palavra.', url='/3d/modelos?view=' ~ view, botao='Limpar a busca') }}

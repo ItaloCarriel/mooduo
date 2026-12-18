@@ -568,3 +568,10 @@ def test_publicacao_inclui_as_fontes_e_o_site_so_serve_os_nomes_da_lista(make_en
     assert fonte.status_code == 200 and fonte.headers["content-type"] == "font/woff2"
     assert cliente.get("/fontes/../../atual").status_code == 404
     assert cliente.get("/fontes/outro.ttf").status_code == 404
+
+
+def test_mapa_de_fontes_da_tela_e_do_site_sao_iguais():
+    # blocos_site.FONTES (tela de Tema) e paginas.FONTES_CSS (site e prévia) precisam descrever as mesmas fontes.
+    from mooduo.site_publico import paginas as PG
+
+    assert BS.FONTES == PG.FONTES_CSS

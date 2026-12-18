@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ titulo }} · Painel{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/ponto_registros.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Ponto','/ponto'),(titulo,visoes.list),('Painel',none)]) }}</div>
+  <div class="o-cp-center">
+    <form class="o-searchview ponto-busca" action="{{ rota }}" method="get">
+      <input type="search" name="q" value="{{ q }}" aria-label="Buscar {{ titulo|lower }}" placeholder="Buscar…">
+      <button class="o-btn o-btn-primary" type="submit">Aplicar</button>
+      <a class="o-btn o-btn-secondary" href="{{ rota }}">Limpar</a>
+    </form>
+  </div>
+  <div class="o-cp-right">{{ ui.view_switcher('painel',('list','kanban','painel'),visoes) }}</div>
+</div>
+<div class="o-content ponto-painel">
+  <section class="ponto-grade ponto-grade-3" aria-label="{{ titulo }} por categoria">
+    {% for c in cards %}
+      <a class="ponto-card" href="{{ c.url }}" data-spa="off">
+        <span class="ponto-card-titulo">{{ c.titulo }} {{ ui.icon('chev-right') }}</span><strong class="ponto-valor">{{ c.valor }}</strong>
+      </a>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

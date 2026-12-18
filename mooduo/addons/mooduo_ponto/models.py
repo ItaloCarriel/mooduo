@@ -16,7 +16,8 @@ from mooduo.orm import AccessError, DomainError, Filter, Model, computed, fields
 
 REGIMES = [("mensalista", "Mensalista"), ("horista", "Horista"), ("flexivel", "Flexível"), ("movel", "Móvel")]
 CAMPOS_JORNADA = ("minutos_dia", "tolerancia_atraso_min", "tolerancia_extra_min")
-CAMPOS_VINCULO = ("parceiro_id", "jornada_id", "inicio", "fim", "ativo")
+DOMINIO_FUNCIONARIO = [["company_id", "=", "$empresa"], ["eh_funcionario", "=", True], ["ativo", "=", True]]
+CAMPOS_VINCULO = ("parceiro_id", "jornada_id", "inicio", "fim", "ativo", "gestor_id")
 
 
 def _exigir_admin(env, acao: str) -> None:
@@ -40,10 +41,26 @@ def _data(valor) -> date | None:
     return valor if isinstance(valor, date) else date.fromisoformat(str(valor)[:10])
 
 
-def _checar_vinculo(env, v: dict, id_atual=None) -> None:
+def _checar_vinculo(env, v: dict, id_atual=None, *, checar_funcionario=True) -> None:
+    if checar_funcionario:
+        pessoa = env["core.parceiro"].search_count(Filter.and_(
+            Filter.eq("id", v.get("parceiro_id")),
+            Filter.eq("company_id", env.company_id),
+            Filter.eq("eh_funcionario", True),
+            Filter.eq("ativo", True),
+        ))
+        if not pessoa:
+            raise DomainError("Escolha um funcionário ativo da empresa atual.")
     inicio, fim = _data(v.get("inicio")), _data(v.get("fim"))
     if fim and inicio and fim < inicio:
         raise DomainError("A data de fim não pode ser anterior à data de início.")
+    if v.get("gestor_id") and not env.conn.execute(
+        """SELECT 1 FROM core_user u WHERE u.id = %s AND u.ativo
+           AND (u.company_id = %s OR EXISTS (
+               SELECT 1 FROM core_user_company uc WHERE uc.user_id = u.id AND uc.company_id = %s))""",
+        (v["gestor_id"], env.company_id, env.company_id),
+    ).fetchone():
+        raise DomainError("Escolha um gestor ativo com acesso a esta empresa.")
     if not v.get("ativo", True):
         return
     jornada_ativa = env["ponto.jornada"].search_count(Filter.and_(
@@ -106,8 +123,14 @@ class Vinculo(_Empresa):
     _description = "Vínculo de ponto"
     _order = "ativo desc, inicio desc"
 
-    parceiro_id = fields.Many2one("core.parceiro", "Funcionário", required=True, check_company=True)
+    parceiro_id = fields.Many2one("core.parceiro", "Funcionário", required=True, check_company=True,
+                                 domain=DOMINIO_FUNCIONARIO)
     jornada_id = fields.Many2one("ponto.jornada", "Jornada", required=True, check_company=True)
+    gestor_id = fields.Many2one("core.user", "Gestor responsável",
+                               help="Este usuário poderá consultar os registros do vínculo, mas não editá-los.")
+    filial = fields.Char("Filial")
+    centro_custo = fields.Char("Centro de custo")
+    departamento = fields.Char("Departamento")
     inicio = fields.Date("Início do vínculo", required=True, default=lambda env: clock.hoje(env))
     fim = fields.Date("Fim do vínculo", help="Em branco enquanto o vínculo estiver em vigor.")
     ativo = fields.Boolean("Ativo", default=True)
@@ -133,7 +156,9 @@ class Vinculo(_Empresa):
     def write(self, vals):
         _exigir_admin(self.env, "alterar")
         for rec in self:
-            _checar_vinculo(self.env, {**{c: getattr(rec, c) for c in CAMPOS_VINCULO}, **vals}, id_atual=rec.id)
+            trocou_funcionario = "parceiro_id" in vals and str(vals["parceiro_id"]) != str(rec.parceiro_id)
+            _checar_vinculo(self.env, {**{c: getattr(rec, c) for c in CAMPOS_VINCULO}, **vals},
+                            id_atual=rec.id, checar_funcionario=trocou_funcionario)
         return super().write(vals)
 
     def archive(self):

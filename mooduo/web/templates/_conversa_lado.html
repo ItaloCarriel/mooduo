@@ -31,12 +31,12 @@
   <p class="o-chatter-empty">Nenhuma atividade aberta.</p>
   {% endfor %}
 
-  {% if pode_escrever %}
+  {% if pode_atividade %}
   <button type="button" class="o-btn o-btn-link cv-agendar" data-cv-atividade>Agendar atividade</button>
   {% if planos %}
   <details class="cv-form">
     <summary>Iniciar plano de atividades</summary>
-    <form method="post" action="/servicos/{{ os.id }}/conversa/plano" data-loading>
+    <form method="post" action="{{ conv_base }}/conversa/plano" data-loading>
       <input type="hidden" name="volta" value="{{ volta }}">
       <label class="o-label" for="pl-plano">Plano</label>
       <select id="pl-plano" name="plano_id" required>{% for p in planos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select>
@@ -55,7 +55,7 @@
     {% for s in seguidores %}
     <li><span>{{ s.nome }}</span>
       {% if s.usuario_id == eu or pode_escrever %}
-      <form method="post" action="/servicos/{{ os.id }}/conversa/deixar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
+      <form method="post" action="{{ conv_base }}/conversa/deixar"><input type="hidden" name="volta" value="{{ volta }}"><input type="hidden" name="usuario_id" value="{{ s.usuario_id }}"><button class="o-btn o-btn-link" type="submit" aria-label="Remover {{ s.nome }}">Remover</button></form>
       {% endif %}
     </li>
     {% else %}
@@ -63,10 +63,10 @@
     {% endfor %}
   </ul>
   {% if not eu_sigo %}
-  <form method="post" action="/servicos/{{ os.id }}/conversa/seguir"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-secondary" type="submit">Seguir esta OS</button></form>
+  <form method="post" action="{{ conv_base }}/conversa/seguir"><input type="hidden" name="volta" value="{{ volta }}"><button class="o-btn o-btn-secondary" type="submit">Seguir esta OS</button></form>
   {% endif %}
   {% if pode_escrever %}
-  <form class="cv-add-seg" method="post" action="/servicos/{{ os.id }}/conversa/seguir">
+  <form class="cv-add-seg" method="post" action="{{ conv_base }}/conversa/seguir">
     <input type="hidden" name="volta" value="{{ volta }}">
     <select name="usuario_id" aria-label="Incluir seguidor">{% for u in usuarios %}<option value="{{ u.id }}">{{ u.nome }}</option>{% endfor %}</select>
     <button class="o-btn o-btn-link" type="submit">Incluir</button>

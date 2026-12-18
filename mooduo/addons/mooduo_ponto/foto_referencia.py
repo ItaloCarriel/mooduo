@@ -104,9 +104,11 @@ def tem(env, vinculo_id) -> bool:
     ).fetchone() is not None
 
 
-def guardar(env, vinculo_id, dados: bytes, mime: str) -> None:
+def guardar(env, vinculo_id, dados: bytes, mime: str, *, esperado=None) -> None:
     """Guarda só a versão atual, dentro da transação do chamador."""
     alvo = _vinculo(env, vinculo_id, gravar=True)
+    if esperado is not None and str(alvo[1]) != str(esperado):
+        raise DomainError("O funcionário do vínculo mudou. Abra novamente a identificação.")
     foto = normalizar(dados, mime)
     empresa, parceiro = _vinculo(env, vinculo_id, gravar=True, travar=True)
     if (empresa, parceiro) != alvo:
@@ -142,8 +144,10 @@ def ler(env, vinculo_id) -> bytes | None:
     return foto
 
 
-def remover(env, vinculo_id) -> bool:
+def remover(env, vinculo_id, *, esperado=None) -> bool:
     empresa, parceiro = _vinculo(env, vinculo_id, travar=True)
+    if esperado is not None and str(parceiro) != str(esperado):
+        raise DomainError("O funcionário do vínculo mudou. Abra novamente a identificação.")
     apagado = env.conn.execute(
         """DELETE FROM ponto_foto_referencia
            WHERE company_id = %s AND vinculo_id = %s AND parceiro_id = %s RETURNING vinculo_id""",

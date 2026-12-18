@@ -1457,7 +1457,7 @@ APPS: list[dict] = [
     # Ponto eletrônico (mooduo_ponto, instalado sob demanda): bater o ponto e ver as marcações.
     {"key": "ponto", "name": "Ponto", "href": "/ponto", "module": "mooduo_ponto",
      "prefixes": ("/ponto", "/x/ponto.jornada", "/x/ponto.vinculo"),
-     "menus": [("Bater ponto", "/ponto"),
+     "menus": [("Bater ponto", "/ponto"), ("Registros de ponto", "/ponto/registros"),
                ("Configuração", [("Jornadas", "/x/ponto.jornada"), ("Vínculos", "/x/ponto.vinculo")])]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
      "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},

@@ -1200,6 +1200,11 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
+    foto_vinculo = None
+    if model == "ponto.vinculo" and rec and ctx["user"].get("is_admin"):
+        from .ponto_cadastros_web import foto_na_ficha
+
+        foto_vinculo = foto_na_ficha(env, rec, root)
     configuracao_loja = None
     if model == "core.produto":
         from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
@@ -1218,6 +1223,8 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
                    tab=tab or _tab_for_error(error, root, cls), error=error)
     if configuracao_loja:
         R.extra["produto_ecommerce"] = configuracao_loja
+    if foto_vinculo:
+        R.extra["ponto_foto_referencia"] = foto_vinculo
     # pré-carrega opções e rótulos (a transação fecha antes de desenhar)
     nested = nested_fields(root)
     for el in root.iter("field"):
@@ -1357,6 +1364,11 @@ def form_new(request: Request, model: str):
         data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if embed:
             data["form_action"] = _com_embed(data["form_action"], True)
+            if data["R"].extra.pop("ponto_foto_referencia", None):
+                notebook = data["form_arch"].find("./sheet/notebook")
+                aba = notebook.find("./page[@name='identificacao']") if notebook is not None else None
+                if aba is not None:
+                    notebook.remove(aba)
             return render(request, "rel_embed.html", ctx, **data)
         return render(request, "record_form.html", ctx, **data)
 
@@ -1385,12 +1397,20 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
                 if aba_loja is not None:
                     notebook.remove(aba_loja)
             return render(request, "rel_embed.html", ctx, **data)
+        foto = data["R"].extra.get("ponto_foto_referencia")
+        if foto and request.query_params.get("tab") == "identificacao":
+            aviso = request.session.get("ponto_erro_foto")
+            if isinstance(aviso, list) and len(aviso) == 3 and aviso[:2] == [str(ctx["company_id"]), str(rid)]:
+                foto["erro"] = request.session.pop("ponto_erro_foto")[2]
         imprimir = request.session.get("nfce_imprimir")
         if model == "fin.movimento" and imprimir and imprimir["fatura"] == str(rec.id):
             request.session.pop("nfce_imprimir")
             if rec.company_id == env.company_id:
                 data["nfce_danfe_url"] = f"/fiscal/{imprimir['documento']}/danfe"
-        return render(request, "record_form.html", ctx, **data)
+        resposta = render(request, "record_form.html", ctx, **data)
+        if foto:
+            resposta.headers["Cache-Control"] = "private, no-store"
+        return resposta
 
 
 def _submitted(form) -> dict:

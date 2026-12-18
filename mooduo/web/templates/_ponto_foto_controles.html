@@ -1,0 +1,22 @@
+<div class="o-group" aria-label="Foto de referência">
+  {% if foto.erro %}<div class="o-alert o-alert-danger" role="alert">{{ foto.erro }}</div>{% endif %}
+  <div class="o-field">
+    <span class="o-label">Foto de referência</span>
+    <div class="o-field-widget">
+      {% if foto.tem %}
+      <img src="{{ foto.rota }}/foto" width="96" height="96" alt="Foto de referência cadastrada">
+      {% else %}<span class="o-muted">Nenhuma foto cadastrada.</span>{% endif %}
+    </div>
+  </div>
+  {% if foto.ativo %}
+  <div class="o-field">
+    <label for="ponto-foto-arquivo">Selecionar foto</label>
+    <div class="o-field-widget">
+      <input id="ponto-foto-arquivo" type="file" name="foto" accept="image/jpeg,image/png" form="ponto-foto-enviar" required>
+      <small class="o-muted">JPEG ou PNG, até 4 MiB.</small>
+    </div>
+  </div>
+  <button class="o-btn o-btn-primary" type="submit" form="ponto-foto-enviar">{{ 'Substituir foto' if foto.tem else 'Cadastrar foto' }}</button>
+  {% endif %}
+  {% if foto.tem %}<button class="o-btn o-btn-secondary" type="submit" form="ponto-foto-remover">Remover foto</button>{% endif %}
+</div>

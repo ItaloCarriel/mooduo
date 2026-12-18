@@ -20,7 +20,7 @@ from functools import lru_cache
 
 from mooduo.addons.mooduo_core import documentos as DOC
 from mooduo.site_publico.catalogo import INTEGRACOES, MODULOS, RAMOS_PADRAO
-from mooduo.site_publico.modulos_detalhes import DESTAQUES, DETALHES, RAMO_MODULO
+from mooduo.site_publico.modulos_detalhes import DESTAQUES, DETALHES, ETIQUETAS_MODULOS, RAMO_MODULO
 
 ESTATICOS_DIR = pathlib.Path(__file__).resolve().parent / "estatico"
 ESTATICOS = {"site.css": "estatico/site.css"}
@@ -343,10 +343,16 @@ def _icone_modulo(codigo: str) -> str:
 def _cartao_modulo(codigo: str, *, resumo: bool = True) -> str:
     _grupo, nome, texto = _MODULOS_POR_ID[codigo]
     descricao = f'<p>{_e(texto)}</p>' if resumo else ""
-    return (f'<article class="oferta-card card-modulo"><a href="{_destino_modulo(codigo)}">'
+    tons = ("verde", "violeta", "ambar", "rosa")
+    etiquetas = "".join(
+        f'<li class="ramo-etiqueta ramo-etiqueta--{_TOM_MODULO.get(et.casefold(), tons[i % len(tons)])}">{_e(et)}</li>'
+        for i, et in enumerate(ETIQUETAS_MODULOS[codigo])
+    )
+    return (f'<article class="oferta-card card-modulo"><a href="{_destino_modulo(codigo)}" aria-label="{_e(nome)}">'
             f'<span class="card-modulo-icone">{_icone_modulo(codigo)}</span>'
             f'<h3>{_e(nome)}</h3>{descricao}'
-            f'<span class="card-modulo-seta" aria-hidden="true">→</span></a></article>')
+            f'<span class="card-modulo-seta" aria-hidden="true">→</span>'
+            f'<ul class="ramo-modulos etiquetas-modulo" role="list">{etiquetas}</ul></a></article>')
 
 
 def _bloco_catalogo(p: dict, _dados: DadosSite) -> str:

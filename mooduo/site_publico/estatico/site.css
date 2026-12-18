@@ -288,3 +288,8 @@ p { margin: 0 0 16px; }
   .card-modulo h3 { font-size: .86rem; }
 }
 @media(max-width:370px) { .grade-modulos-inicio { grid-template-columns: minmax(0,1fr); } }
+
+/* Mesmas etiquetas usadas nos cards de ramos; o card inteiro continua sendo um único link. */
+.card-modulo a { align-content: start; }
+.card-modulo .etiquetas-modulo { grid-row: 3; grid-column: 1 / -1; margin-top: 6px; }
+.card-modulo .etiquetas-modulo .ramo-etiqueta { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }

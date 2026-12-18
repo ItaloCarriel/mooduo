@@ -4,7 +4,7 @@ from mooduo.addons.mooduo_institucional.blocos_site import validar_blocos
 from mooduo.addons.mooduo_institucional.modelos_site import pagina_do_modelo
 from mooduo.site_publico import app as publico
 from mooduo.site_publico.catalogo import MODULOS
-from mooduo.site_publico.modulos_detalhes import DETALHES
+from mooduo.site_publico.modulos_detalhes import DETALHES, ETIQUETAS_MODULOS
 from mooduo.site_publico.paginas import DadosSite, renderizar
 
 
@@ -25,6 +25,9 @@ def test_catalogo_e_paginas_cobrem_todos_os_modulos():
     assert 'href="/modulos/financeiro"' in inicio
     assert '<h3><a href="/modulos/pet-shop">Pet Shop</a></h3>' in catalogo
     modulos = [(codigo, nome) for _, lista in MODULOS for codigo, nome, _ in lista]
+    assert set(ETIQUETAS_MODULOS) == set(DETALHES)
+    assert 'class="ramo-modulos etiquetas-modulo"' in inicio
+    assert ">Contas a pagar</li>" in inicio and ">Controle de pets</li>" in inicio
     assert len(DETALHES) == len(modulos) == 35
     assert len({val[0] for val in DETALHES.values()}) == len(DETALHES)
     for codigo, nome in modulos:

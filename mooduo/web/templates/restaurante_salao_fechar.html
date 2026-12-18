@@ -96,7 +96,7 @@
       <fieldset class="salao-formas">
         <legend>Forma de pagamento</legend>
         {% for f in d.formas %}
-        <label><input type="radio" name="forma" value="{{ f.codigo }}" {{ 'checked' if loop.first }} data-tecla="{{ loop.index if loop.index < 10 }}">
+        <label><input type="radio" name="forma" value="{{ f.codigo }}" {{ 'checked' if f.codigo == d.forma_escolhida or (not d.forma_escolhida and loop.first) }} data-tecla="{{ loop.index if loop.index < 10 }}">
           <span>{{ icone_forma(f.codigo) }}<b>{{ f.nome }}</b>{% if loop.index < 10 %}<kbd>{{ loop.index }}</kbd>{% endif %}</span></label>
         {% endfor %}
       </fieldset>
@@ -137,7 +137,7 @@
         <input type="hidden" name="pessoa" value="Pessoa {{ loop.index }}">
         <span>Pessoa {{ loop.index }}</span>
         <select name="forma" aria-label="Forma da pessoa {{ loop.index }}">
-          {% for f in d.formas %}<option value="{{ f.codigo }}">{{ f.nome }}</option>{% endfor %}
+          {% for f in d.formas %}<option value="{{ f.codigo }}" {{ 'selected' if f.codigo == d.forma_escolhida }}>{{ f.nome }}</option>{% endfor %}
         </select>
         <span class="salao-preco">{{ v|brl }}</span>
         <button class="o-btn o-btn-secondary" type="submit">Receber</button>
@@ -159,9 +159,10 @@
        plural(d.pendentes, 'item a entregar', 'itens a entregar') if d.pendentes else '',
        'A comanda não tem itens' if not d.n_itens else '']|select|join(' · ')) %}
   {% if motivo %}<span class="salao-motivo" id="sf-motivo">{{ motivo }}</span>{% endif %}
+  {# confirmação na própria tela (dois toques): o confirm() nativo pode ser dispensado sem o operador ver #}
+  <span class="salao-motivo" data-confirmar-finalizar hidden>Fechar a conta? A fatura e a NFC-e saem pelo fluxo de sempre. Em Produção a nota vale de verdade.</span>
   <button type="button" class="o-btn o-btn-secondary" data-modal-fechar>Voltar</button>
-  <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/finalizar" data-salao-form data-finalizar
-        data-confirmar="Fechar a conta? A fatura e a NFC-e saem pelo fluxo de sempre. Em Produção a nota vale de verdade.">
+  <form method="post" action="/restaurante/mapa/comanda/{{ d.id }}/finalizar" data-salao-form data-finalizar>
     {{ csrf_campo() }}
     <button type="submit" class="o-btn o-btn-primary" {{ 'disabled aria-describedby=sf-motivo' if not d.pode_fechar }}
             title="{{ motivo }}">Finalizar e fechar</button>

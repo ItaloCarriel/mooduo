@@ -273,8 +273,8 @@
         <div class="oe_title"><h1><field name="nome" readonly="1" placeholder="Número ao abrir"/></h1></div>
         <group name="cm">
           <group name="cm_a" string="Atendimento">
-            <field name="tipo" readonly="1"/>
-            <field name="mesa_id" readonly="1"/>
+            <field name="tipo" readonly="id"/>
+            <field name="mesa_id" readonly="id"/>
             <field name="cliente_nome" readonly="estado != 'aberta'"/>
             <field name="consumidor_cpf" readonly="estado != 'aberta'" placeholder="Só números"/>
           </group>

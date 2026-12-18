@@ -191,8 +191,15 @@
     $$("form[data-salao-form]", modalCorpo).forEach(function (f) {
       f.addEventListener("submit", function (ev) {
         ev.preventDefault();
-        var msg = f.getAttribute("data-confirmar");
-        if (msg && !window.confirm(msg)) return;
+        if (f.hasAttribute("data-finalizar") && !f.dataset.confirmado) {
+          // primeiro toque só pede a confirmação na própria tela; o segundo fecha de verdade
+          f.dataset.confirmado = "1";
+          var aviso = modalCorpo.querySelector("[data-confirmar-finalizar]");
+          if (aviso) aviso.hidden = false;
+          var botao = f.querySelector("button[type=submit]");
+          if (botao) { botao.textContent = "Confirmar fechamento"; botao.focus(); }
+          return;
+        }
         $$("button", f).forEach(function (b) { b.disabled = true; b.classList.add("is-loading"); });
         mudouNoModal = true;
         pedir(f.action, { method: "POST", body: new FormData(f) }).then(mostrarModal).catch(function () {

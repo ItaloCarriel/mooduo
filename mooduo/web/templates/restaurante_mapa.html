@@ -113,7 +113,7 @@
       {% endfor %}
       </div>
       {% else %}
-      <p class="salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta. <a href="/restaurante/novo">Abrir uma</a></p>
+      <p class="salao-soltas-vazio">Nenhuma comanda de balcão ou delivery aberta. <a href="/restaurante/novo?tipo=retirada">Abrir uma</a></p>
       {% endif %}
     </section>
     <div class="mapa-areas" id="mapa-grade" data-secao="mesas">
@@ -221,5 +221,5 @@
   })();
 </script>
 <script src="/static/restaurante_atalhos.js?v=21" defer></script>
-<script src="/static/restaurante_mapa.js?v=27" defer></script>
+<script src="/static/restaurante_mapa.js?v=28" defer></script>
 {% endblock %}

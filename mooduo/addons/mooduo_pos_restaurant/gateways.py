@@ -67,11 +67,16 @@ class MercadoPago(GatewayPix):
             req.add_header("X-Idempotency-Key", chave)
         try:
             with self._abrir(req, timeout=15) as r:
-                return json.loads(r.read().decode() or "{}")
+                dados = json.loads(r.read().decode() or "{}")
+        except ValueError:      # JSON inválido ou corpo que não é UTF-8
+            raise GatewayErro("O Mercado Pago devolveu uma resposta inválida. Tente de novo.") from None
         except urllib.error.HTTPError as exc:
             raise GatewayErro(f"O Mercado Pago recusou a cobrança (código {exc.code}).") from None
         except (urllib.error.URLError, TimeoutError, OSError):
             raise GatewayErro("Sem conexão com o Mercado Pago. Tente de novo.") from None
+        if not isinstance(dados, dict):
+            raise GatewayErro("O Mercado Pago devolveu uma resposta inválida. Tente de novo.")
+        return dados
 
     def criar(self, valor, descricao, referencia):
         r = self._chamar("POST", "/v1/payments", {

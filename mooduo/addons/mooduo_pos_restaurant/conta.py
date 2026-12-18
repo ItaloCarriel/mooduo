@@ -1,7 +1,8 @@
 """Conta da comanda: taxa de serviço, divisão e pagamentos (dinheiro, cartão e Pix).
 
-O Pix é conferido no gateway (o aviso recebido só dispara a conferência). Confirmar duas vezes não paga duas vezes.
-A fatura e a NFC-e do salão ficam para o incremento seguinte.
+No modo manual o Pix entra recebido na hora, igual dinheiro e cartão, sem gateway.
+Com gateway, o Pix é conferido nele (o aviso recebido só dispara a conferência).
+Confirmar duas vezes não paga duas vezes.
 """
 
 from __future__ import annotations
@@ -74,9 +75,23 @@ def dividir_igual(env, comanda_id, partes: int) -> list[Decimal]:
     return [Decimal(base + (1 if i < sobra else 0)) / 100 for i in range(partes)]
 
 
+def _gateway(env, gateway: gateways.GatewayPix | None = None) -> gateways.GatewayPix | None:
+    """O gateway da empresa; configuração incompleta (sem token/e-mail) é erro do operador, não falha do sistema."""
+    try:
+        return gateway or gateways.do_ambiente(env)
+    except gateways.GatewayErro as exc:
+        raise RestauranteErro(str(exc)) from None
+
+
+def _pix_manual(env) -> bool:
+    from ..mooduo_settings.models import get_value
+
+    return (get_value(env, "restaurante.pix_gateway") or "manual") == "manual"
+
+
 def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "", client_request_id: str | None = None,
                         gateway: gateways.GatewayPix | None = None):
-    """Dinheiro e cartão entram pagos. O Pix gera a cobrança e fica pendente até o gateway confirmar."""
+    """Dinheiro, cartão e Pix manual entram pagos. Pix com gateway gera a cobrança e fica pendente."""
     if client_request_id:
         feito = env["rest.pagamento"].search(Filter.eq("client_request_id", client_request_id), limit=1)
         if feito:
@@ -95,8 +110,10 @@ def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "",
     agora = clock.now()
     vals = {"comanda_id": comanda.id, "forma": forma, "valor": valor, "pessoa": pessoa or None,
             "client_request_id": client_request_id or None, "criado_em": agora}
-    if forma == "pix":
-        gw = gateway or gateways.do_ambiente(env)
+    if forma == "pix" and gateway is None and _pix_manual(env):
+        vals.update({"estado": "pago", "pago_em": agora})
+    elif forma == "pix":
+        gw = _gateway(env, gateway)
         if gw is None:
             raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")
         ref = client_request_id or f"{comanda.id}-{len(_pagamentos(env, comanda_id)) + 1}"
@@ -119,7 +136,7 @@ def confirmar_pix(env, pagamento_id, gateway: gateways.GatewayPix | None = None)
         return True
     if p.estado == "cancelado":
         raise RestauranteErro("Este Pix foi cancelado.")
-    gw = gateway or gateways.do_ambiente(env)
+    gw = _gateway(env, gateway)
     if gw is None:
         raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")
     try:

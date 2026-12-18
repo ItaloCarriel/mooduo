@@ -106,6 +106,15 @@ def preparar_comanda(model, vals, rec):
         if rec.estado != "aberta" and set(vals) - {"estado", "fechada_em", "total", "motivo_cancelamento", "venda_id",
                                                           "movimento_id", "fiscal_obs"}:
             raise RestauranteErro("Esta comanda não está aberta.")
+        if "tipo" in vals and vals["tipo"] != rec.tipo:
+            raise RestauranteErro("O tipo da comanda não muda depois de aberta.")
+        if "mesa_id" in vals and vals["mesa_id"] != rec.mesa_id:   # trocar de mesa é o Mover do salão (migracao.py)
+            nova = vals["mesa_id"]
+            if rec.tipo == "salao" and not nova:
+                raise RestauranteErro("A comanda de salão precisa de uma mesa.")
+            if rec.tipo != "salao" and nova:
+                raise RestauranteErro("Só a comanda de salão usa mesa.")
+            # mesa ocupada ou livre quem confere é o migrar_mesa (trocar passa pelas duas ocupadas)
         return vals
     tipo = vals.get("tipo") or "salao"
     mesa_id = vals.get("mesa_id")

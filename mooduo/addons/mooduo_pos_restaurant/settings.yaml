@@ -22,17 +22,18 @@ sections:
             scope: company
             default: true
       - key: pix
-        label: Pix (Mercado Pago)
+        label: Pix
         settings:
           - key: restaurante.pix_gateway
-            label: Gateway de Pix
-            help: Em Nenhum o Pix fica desligado na conta.
+            label: Modo do Pix
+            help: Manual registra o Pix como recebido na hora, sem gateway. Mercado Pago gera a cobrança e confere o pagamento. Nenhum desliga o Pix na conta.
             type: select
             scope: company
-            default: nenhum
+            default: manual
             options:
-              - [nenhum, "Nenhum"]
+              - [manual, "Manual (sem gateway)"]
               - [mercadopago, "Mercado Pago"]
+              - [nenhum, "Nenhum"]
           - key: restaurante.pix_token
             label: Token de acesso (Mercado Pago)
             help: Use um token exclusivo do Mooduo. Fica só nesta empresa.

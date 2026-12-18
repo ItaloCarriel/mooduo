@@ -39,7 +39,7 @@ class DadosSite:
     """Os dados do site, já lidos: empresa, dados públicos, ramos, planos, documentos vigentes, páginas e tema."""
     empresa: dict
     dados: dict
-    ramos: list[dict] = field(default_factory=list)          # rotulo, ja_vem
+    ramos: list[dict] = field(default_factory=list)          # ramo (código), rotulo, ja_vem
     planos: list[dict] = field(default_factory=list)         # nome, resumo, preco_mensal_txt, preco_anual_txt
     documentos: dict = field(default_factory=dict)            # tipo -> {"numero", "texto", "vigente_de"}
     paginas: list[dict] = field(default_factory=list)         # nome, caminho, inicial, no_menu, ordem, blocos, seo
@@ -228,12 +228,25 @@ def _secao(titulo: str, intro: str, corpo: str, ancora: str = "") -> str:
     return f'<section class="bloco"{id_}><div class="contenedor">{cabeca}{sub}{corpo}</div></section>'
 
 
+# Ícone de cada ramo: os mesmos desenhos de app do sistema (templates/icones/apps). Ramo sem ícone cai no genérico.
+_ICONE_RAMO = {"varejo": "pdv", "restaurante": "restaurante", "loja_roupas": "loja_roupas", "petshop": "petshop",
+               "salao": "salao_beleza", "barbearia": "barbearia", "oficina": "oficina_autopecas",
+               "refrigeracao": "refrigeracao"}
+_ICONES_APPS = pathlib.Path(__file__).resolve().parent / "estatico" / "icones"
+
+
+def _icone_ramo(codigo: str) -> str:
+    arquivo = _ICONES_APPS / f"{_ICONE_RAMO.get(codigo, 'apps')}.svg"
+    svg = arquivo.read_text(encoding="utf-8").strip()
+    return svg.replace("<svg ", '<svg class="ramo-icone" aria-hidden="true" focusable="false" ', 1)
+
+
 def _bloco_ramos(p: dict, dados: DadosSite) -> str:
     itens = []
     for r in dados.ramos:
         ja = [ln.strip() for ln in (r.get("ja_vem") or "").splitlines() if ln.strip()][:3]
         lista = "".join(f"<li>{_e(x)}</li>" for x in ja)
-        itens.append(f'<article class="cartao"><h3>{_e(r["rotulo"])}</h3>'
+        itens.append(f'<article class="cartao">{_icone_ramo(r.get("ramo", ""))}<h3>{_e(r["rotulo"])}</h3>'
                      + (f"<ul>{lista}</ul>" if lista else "") + "</article>")
     grade = f'<div class="grade">{"".join(itens)}</div>' if itens else ""
     return _secao(p.get("titulo"), p.get("intro"), grade)

@@ -221,7 +221,7 @@ def carregar(env) -> paginas.DadosSite:
     dados_linha = _linha(env, f"SELECT {', '.join(chaves_dados)} FROM inst_dados WHERE company_id = %s",
                          (env.company_id,))
     dados = dict(zip(chaves_dados, dados_linha or [None] * len(chaves_dados)))
-    ramos = [{"rotulo": r[0], "ja_vem": r[1]} for r in _linhas(env, """SELECT rotulo, ja_vem FROM inst_ramo
+    ramos = [{"rotulo": r[0], "ja_vem": r[1], "ramo": r[2]} for r in _linhas(env, """SELECT rotulo, ja_vem, ramo FROM inst_ramo
               WHERE company_id = %s AND visivel ORDER BY ordem, ramo""", (env.company_id,))]
     planos = [{"nome": r[0], "resumo": r[1], "preco_mensal_txt": r[2], "preco_anual_txt": r[3]}
               for r in _linhas(env, """SELECT nome, resumo, preco_mensal_txt, preco_anual_txt FROM pln_plano

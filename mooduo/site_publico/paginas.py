@@ -10,11 +10,13 @@ Bloco sem dado some (ex.: "planos" sem plano publicado não mostra a seção): a
 
 from __future__ import annotations
 
+import base64
 import html
 import pathlib
 import re
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 
 from mooduo.addons.mooduo_core import documentos as DOC
 from mooduo.site_publico.catalogo import INTEGRACOES, MODULOS, RAMOS_PADRAO
@@ -291,13 +293,40 @@ def _bloco_catalogo(p: dict, _dados: DadosSite) -> str:
     return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-lista">{"".join(grupos)}</div>')
 
 
+_ARQUIVOS_MARCA = {
+    "mooduo_whatsapp": "whatsapp.svg",
+    "mooduo_infinitepay": "infinitepay.svg",
+    "mercadopago": "mercadopago.svg",
+    "mooduo_entrega_correios": "correios.svg",
+    "mooduo_entrega_uber": "uber-direct.png",
+    "mooduo_entrega_99": "99entrega.png",
+    "mooduo_food99": "99food.png",
+    "google": "google.svg",
+}
+
+
+@lru_cache(maxsize=len(_ARQUIVOS_MARCA))
+def _integracao_marca(codigo: str) -> str:
+    arquivo = _ARQUIVOS_MARCA.get(codigo)
+    if not arquivo:
+        return ""
+    raw = (ESTATICOS_DIR / "marcas" / arquivo).read_bytes()
+    mime = "image/svg+xml" if arquivo.endswith(".svg") else "image/png"
+    data = base64.b64encode(raw).decode("ascii")
+    classe = " oferta-logo-uber" if codigo == "mooduo_entrega_uber" else ""
+    # O nome do serviço permanece visível ao lado; a marca é decorativa.
+    return (f'<div class="oferta-logo{classe}"><img src="data:{mime};base64,{data}" alt="" '
+            'width="128" height="44" loading="lazy" decoding="async"></div>')
+
+
 def _bloco_integracoes(p: dict, _dados: DadosSite) -> str:
     itens = "".join(
-        f'<article class="oferta-card"><p class="oferta-categoria">{_e(grupo)}</p>'
+        f'<article class="oferta-card oferta-integracao">{_integracao_marca(codigo)}'
+        f'<p class="oferta-categoria">{_e(grupo)}</p>'
         f'<h3>{_e(nome)}</h3><p>{_e(texto)}</p>'
         f'<span class="ramo-etiqueta ramo-etiqueta--{"ambar" if "liberação" in estado else "verde"}">'
         f'{_e(estado)}</span></article>'
-        for _, nome, grupo, texto, estado in INTEGRACOES
+        for codigo, nome, grupo, texto, estado in INTEGRACOES
     )
     return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-grade">{itens}</div>')
 

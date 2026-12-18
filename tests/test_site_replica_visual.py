@@ -112,3 +112,13 @@ def test_rotulos_dos_oito_ramos_descrevem_funcoes_do_modulo():
     for _, novos in RAMOS_PADRAO.values():
         for item in novos:
             assert f">{item}</li>" in html
+
+
+def test_integracoes_identificadas_usam_logos_locais_sem_conexao_externa():
+    from mooduo.site_publico.paginas import _ARQUIVOS_MARCA
+
+    html = renderizar_pagina(DadosSite({}, {}), _home())
+    assert html.count('<div class="oferta-logo') == len(_ARQUIVOS_MARCA) == 8
+    assert html.count('src="data:image/') == 8
+    assert 'alt="" width="128" height="44"' in html
+    assert "Uber Direct" in html

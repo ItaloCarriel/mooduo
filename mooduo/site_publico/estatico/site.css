@@ -215,3 +215,9 @@ p { margin: 0 0 16px; }
 .oferta-grupo summary { cursor: pointer; font-weight: 600; }
 .oferta-grupo summary:focus-visible { outline: 3px solid var(--cor-primaria); outline-offset: 3px; }
 .oferta-grupo .oferta-grade { margin-top: 12px; }
+
+/* Marcas decorativas: altura reservada, sem deformar ou tingir o logotipo. */
+.oferta-logo { display: flex; align-items: center; width: min(128px, 100%); height: 44px; margin-bottom: 12px; }
+.oferta-logo img { display: block; width: 100%; height: 38px; object-fit: contain; object-position: left center; }
+.oferta-logo-uber { background: #142328; border-radius: 6px; padding: 0 6px; }
+.oferta-logo-uber img { object-position: center; }

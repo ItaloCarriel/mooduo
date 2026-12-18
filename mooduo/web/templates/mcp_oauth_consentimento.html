@@ -26,8 +26,8 @@
       <div class="o-field">
         <label class="o-label" for="mcp-escrita">Escrita</label>
         <div class="o-field-widget">
-          <label><input type="checkbox" name="escrita" value="1" id="mcp-escrita" aria-describedby="mcp-escrita-ajuda"{% if not tem_escrita %} disabled{% endif %}> Permitir propostas</label>
-          <small class="o-field-help" id="mcp-escrita-ajuda">{% if tem_escrita %}A conexão pode propor alterações nas ferramentas autorizadas. Um administrador precisa aprovar; não é possível excluir registros.{% else %}Indisponível no pedido atual ou nas ferramentas liberadas para esta empresa.{% endif %}</small>
+          <label><input type="checkbox" name="escrita" value="1" id="mcp-escrita" aria-describedby="mcp-escrita-ajuda"{% if tem_escrita %} checked{% else %} disabled{% endif %}> Permitir escrita</label>
+          <small class="o-field-help" id="mcp-escrita-ajuda">{% if tem_escrita %}A conexão pode criar e atualizar nas ferramentas autorizadas. Catálogo e Etiquetas viram propostas que um administrador aprova; as ferramentas registradas (como Clientes e Conhecimento) gravam direto, só para os usuários liberados. Não é possível excluir registros. Desmarque para conectar só com leitura.{% else %}Indisponível no pedido atual ou nas ferramentas liberadas para esta empresa.{% endif %}</small>
         </div>
       </div>
     </div>

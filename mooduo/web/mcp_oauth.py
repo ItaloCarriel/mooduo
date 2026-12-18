@@ -29,6 +29,7 @@ ESCOPOS_ADICIONAIS = frozenset(P.ESCOPO_OP.values())
 LEITURA = "mcp:read"
 ESCRITA = "mcp:write"
 ESCOPOS_PUBLICOS = (ESCOPO, K.SCOPE, ESCOPO_MODULOS, *P.ESCOPO_OP.values(), LEITURA, ESCRITA)
+ESCOPO_COMPLETO = " ".join(ESCOPOS_PUBLICOS)  # o que o servidor anuncia: o cliente pede tudo e o administrador decide no consentimento
 PREFIXO = "/mcp/oauth"
 METADATA = "/.well-known/oauth-protected-resource/mcp"
 RETORNO_CHATGPT = "https://chatgpt.com/connector_platform_oauth_redirect"
@@ -43,6 +44,15 @@ CAB = {"Cache-Control":"no-store","Pragma":"no-cache","Referrer-Policy":"no-refe
 def _escopos(valor):
     partes = set(valor.split()) if isinstance(valor, str) else set()
     return partes if partes <= set(ESCOPOS_PUBLICOS) and partes.intersection({ESCOPO, LEITURA}) else None
+
+
+def _escopos_do_usuario(escopos, admin):
+    """Escopos ampliados só para administrador. Quem não é administrador e segue o anúncio completo do servidor
+    conecta só com leitura; pedido explícito de escopo ampliado continua negado."""
+    ampliados = {ESCOPO_MODULOS, K.SCOPE, ESCRITA} | ESCOPOS_ADICIONAIS
+    if admin or not escopos.intersection(ampliados):
+        return escopos
+    return {ESCOPO, LEITURA} if escopos == set(ESCOPOS_PUBLICOS) else None
 
 
 def _operacoes_catalogo(env):
@@ -410,8 +420,8 @@ def instalar_rotas(router):
         ctx = load_context(request)
         empresa,usuario = ctx["company_id"],ctx["user"]["id"]
         admin = bool(ctx["user"]["is_admin"])
-        ampliados = {ESCOPO_MODULOS, K.SCOPE, ESCRITA} | ESCOPOS_ADICIONAIS
-        if escopos.intersection(ampliados) and not admin:
+        escopos = _escopos_do_usuario(escopos, admin)
+        if not escopos:
             return _url_retorno(dados, error="access_denied")
         with _env(empresa, usuario) as env:
             if not C.habilitado(env) or not env.acesso.pode("core.produto", "read"):

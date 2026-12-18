@@ -291,7 +291,7 @@ def _processar(token, corpo, versao):
 def _sem_chave():
     return JSONResponse({"erro":"Credencial inválida ou expirada."},status_code=401,
                         headers={**HEADERS,"WWW-Authenticate":
-                            f'Bearer resource_metadata="{oauth.ISSUER}{oauth.METADATA}", scope="{oauth.ESCOPO}"'})
+                            f'Bearer resource_metadata="{oauth.ISSUER}{oauth.METADATA}", scope="{oauth.ESCOPO_COMPLETO}"'})
 
 
 @router.post("/mcp")

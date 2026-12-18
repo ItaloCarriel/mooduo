@@ -318,3 +318,23 @@ def test_gerar_todas_em_clientes_registra_ferramentas_de_escrita_direta(make_env
             else:
                 a.conn.execute("UPDATE core_company_module SET ativo=%s WHERE company_id=%s AND module=%s",
                                (antes[0], cid, C.MODULO))
+
+
+def test_conexao_oauth_com_todos_os_escopos_recebe_ferramentas_registradas(make_env):
+    from mooduo.web import mcp_oauth as O
+
+    with make_env("A") as base:
+        env = _como_admin(base)
+        leitura = R.registrar(env, "core.parceiro", "search")
+        criar = R.registrar(env, "core.parceiro", "create")
+        _habilitar(leitura, env, nome=True)
+        _habilitar(criar, env, nome=True)
+        todos = O._snapshot(env, set(O.ESCOPOS_PUBLICOS), True)
+        assert "mooduo_buscar_parceiros" in todos["reg_leitura"] and "mooduo_criar_parceiros" in todos["reg_escrita"]
+        _, _, nomes, concedidas = O._concessao(todos, set(O.ESCOPOS_PUBLICOS), True)
+        assert {"mooduo_buscar_parceiros", "mooduo_criar_parceiros", "buscar_produtos"} <= set(nomes)
+        assert O.LEITURA in concedidas and O.ESCRITA in concedidas
+        so_leitura = O._concessao(todos, set(O.ESCOPOS_PUBLICOS), False)[2]
+        assert "mooduo_buscar_parceiros" in so_leitura and "mooduo_criar_parceiros" not in so_leitura
+        antigo = O._snapshot(env, {O.ESCOPO}, True)  # cliente que só pede produtos.ler continua sem as novas
+        assert antigo["reg_leitura"] == [] and antigo["reg_escrita"] == []

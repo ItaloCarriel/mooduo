@@ -516,7 +516,9 @@ def test_telas_diferenciais_e_imagem_sem_arquivo_nao_aparecem_vazias(make_env, t
         _preparar_site(env)
         S.publicar(env, diretorio=tmp_path, url_base="https://exemplo.invalid")
     home = (tmp_path / "1" / "index.html").read_text(encoding="utf-8")
-    assert "Feito para a rotina brasileira." in home and "destaque-numero" in home
+    assert home.count('class="destaque-numero"') == 3
+    assert all(f"<strong>{rotulo}</strong>" in home
+               for rotulo in ("Apps por ramo", "Fiscal brasileiro", "Do caixa ao contábil"))
     assert "Telas do dia a dia" not in home            # galeria sem imagem não aparece
     assert "<figure" not in home                       # imagem sem escolha não aparece
     solucoes = (tmp_path / "1" / "solucoes.html").read_text(encoding="utf-8")

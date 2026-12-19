@@ -1,3 +1,5 @@
+import json
+
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_institucional.blocos_site import validar_blocos
@@ -53,7 +55,17 @@ def test_serve_apenas_rotas_validas_do_snapshot(tmp_path, monkeypatch):
     pasta = tmp_path / "1"
     pasta.mkdir()
     (tmp_path / "atual").write_text("1")
-    for nome, conteudo in renderizar(_dados(), url_base="https://mooduo.example").items():
+    dados = _dados()
+    for caminho in ("/privacidade", "/termos"):
+        pagina = pagina_do_modelo("completo", caminho)
+        dados.paginas.append({**pagina, "blocos": validar_blocos(pagina["blocos"])})
+    dados.documentos = {
+        "privacidade": {"numero": 2, "vigente_de": "18/12/2026", "texto": "Aviso de privacidade de teste."},
+        "termos": {"numero": 3, "vigente_de": "18/12/2026", "texto": "Termos de uso de teste."},
+    }
+    dados.aceite = "Política de privacidade, versão 2"
+    (pasta / "aceite.json").write_text(json.dumps({"versao_texto": dados.aceite}), encoding="utf-8")
+    for nome, conteudo in renderizar(dados, url_base="https://mooduo.example").items():
         arquivo = pasta / nome
         arquivo.parent.mkdir(exist_ok=True, parents=True)
         if isinstance(conteudo, bytes):
@@ -61,6 +73,9 @@ def test_serve_apenas_rotas_validas_do_snapshot(tmp_path, monkeypatch):
         else:
             arquivo.write_text(conteudo, "utf-8")
     monkeypatch.setattr(publico, "RAIZ", tmp_path)
+    entrada = tmp_path / "entrada"
+    monkeypatch.setattr(publico, "ENTRADA", entrada)
+    monkeypatch.setattr(publico, "_ENVIOS", {})
     with TestClient(publico.app) as c:
         assert c.get("/").status_code == 200
         for detalhes in DETALHES.values():
@@ -70,3 +85,14 @@ def test_serve_apenas_rotas_validas_do_snapshot(tmp_path, monkeypatch):
         assert c.get("/modulos/inexistente").status_code == 404
         assert c.get("/modulos/financeiro.html").status_code == 404
         assert c.get("/modulos/financeiro/extra").status_code == 404
+        contato = c.get("/contato")
+        assert 'action="/contato/envio"' in contato.text and dados.aceite in contato.text
+        assert "Aviso de privacidade de teste." in c.get("/privacidade").text
+        assert "Termos de uso de teste." in c.get("/termos").text
+        assert "Aviso de privacidade de teste." not in c.get("/termos").text
+        envio = {"nome": "Pessoa de Teste", "email": "teste@example.invalid", "telefone": "69999990000"}
+        assert c.post("/contato/envio", data=envio).status_code == 422
+        assert not entrada.exists()
+        assert c.post("/contato/envio", data={**envio, "aceite": "1"}).status_code == 200
+        (arquivo,) = list(entrada.glob("*.json"))
+        assert json.loads(arquivo.read_text(encoding="utf-8"))["versao_texto"] == dados.aceite

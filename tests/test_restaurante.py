@@ -392,12 +392,15 @@ def test_pix_pendente_confirma_uma_vez_e_trava_o_fechamento(make_env):
     from mooduo.addons.mooduo_pos_restaurant import conta as CT
     from mooduo.addons.mooduo_pos_restaurant import gateways as GW
 
+    from mooduo.addons.mooduo_settings.models import set_values
+
     gw = GW.Mock()
     with make_env("A") as env:
         cmd = _conta_de_100(env, "M9")
         CT.definir_taxa(env, cmd.id, 0)
+        set_values(env, {"restaurante.pix_gateway": "nenhum"})
         with pytest.raises(R.RestauranteErro, match="Pix está desligado"):
-            CT.registrar_pagamento(env, cmd.id, "pix", "100")                  # sem gateway nas configurações
+            CT.registrar_pagamento(env, cmd.id, "pix", "100")
         pix = CT.registrar_pagamento(env, cmd.id, "pix", "100", gateway=gw, client_request_id="px-1")
         assert pix.estado == "pendente" and pix.pix_id and pix.pix_copia_cola.startswith("0002")
         assert CT.conta(env, cmd.id)["pendente"] == D("100.00") and CT.conta(env, cmd.id)["restante"] == D("0")

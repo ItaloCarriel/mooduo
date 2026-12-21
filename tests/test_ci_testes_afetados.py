@@ -149,6 +149,29 @@ def test_alias_do_addon_3d_seleciona_os_testes_do_3d():
         assert "tests/test_caixa.py" not in sel
     assert cta.ALIAS_ADDON["3d"] == "mooduo_3d"
 
+@pytest.mark.parametrize("arquivo", [
+    "mooduo/web/ponto_web.py",
+    "mooduo/web/ponto_cadastros_web.py",
+    "mooduo/web/templates/ponto_registros.html",
+    "mooduo/web/templates/ponto_cadastro_painel.html",
+])
+def test_superficies_do_ponto_puxam_todos_os_testes_do_modulo(arquivo):
+    ponto = [
+        "tests/test_ponto_marcacao.py",
+        "tests/test_ponto_busca_nativa.py",
+        "tests/test_ponto_cadastros_rotas.py",
+        "tests/test_ponto_identificacao_web.py",
+        "tests/test_ponto_registros.py",
+    ]
+    todos = TODOS + ponto + list(cta.SEMPRE_TELAS)
+    selecionados = cta.selecionar([arquivo], todos)
+    assert selecionados is not None
+    assert set(ponto) <= set(selecionados)
+    assert "tests/test_caixa.py" not in selecionados
+    if "/templates/" in arquivo:
+        assert set(cta.SEMPRE_TELAS) <= set(selecionados)
+
+
 def test_template_puxa_os_testes_que_varrem_as_telas():
     todos = TODOS + list(cta.SEMPRE_TELAS)
     sel = cta.selecionar(["mooduo/web/templates/estoque.html"], todos)

@@ -157,6 +157,10 @@ CONFIG.update({
     "catalogo.categoria": {**_aux("/catalogo/categorias", "Categorias", "categoria", "categorias", "Cadastrar categoria", female=True,
                                   empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
                            "default_view": "kanban"},
+    "catalogo.promocao": {**_aux("/catalogo/promocoes", "Promoções", "promoção", "promoções",
+                                   "Cadastrar promoção", female=True,
+                                   empty_text="Crie uma campanha e configure suas regras de preço."),
+                            "admin_only": True, "no_archive": True, "select": True},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
     "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
                                "Cadastrar etiqueta", female=True),
@@ -1000,7 +1004,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
         # O seletor do painel também aparece no celular: permita a Lista quando pedida
         # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
-        if view == "list" and eh_celular(request) and (
+        if model == "catalogo.promocao" and eh_celular(request):
+            vista = "kanban"
+        elif view == "list" and eh_celular(request) and (
                 painel_url or facet_lista(env, model, request.query_params)):
             vista = "list"
             cfg = {**cfg, "lista_no_celular": True}
@@ -1863,6 +1869,17 @@ def _grupos_da_empresa(request, env):
     return parse_domain([{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},
          {"ou": [["regime", "vazio", None], ["regime", "=", "$regime_grupo"]]}], env)
 
+
+def _promocoes_da_empresa(request, env):
+    from ..addons.mooduo_catalogo.promocoes_models import dominio_situacao
+
+    estados = [x.removeprefix("prom_") for x in request.query_params.getlist("f") if x.startswith("prom_")]
+    dominio = Filter.or_(*(dominio_situacao(x) for x in estados)) if estados else Filter.TRUE
+    return Filter.and_(Filter.eq("company_id", env.company_id), dominio)
+
+
+CONFIG["catalogo.promocao"]["extra_domain"] = _promocoes_da_empresa
+_routes("catalogo.promocao", "/catalogo/promocoes")
 
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 

@@ -1,0 +1,71 @@
+"""Persistência e ciclo de vida: usar exclusivamente banco de testes do projeto."""
+from datetime import timedelta
+from uuid import uuid4
+from decimal import Decimal as D
+
+import pytest
+
+from mooduo import clock
+from mooduo.addons.mooduo_catalogo.promocoes_models import regras_da_campanha, dominio_situacao
+from mooduo.orm import AccessError, Filter
+
+M = "catalogo.promocao"
+R = "catalogo.promocao_regra"
+
+
+def criar(env, **kw):
+    agora = clock.now()
+    p = env[M].create({"nome": "Promoção teste", "inicio": agora - timedelta(minutes=1),
+                       "fim": agora + timedelta(days=1), "tipo": "percentual", "valor": D("10"), **kw})
+    produto = env["core.produto"].create({"nome": "Produto promo sintético", "sku": "PROMO-" + uuid4().hex[:10], "preco_base": D("50")})
+    regra = env[R].create({"promocao_id": p.id, "produto_id": produto.id, "preco_minimo": D("1")})
+    return p, regra, produto
+
+
+def test_ciclo_vigencia_e_regra(make_env):
+    with make_env("A") as env:
+        p, r, _ = criar(env)
+        assert p.situacao == "rascunho"
+        assert regras_da_campanha(env, p)[0].valor == D("10")
+        p.transicionar("liberada")
+        p = env[M].browse(p.id)
+        assert p.situacao == "ativa"
+        assert env[M].search_count(Filter.and_(Filter.eq("id", p.id), dominio_situacao("ativa"))) == 1
+        with pytest.raises(ValueError, match="liberadas"):
+            p.write({"valor": D("5")})
+        with pytest.raises(ValueError, match="rascunho"):
+            r.write({"preco_minimo": D("5")})
+        with pytest.raises(ValueError, match="rascunho"):
+            r.unlink()
+        p.transicionar("pausada")
+        assert env[M].browse(p.id).situacao == "pausada"
+        p.transicionar("liberada")
+        p.transicionar("encerrada")
+        assert env[M].browse(p.id).situacao == "encerrada"
+        with pytest.raises(ValueError, match="Transição"):
+            p.transicionar("liberada")
+
+
+def test_mult_empresa_e_estado_direto(make_env):
+    with make_env("A", rollback=False) as env:
+        p, r, prod = criar(env)
+        pa, ra, produto = p.id, r.id, prod.id
+        with pytest.raises(ValueError, match="liberadas"):
+            p.write({"estado": "liberada"})
+    with make_env("B") as env:
+        assert not env[M].browse(pa)
+        assert not env[R].browse(ra)
+        with pytest.raises((AccessError, ValueError)):
+            env[R].create({"promocao_id": pa, "produto_id": produto})
+
+
+def test_agendar_sem_regra_ou_preco_zero(make_env):
+    with make_env("A") as env:
+        agora = clock.now()
+        with pytest.raises(ValueError, match="percentual"):
+            env[M].create({"nome": "Sem benefício", "inicio": agora, "fim": agora + timedelta(days=1),
+                           "tipo": "percentual", "valor": D("0")})
+        p = env[M].create({"nome": "Sem regra", "inicio": agora, "fim": agora + timedelta(days=1),
+                           "tipo": "percentual", "valor": D("10")})
+        with pytest.raises(ValueError, match="Adicione produtos"):
+            p.transicionar("liberada")

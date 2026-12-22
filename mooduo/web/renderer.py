@@ -620,7 +620,11 @@ class FormHelper(ViewHelper):
         if self.submitted is not None and name in self.submitted:
             v = self.submitted[name]
             return v if isinstance(v, str) else ""
-        return fmt_input(self.cls._fields.get(name), self.values.get(name))
+        value = self.values.get(name)
+        if self.cls._name == "catalogo.promocao" and name in ("inicio", "fim") and isinstance(value, dt.datetime):
+            from .. import clock
+            value = clock.local(value, self.env)
+        return fmt_input(self.cls._fields.get(name), value)
 
     def checked(self, name: str) -> bool:
         if self.submitted is not None:

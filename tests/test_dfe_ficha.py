@@ -82,7 +82,7 @@ def test_leitura_da_ficha_da_nfe():
 
 def test_ficha_da_nota_completa_com_pdf_anexado(web, conn, companies, monkeypatch):
     chamadas = []
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: chamadas.append(tipo) or b"%PDF-1.4 fake")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: chamadas.append(tipo) or b"%PDF-1.4 fake")
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     _gravar(conn, companies, (61, "procNFe_v4.00.xsd", proc_completa(61)))
     try:
@@ -96,13 +96,13 @@ def test_ficha_da_nota_completa_com_pdf_anexado(web, conn, companies, monkeypatc
         r = web.get(f"/dfe/{rid}/pdf")
         assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
         assert "attachment" in web.get(f"/dfe/{rid}/pdf?baixar=1").headers["content-disposition"]
-        assert chamadas == ["nfe"]  # gerado uma vez ao baixar a nota; depois só lê o guardado
+        assert chamadas == ["nfe", "nfe", "nfe"]  # ao baixar e a cada impressão: o rodapé leva a data de impressão
     finally:
         _limpar(conn, companies, 61)
 
 
 def test_nota_sem_pdf_gera_ao_abrir_e_guarda(web, conn, companies, monkeypatch):
-    def falha(tipo, xml):
+    def falha(tipo, xml, *a, **k):
         raise impressao.ErroImpressao("variação do XML")
 
     monkeypatch.setattr(impressao, "gerar", falha)
@@ -112,7 +112,7 @@ def test_nota_sem_pdf_gera_ao_abrir_e_guarda(web, conn, companies, monkeypatch):
         rid = _id(conn, companies, 65)
         assert not _sql(conn, companies, "SELECT pdf IS NOT NULL FROM dfe_documento WHERE id=%s", (rid,))[0][0]
         assert web.get(f"/dfe/{rid}/pdf").status_code == 422
-        monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 depois")
+        monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 depois")
         assert web.get(f"/dfe/{rid}/pdf").content == b"%PDF-1.4 depois"
         assert _sql(conn, companies, "SELECT pdf_em IS NOT NULL FROM dfe_documento WHERE id=%s", (rid,))[0][0]
     finally:
@@ -139,7 +139,7 @@ def test_manifestar_pela_ficha_baixa_o_xml_completo(web, conn, companies, tmp_pa
     sefaz = Sefaz(ret_evento(), soap(ult=63, mx=63, docs=[doc_zip(63, "procNFe_v4.00.xsd", proc_completa(66))]))
     monkeypatch.setattr(S, "carregar_certificado", lambda env: cert)
     monkeypatch.setattr(Certificado, "sessao", lambda self: sefaz.client)
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 fake")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 fake")
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     _gravar(conn, companies, (66, "resNFe_v1.01.xsd", res_nfe(66)))
     try:

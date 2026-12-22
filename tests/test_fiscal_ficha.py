@@ -28,7 +28,7 @@ def _limpar(conn, companies, chaves):
 
 
 def test_lista_abre_a_ficha_com_danfe_xml_e_dados(web, conn, companies, monkeypatch):
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 fake")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 fake")
     ch = chave(81)
     xml = proc_completa(81).decode()
     with db.env_transaction(conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]]) as env:

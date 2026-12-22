@@ -13,7 +13,8 @@ httpx==0.28.1
 tzdata>=2025.2
 lxml>=5.3
 cryptography>=44
-brazilfiscalreport>=1.0
+# 1.5.0 traz o leiaute NT 2026.010 (IBS/CBS) e o carimbo de rodapé da DANFE; versão antiga imprime no leiaute velho.
+brazilfiscalreport==1.5.0
 weasyprint==63.1
 qrcode>=7
 # Pillow: o Personalizador 3D (mooduo_3d) recodifica as imagens enviadas e não tem caminho sem ele. Já vinha

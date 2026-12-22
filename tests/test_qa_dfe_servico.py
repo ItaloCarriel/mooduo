@@ -66,7 +66,7 @@ def test_deve_contar_quantos_nsu_faltam_sem_ficar_negativo(sefaz, nosso, esperad
 def test_deve_guardar_a_situacao_que_veio_quando_a_leitura_fiscal_falha(monkeypatch):
     from mooduo.addons.mooduo_dfe import leitura
 
-    def quebra(tipo, xml):
+    def quebra(tipo, xml, *a, **k):
         raise ValueError("xml fora do padrão")
     monkeypatch.setattr(leitura, "situacao_fiscal", quebra)
     assert S._situacao(types.SimpleNamespace(tipo="nfe", xml=b"<x/>", situacao="Autorizada")) == "Autorizada"
@@ -81,7 +81,7 @@ def test_deve_usar_a_situacao_do_protocolo_do_xml_quando_ele_traz_cstat(monkeypa
 def test_deve_ignorar_pdf_de_tipo_sem_layout_e_de_xml_que_a_biblioteca_recusa(monkeypatch):
     assert S._pdf_ou_nada("resumo_nfe", b"<x/>") is None
     assert S._pdf_ou_nada("nfe", b"<x/>", chave(1)) is None                         # ErroImpressao vira "sem PDF"
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 ok")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 ok")
     assert S._pdf_ou_nada("nfe", b"<x/>") == b"%PDF-1.4 ok"
 
 
@@ -188,20 +188,31 @@ def test_deve_recusar_pdf_de_documento_inexistente(make_env):
 
 
 def test_deve_devolver_o_pdf_guardado_sem_gerar_de_novo(make_env, monkeypatch):
+    # CT-e não leva data de impressão no rodapé: serve o PDF guardado
+    with make_env("A") as env:
+        S.gravar_documento(env, "cte", resposta.Documento("000000000000001", "procCTe_v4.00.xsd", proc_nfe(1)))
+        d = docs(env)
+        d.write({"pdf": b"%PDF-1.4 guardado"})
+        monkeypatch.setattr(impressao, "gerar", lambda *a, **k: pytest.fail("não deveria regerar"))
+        conteudo, nome = S.pdf_do_documento(env, d.id)
+        assert conteudo == b"%PDF-1.4 guardado" and nome == f"DACTE-{chave(1)}.pdf"
+
+
+def test_deve_regerar_o_danfe_na_impressao_para_a_data_do_rodape(make_env, monkeypatch):
     with make_env("A") as env:
         S.gravar_documento(env, "nfe", resposta.Documento("000000000000001", "procNFe_v4.00.xsd", proc_nfe(1)))
         d = docs(env)
         d.write({"pdf": b"%PDF-1.4 guardado"})
-        monkeypatch.setattr(impressao, "gerar", lambda *a: pytest.fail("não deveria regerar"))
+        monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 de agora")
         conteudo, nome = S.pdf_do_documento(env, d.id)
-        assert conteudo == b"%PDF-1.4 guardado" and nome == f"DANFE-{chave(1)}.pdf"
+        assert conteudo == b"%PDF-1.4 de agora" and nome == f"DANFE-{chave(1)}.pdf"
 
 
 def test_deve_gerar_e_guardar_o_pdf_quando_ainda_nao_existe(make_env, monkeypatch):
     with make_env("A") as env:
         S.gravar_documento(env, "nfe", resposta.Documento("000000000000001", "procNFe_v4.00.xsd", proc_nfe(1)))
         d = docs(env)
-        monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 novo")
+        monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 novo")
         conteudo, _ = S.pdf_do_documento(env, d.id)
         assert conteudo == b"%PDF-1.4 novo"
         assert bytes(docs(env).pdf) == b"%PDF-1.4 novo" and docs(env).pdf_em is not None

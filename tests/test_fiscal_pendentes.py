@@ -272,7 +272,7 @@ def test_contingencia_imprime_da_ficha_com_xml_assinado(web_qa, monkeypatch):
 
 def test_gerar_formato_real_nos_quatro_formatos():
     chave = _chave(24)
-    xml = f"""<nfeProc><NFe><infNFe Id="NFe{chave}"><ide><mod>55</mod><tpNF>1</tpNF><serie>1</serie><nNF>7</nNF>
+    xml = f"""<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe{chave}"><ide><mod>55</mod><tpNF>1</tpNF><serie>1</serie><nNF>7</nNF>
     <dhEmi>2026-12-22T10:00:00-04:00</dhEmi><tpAmb>2</tpAmb><tpEmis>1</tpEmis></ide>
     <emit><CNPJ>12345678000195</CNPJ><xNome>Loja Teste</xNome><IE>123</IE>
     <enderEmit><UF>RO</UF></enderEmit></emit>

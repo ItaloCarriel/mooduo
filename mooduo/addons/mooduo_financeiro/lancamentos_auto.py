@@ -9,8 +9,11 @@ Pontos ligados (ver ``docs/contas_por_movimentacao.md``):
 
 * caixa do PDV: suprimento, sangria e quebra (falta/sobra) do dinheiro no fechamento;
 * estoque manual: ajuste de inventário (sobra/falta) e perda, pelo custo do produto;
-* impostos da venda: ICMS próprio, PIS/COFINS (pelo regime), ISS e DIFAL do documento fiscal autorizado em produção,
-  com estorno quando o documento é cancelado.
+* impostos da venda: a **provisão dos tributos da nota** (não da fatura) — ICMS próprio, PIS/COFINS, IBS e CBS
+  (valores do XML autorizado), ISS e DIFAL, mais o ICMS-ST e o IPI cobrados do cliente, do documento fiscal
+  autorizado em produção, na data de competência do documento e ligados a ele (``emitido_id``), com estorno quando
+  o documento é cancelado. No Simples Nacional não há provisão separada de ICMS, PIS, COFINS, IBS e CBS: o imposto
+  é o DAS estimado sobre a receita da nota (DIFAL e ICMS-ST retido ficam fora do DAS e provisionam à parte).
 
 Falha aqui não derruba a operação de origem (venda, fechamento, emissão): fica registrada no log e o lançamento pode
 ser refeito pelo mesmo gatilho.
@@ -93,7 +96,7 @@ def _existente(env, ref: str):
 
 
 def lancar_partidas(env, ref: str, partidas: list[tuple], *, data=None, narracao: str | None = None,
-                    parceiro_id=None, titulo: dict | None = None):
+                    parceiro_id=None, titulo: dict | None = None, emitido_id=None):
     """Lança ``partidas`` [(conta, débito, crédito, nome)] uma única vez por ``ref``. Devolve o movimento (novo ou o
     que já existia) ou ``None`` se não há valor a lançar.
 
@@ -127,10 +130,11 @@ def lancar_partidas(env, ref: str, partidas: list[tuple], *, data=None, narracao
         return None
     from ..mooduo_fatura import servico as F
 
-    mov = env["fin.movimento"].create({
-        "tipo": "lancamento", "diario_id": F.diario(env, "lancamento").id, "data": data or F._hoje(env),
-        "ref": ref, "origem": ORIGEM, "narracao": narracao or ref, "parceiro_id": parceiro_id,
-    })
+    vals = {"tipo": "lancamento", "diario_id": F.diario(env, "lancamento").id, "data": data or F._hoje(env),
+            "ref": ref, "origem": ORIGEM, "narracao": narracao or ref, "parceiro_id": parceiro_id}
+    if emitido_id and "emitido_id" in env["fin.movimento"]._fields:
+        vals["emitido_id"] = emitido_id          # vínculo com a nota que provisionou o imposto
+    mov = env["fin.movimento"].create(vals)
     mov.write({"linha_ids": [("create", ln) for ln in linhas]})
     if alvo is not None and "fin.parcela" in env:
         valor = alvo["debito"] or alvo["credito"]
@@ -163,14 +167,14 @@ def lancar_regra(env, codigo: str, valor, chave, *, debito=None, credito=None, i
                            data=data, narracao=rotulo, parceiro_id=parceiro_id)
 
 
-def estornar(env, ref: str):
-    """Estorna o lançamento automático ``ref`` (uma vez só)."""
+def estornar(env, ref: str, *, data=None):
+    """Estorna o lançamento automático ``ref`` (uma vez só), na ``data`` contábil dada (padrão: hoje)."""
     mov = _existente(env, ref)
     if mov is None or mov.estornado or mov.estado != "lancado":
         return None
     from ..mooduo_fatura import servico as F
 
-    return F.estornar_movimento(env, mov)
+    return F.estornar_movimento(env, mov, data=data)
 
 
 # --------------------------------------------------------------------------- caixa do PDV
@@ -487,10 +491,11 @@ def _tag(xml: str, nome: str, dentro: str | None = None) -> Decimal:
 
 
 def valores_do_xml(xml: str, documento: str) -> dict:
-    """Totais do documento autorizado: base (mercadoria/serviço líquido), ICMS, ICMS UF destino, PIS, COFINS, ISS."""
+    """Totais do documento autorizado: base (mercadoria/serviço líquido), ICMS, ICMS UF destino, PIS, COFINS, ISS,
+    ICMS-ST, IPI e IBS/CBS (do ``IBSCBSTot``, nunca somando os itens de novo)."""
     xml = xml or ""
     vazio = {"saida": True, "base": ZERO, "icms": ZERO, "difal": ZERO, "pis": ZERO, "cofins": ZERO, "iss": ZERO,
-             "st": ZERO, "ipi": ZERO}
+             "st": ZERO, "ipi": ZERO, "ibs": ZERO, "cbs": ZERO}
     if documento in ("nfe", "nfce"):
         tot = "ICMSTot"
         return {**vazio, "saida": (re.search(r"<tpNF>(\d)</tpNF>", xml) or [None, "1"])[1] == "1"
@@ -498,7 +503,8 @@ def valores_do_xml(xml: str, documento: str) -> dict:
                 "base": _tag(xml, "vProd", tot) - _tag(xml, "vDesc", tot),
                 "icms": _tag(xml, "vICMS", tot), "difal": _tag(xml, "vICMSUFDest", tot),
                 "pis": _tag(xml, "vPIS", tot), "cofins": _tag(xml, "vCOFINS", tot),
-                "st": _tag(xml, "vST", tot) + _tag(xml, "vFCPST", tot), "ipi": _tag(xml, "vIPI", tot)}
+                "st": _tag(xml, "vST", tot) + _tag(xml, "vFCPST", tot), "ipi": _tag(xml, "vIPI", tot),
+                "ibs": _tag(xml, "vIBS", "IBSCBSTot"), "cbs": _tag(xml, "vCBS", "IBSCBSTot")}
     if documento == "cte":                                       # frete prestado: ICMS do transporte sobre o valor da prestação
         normal = (re.search(r"<tpCTe>(\d)</tpCTe>", xml) or [None, "0"])[1] == "0"
         return {**vazio, "saida": normal, "base": _tag(xml, "vTPrest"), "icms": _tag(xml, "vICMS")}
@@ -539,9 +545,31 @@ def _imposto_ja_lancado_na_origem(env, emitido) -> bool:
     return False
 
 
+def _data_competencia(env, emitido):
+    """Data contábil da provisão: a competência do documento (``data_documento``, da emissão), não o dia em que a
+    autorização chegou — contingência transmitida na virada do mês provisiona no mês da venda. Sem a data, hoje."""
+    valor = getattr(emitido, "data_documento", None)
+    if isinstance(valor, str) and valor:
+        import datetime as _dt
+
+        try:
+            return _dt.date.fromisoformat(valor[:10])
+        except ValueError:
+            pass
+    if valor:
+        return valor
+    from ..mooduo_fatura import servico as F
+
+    return F._hoje(env)
+
+
 def lancar_impostos_venda(env, emitido) -> None:
-    """ICMS, PIS/COFINS, ISS e DIFAL da venda autorizada (só produção). Simples Nacional: DIFAL e o DAS estimado pela
-    alíquota efetiva. ICMS-ST e IPI cobrados do cliente por fora do total da fatura viram título a receber."""
+    """Provisão dos tributos da nota autorizada (só produção), pelos valores do XML: no regime normal, ICMS, PIS,
+    COFINS, IBS e CBS como dedução da receita contra o a recolher de cada um (PIS/COFINS sem destaque na nota são
+    estimados pela alíquota do regime sobre a base), ISS e DIFAL; ICMS-ST e IPI cobrados do cliente por fora do
+    total da fatura viram título a receber contra o a recolher. Simples Nacional: sem provisão separada desses
+    tributos (estão no DAS estimado pela alíquota efetiva); só DIFAL e ICMS-ST retido, que ficam fora do DAS.
+    Idempotente pela chave (``auto:impostos_venda:<chave>`` e irmãs); o cancelamento estorna na data local oficial."""
     if (emitido.ambiente or 0) != 1 or not emitido.chave:
         return
     if getattr(emitido, "data_cancelamento_origem", None) == "local":
@@ -554,11 +582,16 @@ def lancar_impostos_venda(env, emitido) -> None:
         if getattr(emitido, "data_cancelamento_origem", None) == "estimada":
             # 6a (parecer do Contador 7.5): a data estimada não vem do instante oficial do autorizador. O estorno do
             # imposto não sai sozinho; a nota fica listada no diagnóstico (item 11) para o Contador conferir a data.
-            # Regra futura do estorno contábil: retorno = data local de data_cancelamento; estimada = só depois da
+            # Regra do estorno contábil: retorno = data local de data_cancelamento; estimada = só depois da
             # conferência do Contador; local = sem estorno de imposto.
             return
+        data_estorno = None
+        if getattr(emitido, "data_cancelamento_origem", None) == "retorno":
+            from ..mooduo_fiscal_br import cancelamento as _canc
+
+            data_estorno = _canc.data_local(env, emitido)
         for codigo in REFS_VENDA:
-            estornar(env, referencia(codigo, emitido.chave))
+            estornar(env, referencia(codigo, emitido.chave), data=data_estorno)
         return
     if emitido.situacao != "autorizada" or not emitido.xml_autorizado:
         return
@@ -568,13 +601,14 @@ def lancar_impostos_venda(env, emitido) -> None:
     if not v["saida"]:
         return
     simples = regras.classe_regime(env) == "simples"
+    data = _data_competencia(env, emitido)
     try:
-        _lancar_st_ipi_venda(env, emitido, v)
+        _lancar_st_ipi_venda(env, emitido, v, data=data)
     except Exception:  # noqa: BLE001 — um imposto não impede o outro
         log.warning("ICMS-ST/IPI da venda %s não lançados", emitido.chave, exc_info=True)
     if simples:
         try:
-            _lancar_das_venda(env, emitido, v)
+            _lancar_das_venda(env, emitido, v, data=data)
         except Exception:  # noqa: BLE001
             log.warning("DAS da venda %s não lançado", emitido.chave, exc_info=True)
     pis, cofins = v["pis"], v["cofins"]
@@ -584,7 +618,8 @@ def lancar_impostos_venda(env, emitido) -> None:
         cofins = cofins if cofins > 0 else (v["base"] * a_cofins / 100).quantize(CENT, ROUND_HALF_UP)
     valores = [("difal_venda", v["difal"])]
     if not simples:
-        valores += [("icms_venda", v["icms"]), ("pis_venda", pis), ("cofins_venda", cofins), ("issqn_venda", v["iss"])]
+        valores += [("icms_venda", v["icms"]), ("pis_venda", pis), ("cofins_venda", cofins),
+                    ("ibs_venda", v["ibs"]), ("cbs_venda", v["cbs"]), ("issqn_venda", v["iss"])]
     partidas = []
     for codigo, valor in valores:
         valor = _d(valor)
@@ -596,8 +631,9 @@ def lancar_impostos_venda(env, emitido) -> None:
         rotulo = f"{_descricao(codigo)} — {emitido.documento.upper()} {emitido.numero or ''}".strip()
         partidas += [(d, valor, ZERO, rotulo), (c, ZERO, valor, rotulo)]
     if partidas:
-        lancar_partidas(env, referencia("impostos_venda", emitido.chave), partidas,
-                        narracao=f"Impostos da venda — {emitido.documento.upper()} {emitido.numero or ''}".strip())
+        lancar_partidas(env, referencia("impostos_venda", emitido.chave), partidas, data=data,
+                        narracao=f"Impostos da venda — {emitido.documento.upper()} {emitido.numero or ''}".strip(),
+                        emitido_id=emitido.id)
 
 
 def lancar_estorno_impostos_devolucao(env, dev, fatura) -> None:
@@ -628,7 +664,9 @@ def lancar_estorno_impostos_devolucao(env, dev, fatura) -> None:
                 continue
             partidas.append((conta, _d(cred), _d(deb), f"Devolução — {ln.nome or ''}".strip()))
         if partidas:
-            lancar_partidas(env, ref, partidas, narracao=f"Impostos da devolução {dev.nome or ''} (NF-e {emitido.numero or ''})".strip())
+            lancar_partidas(env, ref, partidas, data=getattr(dev, "data", None),
+                            narracao=f"Impostos da devolução {dev.nome or ''} (NF-e {emitido.numero or ''})".strip(),
+                            emitido_id=emitido.id)
             return
 
 
@@ -693,9 +731,10 @@ def _fatura_do_emitido(env, emitido):
     return mov or None
 
 
-def _lancar_st_ipi_venda(env, emitido, v) -> None:
+def _lancar_st_ipi_venda(env, emitido, v, *, data=None) -> None:
     """ICMS-ST retido (substituto) e IPI destacado: o cliente paga junto com a nota, mas a fatura só tem o valor dos
-    produtos. Nasce um título a receber do cliente (ICMS-ST + IPI) contra o ST e o IPI a recolher. Uma vez por chave."""
+    produtos. Nasce um título a receber do cliente (ICMS-ST + IPI) contra o ST e o IPI a recolher — é a provisão
+    desses tributos, sem passar pelo resultado (não são despesa da empresa). Uma vez por chave."""
     st, ipi = _d(v.get("st")), _d(v.get("ipi"))
     if st <= 0 and ipi <= 0:
         return
@@ -722,8 +761,8 @@ def _lancar_st_ipi_venda(env, emitido, v) -> None:
     cliente = F.conta_do_parceiro(env, parceiro, "receber") if parceiro else contas(env, "icms_st_venda")[0]
     vencimento = (fatura.data_vencimento if fatura else None) or None
     partidas = [(cliente, total, ZERO, f"ICMS-ST e IPI cobrados do cliente — {nota}")] + credito
-    lancar_partidas(env, ref, partidas, narracao=f"ICMS-ST e IPI da venda — {nota}", parceiro_id=parceiro,
-                    titulo={"indice": 0, "vencimento": vencimento} if parceiro else None)
+    lancar_partidas(env, ref, partidas, data=data, narracao=f"ICMS-ST e IPI da venda — {nota}", parceiro_id=parceiro,
+                    titulo={"indice": 0, "vencimento": vencimento} if parceiro else None, emitido_id=emitido.id)
 
 
 # --------------------------------------------------------------------------- DAS do Simples Nacional
@@ -759,9 +798,10 @@ def receita_12_meses(env, ate) -> Decimal:
     return _d(row[0] if row else 0)
 
 
-def _lancar_das_venda(env, emitido, v) -> None:
+def _lancar_das_venda(env, emitido, v, *, data=None) -> None:
     """DAS estimado sobre a receita da nota (Simples): base × alíquota efetiva do anexo (I mercadoria, III serviço),
-    pela receita dos últimos 12 meses. A apuração do mês acerta pelo valor real do PGDAS, se informado."""
+    pela receita dos 12 meses anteriores à competência da nota. A apuração do mês acerta pelo valor real do PGDAS,
+    se informado. É a única provisão de tributo próprio do Simples: ICMS, PIS, COFINS, IBS e CBS estão no DAS."""
     base = _d(v.get("base"))
     if base <= 0:
         return
@@ -770,7 +810,7 @@ def _lancar_das_venda(env, emitido, v) -> None:
         return
     from ..mooduo_fatura import servico as F
 
-    data = F._hoje(env)
+    data = data or F._hoje(env)
     anexo = "III" if emitido.documento == "nfse_nacional" else "I"
     aliq = aliquota_efetiva_simples(receita_12_meses(env, data), anexo)
     das = (base * aliq / 100).quantize(CENT, ROUND_HALF_UP)
@@ -779,4 +819,5 @@ def _lancar_das_venda(env, emitido, v) -> None:
         return
     nota = f"{emitido.documento.upper()} {emitido.numero or ''}".strip()
     rotulo = f"DAS estimado {aliq.normalize():f}% (Anexo {anexo}) — {nota}"
-    lancar_partidas(env, ref, [(d, das, ZERO, rotulo), (c, ZERO, das, rotulo)], data=data, narracao=rotulo)
+    lancar_partidas(env, ref, [(d, das, ZERO, rotulo), (c, ZERO, das, rotulo)], data=data, narracao=rotulo,
+                    emitido_id=emitido.id)

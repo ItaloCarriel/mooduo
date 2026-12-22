@@ -41,6 +41,9 @@
       {% elif aviso %}
       <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div>{{ aviso }}</div></div>
       {% endif %}
+      {% if aviso_sinief %}
+      <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Esta NF-e não pode ser emitida (Ajuste SINIEF 32/25).</b> {{ aviso_sinief|join(' ') }}</div></div>
+      {% endif %}
       {% if historico and historico.rejeicoes %}
         {% set ultima = historico.rejeicoes[-1] %}
         <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Última tentativa recusada{% if ultima.cstat %} (rej {{ ultima.cstat }}){% endif %}.</b> {{ ultima.motivo or '' }}{% if historico.rejeicoes|length > 1 %} <span class="o-muted">(+{{ historico.rejeicoes|length - 1 }} anteriores na aba XML / Eventos)</span>{% endif %}</div></div>

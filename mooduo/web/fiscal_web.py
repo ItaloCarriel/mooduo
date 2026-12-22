@@ -137,6 +137,8 @@ def preparar_fatura(request: Request, rid: uuid.UUID, documento: str = "nfe"):
     frete = None
     doc_origem = None
     aviso_nfref = None
+    aviso_sinief = None
+    ajustes = _ajustes_da_sessao(request, rid, documento)
     with env_of(ctx) as env:
         if not env["fin.movimento"].browse([rid]):
             toast(request, "error", "Fatura não encontrada nesta empresa.")
@@ -172,6 +174,17 @@ def preparar_fatura(request: Request, rid: uuid.UUID, documento: str = "nfe"):
                 import logging
                 logging.getLogger("mooduo.web.fiscal").warning("sugestao de origem nao montada: %s", exc)
         nf, erro = _montar_ou_erro(env, rid, documento)
+        if documento == "nfe" and nf and not erro:
+            # Ajuste SINIEF 32/25 cl. 3ª §9º: avisa já na conferência (a emissão recusa de qualquer jeito)
+            try:
+                import copy
+                from ..addons.mooduo_fiscal_br import faturamento as FT
+                from ..addons.mooduo_fiscal_br.sinief_32_25 import violacoes
+                conferida = FT.aplicar_ajustes(copy.deepcopy(nf), ajustes) if ajustes else nf
+                aviso_sinief = violacoes(conferida) or None
+            except Exception as exc:  # noqa: BLE001
+                import logging
+                logging.getLogger("mooduo.web.fiscal").warning("checagem SINIEF 32/25 nao feita: %s", exc)
         if documento == "nfe" and eh_devolucao:
             from ..addons.mooduo_fatura import nfe_devolucao as ND
             import logging
@@ -198,12 +211,11 @@ def preparar_fatura(request: Request, rid: uuid.UUID, documento: str = "nfe"):
                 fiscal.credenciais_nfce(env, nf.emitente.endereco.uf, 1 if producao else 2)
             except (ErroConfiguracao, ErroFiscal) as exc:
                 aviso = str(getattr(exc, "motivo", None) or exc)
-    ajustes = _ajustes_da_sessao(request, rid, documento)
     return render(request, "fiscal_preparar.html", ctx, nf=nf, erro=erro, aviso=aviso, ajustes=ajustes,
                   producao=producao, mov_id=rid, documento=documento, rotulo=rotulo,
                   eh_devolucao=eh_devolucao, emitente_simples=emitente_simples, quadro_itens=quadro_itens,
                   aviso_refnfe=aviso_refnfe, totais=totais, historico=historico, frete=frete,
-                  doc_origem=doc_origem, aviso_nfref=aviso_nfref)
+                  doc_origem=doc_origem, aviso_nfref=aviso_nfref, aviso_sinief=aviso_sinief)
 
 
 

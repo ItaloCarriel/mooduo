@@ -182,8 +182,11 @@ def _dets_xml(xml: str) -> list[str]:
     return re.findall(r"<(?:\w+:)?det(?:\s[^>]*)?>(.*?)</(?:\w+:)?det>", xml or "", re.S)
 
 
-def _tributos_item_xml(det: str) -> list[str]:
-    """Destaque facultativo de IBS/CBS/IS do item (Manual DANFE NFC-e v6.1), só com valores do XML."""
+def _tributos_item_xml(det: str, colunas: int = 48) -> list[str]:
+    """Destaque facultativo de IBS/CBS/IS do item (Manual DANFE NFC-e v6.1), só com valores do XML.
+
+    Os entes vão empacotados na largura do papel: na bobina de 58 mm a linha quebra entre entes,
+    nunca no meio de um valor."""
     linhas = []
     grupo = _secao_xml(det, "IBSCBS")
     if grupo:
@@ -195,7 +198,15 @@ def _tributos_item_xml(det: str) -> list[str]:
             if valor:
                 partes.append(f"{rotulo} {_r(valor)}")
         if partes:
-            linhas.append("    IBS/CBS" + (f" [{classe}]" if classe else "") + " " + "  ".join(partes))
+            atual = "    IBS/CBS" + (f" [{classe}]" if classe else "")
+            for parte in partes:
+                separador = " " if atual.rstrip().endswith("]") or atual.strip() == "IBS/CBS" else "  "
+                if len(atual) + len(separador) + len(parte) > colunas and separador == "  ":
+                    linhas.append(atual)
+                    atual = "      " + parte
+                else:
+                    atual += separador + parte
+            linhas.append(atual)
     v_is = Decimal(_tag(_secao_xml(det, "IS"), "vIS") or "0")
     if v_is:
         linhas.append(f"    IS {_r(v_is)}")
@@ -250,7 +261,7 @@ def _itens_e_pagamentos(t: _Texto, env, venda, xml: str = "") -> None:
         if it.desconto:
             t.par("    desconto", "-" + _r(it.desconto))
         if i <= len(dets):
-            for linha in _tributos_item_xml(dets[i - 1]):
+            for linha in _tributos_item_xml(dets[i - 1], t.n):
                 t.linha(linha)
     t.traco()
     t.par("QTD. TOTAL DE ITENS", str(len(itens)))

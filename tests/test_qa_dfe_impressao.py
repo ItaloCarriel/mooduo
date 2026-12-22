@@ -248,12 +248,40 @@ def test_deve_imprimir_ibscbs_no_cupom_da_nfce_manual_61():
     texto = _texto_pdf(gerar("nfce", _nfce_ibscbs()))
     assert "IBS/CBS [000001] base 200,00" in texto
     assert "IBS UF 0,10% 0,20" in texto and "CBS 0,90% 1,80" in texto
-    assert "VALOR A PAGAR R$ 200,00" in texto and "Pix  R$ 200,00" in texto
+    # valores em coluna à direita: rótulo e valor são células separadas no PDF
+    assert "VALOR A PAGAR R$" in texto and "Pix" in texto and texto.count("200,00") >= 3
     assert "TRIBUTOS MERAMENTE INFORMATIVOS" in texto
-    assert "IBS UF  R$ 0,20" in texto and "CBS  R$ 1,80" in texto
+    assert "IBS UF R$" in texto and "CBS R$" in texto
     assert "IBS Municipio" not in texto                       # linha sem valor é omitida (Manual v6.1)
     assert texto.index("VALOR A PAGAR") < texto.index("TRIBUTOS MERAMENTE INFORMATIVOS")
 
 
 def test_cupom_sem_ibscbs_nao_ganha_bloco_informativo():
     assert "TRIBUTOS MERAMENTE INFORMATIVOS" not in _texto_pdf(gerar("nfce", _nfce()))
+
+
+# ------------------------------------------------------------------ formatos do DANFE
+@pytest.mark.parametrize("formato,titulo", [
+    ("simplificado", "DANFE SIMPLIFICADO"),
+    ("varejo", "DANFE SIMPLIFICADO - TIPO 2"),
+    ("informe", "INFORME DE NOTA FISCAL"),
+])
+def test_deve_gerar_formatos_compactos_do_danfe(formato, titulo):
+    texto = _texto_pdf(P.gerar_formato(_nfe(tp_amb="2"), formato))
+    assert titulo in texto
+    assert "CLIENTE SA" in texto and "VALOR TOTAL DA NOTA R$" in texto
+    assert "3526 0912 3456 7800 0195" in texto          # chave de acesso
+    assert "135260000000001" in texto                   # protocolo
+    assert "mooduo.com.br" in texto                     # rodapé
+
+
+def test_deve_gerar_danfe_etiqueta():
+    pdf = P.gerar_formato(_nfe(tp_amb="2"), "etiqueta")
+    assert pdf.startswith(b"%PDF-")
+    texto = _texto_pdf(pdf)
+    assert "ETIQUETA" in texto and "FORNECEDOR LTDA" in texto
+
+
+def test_deve_recusar_formato_desconhecido():
+    with pytest.raises(ErroImpressao, match="formato desconhecido"):
+        P.gerar_formato(_nfe(), "retrato")

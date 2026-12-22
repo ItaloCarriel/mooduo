@@ -1,0 +1,49 @@
+{% extends 'base.html' %}
+{% block title %}Evolution API · WhatsApp{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel><div class="o-cp-left">
+  {{ ui.breadcrumbs([('WhatsApp', '/whatsapp/configuracoes'), ('Evolution API', none)]) }}
+  <a class="o-btn o-btn-secondary" href="/whatsapp/configuracoes">Configurações do WhatsApp</a>
+</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer"><div class="o-form-sheet">
+  <div class="o-title"><h1>Evolution API — número atual da empresa</h1>
+    <span class="o-badge {{ 'o-badge-ok' if estado == 'open' else '' }}">{{ {'open':'Conectado','connecting':'Conectando','close':'Desconectado'}.get(estado, estado) }}</span>
+  </div>
+  <p>Com a Evolution API, o WhatsApp automático usa <strong>o número que a empresa já tem</strong>:
+  a conexão entra como um dispositivo vinculado, igual ao WhatsApp Web, e o celular continua
+  atendendo normalmente. Não é o canal oficial da Meta: use só para clientes que já têm relação
+  com a empresa — disparo em massa pode restringir o número.</p>
+  {% if erro %}<div class="o-alert" role="alert">{{ erro }}</div>{% endif %}
+  <div class="o-grid">
+    <div class="o-inner-group">
+      <span class="o-label">Servidor Evolution</span><div>{{ url or 'Não informado' }}</div>
+      <span class="o-label">Instância</span><div>{{ instancia or 'Não informada' }}</div>
+      <span class="o-label">Número da empresa</span><div>{{ numero or 'Não informado' }}</div>
+      <span class="o-label">Canal escolhido</span><div>{{ 'Evolution API' if provedor == 'evolution' else 'Meta API (oficial)' }}</div>
+    </div>
+  </div>
+  {% if qr %}
+  <p><strong>Leia o QR Code no celular da empresa:</strong> WhatsApp › Dispositivos conectados ›
+  Conectar dispositivo. O código vence em poucos segundos; se vencer, gere outro.</p>
+  <img src="{{ qr }}" alt="QR Code para conectar o WhatsApp da empresa" width="280" height="280">
+  {% endif %}
+  {% if pareamento %}<p>Código de pareamento: <strong>{{ pareamento }}</strong></p>{% endif %}
+  <form method="post" action="/whatsapp/evolution/conectar" data-loading>
+    {{ csrf_campo() }}
+    <button type="submit" class="o-btn o-btn-primary">Gerar QR Code de conexão</button>
+  </form>
+  <form method="post" action="/whatsapp/evolution/webhook" data-loading>
+    {{ csrf_campo() }}
+    <button type="submit" class="o-btn o-btn-secondary">Configurar recebimento (webhook)</button>
+  </form>
+  {% if estado == 'open' %}
+  <form method="post" action="/whatsapp/evolution/desconectar" data-loading>
+    {{ csrf_campo() }}
+    <button type="submit" class="o-btn o-btn-secondary">Desconectar este dispositivo</button>
+  </form>
+  {% endif %}
+  <p>Endereço, instância, número e chave ficam em
+  <a href="/whatsapp/configuracoes">Configurações do WhatsApp</a>, junto com a escolha entre
+  Meta API e Evolution API.</p>
+</div></div></div>
+{% endblock %}

@@ -66,7 +66,7 @@ def canais_ligados(env) -> set[str]:
 
 # ------------------------------------------------------------------ transporte
 def enviar_whatsapp(env, n, texto: str, *, abrir=None) -> dict:
-    """WhatsApp pela Cloud API oficial da Meta (módulo ``mooduo_whatsapp``). A Evolution API saiu (decisão de 07/12/2026)."""
+    """WhatsApp pelo canal escolhido pela empresa — Meta API oficial ou Evolution API (módulo ``mooduo_whatsapp``)."""
     from ..mooduo_whatsapp import envio_wa as WA
     from ..mooduo_whatsapp.cloud_api import WhatsAppErro
 

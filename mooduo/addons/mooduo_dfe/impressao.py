@@ -158,7 +158,6 @@ def _gerar_nfce(xml: str, env=None) -> bytes:
     pdf.set_auto_page_break(auto=True, margin=8)
     pdf.set_margins(5, 5, 5)
     pdf.add_page()
-    largura = 70.0
 
     def fonte(estilo="", tamanho=7.5, cinza=False):
         pdf.set_font("Helvetica", estilo, tamanho)

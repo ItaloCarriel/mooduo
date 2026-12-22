@@ -19,8 +19,13 @@
     <div class="o-form-statusbar">
       <div class="o-statusbar-buttons">
         {% if danfe_ok %}{% set rotulo_pdf = d.rotulo_pdf %}
-        <a class="o-btn o-btn-primary" href="/fiscal/{{ d.id }}/danfe" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_pdf }}</a>
-        <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?baixar=1" data-spa="off">Baixar {{ rotulo_pdf }} (PDF)</a>{% endif %}
+        <a class="o-btn o-btn-primary" href="/fiscal/{{ d.id }}/danfe" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_pdf }} completo</a>
+        <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?baixar=1" data-spa="off">Baixar {{ rotulo_pdf }} (PDF)</a>
+        {% for formato, rotulo_formato in formatos_danfe %}
+        <a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/danfe?formato={{ formato }}" target="_blank" rel="noopener" data-spa="off">Imprimir {{ rotulo_formato }}</a>
+        {% endfor %}{% endif %}
+        {% if d.documento in ('nfe', 'nfce') and d.situacao in ('contingencia', 'assinada', 'retorno_desconhecido', 'rejeitada') %}
+        <a class="o-btn o-btn-secondary" href="/fiscal/pendentes">Notas pendentes</a>{% endif %}
         {% if xml %}<a class="o-btn o-btn-secondary" href="/fiscal/{{ d.id }}/xml" data-spa="off">Baixar XML</a>{% endif %}
         {% if pode_cancelar_nfse %}<a class="o-btn o-btn-secondary" href="/fiscal/nfse/{{ d.id }}/cancelar">Cancelar NFS-e</a>{% endif %}
         {% if d.origem_modelo == 'fin.movimento' and d.origem_id %}<a class="o-btn o-btn-secondary" href="/financeiro/movimentos/{{ d.origem_id }}">Abrir fatura</a>{% endif %}
@@ -37,6 +42,8 @@
 
       {% if d.situacao == 'rejeitada' %}
       <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Rejeitada pela SEFAZ.</b> {{ d.cstat }} · {{ d.motivo }}. Corrija o cadastro apontado e emita de novo: o número {{ d.serie }} / {{ d.numero }} é o mesmo.</div></div>
+      {% elif d.situacao in ('contingencia', 'assinada', 'retorno_desconhecido') %}
+      <div class="o-alert o-alert-warning" role="alert">{{ ui.icon('alert') }}<div><b>Pendente de transmissão.</b> {{ d.motivo or '' }} Transmita em <a href="/fiscal/pendentes">Fiscal › Notas pendentes</a> (a chave é consultada antes do envio, sem duplicar).</div></div>
       {% elif d.ambiente == 2 %}
       <div class="o-alert o-alert-info" role="status">{{ ui.icon('lock') }}<div>Emitida em <b>homologação</b>: sem valor fiscal.</div></div>
       {% endif %}

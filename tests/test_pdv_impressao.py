@@ -126,3 +126,24 @@ def test_script_do_pdv_existe_e_fala_com_o_programa_local():
     js = (Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" / "pdv_impressao.js").read_text("utf-8")
     assert "127.0.0.1:9911" in js and "/imprimir" in js and "/pdv/impressao/" in js
     assert "MooduoImpressao" in js and "daUrl" in js
+
+
+def test_cupom_nfce_traz_bloco_de_tributos_informativos_ibscbs():
+    xml = ("<nfeProc><NFe><infNFe><det nItem=\"1\"><prod><xProd>Produto</xProd></prod><imposto>"
+           "<IBSCBS><CST>000</CST><cClassTrib>000001</cClassTrib><gIBSCBS><vBC>200.00</vBC>"
+           "<gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.20</vIBSUF></gIBSUF>"
+           "<gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun>"
+           "<gCBS><pCBS>0.9000</pCBS><vCBS>1.80</vCBS></gCBS></gIBSCBS></IBSCBS></imposto></det>"
+           "<total><ICMSTot><vNF>200.00</vNF></ICMSTot><IBSCBSTot><vBCIBSCBS>200.00</vBCIBSCBS>"
+           "<gIBS><gIBSUF><vIBSUF>0.20</vIBSUF></gIBSUF><gIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun></gIBS>"
+           "<gCBS><vCBS>1.80</vCBS></gCBS></IBSCBSTot></total></infNFe></NFe></nfeProc>")
+    assert IMP._tributos_item_xml(IMP._dets_xml(xml)[0]) == ["    IBS/CBS [000001] IBS UF 0,20  CBS 1,80"]
+    t = IMP._Texto(48)
+    IMP._bloco_tributos_informativos(t, xml)
+    texto = t.texto()
+    assert "TRIBUTOS MERAMENTE INFORMATIVOS" in texto
+    assert "IBS UF R$" in texto and "0,20" in texto and "CBS R$" in texto and "1,80" in texto
+    assert "IBS Municipio" not in texto                       # linha sem valor é omitida (Manual v6.1)
+    t2 = IMP._Texto(48)
+    IMP._bloco_tributos_informativos(t2, "<nfeProc/>")
+    assert t2.texto() == "\n"                                  # sem IBS/CBS no XML, sem bloco

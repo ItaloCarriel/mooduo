@@ -223,3 +223,37 @@ def test_deve_imprimir_rodape_no_danfe_e_no_cupom_da_nfce():
     for tipo, xml in (("nfe", _nfe()), ("nfce", _nfce())):
         texto = _texto_pdf(gerar(tipo, xml))
         assert "mooduo.com.br" in texto and f"Mooduo v{__version__}" in texto and "Impresso em" in texto
+
+
+def _nfce_ibscbs():
+    det = ('<det nItem="1"><prod><cProd>P1</cProd><xProd>Produto</xProd><qCom>1.0000</qCom><uCom>UN</uCom>'
+           '<vUnCom>200.00</vUnCom><vProd>200.00</vProd></prod><imposto><IBSCBS><CST>000</CST>'
+           '<cClassTrib>000001</cClassTrib><gIBSCBS><vBC>200.00</vBC>'
+           '<gIBSUF><pIBSUF>0.1000</pIBSUF><vIBSUF>0.20</vIBSUF></gIBSUF>'
+           '<gIBSMun><pIBSMun>0.0000</pIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun><vIBS>0.20</vIBS>'
+           '<gCBS><pCBS>0.9000</pCBS><vCBS>1.80</vCBS></gCBS></gIBSCBS></IBSCBS></imposto></det>')
+    return (f'<nfeProc xmlns="{NS}"><NFe><infNFe Id="NFe{CH_NFCE}"><ide><serie>1</serie><nNF>11</nNF><tpAmb>2</tpAmb></ide>'
+            '<emit><CNPJ>12345678000195</CNPJ><IE>1234567</IE><xNome>LOJA TESTE</xNome>'
+            '<enderEmit><xLgr>Rua A</xLgr><nro>10</nro><xBairro>Centro</xBairro><xMun>Porto Velho</xMun><UF>RO</UF>'
+            f'<CEP>76800000</CEP></enderEmit><CRT>3</CRT></emit>{det}'
+            '<total><ICMSTot><vNF>200.00</vNF></ICMSTot><IBSCBSTot><vBCIBSCBS>200.00</vBCIBSCBS>'
+            '<gIBS><gIBSUF><vIBSUF>0.20</vIBSUF></gIBSUF><gIBSMun><vIBSMun>0.00</vIBSMun></gIBSMun>'
+            '<vIBS>0.20</vIBS></gIBS><gCBS><vCBS>1.80</vCBS></gCBS></IBSCBSTot></total>'
+            '<pag><detPag><tPag>17</tPag><vPag>200.00</vPag></detPag></pag></infNFe>'
+            '<infNFeSupl><qrCode>https://www.sefaz.exemplo/qrcode?p=abc</qrCode></infNFeSupl></NFe>'
+            f'<protNFe><infProt><nProt>135260000000009</nProt><chNFe>{CH_NFCE}</chNFe></infProt></protNFe></nfeProc>')
+
+
+def test_deve_imprimir_ibscbs_no_cupom_da_nfce_manual_61():
+    texto = _texto_pdf(gerar("nfce", _nfce_ibscbs()))
+    assert "IBS/CBS [000001] base 200,00" in texto
+    assert "IBS UF 0,10% 0,20" in texto and "CBS 0,90% 1,80" in texto
+    assert "VALOR A PAGAR R$ 200,00" in texto and "Pix  R$ 200,00" in texto
+    assert "TRIBUTOS MERAMENTE INFORMATIVOS" in texto
+    assert "IBS UF  R$ 0,20" in texto and "CBS  R$ 1,80" in texto
+    assert "IBS Municipio" not in texto                       # linha sem valor é omitida (Manual v6.1)
+    assert texto.index("VALOR A PAGAR") < texto.index("TRIBUTOS MERAMENTE INFORMATIVOS")
+
+
+def test_cupom_sem_ibscbs_nao_ganha_bloco_informativo():
+    assert "TRIBUTOS MERAMENTE INFORMATIVOS" not in _texto_pdf(gerar("nfce", _nfce()))

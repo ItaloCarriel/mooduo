@@ -37,7 +37,9 @@ class ErroImpressao(Exception):
     """Não foi possível gerar o PDF."""
 
 
-def nome_arquivo(tipo: str, chave: str) -> str:
+def nome_arquivo(tipo: str, chave: str, formato: str = "completo") -> str:
+    if formato and formato != "completo":
+        return f"{_NOME.get(tipo, 'documento')}-{formato}-{chave}.pdf"
     return f"{_NOME.get(tipo, 'documento')}-{chave}.pdf"
 
 
@@ -487,9 +489,10 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
     from fpdf import FPDF
 
     root = etree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
-    if _t(_secao(root, "ide"), "mod") != "55":
-        raise ErroImpressao("Este formato exige NF-e modelo 55.")
     informe = formato == "informe"
+    modelo = _t(_secao(root, "ide"), "mod")
+    if modelo != "55" and not (informe and modelo == "65"):
+        raise ErroImpressao("Este formato exige NF-e modelo 55.")
     varejo = formato == "varejo"
     if varejo:
         if (_t(root, "mod") != "55" or _t(root, "tpImp") != "6" or _t(root, "indFinal") != "1"
@@ -543,6 +546,10 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
     emissao = _t(root, "dhEmi")[:10]
     emissao = f"{emissao[8:10]}/{emissao[5:7]}/{emissao[:4]}" if len(emissao) == 10 else emissao
     centro(f"{tipo_op}   Série {_t(root, 'serie')}   n. {_t(root, 'nNF')}   Emissão {emissao}")
+    if situacao == "contingencia" or (_t(root, "tpEmis") not in ("", "1") and not _t(root, "nProt")):
+        fonte("B", 8)
+        centro("EMITIDA EM CONTINGÊNCIA - PENDENTE DE AUTORIZAÇÃO")
+        fonte("", 8)
     if _t(root, "tpAmb") == "2":
         fonte("B", 8)
         centro("EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL")
@@ -595,8 +602,21 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
         pdf.image(barras, x=(210 - largura_barras) / 2 if informe else (80 - largura_barras) / 2, w=largura_barras)
         pdf.ln(2)
     fonte("", 8)
-    if _t(root, "nProt"):
+    if _t(root, "nProt") and situacao != "contingencia":
         centro(f"Protocolo de autorização {_t(root, 'nProt')}")
+    qr = _t(root, "qrCode")          # NFC-e: o QR de consulta (infNFeSupl) também vai nos formatos compactos
+    if qr:
+        try:
+            import qrcode
+            img = qrcode.make(qr)
+            buf = BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            pdf.ln(2)
+            pdf.image(buf, x=(210 - 34) / 2 if informe else (80 - 34) / 2, w=34)
+            pdf.ln(2)
+        except Exception as erro:  # noqa: BLE001
+            log.warning("QR Code nao desenhado no formato %s: %s", formato, erro)
     traco()
     if informe:
         fonte("B", 8)
@@ -605,6 +625,26 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
     centro(rodape(env), 3.6)
     out = pdf.output()
     return bytes(out) if isinstance(out, (bytes, bytearray)) else out.encode("latin-1")
+
+
+def formatos_disponiveis(tipo: str, xml: str, situacao: str) -> list[tuple[str, str]]:
+    """A seleção de impressão não transforma uma NFC-e em NF-e nem muda tpImp."""
+    if situacao not in ("autorizada", "cancelada"):
+        return []
+    if tipo == "nfce":
+        return [("informe", FORMATOS_DANFE["informe"])]
+    if tipo != "nfe":
+        return []
+    formatos = ["simplificado", "etiqueta", "informe"]
+    try:
+        raiz = etree.fromstring((xml or "").encode("utf-8"))
+        if (_t(raiz, "mod") == "55" and _t(raiz, "tpImp") == "6" and _t(raiz, "indFinal") == "1"
+                and _t(raiz, "indPres") in ("1", "4", "5") and _secao(raiz, "NFref") is None
+                and _t(raiz, "qrCode") and _t(raiz, "urlChave")):
+            formatos.insert(1, "varejo")
+    except (ValueError, etree.XMLSyntaxError):
+        pass
+    return [(formato, FORMATOS_DANFE[formato]) for formato in formatos]
 
 
 def gerar_formato(xml: str | bytes, formato: str, env=None, *, situacao="") -> bytes:

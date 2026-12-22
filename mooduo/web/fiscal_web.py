@@ -1,8 +1,10 @@
-"""Fiscal: documentos emitidos (lista e ficha completa com DANFE e XML), eventos, tentativas de comunicação e a
+"""Fiscal: documentos emitidos (lista e ficha completa com DANFE e XML), notas pendentes de transmissão
+(contingência/fila/erro, com transmissão manual e automática agendada), eventos, tentativas de comunicação e a
 situação da habilitação de cada empresa.
 
-Somente leitura: emitir/cancelar é feito pelos fluxos de venda/fatura, que passam pelas travas de
-``mooduo_fiscal_br.servico`` (empresa habilitada + certificado válido). Aqui se vê tudo o que aconteceu. A ficha reaproveita
+Emitir/cancelar é feito pelos fluxos de venda/fatura, que passam pelas travas de
+``mooduo_fiscal_br.servico`` (empresa habilitada + certificado válido). Transmitir pendente passa pelas mesmas
+travas e consulta a chave antes de cada envio (``mooduo_fiscal_br.pendentes``), sem duplicar. A ficha reaproveita
 as peças de leitura da NF-e das Notas recebidas (``mooduo_dfe.leitura`` e ``_dfe_parts.html``).
 """
 
@@ -89,6 +91,76 @@ def fiscal(request: Request, aba: str = "documentos", q: str = "", offset: int =
                   habilitacoes=HABILITACOES, rotulo_doc=ROTULO_DOC, rotulo_sit=ROTULO_SIT, tom=TOM_SITUACAO, q=q, f=f,
                   facets=facets, filter_options=opcoes, offset=offset, pagina=PAGINA, plural=plural,
                   search_hidden={"aba": aba, "f": f})
+
+
+# --------------------------------------------------------------------------- notas pendentes de transmissão
+@router.get("/fiscal/pendentes", response_class=HTMLResponse)
+def pendentes(request: Request):
+    """NF-e/NFC-e em contingência, na fila, sem retorno ou rejeitadas, com transmissão manual e automática."""
+    from ..addons.mooduo_fiscal_br import fila, pendentes as P
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        linhas = P.listar(env)
+        automatico = P.automatico(env)
+        alerta = fila.alerta(env)
+    return render(request, "fiscal_pendentes.html", ctx, linhas=linhas, automatico=automatico, alerta=alerta,
+                  rotulo_doc=ROTULO_DOC, plural=plural)
+
+
+@router.post("/fiscal/pendentes/transmitir")
+async def transmitir_pendentes(request: Request):
+    """Transmite as selecionadas (ou todas, sem seleção). Consulta a chave antes de cada envio: sem duplicar."""
+    from ..addons.mooduo_fiscal_br import pendentes as P
+
+    form = await request.form()
+    ids = None if form.get("todas") else ([x for x in form.getlist("ids") if x] or None)
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        resultado = P.transmitir(env, ids, origem="manual")
+    nivel = "error" if (resultado["rejeitadas"] or resultado["paradas"] or resultado["sem_conexao"]) else "success"
+    toast(request, nivel, resultado["mensagem"] + " " + " ".join(resultado["detalhes"][:6]))
+    return RedirectResponse("/fiscal/pendentes", status_code=303)
+
+
+@router.post("/fiscal/pendentes/{rid}/transmitir")
+def transmitir_pendente(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_fiscal_br import pendentes as P
+
+    ctx = load_context(request)
+    with env_of(ctx) as env:
+        resultado = P.transmitir(env, [rid], origem="manual")
+    nivel = "error" if (resultado["rejeitadas"] or resultado["paradas"] or resultado["sem_conexao"]) else "success"
+    toast(request, nivel, resultado["mensagem"] + " " + " ".join(resultado["detalhes"][:4]))
+    return RedirectResponse("/fiscal/pendentes", status_code=303)
+
+
+@router.post("/fiscal/pendentes/automatico")
+async def automatico_pendentes(request: Request):
+    """Liga/desliga a transmissão automática desta empresa (ação programada do cron/automações do sistema)."""
+    from ..addons.mooduo_fiscal_br import pendentes as P
+    from ..addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
+
+    form = await request.form()
+    ctx = load_context(request)
+    try:
+        intervalo = int(form.get("intervalo") or 1)
+    except ValueError:
+        intervalo = 0
+    with env_of(ctx) as env:
+        try:
+            cfg = P.configurar_automatico(env, ativo=form.get("ativo") == "1", intervalo=intervalo,
+                                          unidade=str(form.get("unidade") or "horas"))
+        except ErroFiscal as exc:
+            toast(request, "error", str(exc))
+            return RedirectResponse("/fiscal/pendentes", status_code=303)
+    if cfg and cfg["ativo"]:
+        toast(request, "success",
+              f"Transmissão automática ligada para esta empresa: a cada {cfg['intervalo']} "
+              f"{cfg['unidade']}. O resultado de cada execução fica nesta tela.")
+    else:
+        toast(request, "success", "Transmissão automática desligada para esta empresa.")
+    return RedirectResponse("/fiscal/pendentes", status_code=303)
 
 
 # --------------------------------------------------------------------------- NF-e da fatura (conferir e alterar antes de emitir)
@@ -377,8 +449,13 @@ def ficha(request: Request, rid: uuid.UUID):
     situacao = ROTULO_SIT.get(d["situacao"], d["situacao"])
     i = ids.index(rid) if rid in ids else None
     nav = ({"index": i + 1, "total": len(ids), "prev": ids[i - 1], "next": ids[(i + 1) % len(ids)]} if i is not None else None)
-    danfe_ok = (d["documento"] in impressao.EMITIDOS_IMPRIMIVEIS and d["situacao"] in ("autorizada", "cancelada")
-                and bool(d.get("xml_autorizado")))
+    # Autorizada/cancelada imprime do XML autorizado; em contingência, do XML assinado (o DANFE já foi
+    # entregue ao cliente e precisa poder ser reimpresso da tela da nota, com o aviso de contingência).
+    danfe_ok = (d["documento"] in impressao.EMITIDOS_IMPRIMIVEIS
+                and ((d["situacao"] in ("autorizada", "cancelada") and bool(d.get("xml_autorizado")))
+                     or (d["situacao"] == "contingencia" and bool(d.get("xml_assinado")))))
+    # Formatos do DANFE (PR #410): completo + simplificado/resumido, varejo, etiqueta e informe, na NF-e e na NFC-e.
+    formatos_danfe = impressao.formatos_disponiveis(d["documento"], xml, d["situacao"]) if danfe_ok else []
     etapas = [("rascunho", "Rascunho"), ("assinada", "Assinada"), ("autorizada", "Autorizada")]
     etapa = d["situacao"] if d["situacao"] in ("assinada", "autorizada") else ("assinada" if d["situacao"] == "rejeitada" else "rascunho")
     pecas = _Pecas({"d": d, "dados": dados, "empresa_cnpj": "", "tipos_manifestacao": {}})
@@ -386,27 +463,47 @@ def ficha(request: Request, rid: uuid.UUID):
     return render(request, "fiscal_form.html", ctx, d=d, dados=dados, pecas=pecas, situacao=situacao,
                   tom=TOM_SITUACAO.get(d["situacao"], ""), rotulo_doc=ROTULO_DOC, tentativas=tentativas, eventos=eventos,
                   log=_historico(d, tentativas, eventos), nav=nav, danfe_ok=danfe_ok, etapas=etapas, etapa=etapa,
-                  cstat=cstat, xml=xml, pode_cancelar_nfse=pode_cancelar)
+                  cstat=cstat, xml=xml, pode_cancelar_nfse=pode_cancelar, formatos_danfe=formatos_danfe)
 
 
 @router.get("/fiscal/{rid}/danfe")
-def danfe(request: Request, rid: uuid.UUID, baixar: int = 0):
+def danfe(request: Request, rid: uuid.UUID, baixar: int = 0, formato: str = "completo"):
+    """Documento auxiliar para imprimir: ``formato=completo`` (padrão) ou, na NF-e/NFC-e, ``simplificado``
+    (resumido), ``varejo``, ``etiqueta`` e ``informe`` (formatos do PR #410, a partir do XML da nota)."""
+    formato = (formato or "completo").strip().lower()
+    if formato == "resumido":
+        formato = "simplificado"
     ctx = load_context(request)
     with env_of(ctx) as env:
         rec = env["fiscal.emitido"].browse([rid])
         d = dict(rec._records[0]) if rec else None
-        if not d or d["documento"] not in impressao.EMITIDOS_IMPRIMIVEIS or not d.get("xml_autorizado"):
-            return Response("Só o documento fiscal autorizado tem documento auxiliar para imprimir.", status_code=404,
+        xml = (d or {}).get("xml_autorizado") or (
+            (d or {}).get("xml_assinado") if (d or {}).get("situacao") == "contingencia" else None)
+        if not d or d["documento"] not in impressao.EMITIDOS_IMPRIMIVEIS or not xml:
+            return Response("Só o documento fiscal autorizado (ou em contingência) tem documento auxiliar "
+                            "para imprimir.", status_code=404, media_type="text/plain; charset=utf-8")
+        if formato != "completo" and (d["documento"] not in ("nfe", "nfce")
+                                      or formato not in impressao.FORMATOS_DANFE):
+            return Response(f"Formato de impressão desconhecido: {formato}. Use completo, "
+                            + ", ".join(impressao.FORMATOS_DANFE) + ".", status_code=404,
                             media_type="text/plain; charset=utf-8")
+        rotulo = impressao.rotulo(d["documento"]) if formato == "completo" else impressao.FORMATOS_DANFE[formato]
         try:
-            pdf = impressao.gerar(d["documento"], d["xml_autorizado"], env, situacao="cancelada") if d["situacao"] == "cancelada" else impressao.gerar(d["documento"], d["xml_autorizado"], env)
+            estado = d["situacao"]
+            kwargs = {"situacao": estado} if estado in ("cancelada", "contingencia") else {}
+            if formato != "completo" and formato not in dict(impressao.formatos_disponiveis(d["documento"], xml, estado)):
+                return Response("Formato indisponível para o documento e a operação informados.", status_code=422,
+                                media_type="text/plain; charset=utf-8")
+            pdf = (impressao.gerar(d["documento"], xml, env, **kwargs) if formato == "completo"
+                   else impressao.gerar_formato(xml, formato, env, **kwargs))
         except impressao.ErroImpressao as erro:
-            return Response(f"Não foi possível gerar o {impressao.rotulo(d['documento'])}: {erro}", status_code=422,
+            return Response(f"Não foi possível gerar o {rotulo}: {erro}", status_code=422,
                             media_type="text/plain; charset=utf-8")
     modo = "attachment" if baixar else "inline"
     tipo = d["documento"]
     return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'{modo}; filename="{impressao.nome_arquivo(tipo, d["chave"])}"'})
+                    headers={"Content-Disposition":
+                             f'{modo}; filename="{impressao.nome_arquivo(tipo, d["chave"], formato)}"'})
 
 
 @router.get("/fiscal/{rid}/xml")

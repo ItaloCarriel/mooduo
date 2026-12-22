@@ -75,3 +75,27 @@ async def whatsapp_evento(request: Request):
 
     resumo = await run_in_threadpool(WH.processar, payload)
     return JSONResponse({"ok": True, **resumo})
+
+
+@router.post("/webhooks/whatsapp/evolution")
+async def evolution_evento(request: Request):
+    """Eventos da Evolution API (instância de cada empresa, segredo no cabeçalho)."""
+    if not _ativo():
+        return JSONResponse({"ok": False}, status_code=404)
+    corpo = await request.body()
+    if len(corpo) > LIMITE_CORPO:
+        return JSONResponse({"ok": False}, status_code=413)
+    try:
+        payload = json.loads(corpo.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        payload = None
+    if not isinstance(payload, dict):
+        return JSONResponse({"ok": False}, status_code=400)
+    from starlette.concurrency import run_in_threadpool
+
+    from . import evolution_webhook as EW
+
+    resumo = await run_in_threadpool(EW.processar, payload, request.headers.get("x-mooduo-segredo"))
+    if not resumo.pop("autorizado", False):
+        return JSONResponse({"ok": False}, status_code=403)
+    return JSONResponse({"ok": True, **resumo})

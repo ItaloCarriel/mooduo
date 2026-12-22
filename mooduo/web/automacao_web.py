@@ -40,6 +40,9 @@ def _models(conn) -> list[tuple]:
     for nome in sorted(_A().ACTION_MODELS):
         if nome not in ja and nome in registry:
             out.append((nome, registry.get(nome)._description or nome))
+    fiscal = _A().MODELO_FISCAL_PENDENTES        # só para a ação nativa de transmitir pendentes
+    if fiscal not in ja and fiscal in registry:
+        out.append((fiscal, registry.get(fiscal)._description or fiscal))
     return out
 
 
@@ -49,7 +52,8 @@ def _model_fields(model: str, only=None) -> list[tuple]:
     if cls is None:
         return []
     skip = {"id", "origin_node_id", "version", "cloud_version", "hlc", "sync_status", "local_created_at",
-            "local_updated_at", "cloud_synced_at", "deleted_at", "shared"}
+            "local_updated_at", "cloud_synced_at", "deleted_at", "shared",
+            "xml_assinado", "xml_autorizado", "xml"}
     out = []
     for n, f in cls._fields.items():
         if n in skip or isinstance(f, (F.Binary, F.Json, F.One2many, F.Many2many)) or not f.column:
@@ -139,12 +143,15 @@ def _ficha_acao(conn, values: dict, aid=None) -> Ficha:
     model = values.get("model") or "core.produto"
     models = _models(conn)
     campos = _model_fields(model)
+    # Documento fiscal emitido só tem a ação nativa de transmitir pendentes; nos demais modelos ela não aparece.
+    tipos = ([("fiscal_pendentes", A.KINDS["fiscal_pendentes"])] if model == A.MODELO_FISCAL_PENDENTES
+             else [(k, v) for k, v in A.KINDS.items() if k != "fiscal_pendentes"])
     spec = {
         "title": {"name": "name", "label": "Nome da ação", "placeholder": "ex.: Marcar como revisado"},
         "groups": [
             {"title": "Ação", "fields": [
                 {"name": "model", "label": "Modelo", "type": "select", "options": models, "required": True, "reload": True},
-                {"name": "kind", "label": "Tipo de ação", "type": "select", "options": list(A.KINDS.items()),
+                {"name": "kind", "label": "Tipo de ação", "type": "select", "options": tipos,
                  "required": True},
                 {"name": "module", "label": "Módulo", "type": "select", "options": _com_padrao(conn, model),
                  "help": "Em branco usa o módulo Personalizações."},
@@ -174,7 +181,13 @@ def _ficha_acao(conn, values: dict, aid=None) -> Ficha:
             {"key": "enviar", "label": "Envio", "show_if": ("kind", ["enviar"]), "fields": [
                 {"name": "note_enviar", "label": "Sem configuração", "type": "note",
                  "help": "Gera de novo o evento de cada registro na fila de envio para a nuvem."}]},
-            {"key": "filtro", "label": "Filtro", "show_if": ("kind", ["atualizar", "criar", "codigo", "enviar"]),
+            {"key": "fiscal", "label": "Notas pendentes", "show_if": ("kind", ["fiscal_pendentes"]), "fields": [
+                {"name": "note_fiscal", "label": "Sem configuração", "type": "note",
+                 "help": "Transmite as NF-e/NFC-e pendentes da empresa (contingência, fila e retorno "
+                         "desconhecido), consultando a chave na SEFAZ antes de cada envio para não duplicar. "
+                         "Rejeitada só é consultada: a correção é emitir de novo pela origem. Agende em "
+                         "Ações programadas ou ligue na tela Fiscal › Notas pendentes."}]},
+            {"key": "filtro", "label": "Filtro", "show_if": ("kind", ["atualizar", "criar", "codigo", "enviar", "fiscal_pendentes"]),
              "fields": [{"name": "domain", "label": "Só nos registros em que", "type": "domain", "fields": campos,
                          "ops": _ops(), "help": "Opcional. A ação só mexe nos registros que passarem."}]},
         ],

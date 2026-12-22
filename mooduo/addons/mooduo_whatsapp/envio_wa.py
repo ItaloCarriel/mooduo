@@ -1,4 +1,9 @@
-"""Envio de uma ``svc.notificacao`` de WhatsApp pela Cloud API, chamado pelo módulo de Serviços.
+"""Envio de uma ``svc.notificacao`` de WhatsApp, chamado pelo módulo de Serviços.
+
+Canal escolhido pela empresa em Configurações › WhatsApp (``servicos.wa_provedor``):
+* ``meta`` (padrão): Cloud API oficial, com janela de 24 h e modelo aprovado fora dela;
+* ``evolution``: Evolution API no número atual da empresa (dispositivo vinculado): texto livre
+  sempre, sem modelo nem janela.
 
 Escolha entre texto livre e modelo:
 * janela de 24 h aberta (o cliente mandou mensagem há menos de 24 h, registrado pelo webhook em ``wa_janela``) → texto;
@@ -61,12 +66,29 @@ def _token(env) -> str | None:
     return _cfg(env, "wa_token")
 
 
-def configurado(env) -> bool:
-    """A empresa ligou o WhatsApp automático e preencheu ID do número e token?"""
+def provedor(env) -> str:
+    """Canal escolhido pela empresa: ``meta`` (padrão) ou ``evolution``."""
+    return "evolution" if str(_cfg(env, "wa_provedor", "meta") or "meta").strip().lower() == "evolution" else "meta"
+
+
+def _chave_evolution(env) -> str | None:
     from . import credenciais as CR
 
-    tem_token = bool(CR.token(env)) if CR.disponivel(env.conn) else bool(_cfg(env, "wa_token"))
-    return bool(_cfg(env, "envio_whatsapp", False) and _cfg(env, "wa_phone_number_id") and tem_token)
+    if CR.disponivel(env.conn):
+        return CR.evolution_chave(env)
+    return _cfg(env, "wa_chave")
+
+
+def configurado(env) -> bool:
+    """A empresa ligou o WhatsApp automático e preencheu o canal escolhido?"""
+    from . import credenciais as CR
+
+    if not _cfg(env, "envio_whatsapp", False):
+        return False
+    if provedor(env) == "evolution":
+        return bool(_cfg(env, "wa_url") and _cfg(env, "wa_instancia") and _chave_evolution(env))
+    tem_token = CR.token_definido(env) if CR.disponivel(env.conn) else bool(_cfg(env, "wa_token"))
+    return bool(_cfg(env, "wa_phone_number_id") and tem_token)
 
 
 # ------------------------------------------------------------------ tipo de aviso e modelo
@@ -116,6 +138,25 @@ def _parametros(modelo: dict, texto: str, link: str) -> list[str]:
 def enviar_notificacao(env, n, texto: str, *, abrir=None) -> dict:
     """Envia a mensagem ``n``. Devolve ``{"id", "simulado", "modo": "texto"|"modelo"}``. Levanta ``WhatsAppErro``."""
     numero = CA.normalizar_numero(n.destino or "")
+    if provedor(env) == "evolution":
+        from . import evolution_api as EA
+
+        texto_final = texto
+        if n.link:
+            from ..mooduo_service import envio as EV
+
+            base = EV.base_publica(env)
+            if base:
+                texto_final = f"{texto}\n{base.rstrip('/')}{n.link}"
+        kw = {"abrir": abrir} if abrir is not None else {}
+        res = EA.enviar_texto(str(_cfg(env, "wa_url") or ""), str(_chave_evolution(env) or ""),
+                              str(_cfg(env, "wa_instancia") or ""), numero, texto_final, **kw)
+        env.conn.execute(
+            "UPDATE svc_notificacao SET wa_mensagem_id = %s, entrega_estado = NULL, entrega_em = NULL,"
+            " entrega_erro = NULL WHERE id = %s", (res["id"], n.id))
+        log.info("whatsapp evolution %s enviado: notificacao=%s id=%s",
+                 "simulado" if res["simulado"] else "real", n.id, res["id"])
+        return {**res, "modo": "evolution"}
     link = ""
     if n.link:
         from ..mooduo_service import envio as EV

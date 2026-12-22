@@ -437,13 +437,20 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
 
     NFC-e em contingência ainda não autorizada NÃO é baixada: depois de impressa ela existe e precisa ser transmitida.
     O pedido de cancelamento fica na fila e o evento vai logo depois da autorização (``fila.pedir_cancelamento``).
-    ``cod_motivo`` (1, 2 ou 9) só vale para a NFS-e."""
+    ``cod_motivo`` (1, 2 ou 9) só vale para a NFS-e.
+
+    Prazo legal (``cancelamento.prazo_limite``): NF-e 24 h da autorização, NFC-e 30 min. O prazo NÃO bloqueia aqui:
+    a UF pode homologar fora dele (cStat 155). Rejeição da SEFAZ fica registrada (tentativa e evento) e a nota
+    continua autorizada; a mensagem diz o prazo e a saída (devolução ou cancelamento extemporâneo da UF)."""
     if not doc:
         return None
     doc = env["fiscal.emitido"].browse([doc.id])
     if not doc:
         return None
     texto = " ".join(str(justificativa or "").split())
+    if doc.documento not in ("nfe", "nfce", "nfse_nacional"):
+        raise ErroFiscal(f"O cancelamento de {ROTULO.get(doc.documento, doc.documento)} não é feito por este caminho: "
+                         "ele tem evento e prazo próprios. A nota não foi cancelada.")
     if doc.documento == "nfse_nacional":
         return _cancelar_nfse(env, doc, texto, cod_motivo=cod_motivo, permitir_producao=permitir_producao)
     if doc.situacao == "contingencia":
@@ -461,22 +468,33 @@ def cancelar_documento(env, doc, justificativa: str, *, permitir_producao: bool 
         raise ErroFiscal("A nota autorizada está sem protocolo: não dá para cancelar na SEFAZ.")
     if not 15 <= len(texto) <= 255:
         raise ErroFiscal("A justificativa do cancelamento precisa ter entre 15 e 255 caracteres.")
-    documento = doc.documento if doc.documento in ("nfe", "nfce") else ("nfce" if int(doc.modelo or 0) == 65 else "nfe")
+    documento = doc.documento
     ctx = contexto_emissao(env, documento)
     cnpj = "".join(x for x in env.company.cnpj if x.isalnum())
     modelo = int(doc.modelo or (65 if documento == "nfce" else 55))
     from .emissor.nfe import events
 
     soap = ClienteSoap(ctx.sessao)
+    repo = RepositorioBanco(env, documento)
     try:
         cstat, motivo, nprot, xml = events.cancelar(
             soap, ctx.assinador, modelo=modelo, uf=env.company.uf, ambiente=int(doc.ambiente), cnpj=cnpj,
             chave=doc.chave, protocolo=doc.protocolo, justificativa=texto, confirmado=True)
     except ErroRejeicao as exc:
-        if int(getattr(exc, "cstat", 0) or 0) not in _EVENTO_JA_REGISTRADO:
+        if int(getattr(exc, "cstat", 0) or 0) in _EVENTO_JA_REGISTRADO:
+            cstat, motivo, nprot, xml = exc.cstat, exc.motivo, "", ""
+        else:
+            # A recusa fica no rastro da nota (tentativa + evento) e a nota continua autorizada: nada é baixado.
+            repo.registrar_tentativa(doc.chave, "cancelamento", cstat=exc.cstat,
+                                     motivo=f"{exc.cstat}: {exc.motivo}"[:500], http=1)
+            repo.registrar_evento(doc.chave, "110111", cstat=exc.cstat, motivo=exc.motivo)
+            if cancelamento.dentro_do_prazo(env, doc) is False:
+                raise ErroRejeicao(
+                    exc.cstat,
+                    f"{exc.motivo} A {'NFC-e' if documento == 'nfce' else 'NF-e'} {doc.serie}/{doc.numero} já passou do prazo de "
+                    f"cancelamento ({cancelamento.ROTULO_PRAZO[documento]}): a nota continua autorizada. "
+                    "A saída é a devolução da mercadoria ou o cancelamento extemporâneo, conforme a UF.") from None
             raise
-        cstat, motivo, nprot, xml = exc.cstat, exc.motivo, "", ""
-    repo = RepositorioBanco(env, documento)
     try:
         instante = instante_cancelamento(documento, xml)
         # 573/580 (já registrado) ou retorno sem dhRegEvento: o evento existe, a data é estimada pelo relógio

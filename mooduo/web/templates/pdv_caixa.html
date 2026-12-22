@@ -341,10 +341,13 @@
     confirmar.disabled = !((linhas.length > 0 && f <= EPS) || (ok && v + EPS >= f));
   }
   function preparaPagamento() {
+    var bloqueio = el('pdv-painel').getAttribute('data-bloqueio-pagamento');
+    if (bloqueio) { mostrarAviso(bloqueio); return false; }
     totalAtual = numero(el('pdv-painel').getAttribute('data-total'));
     el('pagto-total-texto').textContent = formatar(totalAtual);
     linhas = []; resetaEscolha(); valorPadrao(); renderLinhas(); erroPag.hidden = true;
     atualizaPagamento();
+    return true;
   }
   document.querySelectorAll('.pdv-forma').forEach(function (b) {
     b.addEventListener('click', function () {
@@ -417,7 +420,8 @@
     return atualizarPainel(aviso).then(function () {
       var p = el('pdv-painel');
       if (p && parseInt(p.getAttribute('data-itens') || '0', 10) > 0) {   // a venda continua aberta: volta ao pagamento
-        preparaPagamento(); el('dlg-pagamento').showModal();
+        if (!preparaPagamento()) return;
+        el('dlg-pagamento').showModal();
         erroPag.hidden = false; erroPag.textContent = aviso;
       }
     });
@@ -495,7 +499,7 @@
     if (abrir) {
       var d = el(abrir.getAttribute('data-abrir'));
       if (d) {
-        if (d.id === 'dlg-pagamento') preparaPagamento();
+        if (d.id === 'dlg-pagamento' && !preparaPagamento()) return;
         d.showModal();
       }
       return;

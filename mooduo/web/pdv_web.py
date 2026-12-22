@@ -418,6 +418,7 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         "turno": sessao.aberta_em,
         "impressoras": _T.impressoras_do_caixa(env, c.id),
     }
+    dados["bloqueio_pagamento"] = S.motivo_bloqueio_pagamento(env, venda, dados["totais"]) if dados["totais"] else ""
     dados["caixa"]["numero"], dados["caixa"]["serie"] = c.numero, c.serie_nfce
     from .pdv_nfce_web import emite_sozinha
 

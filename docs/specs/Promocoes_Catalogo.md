@@ -1,0 +1,50 @@
+# Campanhas de Promoções no Catálogo
+
+Referência: aprovação visual de 22/12/2026. Este documento separa o que é
+entregue em cada etapa do que só será habilitado depois dos testes de integração.
+
+## Contrato de preço e segurança
+
+- A vigência usa instantes com fuso horário: início inclusivo, fim exclusivo.
+  Rascunho nunca calcula preços; liberar uma campanha futura produz Agendada.
+  A situação Ativa/Encerrada deriva do relógio, sem depender de cron.
+- Uma campanha tem canais, prioridade, cumulatividade, condições por cliente,
+  forma de pagamento, cupom e valor mínimo. Regras por produto/categoria
+  calculam percentuais, valor fixo, preço unitário fixo, leve N/pague M ou brinde.
+- O cálculo é em Decimal; o desconto não pode produzir uma linha zero;
+  preço mínimo e margem mínima são validados. Brinde não é linha de venda
+  gratuita: devolve intenção para um fluxo próprio de estoque/fiscal.
+- O motor é puro e não grava nada. Aplica apenas regras da empresa do contexto.
+  Maior prioridade primeiro; somente campanhas explicitamente acumuláveis
+  podem compor descontos. Uma campanha aplica no máximo uma regra por linha.
+  A especificidade produto vence categoria dentro da mesma campanha.
+- O resultado discrimina campanha/regra, desconto, item e quantidade elegível;
+  o preço-base do produto não é substituído.
+- Não afirme que quota está reservada só porque simulou. O saldo precisa ser
+  fornecido por uma camada transacional, que trava, valida, grava uso e garante
+  idempotência por venda. Offline não deve aplicar campanha limitada sem saldo
+  de reserva previamente garantido.
+- As condições de forma de pagamento devem ser reavaliadas ao fechar o pedido.
+  Pagamento misto só qualifica se todas as formas estiverem permitidas.
+
+## Entregas e critérios de aceite
+
+1. Motor puro: regras, conflitos, limites, arredondamento, vigência, isolamento e
+   testes. Este estágio não ativa menus ou campanhas na produção.
+2. Persistência com ORM e política de multiempresa; formulários nativos, lista
+   ordenável, busca, Kanban (mobile padrão) e painel com drill-down. Gestor
+   autorizado libera/pausa; alteração de regra ativa deve ser versionada.
+3. Integração de preços: PDV online, pedidos de venda, e-commerce incluindo
+   vitrine/carrinho/finalização; decidir e testar compatibilidade com o preço
+   promocional existente por produto, tabelas de preços e cupom de Entregas.
+   Recalcular antes de cobrar, não depois. Salvar snapshot comercial e trilha
+   de uso em transação; nenhuma linha negativa ou zero.
+4. Offline e marketplaces: snapshot de regras validado, expiração, cotas
+   reservadas e sincronização com adaptadores realmente disponíveis; não
+   anunciar canal externo como integrado antes do teste de ponta a ponta.
+5. Relatórios e painel: receita efetivamente concluída, descontos líquidos,
+   quantidades, margem com custo histórico disponível, comparação com período
+   anterior. Cancelamentos/estornos devem reduzir os totais corretos.
+
+Nenhum deploy parcial. Todos os fluxos de pagamento e fiscal usam exclusivamente
+dados sintéticos durante os testes; não transmitir NF-e ou cobrar de verdade.

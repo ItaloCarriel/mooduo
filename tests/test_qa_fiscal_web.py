@@ -195,7 +195,7 @@ def test_documento_auxiliar_so_existe_para_documento_autorizado_com_xml(web_qa):
     sem_xml = _doc(cid, chave=_chave(7))
     for rid in (sem_xml, uuid.uuid4()):
         r = web_qa.get(f"/fiscal/{rid}/danfe")
-        assert r.status_code == 404 and "Só o documento fiscal autorizado tem documento auxiliar" in r.text
+        assert r.status_code == 404 and "Só o documento fiscal autorizado (ou em contingência) tem documento auxiliar" in r.text
 
 
 def test_mdfe_e_nfse_tem_documento_auxiliar_com_o_nome_certo(web_qa, monkeypatch):

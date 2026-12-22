@@ -9,7 +9,8 @@
   </div>
 </div></div>
 <div class="o-content o-form-view"><div class="o-form-renderer">
-  <form id="mcp-consent" class="o-form-sheet" method="post" action="/mcp/oauth/consent">
+  {# OAuth redireciona para outro domínio. O POST de uso único precisa de navegação normal, nunca fetch/SPA. #}
+  <form id="mcp-consent" class="o-form-sheet" method="post" action="/mcp/oauth/consent" data-spa="off">
     {{ csrf_campo() }}
     <input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
     <input type="hidden" name="rid" value="{{ rid }}">

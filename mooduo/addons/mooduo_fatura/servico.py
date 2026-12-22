@@ -1224,13 +1224,21 @@ def _cancelar_parcelas(env, mov) -> None:
 
 
 def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
-    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ; contingência é baixada para não ser autorizada depois.
-    NFS-e autorizada: o estorno para e pede o cancelamento da NFS-e antes (com motivo, pela tela da nota)."""
-    if "fiscal.emitido" not in env:
+    """NF-e/NFC-e ligada à fatura: autorizada cancela na SEFAZ (evento 110111); contingência fica com o cancelamento
+    pedido na fila, para o evento ir logo depois da autorização. A nota é achada pela origem (``fin.movimento``) e
+    também pelo vínculo direto da fatura (``emitido_id``) — a NFC-e da venda do PDV nasce com origem na venda, e o
+    estorno direto da fatura dela não pode deixar a nota autorizada para trás.
+    NFS-e autorizada: o estorno para e pede o cancelamento da NFS-e antes (com motivo, pela tela da nota).
+    Lançamento contábil (ex.: a provisão de impostos, ligada à nota por ``emitido_id``) não cancela nota nenhuma."""
+    if "fiscal.emitido" not in env or (mov.tipo or "") == "lancamento":
         return
     docs = list(env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("origem_modelo", "fin.movimento"), Filter.eq("origem_id", str(mov.id)),
         Filter.in_("situacao", ["autorizada", "contingencia"])), limit=10))
+    if getattr(mov, "emitido_id", None) and all(d.id != mov.emitido_id for d in docs):
+        ligada = env["fiscal.emitido"].browse([mov.emitido_id])
+        if ligada and ligada.situacao in ("autorizada", "contingencia"):
+            docs.append(ligada)
     if not docs:
         return
     nfse = [d for d in docs if d.documento == "nfse_nacional" and d.situacao == "autorizada"]
@@ -1239,6 +1247,13 @@ def _cancelar_notas_fiscais(env, mov, texto: str) -> None:
         d = nfse[0]
         raise FaturaErro(f"Esta fatura tem a NFS-e {d.serie or 1}/{d.numero or ''} autorizada. Cancele a NFS-e antes de "
                          "estornar: abra a nota (Ver NFS-e) e use Cancelar NFS-e. Depois estorne de novo.")
+    texto = " ".join(str(texto or "").split())
+    if not 15 <= len(texto) <= 255:
+        d = docs[0]
+        rotulo = {"nfe": "NF-e", "nfce": "NFC-e"}.get(d.documento, "nota fiscal")
+        raise FaturaErro(
+            f"Esta fatura tem a {rotulo} {d.serie or 1}/{d.numero or ''} {d.situacao}. Para cancelar/estornar, "
+            "informe a justificativa com 15 a 255 caracteres: a SEFAZ exige esse texto no cancelamento da nota.")
     from mooduo.addons.mooduo_fiscal_br import servico as fiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
 
@@ -1282,11 +1297,13 @@ def _sinalizar_pagamentos_sem_baixa(env, mov) -> str:
     return "\n" + aviso_pagamentos_sem_baixa(pags)
 
 
-def estornar_movimento(env, mov, justificativa: str | None = None):
+def estornar_movimento(env, mov, justificativa: str | None = None, *, data=None):
     """Rascunho é cancelado. Lançado ganha um documento invertido e fica marcado como estornado.
 
     Estornar um pagamento devolve o valor à parcela (a fatura volta a ficar em aberto).
     Estornar uma fatura já paga estorna antes cada pagamento que a baixou.
+    ``data`` é a data contábil do documento de estorno (padrão: hoje); o estorno do imposto de nota cancelada
+    usa a data local do cancelamento oficial, que pode não ser hoje.
     """
     mov = env["fin.movimento"].browse([mov.id])
     if not mov or mov.estado == "cancelado" or mov.estornado:
@@ -1307,7 +1324,7 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
         _anotar_justificativa(env, mov, "cancelar", texto)
         return None
     for pag in _pagamentos_da_fatura(env, mov):
-        estornar_movimento(env, pag, justificativa=texto or None)
+        estornar_movimento(env, pag, justificativa=texto or None, data=data)
     _reabrir_baixas(env, mov)
     linhas = []
     for ln in _linhas(env, mov):
@@ -1326,9 +1343,9 @@ def estornar_movimento(env, mov, justificativa: str | None = None):
     nota = f"Estorno de {mov.nome}" + (f"\n{texto}" if texto else "") + _sinalizar_pagamentos_sem_baixa(env, mov)
     rev = env["fin.movimento"].create({
         "tipo": ESTORNO.get(mov.tipo, "lancamento"), "parceiro_id": mov.parceiro_id,
-        "diario_id": mov.diario_id, "data": _hoje(env), "ref": mov.nome, "origem": mov.nome,
+        "diario_id": mov.diario_id, "data": data or _hoje(env), "ref": mov.nome, "origem": mov.nome,
         "venda_id": mov.venda_id, "compra_id": mov.compra_id, "estorno_de": mov.id,
-        "narracao": nota,
+        "emitido_id": getattr(mov, "emitido_id", None), "narracao": nota,
     })
     rev.write({"linha_ids": [("create", ln) for ln in linhas]})
     lancar(env, rev)

@@ -6,7 +6,7 @@
   <p>Entre no Mooduo na outra aba usando sua conta. Depois volte aqui e continue.</p>
   <div class="o-form-buttons">
     <a class="o-btn o-btn-primary" href="/login" target="_blank" rel="noopener noreferrer">Entrar no Mooduo</a>
-    <a class="o-btn o-btn-secondary" href="{{ request.url.path }}?{{ request.url.query }}">Continuar</a>
+    <a class="o-btn o-btn-secondary" data-spa="off" href="{{ request.url.path }}?{{ request.url.query }}">Continuar</a>
   </div>
 </div></div></div>
 {% endblock %}

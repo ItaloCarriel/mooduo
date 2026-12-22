@@ -467,6 +467,10 @@ def _via_nfce(env, venda, doc, xml: str, colunas: int, qr: bool, via: str = "") 
     trib = P._t(P._secao(raiz, "ICMSTot"), "vTotTrib")
     if trib:
         t.centro(f"Tributos totais incidentes (Lei 12.741/2012): R$ {_r(trib)}")
+    t.traco()
+    data, site, versao = P.rodape(env).split(" | ", 2)
+    t.centro(data)
+    t.centro(f"{site} | {versao}")
     return t.texto()
 
 

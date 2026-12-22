@@ -49,6 +49,46 @@ def rodape(env=None) -> str:
     return f"Impresso em {agora:%d/%m/%Y às %H:%M} | mooduo.com.br | Mooduo v{__version__}"
 
 
+# Faixa não fiscal reservada exclusivamente para a identificação da impressão.
+# A4 e etiqueta conservam a dimensão original. No DANFSe, a faixa fica dentro
+# da moldura original, abaixo das informações complementares (e do canhoto).
+_MARGEM_RODAPE = 10
+
+
+def _com_rodape(relatorio, texto, *, danfse=False):
+    """Acrescenta o mesmo rodapé a cada página, inclusive continuações."""
+    class ComRodape(relatorio):
+        def _draw_complementary_info(self):
+            if not danfse:
+                return super()._draw_complementary_info()
+            # A NT da NFS-e usa margens externas de 2 mm. Reserve a faixa
+            # dentro da moldura sem alterar as outras dimensões normativas.
+            margem = self.b_margin
+            self.b_margin = margem + 5
+            try:
+                return super()._draw_complementary_info()
+            finally:
+                self.b_margin = margem
+
+        def footer(self):
+            super().footer()
+            self.set_y(-7)
+            self.set_x(self.l_margin)
+            self.set_text_color(75, 75, 75)
+            self.set_font("Helvetica", "", 7 if self.w >= 100 else 6.2)
+            largura = self.epw - 2
+            if self.get_string_width(texto) > largura:
+                # Em bobinas/etiquetas estreitas, mantenha o texto inteiro
+                # em duas linhas, em vez de cortar ou reduzir a fonte.
+                data, site, versao = texto.split(" | ", 2)
+                self.set_y(-9 if not danfse else -7)
+                self.multi_cell(0, 3, data + "\n" + site + " | " + versao, align="C")
+            else:
+                self.cell(0, 3.5, texto, align="C")
+
+    return ComRodape
+
+
 def _t(root, nome: str) -> str:
     if root is None:
         return ""
@@ -163,9 +203,11 @@ def _gerar_nfce(xml: str, env=None, *, situacao="", tipo2=False) -> bytes:
     itens = root.xpath(".//*[local-name()='det']")
     # Bobina: mede o conteúdo para não produzir uma página só com o rodapé.
     # Limite de altura do PDF para documentos longos; os demais paginam normalmente.
+    PDF = _com_rodape(FPDF, rodape(env))
+
     def criar_pdf(altura, *, medir=False):
-        p = FPDF(orientation="P", unit="mm", format=(80, altura))
-        p.set_auto_page_break(auto=not medir, margin=8)
+        p = PDF(orientation="P", unit="mm", format=(80, altura))
+        p.set_auto_page_break(auto=not medir, margin=_MARGEM_RODAPE)
         p.set_margins(5, 5, 5)
         p.add_page()
         return p
@@ -344,12 +386,9 @@ def _gerar_nfce(xml: str, env=None, *, situacao="", tipo2=False) -> bytes:
         for tag in ("infAdFisco", "infCpl"):
             if _t(root, tag):
                 esquerda(_t(root, tag))
-        traco()
-        fonte("", 6.2, cinza=True)
-        centro(rodape(env), 3.4)
     vias = ("Via Consumidor", "Via do Estabelecimento") if pendente else ("",)
     desenhar_via(vias[-1])
-    altura = min(1000, max(60, float(pdf.get_y()) + 10))
+    altura = min(1000, max(60, float(pdf.get_y()) + _MARGEM_RODAPE + 2))
     medindo = False
     pdf = criar_pdf(altura)
     for n, via in enumerate(vias):
@@ -435,18 +474,22 @@ def gerar(tipo: str, xml: str | bytes, env=None, *, situacao="") -> bytes:
 
             config = DanfeConfig(footer_stamp=FooterStamp(text=rodape(env)), watermark_cancelled=situacao == "cancelada")
             pdf = _danfe_com_total_comercial(texto, config, Relatorio).output()
-        elif situacao == "cancelada" and tipo == "cte":
+        elif tipo == "cte":
             from brazilfiscalreport.dacte import DacteConfig
-
-            pdf = Relatorio(xml=texto, config=DacteConfig(watermark_cancelled=True)).output()
-        elif situacao == "cancelada" and tipo == "nfse_nacional":
+            config = DacteConfig(watermark_cancelled=situacao == "cancelada")
+            config.margins.bottom = _MARGEM_RODAPE
+            pdf = _com_rodape(Relatorio, rodape(env))(xml=texto, config=config).output()
+        elif tipo == "nfse_nacional":
             from brazilfiscalreport.danfse import DanfseConfig
-
-            pdf = Relatorio(xml=texto, config=DanfseConfig(watermark_cancelled=True)).output()
-        elif situacao == "cancelada" and tipo == "mdfe":
-            raise ErroImpressao("MDF-e cancelado: consulte o XML e o evento de cancelamento.")
-        else:
-            pdf = Relatorio(xml=texto).output()
+            config = DanfseConfig(watermark_cancelled=situacao == "cancelada")
+            pdf = _com_rodape(Relatorio, rodape(env), danfse=True)(xml=texto, config=config).output()
+        elif tipo == "mdfe":
+            from brazilfiscalreport.damdfe import DamdfeConfig
+            if situacao == "cancelada":
+                raise ErroImpressao("MDF-e cancelado: consulte o XML e o evento de cancelamento.")
+            config = DamdfeConfig()
+            config.margins.bottom = _MARGEM_RODAPE
+            pdf = _com_rodape(Relatorio, rodape(env))(xml=texto, config=config).output()
     except Exception as erro:  # noqa: BLE001 — a biblioteca falha com mensagens internas em variações de XML que não cobre
         raise ErroImpressao(f"não consegui montar o {_NOME[tipo]}: {erro}") from erro
     if not pdf:
@@ -503,8 +546,9 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
         if not _t(root, "qrCode") or not _t(root, "urlChave"):
             raise ErroImpressao("Tipo 2 exige QR Code e URL de consulta no XML. Não é possível substituir pelo código de barras.")
         return _gerar_nfce(xml, env, situacao=situacao, tipo2=True)
-    pdf = FPDF(orientation="P", unit="mm", format="A4" if informe else (80, 220))
-    pdf.set_auto_page_break(auto=True, margin=8)
+    PDF = _com_rodape(FPDF, rodape(env))
+    pdf = PDF(orientation="P", unit="mm", format="A4" if informe else (80, 220))
+    pdf.set_auto_page_break(auto=True, margin=_MARGEM_RODAPE)
     pdf.set_margins(12 if informe else 5, 10 if informe else 5, 12 if informe else 5)
     pdf.add_page()
     direita = 198 if informe else 75
@@ -623,8 +667,6 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None, *, situacao="") -> b
     if informe:
         fonte("B", 8)
         centro("Resumo informativo. Não substitui o DANFE ou o XML.")
-    fonte("", 6.7, cinza=True)
-    centro(rodape(env), 3.6)
     out = pdf.output()
     return bytes(out) if isinstance(out, (bytes, bytearray)) else out.encode("latin-1")
 
@@ -670,7 +712,9 @@ def gerar_formato(xml: str | bytes, formato: str, env=None, *, situacao="") -> b
                     else:
                         super()._draw_total()
 
-            pdf = EtiquetaComTotalComercial(xml=texto, config=DanfeEtiquetaConfig(watermark_cancelled=situacao == "cancelada")).output()
+            config = DanfeEtiquetaConfig(watermark_cancelled=situacao == "cancelada")
+            config.margins.bottom = _MARGEM_RODAPE
+            pdf = _com_rodape(EtiquetaComTotalComercial, rodape(env))(xml=texto, config=config).output()
         else:
             pdf = _gerar_danfe_compacto(texto, formato, env, situacao=situacao)
     except ErroImpressao:

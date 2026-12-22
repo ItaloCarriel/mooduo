@@ -187,15 +187,14 @@ def test_deve_recusar_pdf_de_documento_inexistente(make_env):
             S.pdf_do_documento(env, uuid.uuid4())
 
 
-def test_deve_devolver_o_pdf_guardado_sem_gerar_de_novo(make_env, monkeypatch):
-    # CT-e não leva data de impressão no rodapé: serve o PDF guardado
+def test_deve_regerar_o_dacte_na_impressao_para_a_data_do_rodape(make_env, monkeypatch):
     with make_env("A") as env:
         S.gravar_documento(env, "cte", resposta.Documento("000000000000001", "procCTe_v4.00.xsd", proc_nfe(1)))
         d = docs(env)
         d.write({"pdf": b"%PDF-1.4 guardado"})
-        monkeypatch.setattr(impressao, "gerar", lambda *a, **k: pytest.fail("não deveria regerar"))
+        monkeypatch.setattr(impressao, "gerar", lambda *a, **k: b"%PDF-1.4 de agora")
         conteudo, nome = S.pdf_do_documento(env, d.id)
-        assert conteudo == b"%PDF-1.4 guardado" and nome == f"DACTE-{chave(1)}.pdf"
+        assert conteudo == b"%PDF-1.4 de agora" and nome == f"DACTE-{chave(1)}.pdf"
 
 
 def test_deve_regerar_o_danfe_na_impressao_para_a_data_do_rodape(make_env, monkeypatch):

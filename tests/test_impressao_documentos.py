@@ -36,6 +36,10 @@ def _xsd_oficial():
 def _pdf(tipo: str, xml) -> bytes:
     pdf = impressao.gerar(tipo, xml)
     assert pdf[:5] == b"%PDF-" and len(pdf) > 2000
+    from mooduo import __version__
+    from tests.test_qa_dfe_impressao import _texto_pdf
+    texto = _texto_pdf(pdf)
+    assert "Impresso em" in texto and "mooduo.com.br" in texto and f"Mooduo v{__version__}" in texto
     return pdf
 
 

@@ -10,12 +10,13 @@ import pytest
 
 from mooduo.addons.mooduo_settings import models as _settings
 
-set_values = lambda env, values: _settings.set_values(env, values)  # noqa: E731 — pelo módulo, p/ valer o gancho de segredos
 from mooduo.addons.mooduo_whatsapp import evolution_api as EA
 from mooduo.addons.mooduo_whatsapp import evolution_webhook as EW
 from mooduo.addons.mooduo_whatsapp import envio_wa as WA
 from mooduo.addons.mooduo_whatsapp.cloud_api import WhatsAppErro
 from tests.test_whatsapp_cloud import _mensagem
+
+set_values = lambda env, values: _settings.set_values(env, values)  # noqa: E731 — pelo módulo, p/ valer o gancho de segredos
 
 
 class Resposta:

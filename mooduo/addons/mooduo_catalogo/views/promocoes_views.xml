@@ -102,4 +102,36 @@
       <group string="Agrupar por"><filter name="g_tipo" string="Tipo" group_by="tipo"/></group>
     </search>
   </view>
+  <view id="mooduo_catalogo.promocao_uso_list" model="catalogo.promocao_uso" type="list" priority="10">
+    <list string="Utilizações de promoções">
+      <field name="referencia" widget="link"/><field name="campanhas"/><field name="canal"/>
+      <field name="confirmado_em"/><field name="bruto" sum="Total"/><field name="desconto"/>
+      <field name="liquido" sum="Total"/><field name="estado" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_form" model="catalogo.promocao_uso" type="form" priority="10">
+    <form string="Utilização" readonly="1"><sheet>
+      <div class="oe_title"><h1><field name="referencia" readonly="1"/></h1></div>
+      <group name="main">
+        <group name="valores" string="Valores"><field name="campanhas"/><field name="bruto"/><field name="desconto"/><field name="liquido"/></group>
+        <group name="operacao" string="Operação"><field name="company_id" readonly="1"/><field name="canal"/><field name="estado" widget="badge"/>
+          <field name="reservado_em"/><field name="confirmado_em"/><field name="encerrado_em"/></group>
+      </group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_kanban" model="catalogo.promocao_uso" type="kanban" priority="10">
+    <kanban><templates><t t-name="card">
+      <field name="referencia" class="o-k-title"/><field name="campanhas" class="o-k-sub"/>
+      <field name="canal" class="o-k-sub"/><field name="liquido" class="o-k-sub"/>
+      <div class="o-k-foot"><field name="estado" widget="badge"/></div>
+    </t></templates></kanban>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_search" model="catalogo.promocao_uso" type="search" priority="10">
+    <search string="Buscar utilização…"><field name="referencia"/>
+      <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="reservado" string="Reservas" domain='[["estado","=","reservado"]]'/>
+      <filter name="estornado" string="Estornados" domain='[["estado","=","estornado"]]'/>
+      <group string="Agrupar por"><filter name="g_canal" string="Canal" group_by="canal"/></group>
+    </search>
+  </view>
 </mooduo>

@@ -80,11 +80,12 @@ def _impressao(itens, ctx, total):
     return hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _calcular(env, itens, ctx, cid):
+def _calcular(env, itens, ctx, cid, *, bloquear=True):
     # Lock das campanhas liberadas impede que pausa/encerramento concorram com
     # a leitura de regras. Regra de campanha liberada é imutável pelo ORM.
     campanhas = _rows(env, "SELECT * FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
-                       "AND inicio<=%s AND fim>%s ORDER BY id FOR SHARE", (cid, ctx.agora, ctx.agora))
+                       "AND inicio<=%s AND fim>%s ORDER BY id" + (" FOR SHARE" if bloquear else ""),
+                       (cid, ctx.agora, ctx.agora))
     regras = []
     nomes = {}
     for c in campanhas:
@@ -106,6 +107,15 @@ def _calcular(env, itens, ctx, cid):
     saldos = {r.id: max(Decimal(0), r.limite_itens - usados.get(r.id, Decimal(0)))
               for r in regras if r.limite_itens is not None}
     return simular(itens, regras, ctx, saldo_limites=saldos), nomes
+
+
+def prever(env, itens: list[Item], ctx: Contexto):
+    """Prévia sem gravar, sem bloquear cota nem prometer o preço para o futuro."""
+    cid = _empresa(env, ctx.canal)
+    if ctx.empresa != str(cid):
+        raise AccessError("Contexto de promoção de outra empresa.")
+    resultado, _ = _calcular(env, itens, replace(ctx, agora=clock.now()), cid, bloquear=False)
+    return resultado
 
 
 def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado):

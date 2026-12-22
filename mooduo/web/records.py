@@ -161,6 +161,10 @@ CONFIG.update({
                                    "Cadastrar promoção", female=True,
                                    empty_text="Crie uma campanha e configure suas regras de preço."),
                             "admin_only": True, "no_archive": True, "select": True},
+    "catalogo.promocao_uso": {**_aux("/catalogo/promocoes/utilizacoes", "Utilizações de promoções", "utilização",
+                                       "utilizações", "", female=True, empty_text="Nenhuma utilização neste recorte."),
+                                "admin_only": True, "no_archive": True, "no_new": True, "no_io": True,
+                                "somente_leitura": True, "active_field": None},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
     "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
                                "Cadastrar etiqueta", female=True),
@@ -1004,7 +1008,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
         # O seletor do painel também aparece no celular: permita a Lista quando pedida
         # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
-        if model == "catalogo.promocao" and eh_celular(request):
+        if model in {"catalogo.promocao", "catalogo.promocao_uso"} and eh_celular(request):
             vista = "kanban"
         elif view == "list" and eh_celular(request) and (
                 painel_url or facet_lista(env, model, request.query_params)):
@@ -1880,6 +1884,7 @@ def _promocoes_da_empresa(request, env):
 
 CONFIG["catalogo.promocao"]["extra_domain"] = _promocoes_da_empresa
 _routes("catalogo.promocao", "/catalogo/promocoes")
+_routes("catalogo.promocao_uso", "/catalogo/promocoes/utilizacoes")
 
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 

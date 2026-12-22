@@ -1,12 +1,14 @@
 """Retaguarda das campanhas do catálogo; não realiza vendas ou pagamentos."""
 from __future__ import annotations
 
+from datetime import timedelta
 from urllib.parse import urlencode
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from ..addons.mooduo_catalogo import promocoes_relatorios as relat
 from ..addons.mooduo_catalogo.promocoes_models import SITUACOES, dominio_situacao
 from ..orm import Filter
 from .records import CONFIG
@@ -27,6 +29,8 @@ def botoes(rec):
     if rec.estado in {"liberada", "pausada"}:
         saida.append({"label": "Encerrar", "method": "post", "url": f"{BASE}/{rec.id}/encerrar",
                       "confirm": "A promoção deixará de ser válida para novas vendas."})
+    saida.append({"label": "Resultados", "method": "get", "url": relat.BASE + "?" + urlencode(
+        {"dp": "1", "dp_metrica": "prom_usos", "dp_produto": str(rec.id), "view": "list"})})
     return saida
 
 
@@ -68,7 +72,7 @@ CANAIS = (("", "Todos"), ("pdv", "PDV"), ("vendas", "Vendas"), ("ecommerce", "E-
 
 
 @router.get(BASE + "/painel", response_class=HTMLResponse)
-def painel(request: Request, estado: str = "", canal: str = ""):
+def painel(request: Request, estado: str = "", canal: str = "", de: str = "", ate: str = ""):
     from .app import env_of, render
     ctx = _ctx(request)
     if estado not in dict(SITUACOES):
@@ -78,34 +82,77 @@ def painel(request: Request, estado: str = "", canal: str = ""):
     with env_of(ctx) as env:
         m = env[MODELO]
         env.acesso.exigir(MODELO, "read")
-        base = Filter.eq("company_id", env.company_id)
-        if canal:
-            base = Filter.and_(base, Filter.eq("canal_" + canal, True))
+        try:
+            de, ate = relat.periodo(env, de, ate)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        base = relat.campanhas(env, de, ate, canal=canal)
         recorte = Filter.and_(base, dominio_situacao(estado)) if estado else base
         total = m.search_count(recorte)
-        def link(s="", c="", view="list"):
-            f = (["prom_" + s] if s else []) + (["canal_" + c] if c else [])
-            return BASE + "?" + urlencode([("view", view), *(("f", x) for x in f)])
+
+        def link(s="", c="", view="list", *, metrica="prom_campanhas", periodo=None):
+            a, b = periodo or (de, ate)
+            alvo = BASE if metrica == "prom_campanhas" else relat.BASE
+            return alvo + "?" + urlencode({"view": view, "dp": "1", "dp_de": a, "dp_ate": b,
+                                          "dp_estado": s, "dp_responsavel": c, "dp_metrica": metrica})
 
         cards = [{"titulo": "Campanhas", "valor": total, "sub": "", "href": link(estado, canal), "tom": "destaque"}]
         itens = []
         for s, lbl in SITUACOES:
+            if estado and estado != s:
+                continue
             n = m.search_count(Filter.and_(recorte, dominio_situacao(s)))
-            href = link(s, canal) if not estado or estado == s else None
+            href = link(s, canal)
             itens.append({"rotulo": lbl, "valor": n, "numero": n, "pct": 100*n/total if total else 0, "href": href})
-            if s in {"ativa", "agendada", "encerrada"}:
+            if s in {"ativa", "agendada", "encerrada"} and (not estado or estado == s):
                 cards.append({"titulo": lbl + "s", "valor": n, "sub": "", "href": href,
                               "tom": "bom" if s == "ativa" else "info"})
         canais = []
         for c, lbl in CANAIS[1:]:
+            if canal and canal != c:
+                continue
             n = m.search_count(Filter.and_(recorte, Filter.eq("canal_" + c, True)))
             canais.append({"rotulo": lbl, "valor": n, "numero": n, "pct": 100*n/total if total else 0,
-                           "href": link(estado, c) if not canal or canal == c else None})
+                           "href": link(estado, c)})
+        r = relat.resumo(env, de, ate, estado, canal)
+        inicio_ant = de - timedelta(days=(ate - de).days + 1)
+        fim_ant = de - timedelta(days=1)
+        ant = relat.resumo(env, inicio_ant, fim_ant, estado, canal)
+        alvo = link(estado, canal, metrica="prom_usos")
+        cards.extend([
+            {"titulo": "Pedidos com promoção", "valor": r["pedidos"], "href": alvo, "tom": "info",
+             "sub": f'Período anterior: {ant["pedidos"]}'},
+            {"titulo": "Unidades beneficiadas", "valor": r["quantidade"], "href": alvo, "tom": "info"},
+            {"titulo": "Receita dos pedidos", "valor": r["receita"], "formato": "brl", "href": alvo, "tom": "bom"},
+            {"titulo": "Descontos concedidos", "valor": r["desconto"], "formato": "brl", "href": alvo, "tom": "alerta"},
+            {"titulo": "Margem com custo registrado", "valor": r["margem"] if r["margem"] is not None else "—",
+             "formato": "brl" if r["margem"] is not None else "", "href": link(estado, canal, metrica="prom_custo"),
+             "sub": f'{r["com_custo"]} de {r["pedidos"]} pedidos', "tom": "info"},
+        ])
+        from .renderer import brl
+        receita = []
+        vendas_canais = []
+        for c, lbl in CANAIS[1:]:
+            if canal and canal != c:
+                continue
+            valor = relat.resumo(env, de, ate, estado, c)["receita"]
+            vendas_canais.append({"rotulo": lbl, "valor": brl(valor), "numero": valor,
+                                  "pct": 100*valor/r["receita"] if r["receita"] else 0,
+                                  "href": link(estado, c, metrica="prom_usos")})
+        pico = max(r["receita"], ant["receita"])
+        for rotulo, dados, href in (("Anterior", ant, link(estado, canal, metrica="prom_usos", periodo=(inicio_ant, fim_ant))),
+                                      ("Atual", r, alvo)):
+            receita.append({"rotulo": rotulo, "valor": brl(dados["receita"]), "numero": dados["receita"],
+                            "pct": 100*dados["receita"]/pico if pico else 0, "href": href})
     return render(request, "painel_modulos.html", ctx, titulo="Promoções", painel_url=BASE + "/painel",
                   lista_url=link(estado, canal), kanban_url=link(estado, canal, "kanban"),
-                  filtros=[{"nome": "estado", "rotulo": "Situação", "valor": estado,
+                  filtros=[{"nome": "de", "rotulo": "Início", "valor": de.isoformat(), "tipo": "date"},
+                           {"nome": "ate", "rotulo": "Fim", "valor": ate.isoformat(), "tipo": "date"},
+                           {"nome": "estado", "rotulo": "Situação", "valor": estado,
                             "opcoes": [("", "Todas"), *SITUACOES]},
                            {"nome": "canal", "rotulo": "Canal", "valor": canal, "opcoes": CANAIS}],
                   cards=cards, graficos=[{"titulo": "Campanhas por situação", "tipo": "barra", "itens": itens},
-                                         {"titulo": "Campanhas por canal", "tipo": "barra", "itens": canais}],
+                                         {"titulo": "Campanhas por canal", "tipo": "barra", "itens": canais},
+                                         {"titulo": "Receita atual x anterior", "tipo": "barra", "itens": receita},
+                                         {"titulo": "Receita por canal", "tipo": "barra", "itens": vendas_canais}],
                   atalhos=[])

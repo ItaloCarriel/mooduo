@@ -252,3 +252,46 @@ def dominio_situacao(estado, agora=None):
     if estado in {"rascunho", "pausada", "cancelada"}:
         return Filter.eq("estado", estado)
     return Filter.in_("id", [])
+
+
+class PromocaoUso(_Empresa):
+    """Histórico imutável na interface. Só o serviço transacional grava."""
+    _name = "catalogo.promocao_uso"
+    _description = "Utilização de promoção"
+    _rec_name = "referencia"
+    _order = "reservado_em desc, id"
+    referencia = fields.Char("Referência", readonly=True)
+    canal = fields.Selection([("pdv", "PDV"), ("vendas", "Vendas"), ("ecommerce", "E-commerce")], "Canal", readonly=True)
+    estado = fields.Selection([("reservado", "Reservado"), ("confirmado", "Confirmado"),
+                              ("liberado", "Liberado"), ("estornado", "Estornado")], "Situação", readonly=True)
+    bruto = fields.Monetary("Valor bruto", readonly=True)
+    liquido = fields.Monetary("Valor líquido", readonly=True)
+    desconto = fields.Monetary("Desconto", compute=lambda r: r.bruto - r.liquido, depends=("bruto", "liquido"))
+    reservado_em = fields.Datetime("Reserva", readonly=True)
+    confirmado_em = fields.Datetime("Confirmação", readonly=True)
+    encerrado_em = fields.Datetime("Encerramento", readonly=True)
+    campanhas = fields.Char("Campanhas", compute=lambda r: _nomes_usados(r), depends=())
+
+    def _regra_final(self, perm="read"):
+        _exigir_admin(self.env)
+        if perm != "read":
+            raise AccessError("Histórico promocional somente para leitura.")
+        return Filter.and_(super()._regra_final(perm), Filter.eq("company_id", self.env.company_id))
+
+    def create_batch(self, rows):
+        raise AccessError("Histórico promocional somente para leitura.")
+
+    def write(self, vals):
+        raise AccessError("Histórico promocional somente para leitura.")
+
+    def unlink(self):
+        raise AccessError("Histórico promocional somente para leitura.")
+
+    def archive(self):
+        raise AccessError("Histórico promocional somente para leitura.")
+
+
+def _nomes_usados(rec):
+    snapshot = rec._records[0].get("snapshot") or {}
+    nomes = snapshot.get("campanhas", {})
+    return ", ".join(sorted({nomes.get(b["campanha"], "Campanha") for b in snapshot.get("descontos", [])}))

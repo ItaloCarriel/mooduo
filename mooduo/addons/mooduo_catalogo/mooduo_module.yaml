@@ -32,8 +32,9 @@ models:
   - catalogo.produto_referencia_fornecedor
   - catalogo.promocao
   - catalogo.promocao_regra
+  - catalogo.promocao_uso
 multi_company:
-  transactional_models: [catalogo.promocao, catalogo.promocao_regra]
+  transactional_models: [catalogo.promocao, catalogo.promocao_regra, catalogo.promocao_uso]
   shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.categoria, catalogo.fabricante,
                           catalogo.marca, catalogo.linha, catalogo.sublinha, catalogo.tipo_produto]
   company_field: company_id

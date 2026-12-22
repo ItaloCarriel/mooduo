@@ -5,11 +5,11 @@ sections:
     order: 72
     groups:
       - key: envio_whatsapp
-        label: Envio automático por WhatsApp (Cloud API oficial da Meta)
+        label: Envio automático por WhatsApp
         settings:
           - key: servicos.envio_whatsapp
             label: Enviar mensagens por WhatsApp sozinho
-            help: "Desligado: as mensagens ficam prontas e você envia com um clique pelo link do WhatsApp. Ligado: a central envia pela API oficial da Meta (Cloud API). O envio real ainda depende da liberação da instalação."
+            help: "Desligado: as mensagens ficam prontas e você envia com um clique pelo link do WhatsApp. Ligado: a central envia pelo canal escolhido abaixo (Meta API ou Evolution API). O envio real ainda depende da liberação da instalação."
             type: bool
             scope: company
             default: false
@@ -38,3 +38,42 @@ sections:
             type: secret
             scope: company
             max_length: 500
+      - key: canal_whatsapp
+        label: Canal de envio
+        settings:
+          - key: servicos.wa_provedor
+            label: Como o WhatsApp automático envia
+            help: "Meta API: API oficial da Meta (Cloud API), com modelos aprovados e janela de 24 h. Evolution API: usa o número que a empresa já tem, conectado como um dispositivo vinculado (igual ao WhatsApp Web) — o celular continua funcionando, mas não é o canal oficial e o número pode ser restringido se houver abuso. Use a Evolution só para clientes que já têm relação com a empresa, nada de disparo em massa."
+            type: select
+            scope: company
+            default: meta
+            options:
+              - [meta, "Meta API (oficial)"]
+              - [evolution, "Evolution API (número atual, via QR Code)"]
+      - key: whatsapp_evolution
+        label: Evolution API (número atual da empresa)
+        settings:
+          - key: servicos.wa_url
+            label: Endereço do servidor Evolution
+            help: "Ex.: https://evolution.mooduo.com.br — servidor Evolution que a Mooduo mantém. A conexão do número (QR Code) fica em WhatsApp › Evolution API."
+            type: str
+            scope: company
+            max_length: 200
+          - key: servicos.wa_instancia
+            label: Instância desta empresa
+            help: "Nome da instância no servidor Evolution (letras, números, hífen ou sublinhado). Uma instância por empresa/número."
+            type: str
+            scope: company
+            max_length: 80
+          - key: servicos.wa_evolution_numero
+            label: Número de WhatsApp da empresa
+            help: "O número que já está no celular da empresa, com DDD. É ele que lê o QR Code e continua atendendo normalmente."
+            type: str
+            scope: company
+            max_length: 20
+          - key: servicos.wa_chave
+            label: Chave da Evolution API
+            help: "Chave (apikey) da instância no servidor Evolution. Fica guardada como segredo e nunca volta para a tela."
+            type: secret
+            scope: company
+            max_length: 200

@@ -1460,7 +1460,8 @@ APPS: list[dict] = [
      "menus": [("Bater ponto", "/ponto"),
                ("Configuração", [("Jornadas", "/x/ponto.jornada"), ("Vínculos", "/x/ponto.vinculo")])]},
     {"key": "whatsapp", "name": "WhatsApp", "href": "/whatsapp/configuracoes", "module": "mooduo_whatsapp",
-     "prefixes": ("/whatsapp/configuracoes",), "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes")]},
+     "prefixes": ("/whatsapp/configuracoes", "/whatsapp/evolution"),
+     "menus": [("Configurações do WhatsApp", "/whatsapp/configuracoes"), ("Evolution API", "/whatsapp/evolution")]},
     {"key": "apps", "name": "Apps", "href": "/modulos", "module": "mooduo_core",
      "prefixes": ("/modulos",), "menus": [("Módulos", "/modulos")]},   # Técnico fica em Configurações
     # Como Definições do Odoo: poucos itens na barra; o resto abre em lista sob o item. A barra só desenha um

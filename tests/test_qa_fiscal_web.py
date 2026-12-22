@@ -200,7 +200,7 @@ def test_documento_auxiliar_so_existe_para_documento_autorizado_com_xml(web_qa):
 
 def test_mdfe_e_nfse_tem_documento_auxiliar_com_o_nome_certo(web_qa, monkeypatch):
     visto = []
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: visto.append(tipo) or b"%PDF")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: visto.append(tipo) or b"%PDF")
     cid = web_qa.empresa.id
     mdfe = _doc(cid, chave=CH_MDFE, documento="mdfe", xml="<x/>")
     r = web_qa.get(f"/fiscal/{mdfe}/danfe")
@@ -208,7 +208,7 @@ def test_mdfe_e_nfse_tem_documento_auxiliar_com_o_nome_certo(web_qa, monkeypatch
 
 
 def test_danfe_devolve_pdf_inline_ou_para_baixar(web_qa, monkeypatch):
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 fake")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 fake")
     rid = _doc(web_qa.empresa.id, xml="<nfeProc/>")
     r = web_qa.get(f"/fiscal/{rid}/danfe")
     assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
@@ -219,14 +219,14 @@ def test_danfe_devolve_pdf_inline_ou_para_baixar(web_qa, monkeypatch):
 
 def test_danfe_da_nfce_usa_o_nome_de_cupom(web_qa, monkeypatch):
     visto = {}
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: visto.update(tipo=tipo) or b"%PDF")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: visto.update(tipo=tipo) or b"%PDF")
     rid = _doc(web_qa.empresa.id, chave=_chave(65), documento="nfce", xml="<x/>")
     r = web_qa.get(f"/fiscal/{rid}/danfe")
     assert visto["tipo"] == "nfce" and "DANFE-NFCe-" in r.headers["content-disposition"]
 
 
 def test_danfe_com_erro_de_impressao_devolve_422_com_o_motivo(web_qa, monkeypatch):
-    def quebra(tipo, xml):
+    def quebra(tipo, xml, *a, **k):
         raise impressao.ErroImpressao("XML sem itens")
 
     monkeypatch.setattr(impressao, "gerar", quebra)

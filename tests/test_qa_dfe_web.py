@@ -146,7 +146,7 @@ def test_deve_devolver_404_quando_o_xml_nao_existe(web_qa):
 
 def test_deve_mostrar_o_pdf_no_navegador_ou_baixar_conforme_o_pedido(web_qa, monkeypatch):
     did = _nfe(web_qa, 1)
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml: b"%PDF-1.4 teste")
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, *a, **k: b"%PDF-1.4 teste")
     r = web_qa.get(f"/dfe/{did}/pdf")
     assert r.status_code == 200 and r.content == b"%PDF-1.4 teste" and r.headers["content-disposition"].startswith("inline")
     r = web_qa.get(f"/dfe/{did}/pdf?baixar=1")
@@ -156,7 +156,7 @@ def test_deve_mostrar_o_pdf_no_navegador_ou_baixar_conforme_o_pedido(web_qa, mon
 def test_deve_explicar_com_422_quando_o_pdf_nao_pode_ser_gerado(web_qa, monkeypatch):
     did = _nfe(web_qa, 1)
 
-    def falha(tipo, xml):
+    def falha(tipo, xml, *a, **k):
         raise impressao.ErroImpressao("variação do XML")
     monkeypatch.setattr(impressao, "gerar", falha)
     with env_commit(web_qa.empresa.id) as env:

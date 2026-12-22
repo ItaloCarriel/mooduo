@@ -130,7 +130,7 @@ def test_deve_avisar_quando_falta_a_biblioteca_de_impressao(monkeypatch):
 
 def test_deve_recusar_pdf_vazio_devolvido_pela_biblioteca(monkeypatch):
     class Vazio:
-        def __init__(self, xml):
+        def __init__(self, xml, config=None):
             pass
 
         def output(self):
@@ -143,7 +143,7 @@ def test_deve_recusar_pdf_vazio_devolvido_pela_biblioteca(monkeypatch):
 
 
 def test_deve_recusar_pdf_vazio_da_nfce(monkeypatch):
-    monkeypatch.setattr(P, "_gerar_nfce", lambda xml: b"")
+    monkeypatch.setattr(P, "_gerar_nfce", lambda xml, *a, **k: b"")
     with pytest.raises(ErroImpressao, match="PDF vazio"):
         gerar("nfce", _nfce())
 
@@ -190,3 +190,36 @@ def test_deve_usar_a_chave_do_id_quando_o_protocolo_nao_traz_chnfe():
 def test_deve_explicar_quando_o_xml_da_nfce_e_invalido(xml):
     with pytest.raises(ErroImpressao, match="não consegui montar o DANFE NFC-e"):
         gerar("nfce", xml)
+
+
+# ------------------------------------------------------------------ rodapé (data, site e versão)
+def _texto_pdf(pdf: bytes) -> str:
+    import re
+    import zlib
+
+    textos = []
+    for fluxo in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+        try:
+            textos.append(zlib.decompress(fluxo).decode("latin-1", "replace"))
+        except zlib.error:
+            continue
+    return "\n".join(textos)
+
+
+def test_deve_montar_rodape_com_data_site_e_versao(monkeypatch):
+    import datetime as dt
+
+    from mooduo import __version__
+    from mooduo import clock
+
+    monkeypatch.setattr(clock, "now", lambda: dt.datetime(2026, 12, 22, 10, 15, tzinfo=dt.timezone.utc))
+    # sem empresa: fuso padrão America/Manaus (UTC-4)
+    assert P.rodape() == f"Impresso em 22/12/2026 às 06:15 | mooduo.com.br | Mooduo v{__version__}"
+
+
+def test_deve_imprimir_rodape_no_danfe_e_no_cupom_da_nfce():
+    from mooduo import __version__
+
+    for tipo, xml in (("nfe", _nfe()), ("nfce", _nfce())):
+        texto = _texto_pdf(gerar(tipo, xml))
+        assert "mooduo.com.br" in texto and f"Mooduo v{__version__}" in texto and "Impresso em" in texto

@@ -395,14 +395,14 @@ def danfe(request: Request, rid: uuid.UUID, baixar: int = 0):
     with env_of(ctx) as env:
         rec = env["fiscal.emitido"].browse([rid])
         d = dict(rec._records[0]) if rec else None
-    if not d or d["documento"] not in impressao.EMITIDOS_IMPRIMIVEIS or not d.get("xml_autorizado"):
-        return Response("Só o documento fiscal autorizado tem documento auxiliar para imprimir.", status_code=404,
-                        media_type="text/plain; charset=utf-8")
-    try:
-        pdf = impressao.gerar(d["documento"], d["xml_autorizado"])
-    except impressao.ErroImpressao as erro:
-        return Response(f"Não foi possível gerar o {impressao.rotulo(d['documento'])}: {erro}", status_code=422,
-                        media_type="text/plain; charset=utf-8")
+        if not d or d["documento"] not in impressao.EMITIDOS_IMPRIMIVEIS or not d.get("xml_autorizado"):
+            return Response("Só o documento fiscal autorizado tem documento auxiliar para imprimir.", status_code=404,
+                            media_type="text/plain; charset=utf-8")
+        try:
+            pdf = impressao.gerar(d["documento"], d["xml_autorizado"], env)
+        except impressao.ErroImpressao as erro:
+            return Response(f"Não foi possível gerar o {impressao.rotulo(d['documento'])}: {erro}", status_code=422,
+                            media_type="text/plain; charset=utf-8")
     modo = "attachment" if baixar else "inline"
     tipo = d["documento"]
     return Response(pdf, media_type="application/pdf",

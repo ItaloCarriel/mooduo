@@ -11,6 +11,9 @@ from io import BytesIO
 
 from lxml import etree
 
+from ... import __version__
+from ... import clock
+
 log = logging.getLogger("mooduo.dfe")
 
 IMPRIMIVEIS = ("nfe", "nfce", "cte")
@@ -32,6 +35,12 @@ def nome_arquivo(tipo: str, chave: str) -> str:
     return f"{_NOME.get(tipo, 'documento')}-{chave}.pdf"
 
 
+def rodape(env=None) -> str:
+    """Rodapé da DANFE: quando foi impressa (fuso da empresa), site e versão do sistema."""
+    agora = clock.local(clock.now(), env)
+    return f"Impresso em {agora:%d/%m/%Y às %H:%M} | mooduo.com.br | Mooduo v{__version__}"
+
+
 def _t(root, nome: str) -> str:
     return (root.xpath(f"string(.//*[local-name()='{nome}'])") or "").strip()
 
@@ -45,7 +54,7 @@ def _chave_formatada(chave: str) -> str:
     return " ".join(d[i:i + 4] for i in range(0, len(d), 4))
 
 
-def _gerar_nfce(xml: str) -> bytes:
+def _gerar_nfce(xml: str, env=None) -> bytes:
     from fpdf import FPDF
 
     root = etree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
@@ -93,11 +102,14 @@ def _gerar_nfce(xml: str) -> bytes:
             pdf.image(buf, x=22, w=36)
         except Exception as erro:  # noqa: BLE001
             log.warning("QR Code da NFC-e nao desenhado: %s", erro)
+    pdf.ln(2)
+    pdf.set_font("Helvetica", "", 6.5)
+    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(rodape(env)), align="C")
     out = pdf.output()
     return bytes(out) if isinstance(out, (bytes, bytearray)) else out.encode("latin-1")
 
 
-def gerar(tipo: str, xml: str | bytes) -> bytes:
+def gerar(tipo: str, xml: str | bytes, env=None) -> bytes:
     """XML → bytes de um PDF. Levanta ``ErroImpressao`` com um motivo legível."""
     if tipo not in EMITIDOS_IMPRIMIVEIS:
         raise ErroImpressao("só a NF-e, a NFC-e, o CT-e, o MDF-e e a NFS-e completos têm layout de impressão; "
@@ -105,7 +117,7 @@ def gerar(tipo: str, xml: str | bytes) -> bytes:
     if tipo == "nfce":
         texto = xml if isinstance(xml, str) else xml.decode("utf-8-sig", "replace")
         try:
-            pdf = _gerar_nfce(texto)
+            pdf = _gerar_nfce(texto, env)
         except Exception as erro:  # noqa: BLE001
             raise ErroImpressao(f"não consegui montar o DANFE NFC-e: {erro}") from erro
         if not pdf:
@@ -124,7 +136,14 @@ def gerar(tipo: str, xml: str | bytes) -> bytes:
         raise ErroImpressao("falta a biblioteca de impressão (brazilfiscalreport) neste servidor") from erro
     texto = xml if isinstance(xml, str) else xml.decode("utf-8-sig", "replace")
     try:
-        pdf = Relatorio(xml=texto).output()
+        if tipo == "nfe":
+            # o carimbo de rodapé da biblioteca reserva espaço abaixo do conteúdo: não sobrepõe o leiaute
+            from brazilfiscalreport.danfe import DanfeConfig, FooterStamp
+
+            config = DanfeConfig(footer_stamp=FooterStamp(text=rodape(env)))
+            pdf = Relatorio(xml=texto, config=config).output()
+        else:
+            pdf = Relatorio(xml=texto).output()
     except Exception as erro:  # noqa: BLE001 — a biblioteca falha com mensagens internas em variações de XML que não cobre
         raise ErroImpressao(f"não consegui montar o {_NOME[tipo]}: {erro}") from erro
     if not pdf:

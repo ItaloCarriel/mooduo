@@ -371,30 +371,20 @@ def _datahora_xml(valor: str, env=None) -> str:
 
 
 def _danfe_com_total_comercial(xml, config, relatorio):
-    """NT 2026.010 v1.10: total do DANFE e canhoto = vNFTot quando informado.
-    Não altera XML, bases fiscais, preços ou demais valores intermediários."""
+    """Escolhe o novo leiaute aprovado somente na vigência da NT 2026.010."""
     from brazilfiscalreport.danfe import DanfeLayout
+    from brazilfiscalreport.danfe.config import Margins
     from brazilfiscalreport.danfe.danfe import resolve_layout
-    from brazilfiscalreport.danfe.danfe_nt_2026_010 import DanfeNt2026010
 
-    root = etree.fromstring(xml.encode("utf-8"))
-    total = _secao(root, "total")
-    comercial = _t(total, "vNFTot")
-    if not comercial or resolve_layout(xml, config.layout) != DanfeLayout.NT_2026_010:
+    if resolve_layout(xml, config.layout) != DanfeLayout.NT_2026_010:
         return relatorio(xml=xml, config=config)
 
-    class DanfeComTotalComercial(DanfeNt2026010):
-        def _get_note_totals_lines(self):
-            linhas = super()._get_note_totals_lines()
-            return [[(rotulo, _brl(comercial) if rotulo == "VALOR TOTAL DA NOTA" else valor)
-                     for rotulo, valor in linha] for linha in linhas]
+    from .danfe_rtc import DanfeMooduoRTC
 
-        def _get_receipt_text(self):
-            texto = super()._get_receipt_text()
-            fiscal = _brl(_t(_secao(root, "ICMSTot"), "vNF"))
-            return texto.replace(f"VALOR TOTAL: {fiscal} DESTINATARIO:", f"VALOR TOTAL: {_brl(comercial)} DESTINATARIO:", 1)
-
-    return DanfeComTotalComercial(xml=xml, config=config)
+    raiz = etree.fromstring(xml.encode("utf-8"))
+    if _t(_secao(raiz, "ide"), "tpImp") != "2":
+        config.margins = Margins(top=9, right=10, bottom=10, left=10)
+    return DanfeMooduoRTC(xml=xml, config=config)
 
 
 def gerar(tipo: str, xml: str | bytes, env=None, *, situacao="") -> bytes:

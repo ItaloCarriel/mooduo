@@ -28,8 +28,12 @@ from .models import StudioError, _bump, _module_row, _need_installed, _rows, aud
     require_admin, _closure, on_reload
 
 KINDS = {"atualizar": "Atualizar o registro", "criar": "Criar um registro", "codigo": "Executar código",
-         "varias": "Executar várias ações", "enviar": "Enviar de novo para a nuvem"}
+         "varias": "Executar várias ações", "enviar": "Enviar de novo para a nuvem",
+         "fiscal_pendentes": "Transmitir notas fiscais pendentes (NF-e/NFC-e)"}
 ACTION_MODELS = {"core.produto", "core.parceiro", "entrada.item", "fin.conta_bancaria"}  # + modelos x_ do Studio
+# Documento fiscal emitido só entra na ação nativa de transmitir pendentes: nada de atualizar/criar/código
+# mexendo em XML, chave ou situação por automação.
+MODELO_FISCAL_PENDENTES = "fiscal.emitido"
 
 _running: contextvars.ContextVar[tuple] = contextvars.ContextVar("studio_actions_running", default=())
 _cache: dict[str, Any] = {"rows": None}
@@ -40,7 +44,9 @@ class ActionResult(dict):
     pass
 
 
-def _allowed_model(model: str) -> bool:
+def _allowed_model(model: str, kind: str | None = None) -> bool:
+    if model == MODELO_FISCAL_PENDENTES:
+        return model in registry and kind == "fiscal_pendentes"
     return model in registry and (model in ACTION_MODELS or model.startswith("x_"))
 
 
@@ -89,10 +95,12 @@ def parse_conditions(rows: list[tuple]) -> list:
 def _validate(conn, row: dict) -> None:
     if not row["name"].strip():
         raise StudioError("Dê um nome à ação (ex.: Marcar como revisado).")
-    if not _allowed_model(row["model"]):
-        raise StudioError("Escolha um modelo válido para a ação.")
     if row["kind"] not in KINDS:
         raise StudioError("Escolha o que a ação faz.")
+    if row["kind"] == "fiscal_pendentes" and row["model"] != MODELO_FISCAL_PENDENTES:
+        raise StudioError("Transmitir notas pendentes é a ação do modelo Documento fiscal emitido (fiscal.emitido).")
+    if not _allowed_model(row["model"], row["kind"]):
+        raise StudioError("Escolha um modelo válido para a ação.")
     cls = registry.get(row["model"])
     # primeiro a validação: registry.get de um modelo vazio/desconhecido levanta KeyError, não a mensagem clara
     if row["kind"] == "criar" and not _allowed_model(row["target_model"] or ""):
@@ -283,6 +291,24 @@ def run_action(env, action: dict, records, *, manual: bool = False, once: bool =
             if not getattr(type(recs), "_sync_publish", False):
                 raise StudioError("Este cadastro não é enviado para a nuvem.")
             recs._do_write({}, "reenviado")
+        elif kind == "fiscal_pendentes":
+            # Ação nativa do Fiscal: transmite as pendentes da empresa do env (contingência, fila, retorno
+            # desconhecido), consultando a chave antes de cada envio. Os registros do filtro são só a lista
+            # que a ação programada enxerga; quem manda é a situação atual de cada nota.
+            from mooduo.addons.mooduo_fiscal_br import pendentes
+
+            resultado = pendentes.transmitir(env, origem=origem or "automação")
+            log.append(resultado["mensagem"])
+            log += resultado["detalhes"][:20]
+            n = resultado["tentadas"]
+            if manual or n or resultado["paradas"] or resultado["sem_conexao"]:
+                audit(env, "ação executada", action["name"],
+                      {"modelo": action["model"], "registros": n,
+                       "origem": origem or ("manual" if manual else "automática"), "mensagens": log[:10],
+                       "resultado": {k: resultado[k] for k in
+                                     ("tentadas", "autorizadas", "denegadas", "rejeitadas", "consultadas",
+                                      "paradas", "sem_conexao")}})
+            return {"n": n, "log": log}
         n = len(recs)
     except SandboxError as e:
         raise StudioError(f"A ação {action['name']} falhou: {e}.") from None

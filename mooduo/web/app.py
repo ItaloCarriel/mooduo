@@ -289,6 +289,7 @@ async def lifespan(app: FastAPI):
     from ..addons.mooduo_catalogo.fiscal_dados import garantir as garantir_fiscal
     from ..addons.mooduo_fatura.sincronizacao import garantir as garantir_sincronizacao_financeiro
     from ..addons.mooduo_clientes.cadastro_automatico import garantir as garantir_parceiros_do_sistema
+    from ..addons.mooduo_fiscal_br.pendentes import garantir_automacao as garantir_pendentes_fiscais
     from ..seed import avisar_senhas_publicas, garantir_administrador
 
     with db.init_pool().connection() as conn:
@@ -302,6 +303,7 @@ async def lifespan(app: FastAPI):
         garantir_fiscal(conn)
         garantir_sincronizacao_financeiro(conn)
         garantir_parceiros_do_sistema(conn)
+        garantir_pendentes_fiscais(conn)
         _garantir_grupos_de_acesso(conn)
     stop = threading.Event()
     if settings.scheduler_interval_seconds > 0:
@@ -1438,7 +1440,8 @@ APPS: list[dict] = [
      "prefixes": ("/contas/receber",), "acesso_de": "financeiro", "menus": [], "custom": True, "icon": "wallet",
      "color": "#6D4AE0"},
     {"key": "fiscal", "name": "Fiscal", "href": "/fiscal", "module": "mooduo_fiscal_br", "prefixes": ("/fiscal",),
-     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Eventos", "/fiscal?aba=eventos"),
+     "menus": [("Documentos emitidos", "/fiscal?aba=documentos"), ("Notas pendentes", "/fiscal/pendentes"),
+               ("Eventos", "/fiscal?aba=eventos"),
                ("Tentativas e rejeições", "/fiscal?aba=tentativas"),
                ("Habilitação das empresas", "/fiscal?aba=habilitacao"),
                ("SPED", "/fiscal/sped"), ("NFS-e do Portal", "/fiscal/nfse-portal")]},

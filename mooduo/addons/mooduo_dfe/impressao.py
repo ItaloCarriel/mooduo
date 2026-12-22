@@ -36,7 +36,9 @@ class ErroImpressao(Exception):
     """Não foi possível gerar o PDF."""
 
 
-def nome_arquivo(tipo: str, chave: str) -> str:
+def nome_arquivo(tipo: str, chave: str, formato: str = "completo") -> str:
+    if formato and formato != "completo":
+        return f"{_NOME.get(tipo, 'documento')}-{formato}-{chave}.pdf"
     return f"{_NOME.get(tipo, 'documento')}-{chave}.pdf"
 
 
@@ -210,6 +212,11 @@ def _gerar_nfce(xml: str, env=None) -> bytes:
     fonte("", 7.5)
     centro("da Nota Fiscal de Consumidor Eletrônica")
     centro(f"Série {_t(root, 'serie')}   n. {_t(root, 'nNF')}")
+    if _t(root, "tpEmis") == "9":
+        fonte("B", 8)
+        centro("EMITIDA EM CONTINGÊNCIA")
+        fonte("", 7.5)
+        centro("Pendente de autorização da SEFAZ")
     if _t(root, "tpAmb") == "2":
         fonte("B", 7.5)
         centro("EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL")
@@ -408,6 +415,10 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None) -> bytes:
     emissao = _t(root, "dhEmi")[:10]
     emissao = f"{emissao[8:10]}/{emissao[5:7]}/{emissao[:4]}" if len(emissao) == 10 else emissao
     centro(f"{tipo_op}   Série {_t(root, 'serie')}   n. {_t(root, 'nNF')}   Emissão {emissao}")
+    if _t(root, "tpEmis") not in ("", "1"):
+        fonte("B", 8)
+        centro("EMITIDA EM CONTINGÊNCIA - PENDENTE DE AUTORIZAÇÃO")
+        fonte("", 8)
     if _t(root, "tpAmb") == "2":
         fonte("B", 8)
         centro("EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL")
@@ -462,6 +473,19 @@ def _gerar_danfe_compacto(xml: str, formato: str, env=None) -> bytes:
     fonte("", 8)
     if _t(root, "nProt"):
         centro(f"Protocolo de autorização {_t(root, 'nProt')}")
+    qr = _t(root, "qrCode")          # NFC-e: o QR de consulta (infNFeSupl) também vai nos formatos compactos
+    if qr:
+        try:
+            import qrcode
+            img = qrcode.make(qr)
+            buf = BytesIO()
+            img.save(buf, format="PNG")
+            buf.seek(0)
+            pdf.ln(2)
+            pdf.image(buf, x=(210 - 34) / 2 if informe else (80 - 34) / 2, w=34)
+            pdf.ln(2)
+        except Exception as erro:  # noqa: BLE001
+            log.warning("QR Code nao desenhado no formato %s: %s", formato, erro)
     traco()
     fonte("", 6.7 if informe else 6.7, cinza=True)
     centro(rodape(env), 3.6)
@@ -476,9 +500,14 @@ def gerar_formato(xml: str | bytes, formato: str, env=None) -> bytes:
     texto = xml if isinstance(xml, str) else xml.decode("utf-8-sig", "replace")
     try:
         if formato == "etiqueta":
-            from brazilfiscalreport.danfe import DanfeEtiqueta
+            try:
+                from brazilfiscalreport.danfe import DanfeEtiqueta
 
-            pdf = DanfeEtiqueta(xml=texto).output()
+                pdf = DanfeEtiqueta(xml=texto).output()
+            except Exception as erro:  # noqa: BLE001 — a etiqueta da biblioteca é do modelo 55; na NFC-e
+                # (e em variação de XML que ela não cobre) sai a etiqueta compacta nativa, sem itens.
+                log.warning("etiqueta da biblioteca nao gerada (%s); usando a compacta", erro)
+                pdf = _gerar_danfe_compacto(texto, formato, env)
         else:
             pdf = _gerar_danfe_compacto(texto, formato, env)
     except ErroImpressao:

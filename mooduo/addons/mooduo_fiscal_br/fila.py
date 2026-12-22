@@ -177,11 +177,12 @@ def _cancelamentos_pendentes(env, *, permitir_producao: bool, agora: dt.datetime
 
 
 def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.datetime | None = None,
-              limite: int = LIMITE_POR_PASSAGEM) -> list:
+              limite: int = LIMITE_POR_PASSAGEM, forcar: bool = False) -> list:
     """Transmite as NFC-e da fila (número crescente por série). Devolve os resultados autorizados/denegados.
 
     Uma passagem por empresa de cada vez (trava consultiva na transação): outra tela que pedir a fila ao mesmo tempo
-    simplesmente não faz nada."""
+    simplesmente não faz nada. ``forcar`` (botão manual da tela de pendentes) ignora a espera crescente entre
+    tentativas; a passagem automática respeita a espera."""
     from .emissor.nfe import transmitter as nfe_transmitter
     from .repositorio import RepositorioBanco
     from . import servico
@@ -189,8 +190,9 @@ def processar(env, *, permitir_producao: bool | None = None, em=None, agora: dt.
     if not disponivel(env) or not servico.habilitado(env, "nfce"):
         return []
     agora = agora or clock.now()
-    pendentes = Filter.and_(Filter.in_("estado", list(PENDENTES)),
-                            Filter.or_(Filter.is_null("proxima_tentativa_em"), Filter.le("proxima_tentativa_em", agora)))
+    pendentes = Filter.in_("estado", list(PENDENTES)) if forcar else Filter.and_(
+        Filter.in_("estado", list(PENDENTES)),
+        Filter.or_(Filter.is_null("proxima_tentativa_em"), Filter.le("proxima_tentativa_em", agora)))
     if not env["fiscal.fila_nfce"].search_count(pendentes) and not env["fiscal.fila_nfce"].search_count(Filter.and_(
             Filter.eq("estado", "autorizada"), Filter.eq("cancelamento_estado", "pendente"))) and not (
             _tem_coluna_normal(env) and env["fiscal.fila_nfce"].search_count(

@@ -19,7 +19,7 @@ SPA = pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" 
 # DOM mínimo: só o que o spa.js usa ao carregar e ao tratar um clique num link interno.
 HARNESS = r"""
 const fs = require('fs');
-const [src, tipo, destino] = [process.argv[2], process.argv[3], process.argv[4] || 'http://loja.test/'];
+const [src, tipo, destino, acao, spa] = [process.argv[2], process.argv[3], process.argv[4] || 'http://loja.test/', process.argv[5], process.argv[6]];
 const ouvintes = [];
 class EventTarget { addEventListener(t, f) { ouvintes.push([this, t, f]); } removeEventListener() {} }
 globalThis.EventTarget = EventTarget;
@@ -40,8 +40,8 @@ document.head = { querySelectorAll: () => [] };
 document.querySelector = () => null;
 document.querySelectorAll = () => [];
 const location = { href: 'http://loja.test/pdv/caixa/1', origin: 'http://loja.test', pathname: '/pdv/caixa/1', search: '' };
-let buscou = false;
-Object.assign(window, { FormData: function () {}, fetch: () => { buscou = true; return new Promise(() => {}); }, DOMParser: function () {},
+let buscou = false, interceptou = false;
+Object.assign(window, { FormData: function () { this.forEach = () => {}; }, fetch: () => { buscou = true; return new Promise(() => {}); }, DOMParser: function () {},
   setInterval: () => 1, scrollY: 0, matchMedia: () => ({ matches: false }) });
 const history = { pushState() {}, replaceState() {}, state: null };
 window.history = history;
@@ -49,20 +49,27 @@ globalThis.window = window; globalThis.document = document; globalThis.location 
 globalThis.fetch = window.fetch; globalThis.DOMParser = window.DOMParser; globalThis.FormData = window.FormData;
 new Function(fs.readFileSync(src, 'utf8'))();
 const clique = ouvintes.find(([alvo, tipo]) => alvo === window && tipo === 'click')[2];
-const a = { href: destino, target: '', hasAttribute: () => false, dataset: {} };
-clique({ defaultPrevented: false, button: 0, target: { closest: () => a }, preventDefault() {} });
-console.log(JSON.stringify({ href: location.href, buscou }));
+const dataset = spa ? { spa } : {};
+if (acao === 'submit') {
+  const submit = ouvintes.find(([alvo, tipo]) => alvo === window && tipo === 'submit')[2];
+  const form = { tagName: 'FORM', dataset, getAttribute: (n) => ({ method: 'post', action: destino })[n] || null };
+  submit({ defaultPrevented: false, target: form, preventDefault() { interceptou = true; } });
+} else {
+  const a = { href: destino, target: '', hasAttribute: () => false, dataset };
+  clique({ defaultPrevented: false, button: 0, target: { closest: () => a }, preventDefault() { interceptou = true; } });
+}
+console.log(JSON.stringify({ href: location.href, buscou, ...(acao && { interceptou }) }));
 process.exit(0);   // o indicador "Carregando…" usaria o DOM de verdade
 """
 
 
-def _rodar(tmp_path, tipo: str, destino: str = "http://loja.test/") -> dict:
+def _rodar(tmp_path, tipo: str, destino: str = "http://loja.test/", acao: str = "", spa: str = "") -> dict:
     node = shutil.which("node")
     if not node:
         pytest.skip("node não instalado")
     h = tmp_path / "harness.js"
     h.write_text(HARNESS, encoding="utf-8")
-    out = subprocess.run([node, str(h), str(SPA), tipo, destino], capture_output=True, text=True,
+    out = subprocess.run([node, str(h), str(SPA), tipo, destino, acao, spa], capture_output=True, text=True,
                          timeout=30, check=True).stdout
     return json.loads(out.strip().splitlines()[-1])
 
@@ -85,3 +92,20 @@ def test_tela_comum_continua_trocando_so_o_conteudo(tmp_path, tipo):
 def test_login_download_pdv_e_externo_ficam_com_o_navegador(tmp_path, destino):
     r = _rodar(tmp_path, "nenhum", destino)
     assert r["buscou"] is False                                         # o clique não é interceptado
+
+
+@pytest.mark.parametrize(("arquivo", "seletor", "acao", "destino"), [
+    ("mcp_oauth_login.html", "Continuar</a>", "click", "/mcp/oauth/authorize?state=sintetico"),
+    ("mcp_oauth_consentimento.html", 'id="mcp-consent"', "submit", "/mcp/oauth/consent"),
+])
+def test_oauth_mcp_nao_intercepta_navegacao_do_browser(tmp_path, arquivo, seletor, acao, destino):
+    """O consentimento é de uso único e redireciona para outro domínio; fetch pode falhar por CORS
+    após o servidor consumir a autorização e o fallback não deve repetir o POST."""
+    import re
+
+    template = (SPA.parent.parent / "templates" / arquivo).read_text(encoding="utf-8")
+    tag = next(t for t in re.findall(r"<(?:a|form)\b[^>]*>(?:Continuar</a>)?", template) if seletor in t)
+    atributo = re.search(r'data-spa="([^"]+)"', tag)
+    r = _rodar(tmp_path, "nenhum", "http://loja.test" + destino, acao, atributo[1] if atributo else "")
+    assert not r["buscou"]
+    assert not r["interceptou"]

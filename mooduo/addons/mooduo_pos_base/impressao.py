@@ -173,16 +173,85 @@ def _venda(env, venda_id):
     return v
 
 
-def _itens_e_pagamentos(t: _Texto, env, venda) -> None:
+def _secao_xml(xml: str, nome: str) -> str:
+    m = re.search(rf"<(?:\w+:)?{nome}(?:\s[^>]*)?>(.*?)</(?:\w+:)?{nome}>", xml or "", re.S)
+    return m.group(1) if m else ""
+
+
+def _dets_xml(xml: str) -> list[str]:
+    return re.findall(r"<(?:\w+:)?det(?:\s[^>]*)?>(.*?)</(?:\w+:)?det>", xml or "", re.S)
+
+
+def _tributos_item_xml(det: str) -> list[str]:
+    """Destaque facultativo de IBS/CBS/IS do item (Manual DANFE NFC-e v6.1), só com valores do XML."""
+    linhas = []
+    grupo = _secao_xml(det, "IBSCBS")
+    if grupo:
+        classe = _tag(grupo, "cClassTrib")
+        partes = []
+        for rotulo, secao, tag_v in (("IBS UF", "gIBSUF", "vIBSUF"), ("IBS Mun", "gIBSMun", "vIBSMun"),
+                                     ("CBS", "gCBS", "vCBS")):
+            valor = Decimal(_tag(_secao_xml(grupo, secao), tag_v) or "0")
+            if valor:
+                partes.append(f"{rotulo} {_r(valor)}")
+        if partes:
+            linhas.append("    IBS/CBS" + (f" [{classe}]" if classe else "") + " " + "  ".join(partes))
+    v_is = Decimal(_tag(_secao_xml(det, "IS"), "vIS") or "0")
+    if v_is:
+        linhas.append(f"    IS {_r(v_is)}")
+    return linhas
+
+
+def _tributos_totais_xml(xml: str) -> list[tuple[str, Decimal]]:
+    """Totais de IBS/CBS/IS do XML (``IBSCBSTot``/``ISTot``, ou soma dos itens) p/ o bloco informativo."""
+    tot = _secao_xml(xml, "IBSCBSTot")
+    if tot:
+        valores = [("IBS UF", Decimal(_tag(_secao_xml(tot, "gIBSUF"), "vIBSUF") or "0")),
+                   ("IBS Municipio", Decimal(_tag(_secao_xml(tot, "gIBSMun"), "vIBSMun") or "0")),
+                   ("CBS", Decimal(_tag(_secao_xml(tot, "gCBS"), "vCBS") or "0")),
+                   ("IBS monofasico", Decimal(_tag(tot, "vIBSMono") or "0")),
+                   ("CBS monofasica", Decimal(_tag(tot, "vCBSMono") or "0"))]
+    else:
+        soma = {"IBS UF": Decimal("0"), "IBS Municipio": Decimal("0"), "CBS": Decimal("0")}
+        for det in _dets_xml(xml):
+            grupo = _secao_xml(det, "IBSCBS")
+            for rotulo, secao, tag_v in (("IBS UF", "gIBSUF", "vIBSUF"), ("IBS Municipio", "gIBSMun", "vIBSMun"),
+                                         ("CBS", "gCBS", "vCBS")):
+                soma[rotulo] += Decimal(_tag(_secao_xml(grupo, secao), tag_v) or "0")
+        valores = list(soma.items())
+    ist = _secao_xml(xml, "ISTot")
+    v_is = Decimal(_tag(ist, "vIS") or "0") if ist else sum(
+        (Decimal(_tag(_secao_xml(det, "IS"), "vIS") or "0") for det in _dets_xml(xml)), Decimal("0"))
+    valores.append(("Imposto Seletivo", v_is))
+    return [(rotulo, valor) for rotulo, valor in valores if valor]
+
+
+def _bloco_tributos_informativos(t: _Texto, xml: str) -> None:
+    """Bloco obrigatório do Manual v6.1, depois do valor a pagar e das formas de pagamento."""
+    tributos = _tributos_totais_xml(xml)
+    if not tributos:
+        return
+    t.centro("TRIBUTOS MERAMENTE INFORMATIVOS")
+    for rotulo, valor in tributos:
+        t.par(f"{rotulo} R$", _r(valor))
+    t.centro("(ja incluidos no preco - nao somar)")
+    t.traco()
+
+
+def _itens_e_pagamentos(t: _Texto, env, venda, xml: str = "") -> None:
     itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia, id", limit=2000)
     t.linha("ITEM DESCRICAO")
     t.par("QTD UN x VL UNIT", "TOTAL")
     t.traco()
+    dets = _dets_xml(xml)
     for i, it in enumerate(itens, 1):
         t.linha(f"{i:03d} {it.codigo + ' ' if it.codigo else ''}{it.descricao}")
         t.par(f"    {_qtd(it.quantidade)} {it.uom or 'un'} x {_r(it.preco_unitario)}", _r(it.subtotal))
         if it.desconto:
             t.par("    desconto", "-" + _r(it.desconto))
+        if i <= len(dets):
+            for linha in _tributos_item_xml(dets[i - 1]):
+                t.linha(linha)
     t.traco()
     t.par("QTD. TOTAL DE ITENS", str(len(itens)))
     if venda.desconto:
@@ -248,7 +317,8 @@ def _emissao_do_xml(xml: str, env, venda) -> str:
 
 
 def texto_nfce(env, venda_id, colunas: int = 48, qr: bool = True) -> str:
-    """DANFE NFC-e (leiaute do Manual do DANFE NFC-e v5.0). Sem nota autorizada, sai o comprovante.
+    """DANFE NFC-e (Manual de Padrões Técnicos do DANFE NFC-e e QR Code v6.1, dez/2026 — Ato Técnico
+    Conjunto RFB/CGIBS nº 14/2026). Sem nota autorizada, sai o comprovante.
 
     Em contingência (3.1.8): "EMITIDA EM CONTINGÊNCIA / Pendente de autorização" em dois lugares (abaixo do
     cabeçalho e abaixo da identificação da NFC-e), sem protocolo, e duas vias: a do consumidor e a "Via do
@@ -277,7 +347,8 @@ def _via_nfce(env, venda, doc, xml: str, colunas: int, qr: bool, via: str = "") 
         t.centro("EMITIDA EM CONTINGENCIA")
         t.centro("Pendente de autorizacao")
     t.traco()
-    _itens_e_pagamentos(t, env, venda)
+    _itens_e_pagamentos(t, env, venda, xml)
+    _bloco_tributos_informativos(t, xml)
     url = _tag(xml, "urlChave")
     t.centro("Consulte pela Chave de Acesso em")
     if url:

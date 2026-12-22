@@ -405,15 +405,27 @@ def gerar(tipo: str, xml: str | bytes, env=None, *, situacao="") -> bytes:
         if tipo == "nfe":
             from brazilfiscalreport.danfe import Danfe as Relatorio
         elif tipo == "mdfe":
-            from brazilfiscalreport.damdfe import Damdfe as Relatorio
+            from brazilfiscalreport.damdfe import Damdfe
+            from .impressao_transporte import DamdfeMooduo as Relatorio
         elif tipo == "nfse_nacional":
             from brazilfiscalreport.danfse import Danfse as Relatorio
         else:
-            from brazilfiscalreport.dacte import Dacte as Relatorio
+            from brazilfiscalreport.dacte import Dacte
+            from .impressao_transporte import DacteMooduo as Relatorio
     except ImportError as erro:
         raise ErroImpressao("falta a biblioteca de impressão (brazilfiscalreport) neste servidor") from erro
     texto = xml if isinstance(xml, str) else xml.decode("utf-8-sig", "replace")
     try:
+        # A revisão visual foi validada no modal rodoviário; preserve o
+        # renderizador anterior nos demais modais e em paisagem.
+        if tipo in ("cte", "mdfe"):
+            raiz_transporte = etree.fromstring(texto.encode("utf-8"))
+            ide = _secao(raiz_transporte, "ide")
+            modal = _t(ide, "modal")
+            if tipo == "cte" and (modal != "01" or _t(ide, "tpImp") == "2"):
+                Relatorio = Dacte
+            elif tipo == "mdfe" and modal != "1":
+                Relatorio = Damdfe
         if tipo == "nfe":
             raiz = etree.fromstring(texto.encode("utf-8"))
             if _t(_secao(raiz, "ide"), "tpImp") == "6":

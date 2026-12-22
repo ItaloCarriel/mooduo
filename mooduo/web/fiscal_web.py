@@ -399,7 +399,7 @@ def danfe(request: Request, rid: uuid.UUID, baixar: int = 0):
             return Response("Só o documento fiscal autorizado tem documento auxiliar para imprimir.", status_code=404,
                             media_type="text/plain; charset=utf-8")
         try:
-            pdf = impressao.gerar(d["documento"], d["xml_autorizado"], env)
+            pdf = impressao.gerar(d["documento"], d["xml_autorizado"], env, situacao="cancelada") if d["situacao"] == "cancelada" else impressao.gerar(d["documento"], d["xml_autorizado"], env)
         except impressao.ErroImpressao as erro:
             return Response(f"Não foi possível gerar o {impressao.rotulo(d['documento'])}: {erro}", status_code=422,
                             media_type="text/plain; charset=utf-8")

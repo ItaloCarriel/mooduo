@@ -76,11 +76,13 @@ def test_nfce_autorizada_leva_chave_protocolo_e_qr(make_env):
         S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": "10.00"}])
         chave = "35261100000000000100650010000000011000000016"
         url = "https://www.homologacao.nfce.fazenda.sp.gov.br/qrcode?p=" + chave + "|2|2|1|ABCDEF"
-        xml = (f"<nfeProc><NFe><infNFe Id=\"NFe{chave}\"><total><ICMSTot><vTotTrib>1.23</vTotTrib></ICMSTot></total>"
-               f"</infNFe><infNFeSupl><qrCode><![CDATA[x]]></qrCode></infNFeSupl></NFe></nfeProc>")
-        xml = xml.replace("<qrCode><![CDATA[x]]></qrCode>", f"<qrCode>{url.replace('&', '&amp;')}</qrCode>"
-                          "<urlChave>https://www.nfce.fazenda.sp.gov.br/consulta</urlChave>")
-        xml += "<protNFe><infProt><nProt>135260000000001</nProt></infProt></protNFe>"
+        from tests.test_qa_dfe_impressao import _nfce, CH_NFCE
+
+        xml = (_nfce(tp_amb="2", qr=url, itens=1).replace(CH_NFCE, chave)
+               .replace("<tpAmb>2</tpAmb>", "<mod>65</mod><tpAmb>2</tpAmb>")
+               .replace("<vNF>7.00</vNF>", "<vNF>7.00</vNF><vTotTrib>1.23</vTotTrib>")
+               .replace("</qrCode>", "</qrCode><urlChave>https://www.nfce.fazenda.sp.gov.br/consulta</urlChave>")
+               .replace("135260000000009", "135260000000001"))
         doc = env["fiscal.emitido"].create({"documento": "nfce", "chave": chave, "ambiente": 2, "serie": 1,
                                             "numero": 1, "situacao": "autorizada", "xml_autorizado": xml,
                                             "origem_modelo": "pos.venda", "origem_id": str(venda.id)})
@@ -150,3 +152,4 @@ def test_cupom_nfce_traz_bloco_de_tributos_informativos_ibscbs():
     t2 = IMP._Texto(48)
     IMP._bloco_tributos_informativos(t2, "<nfeProc/>")
     assert t2.texto() == "\n"                                  # sem IBS/CBS no XML, sem bloco
+

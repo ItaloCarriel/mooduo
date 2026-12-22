@@ -348,44 +348,123 @@ def texto_nfce(env, venda_id, colunas: int = 48, qr: bool = True) -> str:
     return _via_nfce(env, venda, doc, xml, colunas, qr)
 
 
+def _raiz_nfce_impressao(xml: str):
+    from lxml import etree
+    from ..mooduo_dfe import impressao as P
+
+    try:
+        raiz = etree.fromstring(xml.encode("utf-8"), parser=etree.XMLParser(resolve_entities=False, no_network=True))
+    except (ValueError, etree.XMLSyntaxError) as erro:
+        raise ImpressaoErro("XML fiscal inválido. Confira o documento antes de imprimir.") from erro
+    if P._t(P._secao(raiz, "ide"), "mod") != "65" or P._secao(raiz, "emit") is None or P._secao(raiz, "ICMSTot") is None:
+        raise ImpressaoErro("XML da NFC-e incompleto. Confira o documento antes de imprimir.")
+    return raiz
+
+
+def _cabecalho_nfce_xml(t: _Texto, raiz) -> None:
+    from ..mooduo_dfe import impressao as P
+
+    emit = P._secao(raiz, "emit")
+    nome = P._t(emit, "xFant") or P._t(emit, "xNome")
+    t.centro(nome)
+    if P._t(emit, "xNome") != nome:
+        t.centro(P._t(emit, "xNome"))
+    for tag in ("CNPJ", "CPF", "IE"):
+        if P._t(emit, tag):
+            t.centro(f"{tag} {P._t(emit, tag)}")
+    t.centro(", ".join(x for x in (P._t(emit, "xLgr"), P._t(emit, "nro"), P._t(emit, "xCpl"), P._t(emit, "xBairro")) if x))
+    t.centro(" - ".join(x for x in (P._t(emit, "xMun"), P._t(emit, "UF"), P._t(emit, "CEP")) if x))
+    if P._t(emit, "fone"):
+        t.centro(f"Fone {P._t(emit, 'fone')}")
+    t.traco()
+
+
+def _itens_pagamentos_nfce_xml(t: _Texto, raiz) -> None:
+    from ..mooduo_dfe import impressao as P
+    from lxml import etree
+
+    icms = P._secao(raiz, "ICMSTot")
+    itens = raiz.xpath(".//*[local-name()='det']")
+    t.linha("ITEM DESCRICAO")
+    t.par("QTD UN x VL UNIT", "TOTAL")
+    t.traco()
+    for n, det in enumerate(itens, 1):
+        codigo = P._t(det, "cProd")
+        t.linha(f"{n:03d} {codigo + ' ' if codigo else ''}{P._t(det, 'xProd')}")
+        qtd = f"{P._dec(P._t(det, 'qCom')):.4f}".rstrip("0").rstrip(".").replace(".", ",")
+        t.par(f"    {qtd} {P._t(det, 'uCom')} x {_r(P._t(det, 'vUnCom'))}", _r(P._t(det, "vProd")))
+        if P._dec(P._t(det, "vDesc")):
+            t.par("    desconto", "-" + _r(P._t(det, "vDesc")))
+        for linha in _tributos_item_xml(etree.tostring(det, encoding="unicode"), t.n):
+            t.linha(linha)
+    t.traco()
+    t.par("QTD. TOTAL DE ITENS", str(len(itens)))
+    bruto = P._t(icms, "vProd") or sum((P._dec(P._t(det, "vProd")) for det in itens), Decimal("0"))
+    t.par("VALOR TOTAL R$", _r(bruto))
+    for rotulo, tag in (("Desconto R$", "vDesc"), ("Frete R$", "vFrete"), ("Seguro R$", "vSeg"), ("Outras despesas R$", "vOutro")):
+        if P._dec(P._t(icms, tag)):
+            t.par(rotulo, _r(P._t(icms, tag)))
+    t.par("VALOR A PAGAR R$", _r(P._t(P._secao(raiz, "total"), "vNFTot") or P._t(icms, "vNF")))
+    t.linha()
+    t.par("FORMA DE PAGAMENTO", "VALOR PAGO R$")
+    for pag in raiz.xpath(".//*[local-name()='detPag']"):
+        forma = P._FORMAS_PAGAMENTO.get(P._t(pag, "tPag"), P._t(pag, "xPag") or "Pagamento")
+        t.par(forma, _r(P._t(pag, "vPag")))
+    if P._dec(P._t(raiz, "vTroco")):
+        t.par("Troco R$", _r(P._t(raiz, "vTroco")))
+    t.traco()
+
+
 def _via_nfce(env, venda, doc, xml: str, colunas: int, qr: bool, via: str = "") -> str:
+    from ..mooduo_dfe import impressao as P
+
     contingencia = doc.situacao == "contingencia"
+    raiz = _raiz_nfce_impressao(xml)
     t = _Texto(colunas)
-    _cabecalho(t, env, venda.company_id)
+    _cabecalho_nfce_xml(t, raiz)
     t.centro("DANFE NFC-e - Documento Auxiliar")
     t.centro("da Nota Fiscal de Consumidor Eletronica")
     if contingencia:
         t.centro("EMITIDA EM CONTINGENCIA")
         t.centro("Pendente de autorizacao")
     t.traco()
-    _itens_e_pagamentos(t, env, venda, xml)
+    _itens_pagamentos_nfce_xml(t, raiz)
     _bloco_tributos_informativos(t, xml)
-    url = _tag(xml, "urlChave")
+    url = P._t(raiz, "urlChave")
     t.centro("Consulte pela Chave de Acesso em")
     if url:
         t.centro(url)
-    chave = doc.chave_acesso or doc.chave or ""
+    ids = raiz.xpath(".//*[local-name()='infNFe']/@Id")
+    chave = P._t(raiz, "chNFe") or (ids[0][3:] if ids and ids[0].startswith("NFe") else "")
     t.centro(" ".join(chave[i:i + 4] for i in range(0, len(chave), 4)))
     t.traco()
-    doc_cli = re.sub(r"\D", "", venda.cliente_documento or "")
-    t.centro(f"CONSUMIDOR {'CPF' if len(doc_cli) == 11 else 'CNPJ'} {doc_cli}" if doc_cli else "CONSUMIDOR NAO IDENTIFICADO")
-    t.centro(f"NFC-e n. {doc.numero or ''} Serie {doc.serie or ''} {_emissao_do_xml(xml, env, venda)}")
+    dest = P._secao(raiz, "dest")
+    doc_cli = next((f"{tag} {P._t(dest, tag)}" for tag in ("CPF", "CNPJ", "idEstrangeiro") if P._t(dest, tag)), "")
+    t.centro(f"CONSUMIDOR {doc_cli}" if doc_cli else "CONSUMIDOR NAO IDENTIFICADO")
+    if P._t(dest, "xNome"):
+        t.centro(P._t(dest, "xNome"))
+    endereco = ", ".join(x for x in (P._t(dest, "xLgr"), P._t(dest, "nro"), P._t(dest, "xCpl"), P._t(dest, "xBairro"), P._t(dest, "xMun"), P._t(dest, "UF")) if x)
+    if endereco:
+        t.centro(endereco)
+    t.centro(f"NFC-e n. {P._t(raiz, 'nNF')} Serie {P._t(raiz, 'serie')} {P._datahora_xml(P._t(raiz, 'dhEmi'), env)}")
     if via:
         t.centro(via)
     if contingencia:
         t.centro("EMITIDA EM CONTINGENCIA")
         t.centro("Pendente de autorizacao")
     else:
-        t.centro(f"Protocolo de autorizacao: {_tag(xml, 'nProt') or doc.protocolo or ''}")
+        t.centro(f"Protocolo de autorizacao: {P._t(raiz, 'nProt') or doc.protocolo or ''}")
+        if P._t(raiz, "dhRecbto"):
+            t.centro(f"Autorizacao: {P._datahora_xml(P._t(raiz, 'dhRecbto'), env)}")
     if doc.ambiente == 2:
         t.centro("EMITIDA EM AMBIENTE DE HOMOLOGACAO - SEM VALOR FISCAL")
     if doc.situacao == "cancelada":
         t.centro("*** NFC-e CANCELADA ***")
-    codigo = _tag(xml, "qrCode")
+    codigo = P._t(raiz, "qrCode")
     if qr and codigo:
         t.linha()
         t.bruto(qr_escpos(codigo, 4 if colunas <= 32 else 5))
-    trib = _tag(xml, "vTotTrib")
+    trib = P._t(P._secao(raiz, "ICMSTot"), "vTotTrib")
     if trib:
         t.centro(f"Tributos totais incidentes (Lei 12.741/2012): R$ {_r(trib)}")
     return t.texto()

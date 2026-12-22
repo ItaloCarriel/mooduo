@@ -224,11 +224,13 @@ def pdf_do_documento(env, rid) -> tuple[bytes, str]:
     doc = env["dfe.documento"].browse([rid])
     if not doc:
         raise impressao.ErroImpressao("documento não encontrado")
-    if doc.pdf and doc.tipo not in ("nfe", "nfce"):
+    cancelada = (doc.situacao or "").lower() == "cancelada"
+    if doc.pdf and doc.tipo not in ("nfe", "nfce") and not cancelada:
         return bytes(doc.pdf), impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
     # DANFE e DANFE NFC-e levam a data de impressão no rodapé: gera na hora, não serve o PDF guardado
-    pdf = impressao.gerar(doc.tipo, doc.xml, env)
-    doc.write({"pdf": pdf, "pdf_em": _agora()})
+    pdf = impressao.gerar(doc.tipo, doc.xml, env, situacao="cancelada") if cancelada else impressao.gerar(doc.tipo, doc.xml, env)
+    if env.acesso.pode("dfe.documento", "write"):
+        doc.write({"pdf": pdf, "pdf_em": _agora()})
     return pdf, impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
 
 

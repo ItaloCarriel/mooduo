@@ -1389,7 +1389,7 @@ APPS: list[dict] = [
                                  ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta")])]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
-         ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"), ("Promoções", "/catalogo/promocoes"),
+         ("Produtos", "/produtos"), ("Promoções", "/catalogo/promocoes"), ("Cadastrar vários", "/produtos/lote"),
          ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
                       ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),

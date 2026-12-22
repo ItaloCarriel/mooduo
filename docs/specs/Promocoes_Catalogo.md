@@ -48,3 +48,17 @@ entregue em cada etapa do que só será habilitado depois dos testes de integra�
 
 Nenhum deploy parcial. Todos os fluxos de pagamento e fiscal usam exclusivamente
 dados sintéticos durante os testes; não transmitir NF-e ou cobrar de verdade.
+
+### Reserva transacional (etapa 3, infraestrutura)
+
+`promocoes_uso.reservar` é chamada pelo adaptador autorizado dentro da mesma
+transação do documento, com itens, custos e contexto obtidos pelo servidor.
+O preço esperado deve coincidir com a nova simulação. O identificador de
+tentativa do documento deve ser estável; uma repetição idêntica devolve o
+snapshot, mas um carrinho diferente exige outra tentativa. Reservas e usos
+confirmados consomem cota; apenas liberação sem cobrança ou estorno integral
+comprovado devolvem cota. A reserva não vence automaticamente enquanto o resultado
+de uma cobrança puder estar pendente. O adaptador precisa reconciliar essas
+tentativas. Brinde e estorno parcial ainda exigem seus respectivos contratos.
+O serviço não confirma pagamento, não transmite documentos fiscais e não é uma
+rota HTTP. Nenhum canal está disponível só pela existência deste serviço.

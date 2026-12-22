@@ -1,0 +1,183 @@
+"""Reserva e histórico de descontos, na transação do pedido/pagamento.
+
+API exclusivamente interna: o adaptador deve autorizar o documento e construir as
+linhas, preços e condições no servidor. Não é uma API para receber preços do cliente.
+Nenhuma função comita nem chama gateway. Reservas pendentes não expiram sozinhas:
+é o adaptador que deve confirmar a ausência/estorno do pagamento antes de liberá-las.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from dataclasses import asdict, replace
+from decimal import Decimal
+from uuid import uuid4
+
+from psycopg.pq import TransactionStatus
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
+from mooduo import clock
+from mooduo.orm import AccessError
+
+from .promocoes import Contexto, Item, decimal, dinheiro, simular
+from .promocoes_models import _campanha, _regra
+
+CANAIS = frozenset({"pdv", "vendas", "ecommerce"})
+
+
+def _empresa(env, canal):
+    if not env.company_id or env.company_id not in env.company_ids:
+        raise AccessError("Empresa ativa obrigatória.")
+    if canal not in CANAIS:
+        raise ValueError("Canal sem integração de promoções.")
+    if env.conn.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError("Promoções exigem a transação do documento.")
+    return env.company_id
+
+
+def _lock(env, canal):
+    cid = _empresa(env, canal)
+    # Uma única ordem de aquisição para todos os canais e regras da empresa.
+    # Concorrência de reservas, confirmação e estorno fica serializada.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                     (f"catalogo.promocao.uso:{cid}",))
+    return cid
+
+
+def _rows(env, sql, args):
+    with env.conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(sql, args)
+        return cur.fetchall()
+
+
+def _buscar(env, cid, canal, referencia):
+    rows = _rows(env, "SELECT * FROM catalogo_promocao_uso WHERE company_id=%s AND canal=%s "
+                 "AND referencia=%s", (cid, canal, referencia))
+    return rows[0] if rows else None
+
+
+def _identificar(referencia):
+    if not isinstance(referencia, str) or not referencia.strip() or len(referencia) > 200:
+        raise ValueError("Identificação da operação inválida.")
+
+
+def _numero(v):
+    return format(decimal(v).normalize(), "f") if v is not None else None
+
+
+def _linhas(itens):
+    # Ordem faz parte da simulação quando várias linhas disputam a última cota.
+    return [{"id": i.id, "produto": i.produto, "categoria": i.categoria,
+             "quantidade": _numero(i.quantidade), "preco_unitario": _numero(i.preco_unitario),
+             "custo_unitario": _numero(i.custo_unitario)} for i in itens]
+
+
+def _impressao(itens, ctx, total):
+    dados = {"linhas": _linhas(itens), "empresa": ctx.empresa, "canal": ctx.canal,
+             "grupos": sorted(ctx.grupos_clientes), "formas": sorted(ctx.formas_pagamento),
+             "cupom": ctx.cupom.strip().casefold(), "total": _numero(total)}
+    return hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def _calcular(env, itens, ctx, cid):
+    # Lock das campanhas liberadas impede que pausa/encerramento concorram com
+    # a leitura de regras. Regra de campanha liberada é imutável pelo ORM.
+    campanhas = _rows(env, "SELECT * FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
+                       "AND inicio<=%s AND fim>%s ORDER BY id FOR SHARE", (cid, ctx.agora, ctx.agora))
+    regras = []
+    nomes = {}
+    for c in campanhas:
+        campanha = _campanha(c)
+        if ctx.canal not in campanha.canais:
+            continue
+        linhas = _rows(env, "SELECT * FROM catalogo_promocao_regra WHERE company_id=%s "
+                       "AND promocao_id=%s ORDER BY id", (cid, c["id"]))
+        if len(linhas) > 1000:
+            raise ValueError("Limite de regras por campanha excedido.")
+        regras.extend(_regra(r, campanha, c) for r in linhas)
+        nomes[campanha.id] = campanha.nome
+    consumo = _rows(env, "SELECT c.regra_id, sum(c.quantidade) AS quantidade "
+                    "FROM catalogo_promocao_consumo c JOIN catalogo_promocao_uso u "
+                    "ON (u.company_id,u.id)=(c.company_id,c.uso_id) "
+                    "WHERE c.company_id=%s AND u.estado IN ('reservado','confirmado') "
+                    "GROUP BY c.regra_id", (cid,))
+    usados = {str(c["regra_id"]): c["quantidade"] for c in consumo}
+    saldos = {r.id: max(Decimal(0), r.limite_itens - usados.get(r.id, Decimal(0)))
+              for r in regras if r.limite_itens is not None}
+    return simular(itens, regras, ctx, saldo_limites=saldos), nomes
+
+
+def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado):
+    """Recalcular no servidor e reservar exatamente o preço aceito pelo comprador.
+
+    Mesmo identificador + mesmos dados devolve o snapshot anterior, inclusive após
+    encerramento da campanha. Mudança de carrinho exige nova tentativa/referência
+    depois de liberar a anterior. Um preço alterado exige nova aceitação.
+    """
+    _identificar(referencia)
+    cid = _lock(env, ctx.canal)
+    if ctx.empresa != str(cid):
+        raise AccessError("Contexto de promoção de outra empresa.")
+    if not itens:
+        raise ValueError("Informe os itens do pedido.")
+    total = dinheiro(total_esperado)
+    fingerprint = _impressao(itens, ctx, total)
+    anterior = _buscar(env, cid, ctx.canal, referencia)
+    if anterior:
+        if anterior["impressao"] != fingerprint:
+            raise ValueError("A operação já foi reservada com outros dados.")
+        if anterior["estado"] not in ("reservado", "confirmado"):
+            raise ValueError("Operação encerrada; inicie uma nova tentativa.")
+        return anterior
+    # Hora da primeira aceitação é do servidor, nunca fornecida pelo navegador.
+    ctx = replace(ctx, agora=clock.now())
+    resultado, nomes = _calcular(env, itens, ctx, cid)
+    if resultado.brindes:
+        raise ValueError("Brinde requer o fluxo fiscal e de estoque próprio, ainda não disponível neste canal.")
+    if resultado.liquido != total:
+        raise ValueError("O preço mudou. Revise o pedido antes de cobrar.")
+    # Histórico comercial imutável; não depende do preço/custo futuro do cadastro.
+    snapshot = json.loads(json.dumps({
+        "linhas": _linhas(itens), "totais_itens": resultado.totais_itens,
+        "descontos": [asdict(b) for b in resultado.descontos],
+        "campanhas": nomes, "alertas": resultado.alertas,
+    }, default=str, ensure_ascii=False))
+    uid = uuid4()
+    env.conn.execute("INSERT INTO catalogo_promocao_uso "
+                     "(id,company_id,canal,referencia,impressao,estado,bruto,liquido,snapshot,reservado_em) "
+                     "VALUES (%s,%s,%s,%s,%s,'reservado',%s,%s,%s,%s)",
+                     (uid, cid, ctx.canal, referencia, fingerprint, resultado.bruto,
+                      resultado.liquido, Jsonb(snapshot), ctx.agora))
+    for b in resultado.descontos:
+        env.conn.execute("INSERT INTO catalogo_promocao_consumo "
+                         "(company_id,uso_id,regra_id,item,quantidade,desconto) VALUES (%s,%s,%s,%s,%s,%s)",
+                         (cid, uid, b.regra, b.item, b.quantidade, b.desconto))
+    return _buscar(env, cid, ctx.canal, referencia)
+
+
+def transicionar(env, canal, referencia, destino, *, total_confirmado=None):
+    """Somente o adaptador autorizado após confirmar pagamento/cancelamento real.
+
+    Estorno integral é terminal. Estorno parcial exige outro contrato, não deve
+    chamar este método. Não altera preços nem cria estorno financeiro.
+    """
+    _identificar(referencia)
+    cid = _lock(env, canal)
+    uso = _buscar(env, cid, canal, referencia)
+    if not uso:
+        raise ValueError("Reserva não encontrada nesta empresa.")
+    if destino == "confirmado" and (total_confirmado is None or dinheiro(total_confirmado) != uso["liquido"]):
+        raise ValueError("O valor confirmado difere do reservado.")
+    if destino == uso["estado"]:
+        return uso
+    permitidos = {"reservado": {"confirmado", "liberado"}, "confirmado": {"estornado"}}
+    if destino not in permitidos.get(uso["estado"], set()):
+        raise ValueError("Transição de utilização não permitida.")
+    agora = clock.now()
+    env.conn.execute("UPDATE catalogo_promocao_uso SET estado=%s, "
+                     "confirmado_em=CASE WHEN %s='confirmado' THEN %s ELSE confirmado_em END, "
+                     "encerrado_em=CASE WHEN %s IN ('liberado','estornado') THEN %s ELSE encerrado_em END "
+                     "WHERE company_id=%s AND id=%s",
+                     (destino, destino, agora, destino, agora, cid, uso["id"]))
+    return _buscar(env, cid, canal, referencia)

@@ -108,4 +108,45 @@
       </sheet>
     </form>
   </view>
+
+  <!-- Informe de nota fiscal: resumo não normativo da nota, como view de relatório
+       (editável no Studio). Os formatos normativos do DANFE (simplificado, varejo,
+       etiqueta) saem nativos do XML em mooduo_dfe/impressao.py:gerar_formato. -->
+  <view id="mooduo_dfe.informe_nota_report" model="dfe.documento" type="report" priority="10">
+    <report string="Informe de Nota Fiscal">
+      <t t-call="external_layout">
+        <div class="page">
+          <h2>Informe de Nota Fiscal <span class="r-muted">n. <field name="numero"/> · série <field name="serie"/></span></h2>
+          <p><strong>Emitente</strong> <field name="nome_emitente"/> · CNPJ <field name="cnpj_emitente"/></p>
+          <p><strong>Emissão</strong> <field name="data_documento"/> · <strong>Situação</strong> <field name="situacao"/></p>
+          <p><strong>Chave de acesso</strong> <field name="chave"/></p>
+          <p>{{ codigo_barras_chave }}</p>
+          <div class="r-totals">
+            <div class="r-total-final"><span>Valor da nota</span><span><field name="valor"/></span></div>
+          </div>
+          <p class="r-muted">Informe gerado a partir da nota recebida. Não substitui o XML nem o DANFE.</p>
+        </div>
+      </t>
+    </report>
+  </view>
+
+  <!-- DANFE simplificado-etiqueta como view (100 x 150 mm): o leiaute é editável no
+       Studio e o código de barras da chave entra por {{ codigo_barras_chave }}.
+       O formato normativo padrão continua sendo o nativo (gerar_formato "etiqueta"),
+       que traz destinatário e protocolo direto do XML. -->
+  <view id="mooduo_dfe.danfe_etiqueta_report" model="dfe.documento" type="report" priority="20">
+    <report string="DANFE Simplificado - Etiqueta" paper="custom" page-width="100" page-height="150"
+            margin-top="4" margin-right="4" margin-bottom="4" margin-left="4">
+      <div class="page">
+        <h2>DANFE SIMPLIFICADO - ETIQUETA</h2>
+        <p><strong>EMITENTE</strong> <field name="nome_emitente"/> · CNPJ <field name="cnpj_emitente"/></p>
+        <p><strong>NF-e</strong> n. <field name="numero"/> · série <field name="serie"/> · <field name="data_documento"/></p>
+        <p><strong>CHAVE DE ACESSO</strong> <field name="chave"/></p>
+        <p>{{ codigo_barras_chave }}</p>
+        <div class="r-totals">
+          <div class="r-total-final"><span>VALOR TOTAL</span><span><field name="valor"/></span></div>
+        </div>
+      </div>
+    </report>
+  </view>
 </mooduo>

@@ -283,7 +283,7 @@ def _corpo_elementos(root):
             yield el
 
 
-_VAR_ASSINATURA = re.compile(r"\{\{\s*(assinatura(?:_texto|_rubrica)?)\s*\}\}")
+_VAR_ASSINATURA = re.compile(r"\{\{\s*(assinatura(?:_texto|_rubrica)?|codigo_barras_chave)\s*\}\}")
 
 
 def assinatura_usuario(env) -> str:
@@ -333,16 +333,40 @@ def rubrica_usuario(env) -> str:
             f'<span class="r-rubrica-nome">{nome}</span></span>')
 
 
-def contexto_relatorio(env) -> dict:
+def codigo_barras_chave(rec) -> str:
+    """Código de barras (Code 128) da chave de acesso do registro, como imagem embutida.
+
+    É o que permite montar DANFE simplificado/etiqueta como view de relatório: a view
+    desenha o leiaute e ``{{ codigo_barras_chave }}`` entra com o código da chave."""
+    chave = "".join(c for c in str(getattr(rec, "chave", "") or "") if c.isdigit())
+    if len(chave) != 44:
+        return ""
+    try:
+        import barcode
+        from barcode.writer import ImageWriter
+
+        from io import BytesIO
+
+        buf = BytesIO()
+        barcode.get("code128", chave, writer=ImageWriter()).write(
+            buf, options={"write_text": False, "module_height": 12.0, "quiet_zone": 2.0})
+        uri = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        return f'<img class="r-codigo-barras" src="{uri}" alt="Código de barras da chave de acesso">'
+    except Exception:  # noqa: BLE001 — relatório não pode quebrar por falta da biblioteca
+        return ""
+
+
+def contexto_relatorio(env, rec=None) -> dict:
     """Variáveis de contexto disponíveis para quem monta um modelo de relatório."""
     return {"assinatura": assinatura_usuario(env),
             "assinatura_texto": assinatura_usuario_texto(env),
-            "assinatura_rubrica": rubrica_usuario(env)}
+            "assinatura_rubrica": rubrica_usuario(env),
+            "codigo_barras_chave": codigo_barras_chave(rec) if rec is not None else ""}
 
 
 def render_corpo(env, model: str, rec, root) -> str:
     cls = registry.get(model)
-    contexto = contexto_relatorio(env)
+    contexto = contexto_relatorio(env, rec)
     return "".join(_el(el, rec, env, cls, contexto) for el in _corpo_elementos(root))
 
 
@@ -431,7 +455,7 @@ def _texto(texto: str | None, contexto: dict) -> str:
     partes, pos = [], 0
     for m in _VAR_ASSINATURA.finditer(texto or ""):
         partes.append(html.escape((texto or "")[pos:m.start()]))
-        if m.group(1) in ("assinatura", "assinatura_rubrica"):
+        if m.group(1) in ("assinatura", "assinatura_rubrica", "codigo_barras_chave"):
             partes.append(contexto.get(m.group(1)) or "")
         else:
             partes.append(html.escape(contexto.get("assinatura_texto") or "").replace("\n", "<br>"))

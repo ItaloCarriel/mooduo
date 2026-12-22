@@ -142,6 +142,9 @@ def test_cupom_nfce_traz_bloco_de_tributos_informativos_ibscbs():
     IMP._bloco_tributos_informativos(t, xml)
     texto = t.texto()
     assert "TRIBUTOS MERAMENTE INFORMATIVOS" in texto
+    # bobina de 58 mm: os entes quebram entre si, nunca no meio de um valor
+    det = IMP._dets_xml(xml)[0]
+    assert all(len(linha) <= 32 for linha in IMP._tributos_item_xml(det, 32))
     assert "IBS UF R$" in texto and "0,20" in texto and "CBS R$" in texto and "1,80" in texto
     assert "IBS Municipio" not in texto                       # linha sem valor é omitida (Manual v6.1)
     t2 = IMP._Texto(48)

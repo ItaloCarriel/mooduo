@@ -156,60 +156,115 @@ def _gerar_nfce(xml: str, env=None) -> bytes:
     itens = root.xpath(".//*[local-name()='det']")
     pdf = FPDF(orientation="P", unit="mm", format=(80, 200))
     pdf.set_auto_page_break(auto=True, margin=8)
-    pdf.set_margins(4, 4, 4)
+    pdf.set_margins(5, 5, 5)
     pdf.add_page()
-    pdf.set_font("Helvetica", "B", 9)
-    pdf.multi_cell(0, 4, new_x="LMARGIN", new_y="NEXT", text=_latin(_t(root, "xFant") or _t(root, "xNome")))
-    pdf.set_font("Helvetica", "", 7)
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"CNPJ {_t(root, 'CNPJ')}  IE {_t(root, 'IE')}"))
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{_t(root, 'xLgr')}, {_t(root, 'nro')} - {_t(root, 'xBairro')}"))
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{_t(root, 'xMun')}/{_t(root, 'UF')}  CEP {_t(root, 'CEP')}"))
-    pdf.ln(1)
-    pdf.set_font("Helvetica", "B", 8)
-    pdf.multi_cell(0, 4, new_x="LMARGIN", new_y="NEXT", text="DANFE NFC-e - Documento auxiliar", align="C")
-    pdf.set_font("Helvetica", "", 7)
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"Serie {_t(root, 'serie')}  n. {_t(root, 'nNF')}"), align="C")
+    largura = 70.0
+
+    def fonte(estilo="", tamanho=7.5, cinza=False):
+        pdf.set_font("Helvetica", estilo, tamanho)
+        pdf.set_text_color(90, 90, 90) if cinza else pdf.set_text_color(0, 0, 0)
+
+    def centro(texto, altura=3.8):
+        pdf.multi_cell(0, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(texto), align="C")
+
+    def esquerda(texto, altura=3.8):
+        pdf.multi_cell(0, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(texto))
+
+    def par(rotulo, valor, altura=4.0):
+        """Rótulo à esquerda e valor alinhado à direita, na mesma linha (coluna de valores do cupom)."""
+        pdf.cell(46, altura, text=_latin(rotulo))
+        pdf.cell(24, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(valor), align="R")
+
+    def traco():
+        pdf.ln(1.2)
+        pdf.set_dash_pattern(dash=1.2, gap=1.2)
+        pdf.line(5, pdf.get_y(), 75, pdf.get_y())
+        pdf.set_dash_pattern()
+        pdf.ln(1.8)
+
+    def cnpj_formatado(digitos: str) -> str:
+        d = "".join(c for c in digitos if c.isdigit())
+        return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}" if len(d) == 14 else digitos
+
+    def cep_formatado(digitos: str) -> str:
+        d = "".join(c for c in digitos if c.isdigit())
+        return f"{d[:5]}-{d[5:]}" if len(d) == 8 else digitos
+
+    def qtd_formatada(valor: str) -> str:
+        texto = f"{_dec(valor):.4f}".rstrip("0").rstrip(".")
+        return texto.replace(".", ",") or "0"
+
+    # cabeçalho do emitente, centrado como no cupom térmico
+    fonte("B", 11)
+    centro(_t(root, "xFant") or _t(root, "xNome"), 5)
+    fonte("", 7.5)
+    centro(f"CNPJ {cnpj_formatado(_t(root, 'CNPJ'))}   IE {_t(root, 'IE')}")
+    endereco = ", ".join(x for x in (_t(root, "xLgr"), _t(root, "nro"), _t(root, "xBairro")) if x)
+    if endereco:
+        centro(endereco)
+    cidade = f"{_t(root, 'xMun')}/{_t(root, 'UF')}".strip("/")
+    centro("   ".join(x for x in (cidade, f"CEP {cep_formatado(_t(root, 'CEP'))}" if _t(root, "CEP") else "") if x))
+    traco()
+    fonte("B", 9)
+    centro("DANFE NFC-e - Documento Auxiliar", 4.4)
+    fonte("", 7.5)
+    centro("da Nota Fiscal de Consumidor Eletrônica")
+    centro(f"Série {_t(root, 'serie')}   n. {_t(root, 'nNF')}")
     if _t(root, "tpAmb") == "2":
-        pdf.set_font("Helvetica", "B", 7)
-        pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text="EMITIDA EM HOMOLOGACAO - SEM VALOR FISCAL", align="C")
-        pdf.set_font("Helvetica", "", 7)
-    pdf.ln(1)
-    for det in itens:
-        qtd, un, vu = _t(det, "qCom"), _t(det, "uCom"), _t(det, "vUnCom")
-        pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{_t(det, 'cProd')}  {_t(det, 'xProd')}"))
-        pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{qtd} {un} x {vu} = {_t(det, 'vProd')}"))
-        pdf.set_font("Helvetica", "", 6.5)
+        fonte("B", 7.5)
+        centro("EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL")
+    traco()
+    fonte("B", 7)
+    par("ITEM   DESCRIÇÃO", "TOTAL", 3.6)
+    fonte("", 7, cinza=True)
+    esquerda("     QTD UN x VL UNIT", 3.4)
+    fonte("", 7.5)
+    for numero, det in enumerate(itens, 1):
+        codigo = _t(det, "cProd")
+        esquerda(f"{numero:03d}  {codigo + '  ' if codigo else ''}{_t(det, 'xProd')}")
+        par(f"     {qtd_formatada(_t(det, 'qCom'))} {_t(det, 'uCom')} x {_brl(_t(det, 'vUnCom'))}",
+            _brl(_t(det, "vProd")), 3.8)
+        fonte("", 6.8, cinza=True)
         for linha in _tributos_item(det):
-            pdf.multi_cell(0, 3.2, new_x="LMARGIN", new_y="NEXT", text=_latin(linha))
-        pdf.set_font("Helvetica", "", 7)
-    pdf.ln(1)
-    pdf.set_font("Helvetica", "B", 10)
-    pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"VALOR TOTAL R$ {_brl(_t(root, 'vNF'))}"))
+            esquerda("   " + linha.strip(), 3.3)
+        fonte("", 7.5)
+    traco()
+    par("QTD. TOTAL DE ITENS", str(len(itens)))
+    fonte("B", 9)
+    par("VALOR TOTAL R$", _brl(_t(root, "vNF")), 4.6)
     a_pagar = _t(root, "vNFTot") or _t(root, "vNF")          # vNFTot: total já com IBS/CBS/IS, quando o XML traz
-    pdf.multi_cell(0, 5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"VALOR A PAGAR R$ {_brl(a_pagar)}"))
-    pdf.set_font("Helvetica", "", 7)
+    fonte("B", 11)
+    par("VALOR A PAGAR R$", _brl(a_pagar), 5.4)
+    traco()
+    fonte("B", 7)
+    par("FORMA DE PAGAMENTO", "VALOR PAGO R$", 3.6)
+    fonte("", 7.5)
     for pag in root.xpath(".//*[local-name()='detPag']"):
         forma = _FORMAS_PAGAMENTO.get(_t(pag, "tPag"), _t(pag, "xPag") or "Pagamento")
-        pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{forma}  R$ {_brl(_t(pag, 'vPag'))}"))
+        par(forma, _brl(_t(pag, "vPag")))
     if _dec(_t(root, "vTroco")):
-        pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"Troco  R$ {_brl(_t(root, 'vTroco'))}"))
+        par("Troco R$", _brl(_t(root, "vTroco")))
     tributos = _tributos_totais(root)
     if tributos:
-        pdf.ln(1)
-        pdf.set_font("Helvetica", "B", 7.5)
-        pdf.multi_cell(0, 3.8, new_x="LMARGIN", new_y="NEXT", text="TRIBUTOS MERAMENTE INFORMATIVOS", align="C")
-        pdf.set_font("Helvetica", "", 7)
+        traco()
+        fonte("B", 7.5)
+        centro("TRIBUTOS MERAMENTE INFORMATIVOS", 4.2)
+        fonte("", 7.5)
         for rotulo, valor in tributos:
-            pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"{rotulo}  R$ {_brl(valor)}"))
-        pdf.set_font("Helvetica", "", 6.5)
-        pdf.multi_cell(0, 3.2, new_x="LMARGIN", new_y="NEXT",
-                       text="(ja incluidos no preco - nao somar ao total)", align="C")
-        pdf.set_font("Helvetica", "", 7)
-    pdf.ln(1)
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(f"Protocolo {_t(root, 'nProt')}"))
+            par(f"  {rotulo} R$", _brl(valor), 3.8)
+        fonte("I", 6.8, cinza=True)
+        centro("(já incluídos no preço - não somar ao total)", 3.4)
+        fonte("", 7.5)
+    traco()
+    fonte("", 7, cinza=True)
+    centro("Consulte pela Chave de Acesso", 3.4)
     ids = root.xpath(".//*[local-name()='infNFe']/@Id")
     chave = _t(root, "chNFe") or ((ids[0][3:] if ids and ids[0].startswith("NFe") else "") if ids else "")
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(_chave_formatada(chave)))
+    fonte("", 6.5)
+    centro(_chave_formatada(chave), 3.6)
+    fonte("", 7.5)
+    if _t(root, "nProt"):
+        centro(f"Protocolo {_t(root, 'nProt')}", 3.8)
     if qr:
         try:
             import qrcode
@@ -217,15 +272,15 @@ def _gerar_nfce(xml: str, env=None) -> bytes:
             buf = BytesIO()
             img.save(buf, format="PNG")
             buf.seek(0)
-            pdf.image(buf, x=22, w=36)
+            pdf.ln(2)
+            pdf.image(buf, x=23, w=34)
         except Exception as erro:  # noqa: BLE001
             log.warning("QR Code da NFC-e nao desenhado: %s", erro)
-    pdf.ln(2)
-    pdf.set_font("Helvetica", "", 6.5)
-    pdf.multi_cell(0, 3.5, new_x="LMARGIN", new_y="NEXT", text=_latin(rodape(env)), align="C")
+    traco()
+    fonte("", 6.2, cinza=True)
+    centro(rodape(env), 3.4)
     out = pdf.output()
     return bytes(out) if isinstance(out, (bytes, bytearray)) else out.encode("latin-1")
-
 
 def gerar(tipo: str, xml: str | bytes, env=None) -> bytes:
     """XML → bytes de um PDF. Levanta ``ErroImpressao`` com um motivo legível."""
@@ -264,6 +319,172 @@ def gerar(tipo: str, xml: str | bytes, env=None) -> bytes:
             pdf = Relatorio(xml=texto).output()
     except Exception as erro:  # noqa: BLE001 — a biblioteca falha com mensagens internas em variações de XML que não cobre
         raise ErroImpressao(f"não consegui montar o {_NOME[tipo]}: {erro}") from erro
+    if not pdf:
+        raise ErroImpressao("a biblioteca devolveu um PDF vazio")
+    return bytes(pdf)
+
+
+# ------------------------------------------------------------------ formatos do DANFE (NF-e modelo 55)
+# Ajuste SINIEF 07/05, cláusula nona: simplificado (venda fora do estabelecimento, § 5º-A),
+# simplificado tipo 2/varejo (NF-e no lugar de NFC-e, § 5º-D) e simplificado-etiqueta (§ 15,
+# NT 2020.004). São leiautes normativos com código de barras da chave: nativos, a partir do XML.
+# O "informe" não é normativo: é um resumo da nota, e também existe como view de relatório
+# editável no Studio (mooduo_dfe.informe_nota_report, sobre dfe.documento).
+FORMATOS_DANFE = {
+    "simplificado": "DANFE Simplificado",
+    "varejo": "DANFE Simplificado - Tipo 2 (varejo)",
+    "etiqueta": "DANFE Simplificado - Etiqueta",
+    "informe": "Informe de Nota Fiscal",
+}
+
+
+def _codigo_barras_png(chave: str) -> BytesIO | None:
+    digitos = "".join(c for c in chave if c.isdigit())
+    if len(digitos) != 44:
+        return None
+    try:
+        import barcode
+        from barcode.writer import ImageWriter
+
+        buf = BytesIO()
+        barcode.get("code128", digitos, writer=ImageWriter()).write(
+            buf, options={"write_text": False, "module_height": 12.0, "quiet_zone": 2.0})
+        buf.seek(0)
+        return buf
+    except Exception as erro:  # noqa: BLE001
+        log.warning("codigo de barras da chave nao desenhado: %s", erro)
+        return None
+
+
+def _gerar_danfe_compacto(xml: str, formato: str, env=None) -> bytes:
+    """DANFE simplificado, varejo (tipo 2) e informe: extrato 80 mm (informe em A4) a partir do XML."""
+    from fpdf import FPDF
+
+    root = etree.fromstring(xml.encode("utf-8") if isinstance(xml, str) else xml)
+    informe = formato == "informe"
+    pdf = FPDF(orientation="P", unit="mm", format="A4" if informe else (80, 220))
+    pdf.set_auto_page_break(auto=True, margin=8)
+    pdf.set_margins(12 if informe else 5, 10 if informe else 5, 12 if informe else 5)
+    pdf.add_page()
+    direita = 198 if informe else 75
+    rotulo_w = 130 if informe else 46
+    valor_w = (direita - (12 if informe else 5)) - rotulo_w
+
+    def fonte(estilo="", tamanho=8, cinza=False):
+        pdf.set_font("Helvetica", estilo, tamanho if informe else max(6.5, tamanho - 0.5))
+        pdf.set_text_color(90, 90, 90) if cinza else pdf.set_text_color(0, 0, 0)
+
+    def centro(texto, altura=4.0):
+        pdf.multi_cell(0, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(texto), align="C")
+
+    def esquerda(texto, altura=4.0):
+        pdf.multi_cell(0, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(texto))
+
+    def par(rotulo, valor, altura=4.2):
+        pdf.cell(rotulo_w, altura, text=_latin(rotulo))
+        pdf.cell(valor_w, altura, new_x="LMARGIN", new_y="NEXT", text=_latin(valor), align="R")
+
+    def traco():
+        pdf.ln(1.2)
+        pdf.set_dash_pattern(dash=1.2, gap=1.2)
+        pdf.line(12 if informe else 5, pdf.get_y(), direita, pdf.get_y())
+        pdf.set_dash_pattern()
+        pdf.ln(1.8)
+
+    emit = _secao(root, "emit")
+    dest = _secao(root, "dest")
+    fonte("B", 12)
+    centro(_t(emit, "xFant") or _t(emit, "xNome"), 5.5)
+    fonte("", 8)
+    centro(f"CNPJ {_t(emit, 'CNPJ')}   IE {_t(emit, 'IE')}   {_t(emit, 'UF')}")
+    traco()
+    fonte("B", 10)
+    centro(FORMATOS_DANFE[formato].upper().replace(" (VAREJO)", ""), 5)
+    if formato == "varejo":
+        fonte("", 8, cinza=True)
+        centro("NF-e em operação de varejo (no lugar de NFC-e)", 3.8)
+    fonte("", 8)
+    tipo_op = "SAÍDA" if _t(root, "tpNF") == "1" else "ENTRADA"
+    emissao = _t(root, "dhEmi")[:10]
+    emissao = f"{emissao[8:10]}/{emissao[5:7]}/{emissao[:4]}" if len(emissao) == 10 else emissao
+    centro(f"{tipo_op}   Série {_t(root, 'serie')}   n. {_t(root, 'nNF')}   Emissão {emissao}")
+    if _t(root, "tpAmb") == "2":
+        fonte("B", 8)
+        centro("EMITIDA EM HOMOLOGAÇÃO - SEM VALOR FISCAL")
+    traco()
+    if dest is not None:
+        fonte("B", 8)
+        esquerda("DESTINATÁRIO", 4)
+        fonte("", 8)
+        esquerda(_t(dest, "xNome"))
+        doc_dest = _t(dest, "CNPJ") or _t(dest, "CPF")
+        esquerda("   ".join(x for x in (f"CNPJ/CPF {doc_dest}" if doc_dest else "",
+                                         f"IE {_t(dest, 'IE')}" if _t(dest, "IE") else "",
+                                         _t(dest, "UF")) if x))
+        traco()
+    if formato != "etiqueta":
+        fonte("B", 7.5)
+        par("ITEM   DESCRIÇÃO", "TOTAL", 3.8)
+        fonte("", 8)
+        for numero, det in enumerate(root.xpath(".//*[local-name()='det']"), 1):
+            esquerda(f"{numero:03d}  {_t(det, 'cProd')}  {_t(det, 'xProd')}")
+            qtd = f"{_dec(_t(det, 'qCom')):.4f}".rstrip("0").rstrip(".").replace(".", ",")
+            par(f"     {qtd} {_t(det, 'uCom')} x {_brl(_t(det, 'vUnCom'))}", _brl(_t(det, "vProd")))
+            fonte("", 7.5, cinza=True)
+            for linha in _tributos_item(det):
+                esquerda("   " + linha.strip(), 3.5)
+            fonte("", 8)
+        traco()
+    fonte("B", 10)
+    par("VALOR TOTAL DA NOTA R$", _brl(_t(root, "vNF")), 5.2)
+    tributos = _tributos_totais(root)
+    if tributos:
+        traco()
+        fonte("B", 8)
+        centro("TRIBUTOS MERAMENTE INFORMATIVOS", 4.4)
+        fonte("", 8)
+        for rotulo, valor in tributos:
+            par(f"  {rotulo} R$", _brl(valor), 4.0)
+        fonte("I", 7.5, cinza=True)
+        centro("(já incluídos no preço - não somar ao total)", 3.6)
+    traco()
+    ids = root.xpath(".//*[local-name()='infNFe']/@Id")
+    chave = _t(root, "chNFe") or ((ids[0][3:] if ids and ids[0].startswith("NFe") else "") if ids else "")
+    fonte("", 7.5, cinza=True)
+    centro("CHAVE DE ACESSO", 3.6)
+    fonte("", 8 if informe else 6.5)
+    centro(_chave_formatada(chave), 4.0)
+    barras = _codigo_barras_png(chave)
+    if barras is not None:
+        largura_barras = 120 if informe else 62
+        pdf.image(barras, x=(210 - largura_barras) / 2 if informe else (80 - largura_barras) / 2, w=largura_barras)
+        pdf.ln(2)
+    fonte("", 8)
+    if _t(root, "nProt"):
+        centro(f"Protocolo de autorização {_t(root, 'nProt')}")
+    traco()
+    fonte("", 6.7 if informe else 6.7, cinza=True)
+    centro(rodape(env), 3.6)
+    out = pdf.output()
+    return bytes(out) if isinstance(out, (bytes, bytearray)) else out.encode("latin-1")
+
+
+def gerar_formato(xml: str | bytes, formato: str, env=None) -> bytes:
+    """PDF de um formato do DANFE: simplificado, varejo, etiqueta ou informe (XML da NF-e autorizada)."""
+    if formato not in FORMATOS_DANFE:
+        raise ErroImpressao(f"formato desconhecido: {formato}. Use {', '.join(FORMATOS_DANFE)}.")
+    texto = xml if isinstance(xml, str) else xml.decode("utf-8-sig", "replace")
+    try:
+        if formato == "etiqueta":
+            from brazilfiscalreport.danfe import DanfeEtiqueta
+
+            pdf = DanfeEtiqueta(xml=texto).output()
+        else:
+            pdf = _gerar_danfe_compacto(texto, formato, env)
+    except ErroImpressao:
+        raise
+    except Exception as erro:  # noqa: BLE001
+        raise ErroImpressao(f"não consegui montar o {FORMATOS_DANFE[formato]}: {erro}") from erro
     if not pdf:
         raise ErroImpressao("a biblioteca devolveu um PDF vazio")
     return bytes(pdf)

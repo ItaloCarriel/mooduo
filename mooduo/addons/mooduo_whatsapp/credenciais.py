@@ -1,7 +1,8 @@
 """Credenciais do WhatsApp fora de settings_value (revisão do PR #222, B1).
 
 * Token de acesso da Cloud API: ``wa_credencial`` (uma linha por empresa), cifrado.
-* Chave antiga da Evolution (``servicos.wa_chave``): ``wa_credencial_arquivo``, cifrada. Só arquivo; nada é apagado.
+* Chave da Evolution API (``servicos.wa_chave``): ``wa_credencial_arquivo``, cifrada. Nasceu como arquivo da
+  chave antiga e voltou a ser a chave ativa quando a Evolution virou opção do módulo (22/12/2026).
 * Cifra: a mesma do mooduo_email (``mooduo_email/cripto.py``, Fernet com chave derivada de MOODUO_SECRET_KEY).
   Nenhuma criptografia nova. O ``kid`` diz qual derivação foi usada.
 * As duas tabelas não têm modelo que publique: a sincronização só publica pelo ORM (``_sync_publish``), então elas
@@ -109,6 +110,39 @@ def evolution_arquivada(env, company_id=None) -> bool:
                                  (cid, CHAVE_EVOLUTION)).fetchone())
 
 
+def evolution_chave(env, company_id=None) -> str | None:
+    """Chave da Evolution em claro da empresa ativa, ou None. Uso interno; nunca vai para tela ou log."""
+    cid = company_id or env.company_id
+    if not cid or not _tabela_existe(env.conn, "wa_credencial_arquivo"):
+        return None
+    row = env.conn.execute(
+        "SELECT valor_enc FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
+        (cid, CHAVE_EVOLUTION)).fetchone()
+    if not row or not row[0]:
+        return None
+    try:
+        return decifrar(row[0])
+    except Exception:  # noqa: BLE001 — chave do servidor mudou: trata como não configurado
+        log.warning("whatsapp: chave da Evolution guardada não pôde ser aberta")
+        return None
+
+
+def gravar_evolution_chave(env, valor: str | None, company_id=None) -> None:
+    """Grava (cifrada, substituindo a anterior) ou apaga a chave da Evolution da empresa."""
+    cid = company_id or env.company_id
+    if not cid:
+        raise ValueError("chave da Evolution precisa de uma empresa")
+    if not valor:
+        env.conn.execute("DELETE FROM wa_credencial_arquivo WHERE company_id = %s AND origem = %s",
+                         (cid, CHAVE_EVOLUTION))
+        return
+    env.conn.execute(
+        """INSERT INTO wa_credencial_arquivo (id, company_id, origem, valor_enc, kid)
+           VALUES (%s, %s, %s, %s, %s)
+           ON CONFLICT (company_id, origem) DO UPDATE SET valor_enc = EXCLUDED.valor_enc, kid = EXCLUDED.kid""",
+        (uuid7(), cid, CHAVE_EVOLUTION, cifrar(valor), KID))
+
+
 def _arquivar_evolution(conn, company_id, valor: str) -> None:
     conn.execute(
         """INSERT INTO wa_credencial_arquivo (id, company_id, origem, valor_enc, kid)
@@ -213,14 +247,13 @@ def instalar_ganchos() -> None:
                 texto = _texto(val)
                 if chave == CHAVE_TOKEN:
                     gravar_token(env, texto or None)
-                elif texto:
-                    _arquivar_evolution(env.conn, env.company_id, texto)
-                # "Limpar" na chave da Evolution: o arquivo fica (nada é apagado).
+                else:
+                    gravar_evolution_chave(env, texto or None)
                 desviados.append(chave)
-            if CHAVE_TOKEN in desviados:
+            for chave in desviados:
                 # esvazia o que ainda estiver em settings_value para esta empresa
                 env.conn.execute("UPDATE settings_value SET value = NULL WHERE key = %s AND company_id = %s"
-                                 " AND value IS NOT NULL", (CHAVE_TOKEN, env.company_id))
+                                 " AND value IS NOT NULL", (chave, env.company_id))
         alteradas = original_set(env, values)
         if any(k in values for k in ("servicos.wa_phone_number_id", "servicos.wa_waba_id")):
             sincronizar_ids(env)

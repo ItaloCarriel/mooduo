@@ -267,9 +267,10 @@ def test_cupom_sem_ibscbs_nao_ganha_bloco_informativo():
     ("informe", "INFORME DE NOTA FISCAL"),
 ])
 def test_deve_gerar_formatos_compactos_do_danfe(formato, titulo):
-    texto = _texto_pdf(P.gerar_formato(_nfe(tp_amb="2"), formato))
+    xml = _nfe_tipo2() if formato == "varejo" else _nfe(tp_amb="2")
+    texto = _texto_pdf(P.gerar_formato(xml, formato))
     assert titulo in texto
-    assert "CLIENTE SA" in texto and "VALOR TOTAL DA NOTA R$" in texto
+    assert "CLIENTE SA" in texto and ("VALOR TOTAL R$" if formato == "varejo" else "VALOR TOTAL DA NOTA R$") in texto
     assert "3526 0912 3456 7800 0195" in texto          # chave de acesso
     assert "135260000000001" in texto                   # protocolo
     assert "mooduo.com.br" in texto                     # rodapé
@@ -285,3 +286,97 @@ def test_deve_gerar_danfe_etiqueta():
 def test_deve_recusar_formato_desconhecido():
     with pytest.raises(ErroImpressao, match="formato desconhecido"):
         P.gerar_formato(_nfe(), "retrato")
+
+
+def _nfe_tipo2():
+    return (_nfe(tp_amb="2")
+            .replace("<mod>55</mod>", "<mod>55</mod><tpImp>6</tpImp><indFinal>1</indFinal><indPres>1</indPres>")
+            .replace("</NFe>", "<infNFeSupl><qrCode>https://consulta.example/qrcode?p=teste</qrCode>"
+                     "<urlChave>https://consulta.example</urlChave></infNFeSupl></NFe>"))
+
+
+def test_total_comercial_nt_2026_010_v110_na_nfe_e_canhoto():
+    xml = _nfe().replace("2026-09-14", "2026-12-21").replace("</ICMSTot>", "</ICMSTot><vNFTot>505.00</vNFTot>")
+    antes = xml
+    texto = _texto_pdf(gerar("nfe", xml))
+    assert texto.count("505,00") >= 2
+    assert "500,00" in texto  # valores fiscais dos itens não foram inventados
+    assert xml == antes
+
+
+def test_cupom_exibe_totais_desconto_identificacao_consulta_e_hora():
+    xml = (_nfce().replace("<tpAmb>1</tpAmb>", "<tpAmb>1</tpAmb><dhEmi>2026-12-21T12:34:56-04:00</dhEmi>")
+           .replace("</emit>", "</emit><dest><CPF>12345678901</CPF><xNome>CLIENTE TESTE</xNome></dest>")
+           .replace("<vNF>14.00</vNF>", "<vProd>14.00</vProd><vDesc>2.00</vDesc><vNF>12.00</vNF><vTotTrib>3.50</vTotTrib>")
+           .replace("</qrCode>", "</qrCode><urlChave>https://consulta.example</urlChave>")
+           .replace("<nProt>135260000000009</nProt>", "<nProt>135260000000009</nProt><dhRecbto>2026-12-21T12:35:01-04:00</dhRecbto>"))
+    texto = _texto_pdf(gerar("nfce", xml))
+    for trecho in ("14,00", "Desconto R$", "2,00", "12,00", "12345678901", "CLIENTE TESTE", "consulta.example",
+                   "12:34:56", "12:35:01", "Tributos aproximados"):
+        assert trecho in texto, trecho
+    assert "CANCELADA" in _texto_pdf(gerar("nfce", xml, situacao="cancelada"))
+
+
+def test_tipo2_requer_operacao_e_qr_do_xml(monkeypatch):
+    with pytest.raises(ErroImpressao, match="tpImp=6"):
+        P.gerar_formato(_nfe(), "varejo")
+    xml = _nfe_tipo2()
+    with pytest.raises(ErroImpressao, match="QR Code"):
+        P.gerar_formato(xml.replace("<qrCode>https://consulta.example/qrcode?p=teste</qrCode>", ""), "varejo")
+    def sem_barras(*args, **kwargs):
+        pytest.fail("Tipo 2 não pode chamar o código de barras linear.")
+    monkeypatch.setattr(P, "_codigo_barras_png", sem_barras)
+    import qrcode
+    orig = qrcode.make
+    chamadas = []
+    def qr(dados):
+        chamadas.append(dados)
+        return orig(dados)
+    monkeypatch.setattr(qrcode, "make", qr)
+    texto = _texto_pdf(gerar("nfe", xml))
+    assert "TIPO 2" in texto and "consulta.example" in texto
+    assert chamadas == ["https://consulta.example/qrcode?p=teste"]
+
+
+def test_pdf_contingencia_tem_duas_vias_e_nao_imprime_protocolo():
+    xml = _nfce().replace("<tpAmb>1</tpAmb>", "<tpAmb>1</tpAmb><tpEmis>9</tpEmis>")
+    import re
+
+    pdf = gerar("nfce", xml, situacao="contingencia")
+    assert len(re.findall(rb"/Type /Page\b", pdf)) == 2
+    texto = _texto_pdf(pdf)
+    assert texto.count("EMITIDA EM CONTINGÊNCIA") == 4
+    assert "Via Consumidor" in texto and "Via do Estabelecimento" in texto
+    assert "135260000000009" not in texto
+
+
+def test_recebido_somente_leitura_gera_pdf_sem_gravar(monkeypatch):
+    from types import SimpleNamespace as NS
+    from mooduo.addons.mooduo_dfe import servico as S
+
+    def nao_grava(*args, **kw):
+        pytest.fail("consulta não pode tentar gravar sem permissão")
+    doc = NS(tipo="nfe", chave=CH, nsu="1", situacao="Autorizada", xml=_nfe(), pdf=None, write=nao_grava)
+    class Env(dict):
+        acesso = NS(pode=lambda *a: False)
+
+    env = Env({"dfe.documento": NS(browse=lambda *a: doc)})
+    monkeypatch.setattr(P, "gerar", lambda *a, **kw: b"%PDF-Teste")
+    pdf, nome = S.pdf_do_documento(env, "teste")
+    assert pdf == b"%PDF-Teste" and nome == f"DANFE-{CH}.pdf"
+
+
+def test_cupom_termico_usa_xml_e_nao_venda_mutavel():
+    from types import SimpleNamespace as NS
+    from mooduo.addons.mooduo_pos_base import impressao as IMP
+
+    xml = (_nfce().replace("<tpAmb>1</tpAmb>", "<mod>65</mod><tpAmb>1</tpAmb>")
+           .replace("<vNF>14.00</vNF>", "<vProd>14.00</vProd><vDesc>2.00</vDesc><vNF>12.00</vNF>")
+           .replace("</total>", "</total><pag><detPag><tPag>17</tPag><vPag>12.00</vPag></detPag></pag>")
+           .replace("</emit>", "</emit><dest><CPF>12345678901</CPF></dest>"))
+    doc = NS(situacao="autorizada", protocolo="135260000000009", ambiente=1)
+    for colunas in (32, 48, 80):
+        texto = IMP._via_nfce(None, None, doc, xml, colunas, False)
+        assert "14,00" in texto and "12,00" in texto and "Desconto R$" in texto
+        assert "Pix" in texto and "12345678901" in texto
+        assert "7,00" in texto and all(len(l) <= colunas for l in texto.splitlines())

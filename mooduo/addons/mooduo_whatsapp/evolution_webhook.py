@@ -14,7 +14,6 @@ Só a central atende (``MOODUO_WA_CENTRAL=1``), como o webhook da Meta.
 from __future__ import annotations
 
 import hmac
-import json
 import logging
 import re
 

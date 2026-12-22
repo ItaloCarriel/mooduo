@@ -455,7 +455,7 @@ def ficha(request: Request, rid: uuid.UUID):
                 and ((d["situacao"] in ("autorizada", "cancelada") and bool(d.get("xml_autorizado")))
                      or (d["situacao"] == "contingencia" and bool(d.get("xml_assinado")))))
     # Formatos do DANFE (PR #410): completo + simplificado/resumido, varejo, etiqueta e informe, na NF-e e na NFC-e.
-    formatos_danfe = list(impressao.FORMATOS_DANFE.items()) if danfe_ok and d["documento"] in ("nfe", "nfce") else []
+    formatos_danfe = impressao.formatos_disponiveis(d["documento"], xml, d["situacao"]) if danfe_ok else []
     etapas = [("rascunho", "Rascunho"), ("assinada", "Assinada"), ("autorizada", "Autorizada")]
     etapa = d["situacao"] if d["situacao"] in ("assinada", "autorizada") else ("assinada" if d["situacao"] == "rejeitada" else "rascunho")
     pecas = _Pecas({"d": d, "dados": dados, "empresa_cnpj": "", "tipos_manifestacao": {}})
@@ -489,8 +489,13 @@ def danfe(request: Request, rid: uuid.UUID, baixar: int = 0, formato: str = "com
                             media_type="text/plain; charset=utf-8")
         rotulo = impressao.rotulo(d["documento"]) if formato == "completo" else impressao.FORMATOS_DANFE[formato]
         try:
-            pdf = (impressao.gerar(d["documento"], xml, env) if formato == "completo"
-                   else impressao.gerar_formato(xml, formato, env))
+            estado = d["situacao"]
+            kwargs = {"situacao": estado} if estado in ("cancelada", "contingencia") else {}
+            if formato != "completo" and formato not in dict(impressao.formatos_disponiveis(d["documento"], xml, estado)):
+                return Response("Formato indisponível para o documento e a operação informados.", status_code=422,
+                                media_type="text/plain; charset=utf-8")
+            pdf = (impressao.gerar(d["documento"], xml, env, **kwargs) if formato == "completo"
+                   else impressao.gerar_formato(xml, formato, env, **kwargs))
         except impressao.ErroImpressao as erro:
             return Response(f"Não foi possível gerar o {rotulo}: {erro}", status_code=422,
                             media_type="text/plain; charset=utf-8")

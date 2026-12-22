@@ -218,17 +218,20 @@ def _pdf_ou_nada(tipo: str, xml: bytes | str, chave: str = "") -> bytes | None:
 
 
 def pdf_do_documento(env, rid) -> tuple[bytes, str]:
-    """PDF guardado no documento; se ainda não existe, gera agora e guarda. Levanta ``ErroImpressao``."""
+    """Gera o auxiliar fiscal no momento da impressão, com rodapé atual."""
     from . import impressao
 
     doc = env["dfe.documento"].browse([rid])
     if not doc:
         raise impressao.ErroImpressao("documento não encontrado")
-    if doc.pdf and doc.tipo not in ("nfe", "nfce"):
+    cancelada = (doc.situacao or "").lower() == "cancelada"
+    if doc.pdf and doc.tipo not in impressao.EMITIDOS_IMPRIMIVEIS and not cancelada:
         return bytes(doc.pdf), impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
-    # DANFE e DANFE NFC-e levam a data de impressão no rodapé: gera na hora, não serve o PDF guardado
-    pdf = impressao.gerar(doc.tipo, doc.xml, env)
-    doc.write({"pdf": pdf, "pdf_em": _agora()})
+    # Todo auxiliar fiscal leva o horário e a versão atuais no rodapé;
+    # não sirva PDF histórico (inclusive DACTE já armazenado).
+    pdf = impressao.gerar(doc.tipo, doc.xml, env, situacao="cancelada") if cancelada else impressao.gerar(doc.tipo, doc.xml, env)
+    if env.acesso.pode("dfe.documento", "write"):
+        doc.write({"pdf": pdf, "pdf_em": _agora()})
     return pdf, impressao.nome_arquivo(doc.tipo, doc.chave or doc.nsu)
 
 

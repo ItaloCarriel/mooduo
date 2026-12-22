@@ -10,7 +10,6 @@ NF-e/NFC-e oferece DANFE completo, simplificado/resumido, varejo, etiqueta e inf
 from __future__ import annotations
 
 import datetime as dt
-import uuid
 from types import SimpleNamespace as NS
 
 import pytest
@@ -238,16 +237,18 @@ def test_ficha_oferece_todos_os_formatos(web_qa, documento, rotulo):
     rid = _doc(cid, 21, documento=documento, situacao="autorizada", xml_autorizado="<proc/>")
     r = web_qa.get(f"/fiscal/{rid}")
     assert r.status_code == 200
-    for texto in (rotulo, "Imprimir DANFE Simplificado", "Imprimir DANFE Simplificado - Tipo 2 (varejo)",
-                  "Imprimir DANFE Simplificado - Etiqueta", "Imprimir Informe de Nota Fiscal"):
-        assert texto in r.text, texto
-    for formato in ("simplificado", "varejo", "etiqueta", "informe"):
-        assert f"/fiscal/{rid}/danfe?formato={formato}" in r.text
+    assert rotulo in r.text and "Imprimir Informe de Nota Fiscal" in r.text
+    assert f"/fiscal/{rid}/danfe?formato=informe" in r.text
+    assert f"/fiscal/{rid}/danfe?formato=varejo" not in r.text  # só quando XML declara tpImp=6 + QR
+    for formato in ("simplificado", "etiqueta"):
+        assert (f"/fiscal/{rid}/danfe?formato={formato}" in r.text) == (documento == "nfe")
 
 
 def test_danfe_por_formato_e_resumido(web_qa, monkeypatch):
     cid = web_qa.empresa.id
-    rid = _doc(cid, 22, situacao="autorizada", xml_autorizado="<proc/>")
+    from tests.test_qa_dfe_impressao import _nfe_tipo2
+
+    rid = _doc(cid, 22, situacao="autorizada", xml_autorizado=_nfe_tipo2())
     vistos = []
     monkeypatch.setattr(impressao, "gerar_formato",
                         lambda xml, formato, env=None: vistos.append(formato) or b"%PDF-fake")
@@ -264,14 +265,14 @@ def test_contingencia_imprime_da_ficha_com_xml_assinado(web_qa, monkeypatch):
     rid = _doc(cid, 23, documento="nfce", situacao="contingencia", tp_emis=9)
     r = web_qa.get(f"/fiscal/{rid}")
     assert "Imprimir DANFE NFC-e completo" in r.text and "Pendente de transmissão" in r.text
-    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, env=None: b"%PDF-" + xml.encode()[:20])
+    monkeypatch.setattr(impressao, "gerar", lambda tipo, xml, env=None, **kw: b"%PDF-" + xml.encode()[:20])
     r = web_qa.get(f"/fiscal/{rid}/danfe")
     assert r.status_code == 200 and r.content.startswith(b"%PDF-<NFe>")
 
 
 def test_gerar_formato_real_nos_quatro_formatos():
     chave = _chave(24)
-    xml = f"""<nfeProc><NFe><infNFe Id="NFe{chave}"><ide><tpNF>1</tpNF><serie>1</serie><nNF>7</nNF>
+    xml = f"""<nfeProc xmlns="http://www.portalfiscal.inf.br/nfe"><NFe><infNFe Id="NFe{chave}"><ide><mod>55</mod><tpNF>1</tpNF><serie>1</serie><nNF>7</nNF>
     <dhEmi>2026-12-22T10:00:00-04:00</dhEmi><tpAmb>2</tpAmb><tpEmis>1</tpEmis></ide>
     <emit><CNPJ>12345678000195</CNPJ><xNome>Loja Teste</xNome><IE>123</IE>
     <enderEmit><UF>RO</UF></enderEmit></emit>
@@ -280,8 +281,10 @@ def test_gerar_formato_real_nos_quatro_formatos():
     <vUnCom>10.00</vUnCom><vProd>10.00</vProd></prod></det>
     <total><ICMSTot><vNF>10.00</vNF></ICMSTot></total></infNFe></NFe>
     <protNFe><infProt><chNFe>{chave}</chNFe><nProt>113260000000001</nProt></infProt></protNFe></nfeProc>"""
+    from tests.test_qa_dfe_impressao import _nfe_tipo2
+
     for formato in ("simplificado", "varejo", "etiqueta", "informe"):
-        pdf = impressao.gerar_formato(xml, formato)
+        pdf = impressao.gerar_formato(_nfe_tipo2() if formato == "varejo" else xml, formato)
         assert pdf[:5] == b"%PDF-" and len(pdf) > 1000, formato
     assert impressao.nome_arquivo("nfe", chave, "etiqueta") == f"DANFE-etiqueta-{chave}.pdf"
     with pytest.raises(impressao.ErroImpressao):

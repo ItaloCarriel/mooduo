@@ -503,7 +503,8 @@ def danfe(request: Request, rid: uuid.UUID, baixar: int = 0, formato: str = "com
     tipo = d["documento"]
     return Response(pdf, media_type="application/pdf",
                     headers={"Content-Disposition":
-                             f'{modo}; filename="{impressao.nome_arquivo(tipo, d["chave"], formato)}"'})
+                             f'{modo}; filename="{impressao.nome_arquivo(tipo, d["chave"], formato)}"',
+                             "Cache-Control": "private, no-store"})
 
 
 @router.get("/fiscal/{rid}/xml")

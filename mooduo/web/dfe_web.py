@@ -262,7 +262,8 @@ def pdf(request: Request, rid: uuid.UUID, baixar: int = 0):
     except impressao.ErroImpressao as erro:
         return Response(f"Não foi possível gerar o PDF: {erro}", status_code=422, media_type="text/plain; charset=utf-8")
     modo = "attachment" if baixar else "inline"
-    return Response(conteudo, media_type="application/pdf", headers={"Content-Disposition": f'{modo}; filename="{nome}"'})
+    return Response(conteudo, media_type="application/pdf", headers={
+        "Content-Disposition": f'{modo}; filename="{nome}"', "Cache-Control": "private, no-store"})
 
 
 @router.get("/dfe/{rid}/xml")

@@ -306,3 +306,32 @@ referenciais incluem a elegibilidade do cadastro para que o banco
 proteja inclusive produto global usado por uma empresa que não aparece
 na RLS do contexto de edição. Sem liberar/consumir o hold (etapa futura),
 não há desvinculação. Nenhuma promoção é oferecida por esse mecanismo.
+
+### Brinde: minuta fiscal específica (infraestrutura, não habilita oferta)
+
+A migração Entrada `0016_config_fiscal_brinde` guarda minutas de remessa
+própria em versões imutáveis, por empresa ativa, produto físico, depósito,
+UF e município de origem/destino, CRT, perfil de inscrição estadual e
+consumidor final. A vigência tem início inclusivo e fim exclusivo. A versão
+mais recente para o cenário e data prevalece; expiração ou ausência bloqueia,
+sem recorrer a outra configuração. A autoria exige administrador identificado,
+e a RLS e as FKs isolam os dados por empresa e depósito. Não existe endpoint
+público nem alteração automática de tributos do cadastro de produto.
+
+O responsável fornece natureza, CFOP explícito, fundamento, valor fiscal
+unitário positivo, códigos e bases unitárias/alíquotas ICMS, PIS, COFINS,
+IPI e IBS/CBS conforme o contrato. Não há CFOP, isenção, alíquota, preço
+ou regra de venda presumidos. A estrutura inicial admite somente os grupos
+listados no validador, não representa todos os cenários fiscais e não autoriza
+emissão: não cobre ST, DIFAL, regimes especiais, redução/diferimento de IBS/CBS,
+CRT 2/4 nem grupo IBS/CBS do Simples. Os zeros explícitos não significam
+dispensa legal. As cidades e CFOP precisam existir nos cadastros vigentes.
+Os dados dos testes são exclusivamente sintéticos.
+
+Antes de abrir a oferta: adicionar aprovação fiscal separada da minuta,
+revogação imediata versionada, validação de NCM/CEST e da tabela cClassTrib
+vigente, snapshot da configuração aceita (revalidado antes da cobrança),
+montagem da NF-e específica sem cobrança (tPag 90) em homologação e validação
+XML/regras fiscais, sem derivar a tributação da venda. Também faltam prova de
+autorização e movimento único vinculado para consumir/resolver a reserva e
+controle de reversão. Não emitir nem entregar brindes com esta infraestrutura.

@@ -1465,10 +1465,18 @@ def faturar_venda(env, pedido):
     env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado not in ("confirmado", "faturado"):
         raise FaturaErro("Confirme o pedido antes de faturar.")
+    aberta = _fatura_aberta(env, "venda_id", pedido.id)
+    if not aberta:
+        from . import promocoes
+
+        try:
+            with env.conn.transaction():
+                promocoes.conferir_web(env, pedido)
+        except ValueError as exc:
+            raise FaturaErro(str(exc)) from None
     if not pedido.analitica_id:                  # pedido antigo, sem conta: ganha a conta antes de qualquer fatura
         _analitica_do_pedido(env, pedido, env["venda.item"].search(Filter.eq("pedido_id", pedido.id)))
         pedido = env["venda.pedido"].browse([pedido.id])
-    aberta = _fatura_aberta(env, "venda_id", pedido.id)
     if aberta:
         return aberta
     itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))

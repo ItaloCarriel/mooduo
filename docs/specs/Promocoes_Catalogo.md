@@ -199,8 +199,8 @@ a venda, as parcelas e os carrinhos são encerrados e a cota liberada na mesma
 transação. Uma trava ocupada provoca uma rejeição para tentar novamente, não
 um cancelamento parcial. Repetir o cancelamento não libera cota novamente;
 vendas canceladas não podem ser reabertas nem faturadas. Cobrança online,
-pagamento confirmado ou venda faturada exigem reconciliação dedicada, ainda
-não implementada; não realizar chamadas externas nem inferir estorno.
+pagamento confirmado ou venda faturada exigem reconciliação dedicada;
+a modalidade Mercado Pago integral sem baixa é tratada abaixo.
 
 
 ### Reembolso e devolução por canal (em validação)
@@ -223,8 +223,14 @@ não encaminhado, sem baixa financeira e sem checkout de outro provedor,
 encerra o pedido e estorna a utilização na mesma transação. Avisos repetidos
 não duplicam o estorno, aprovação antiga não reabre a cobrança. A ficha e
 a confirmação pública distinguem parcial/integral de pagamento aprovado.
-Pedido vinculado conserva cota e pede conciliação; não cria nova venda nem
-fatura promocional após a evidência de reembolso. Ainda não há operação
-automática de estorno da venda faturada ou refund do InfinitePay: nenhuma
+Pedido vinculado em rascunho ou confirmado só é cancelado junto com a
+utilização se todas as faturas já estiverem canceladas e não houver
+histórico fiscal, estoque, cobrança, baixa, estorno, devolução ou entrega.
+A evidência do gateway é preservada mesmo se uma trava ou esses documentos
+impedirem a operação; a ficha da loja permite ao administrador usar
+Conciliar reembolso depois de conferir e cancelar rascunhos pendentes.
+A ação não dispara nenhum gateway e é repetível. Não se cria nova venda
+nem nova fatura promocional após a evidência de reembolso. Ainda não há
+operação automática de estorno da venda faturada ou refund do InfinitePay: nenhuma
 chamada de criação de reembolso é feita. A prova do reembolso usa a
 [documentação da Payments API](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/payment-management/cancellations-and-refunds).

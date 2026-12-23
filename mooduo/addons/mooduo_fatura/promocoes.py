@@ -260,6 +260,15 @@ def _cancelar_documentos_sem_faturamento(env, pedido):
     if any(estado != "cancelado" or emitido for _, estado, emitido in faturas):
         raise F.FaturaErro("Cancele primeiro a fatura em rascunho, sem nota fiscal vinculada.")
     fids = [fid for fid, _, _ in faturas]
+    # Estado cancelado sozinho não apaga histórico físico ou contábil.
+    if fids and env.conn.execute("SELECT 1 FROM fin_movimento WHERE company_id=%s "
+                                  "AND (estorno_de=ANY(%s::uuid[]) OR devolucao_de_id=ANY(%s::uuid[]))",
+                                  (env.company_id, fids, fids)).fetchone():
+        raise F.FaturaErro("Há estorno ou devolução vinculada. Confira no Financeiro.")
+    if env.conn.execute("SELECT to_regclass('estoque_movimento') IS NOT NULL").fetchone()[0] and (
+            env.conn.execute("SELECT 1 FROM estoque_movimento WHERE company_id=%s "
+                             "AND origem_id=ANY(%s::uuid[])", (env.company_id, [pedido.id, *fids])).fetchone()):
+        raise F.FaturaErro("Há movimentação de estoque vinculada. Confira antes de cancelar.")
     # Mesmo cobrança expirada/incerta ou pagamento histórico requer conciliação;
     # não inferir ausência de dinheiro pelo estado cancelado do rascunho.
     if fids:
@@ -311,7 +320,7 @@ def _cancelar_documentos_sem_faturamento(env, pedido):
             F.cancelar_carrinho(env, env["ped.carrinho"].browse(cid))
 
 
-def cancelar_venda_da_loja(env, pedido_id, *, origem_id):
+def cancelar_venda_da_loja(env, pedido_id, *, origem_id, checkout_reembolso=None):
     """Somente a ação de cancelamento da loja, na mesma transação.
 
     Confere a origem persistida já encerrada pelo chamador, e nunca cancela
@@ -327,8 +336,18 @@ def cancelar_venda_da_loja(env, pedido_id, *, origem_id):
         raise F.FaturaErro("Pedido de venda vinculado não encontrado nesta empresa.")
     web = _web(env, pedido)
     hist = _historico(env, "ecommerce", origem_id)
-    if not web or web[0] != origem_id or web[4] != "cancelado" or not hist or hist[0] != "reservado":
+    if not web or web[0] != origem_id or web[4] != "cancelado" or not hist:
         raise F.FaturaErro("A origem promocional não permite este cancelamento.")
+    if checkout_reembolso is not None:
+        from ..mooduo_ecommerce.promocoes import _prova_reembolso
+
+        if _prova_reembolso(env, origem_id, checkout_reembolso) != ("cancelado", pedido_id, "confirmado"):
+            raise F.FaturaErro("Não há reembolso integral verificado e sem baixa para esta venda.")
+    elif hist[0] != "reservado":
+        raise F.FaturaErro("A origem promocional não permite este cancelamento.")
+    if env.conn.execute("SELECT count(*) FROM ecommerce_pedido WHERE company_id=%s AND venda_id=%s",
+                        (env.company_id, pedido_id)).fetchone()[0] != 1:
+        raise F.FaturaErro("A venda tem mais de uma origem na loja. Confira os vínculos.")
     if pedido.estado not in ("rascunho", "confirmado", "cancelado"):
         raise F.FaturaErro("O pedido de venda vinculado foi faturado; confira no Financeiro.")
     _cancelar_documentos_sem_faturamento(env, pedido)

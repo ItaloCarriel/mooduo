@@ -942,8 +942,16 @@ def ficha(request: Request, pid: uuid.UUID):
         if not item:
             raise HTTPException(404)
         checkout = P.situacao(env, pid)
+        conciliar = False
+        if (checkout and checkout["provedor"] == "Mercado Pago" and checkout["reembolsado_centavos"]
+                and checkout["reembolsado_centavos"] == checkout["centavos"]
+                and checkout["financeiro"] == "pendente" and item["estado"] == "pago" and item["venda_id"]):
+            from ..addons.mooduo_fatura.promocoes import _historico
+
+            hist = _historico(env, "ecommerce", pid)
+            conciliar = bool(hist and hist[0] == "confirmado")
     return render(request, "ecommerce_pedido_ficha.html", ctx, item=item, checkout=checkout,
-                  rotulos=ROTULOS, tons=TONS_PEDIDOS)
+                  conciliar=conciliar, rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.post("/pedidos/{pid:uuid}/encaminhar")
@@ -959,6 +967,11 @@ def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
         S.situacao(env,site,pid,estado)
 
     return _salvar(request,f"/site/ecommerce/pedidos/{pid}",salvar)
+
+
+@router.post("/pedidos/{pid:uuid}/conciliar-reembolso")
+def conciliar_reembolso(request: Request, pid: uuid.UUID):
+    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",lambda env,site:S.conciliar_reembolso(env,site,pid))
 
 
 _VINCULOS = "/site/ecommerce/config/vinculos-comerciais"

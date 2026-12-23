@@ -183,12 +183,16 @@ def test_reembolso_exige_pagamento_original_e_valor_exato():
     assert not M._reembolso_verificado(data,{**ch,"pago_em":None},"1")
 
 
-@pytest.mark.parametrize("vinculado", [False, True])
+@pytest.mark.parametrize("vinculado", [None, "rascunho", "confirmado", "entregue", "baixada"])
 def test_reembolso_promocional_comprovado_no_worker(make_env, monkeypatch, vinculado):
     from mooduo import clock
     from mooduo.addons.mooduo_catalogo.promocoes import Contexto, Item
     from mooduo.addons.mooduo_catalogo.promocoes_uso import reservar
     from mooduo.addons.mooduo_ecommerce import servico as S
+    from mooduo.addons.mooduo_fatura import servico as F
+    from mooduo.orm import Filter
+    from psycopg.types.json import Jsonb
+    from tests.test_ecommerce_vinculo_comercial import como_admin
     from tests.test_promocoes_cadastro import criar
 
     resposta = {"status":"approved","status_detail":"accredited","live_mode":True,"currency_id":"BRL",
@@ -236,8 +240,19 @@ def test_reembolso_promocional_comprovado_no_worker(make_env, monkeypatch, vincu
             assert M.confirmar_um(env)
         evento()
         if vinculado:
-            venda = env["venda.pedido"].create({"nome":"Pedido sintético vinculado"})
-            env.conn.execute("UPDATE ecommerce_pedido SET venda_id=%s WHERE id=%s",(venda.id,pedido))
+            S.publicar_produto(env, site, produto.id, ativo=True, categoria=None, descricao="Sintético")
+            env.conn.execute("UPDATE ecommerce_pedido SET itens=%s WHERE id=%s",
+                             (Jsonb([{"id":str(produto.id),"nome":"Sintético","quantidade":1,"preco":"25","total":"25"}]),pedido))
+            venda = env["venda.pedido"].browse(S.encaminhar(env,site,pedido))
+            if vinculado in ("confirmado","entregue"):
+                venda = F.confirmar_venda(env,venda)
+                fat = F.faturar_venda(env,venda)
+                if vinculado == "entregue":
+                    car = env["ped.carrinho"].search(Filter.eq("venda_id",venda.id),limit=1)
+                    F.concluir_carrinho(env,car)
+                    F.cancelar(env,fat)
+            elif vinculado == "baixada":
+                env.conn.execute("UPDATE ecommerce_mp_checkout SET financeiro='baixada',baixa_ids='[]'::jsonb WHERE id=%s",(ch,))
         def estado_uso():
             return env.conn.execute("SELECT estado FROM catalogo_promocao_uso WHERE referencia=%s",
                                     (str(pedido),)).fetchone()[0]
@@ -261,6 +276,30 @@ def test_reembolso_promocional_comprovado_no_worker(make_env, monkeypatch, vincu
         evento()
         evento()
         assert M.para_pedido(env,pedido)["reembolsado_centavos"] == 2750
-        assert estado_uso() == ("confirmado" if vinculado else "estornado")
-        assert S.ficha(env,site,pedido)["estado"] == ("pago" if vinculado else "cancelado")
+        bloqueado = vinculado in ("confirmado","entregue","baixada")
+        assert estado_uso() == ("confirmado" if bloqueado else "estornado")
+        assert S.ficha(env,site,pedido)["estado"] == ("pago" if bloqueado else "cancelado")
         assert M.tentar_baixa(env,pedido) is None
+        if vinculado:
+            assert env["venda.pedido"].browse(venda.id).estado == (venda.estado if bloqueado else "cancelado")
+        if vinculado == "confirmado":
+            with pytest.raises(S.LojaErro,match="administrador"):
+                S.conciliar_reembolso(env,site,pedido)
+            admin = como_admin(env)
+            with pytest.raises(S.LojaErro,match="Cancele primeiro a fatura"):
+                S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "confirmado"
+            F.cancelar(admin,admin["fin.movimento"].browse(fat.id))
+            with pytest.raises(F.FaturaErro,match="reembolso"):
+                F.faturar_venda(admin,admin["venda.pedido"].browse(venda.id))
+            S.conciliar_reembolso(admin,site,pedido)
+            S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "estornado"
+            assert S.ficha(admin,site,pedido)["estado"] == "cancelado"
+            assert admin["venda.pedido"].browse(venda.id).estado == "cancelado"
+            assert admin["ped.carrinho"].search(Filter.eq("venda_id",venda.id),limit=1).estado == "cancelado"
+        elif bloqueado:
+            admin = como_admin(env)
+            with pytest.raises(S.LojaErro,match="entrega registrada" if vinculado == "entregue" else "sem baixa"):
+                S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "confirmado"

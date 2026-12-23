@@ -133,34 +133,50 @@ def finalizar(env, pedido_id, destino):
 
 
 
-def estornar_reembolsado_sem_venda(env, pedido_id, checkout_id):
-    """Confirmação integral já verificada do MP, com pedido ainda sem venda ERP.
-
-    O worker mantém as travas do checkout e do pedido. Não chama o provedor,
-    não cancela fatura, não faz devolução fiscal/estoque.
-    """
+def _prova_reembolso(env, pedido_id, checkout_id):
+    """Evidência persistida no GET autenticado, nunca parâmetro vindo do navegador."""
     row = env.conn.execute("""SELECT p.estado,p.venda_id,p.subtotal,p.frete,
-        c.centavos,c.reembolsado_centavos,c.reembolso_verificado_em,c.pago_em,c.financeiro,c.baixa_ids,p.online_provedor
-        FROM ecommerce_mp_checkout c JOIN ecommerce_pedido p
+        c.centavos,c.reembolsado_centavos,c.reembolso_verificado_em,c.pago_em,c.financeiro,c.baixa_ids,
+        p.online_provedor,c.estado,c.pagamento_id FROM ecommerce_mp_checkout c JOIN ecommerce_pedido p
           ON p.company_id=c.company_id AND p.id=c.pedido_id
-        WHERE c.company_id=%s AND c.id=%s AND p.id=%s FOR UPDATE OF c,p""",
+        WHERE c.company_id=%s AND c.id=%s AND p.id=%s FOR UPDATE OF c,p NOWAIT""",
         (env.company_id,checkout_id,pedido_id)).fetchone()
     if not row:
-        return False
-    estado,venda,subtotal,frete,centavos,reembolso,verificado,pago,financeiro,baixas,provedor = row
+        return None
+    estado,venda,subtotal,frete,centavos,reembolso,verificado,pago,financeiro,baixas,provedor,checkout,pagamento = row
     if provedor not in (None, "mercado_pago") or env.conn.execute(
             "SELECT 1 FROM ecommerce_infinitepay_checkout WHERE company_id=%s AND pedido_id=%s",
             (env.company_id,pedido_id)).fetchone():
-        return False
+        return None
     hist = uso._buscar(env,env.company_id,"ecommerce",str(pedido_id))
-    if not hist or not verificado or not pago or reembolso != centavos or Decimal(centavos) != (subtotal+frete)*100:
-        return False
-    if hist["estado"] == "estornado" and estado == "cancelado":
+    if (not hist or not verificado or not pago or not pagamento or checkout != "divergencia"
+            or reembolso != centavos or Decimal(centavos) != (subtotal+frete)*100
+            or dinheiro(subtotal) != hist["liquido"] or financeiro != "pendente" or baixas is not None):
+        return None
+    return estado, venda, hist["estado"]
+
+
+def estornar_reembolsado(env, pedido_id, checkout_id):
+    """Reconcilia exclusivamente um pagamento integralmente devolvido sem baixa.
+
+    O worker já conferiu o provedor. Se houver venda vinculada, é indispensável
+    encerrar a venda e seus documentos SEM faturamento ou entrega comprovados.
+    Um bloqueio mantém a evidência do reembolso, mas não altera a utilização.
+    """
+    from ..mooduo_fatura import promocoes as vendas
+
+    with env.conn.transaction():
+        prova = _prova_reembolso(env, pedido_id, checkout_id)
+        if not prova:
+            return False
+        estado, venda, hist = prova
+        if hist == "estornado" and estado == "cancelado":
+            return True
+        if hist != "confirmado" or estado != "pago":
+            return False
+        env.conn.execute("UPDATE ecommerce_pedido SET estado='cancelado' WHERE company_id=%s AND id=%s",
+                         (env.company_id,pedido_id))
+        if venda:
+            vendas.cancelar_venda_da_loja(env, venda, origem_id=pedido_id, checkout_reembolso=checkout_id)
+        uso.transicionar(env,"ecommerce",str(pedido_id),"estornado")
         return True
-    if (hist["estado"] != "confirmado" or dinheiro(subtotal) != hist["liquido"]
-            or estado != "pago" or venda or financeiro != "pendente" or baixas is not None):
-        return False
-    uso.transicionar(env,"ecommerce",str(pedido_id),"estornado")
-    env.conn.execute("UPDATE ecommerce_pedido SET estado='cancelado' WHERE company_id=%s AND id=%s",
-                     (env.company_id,pedido_id))
-    return True

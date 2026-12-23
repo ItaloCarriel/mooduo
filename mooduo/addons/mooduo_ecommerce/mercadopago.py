@@ -373,10 +373,16 @@ def _registrar_reembolso(env,ch,valor):
         WHERE company_id=%s AND id=%s""", (valor,valor,env.company_id,ch["id"]))
     if valor != ch["centavos"]:
         return
-    # Para pedido promocional NÃO encaminhado não há fatura/estoque vinculado
-    # a cancelar. Não libere cota de pedido encaminhado só pelo reembolso.
+    # O savepoint interno conserva a evidência acima mesmo que a venda esteja
+    # em processamento ou precise de conciliação do Financeiro/Estoque.
     from . import promocoes
-    promocoes.estornar_reembolsado_sem_venda(env,ch["pedido_id"],ch["id"])
+    from ..mooduo_fatura.servico import FaturaErro
+    from psycopg.errors import LockNotAvailable
+
+    try:
+        promocoes.estornar_reembolsado(env,ch["pedido_id"],ch["id"])
+    except (FaturaErro, LockNotAvailable):
+        pass  # reprocessamento pelo operador após conferir os documentos
 
 
 def _evento(env,e,estado):

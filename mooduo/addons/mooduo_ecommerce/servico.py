@@ -370,6 +370,28 @@ def situacao(env, site, pedido, estado):
         raise LojaErro(str(exc)) from None
 
 
+def conciliar_reembolso(env, site, pedido):
+    """Nova conferência local de evidência MP já persistida; não solicita refund."""
+    from . import promocoes
+    if not env.user_id or not env.conn.execute(
+            "SELECT 1 FROM core_user WHERE id=%s AND ativo AND is_admin AND NOT portal",
+            (env.user_id,)).fetchone():
+        raise LojaErro("Apenas um administrador pode conciliar o reembolso.")
+    ch = env.conn.execute("SELECT c.id FROM ecommerce_mp_checkout c JOIN ecommerce_pedido p "
+                          "ON p.company_id=c.company_id AND p.id=c.pedido_id "
+                          "WHERE c.company_id=%s AND p.site_id=%s AND p.id=%s",
+                          (env.company_id, site.id, pedido)).fetchone()
+    if not ch:
+        raise LojaErro("Não há checkout Mercado Pago deste pedido na loja ativa.")
+    try:
+        if not promocoes.estornar_reembolsado(env, pedido, ch[0]):
+            raise LojaErro("Não há reembolso integral de promoção sem baixa financeira para conciliar.")
+    except LockNotAvailable:
+        raise LojaErro("O pedido está em processamento. Aguarde e tente novamente.") from None
+    except ValueError as exc:
+        raise LojaErro(str(exc)) from None
+
+
 def relatorio(env, site):
     return _rows(env, """SELECT estado,count(*) quantidade,sum(subtotal+frete) total FROM ecommerce_pedido
                        WHERE company_id=%s AND site_id=%s GROUP BY estado ORDER BY estado""",

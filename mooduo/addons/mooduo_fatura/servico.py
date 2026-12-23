@@ -1459,6 +1459,8 @@ def _analitica_do_pedido(env, pedido, itens=()):
 
 
 def faturar_venda(env, pedido):
+    # Serializa a criação da fatura com o cancelamento da reserva do pedido.
+    env.conn.execute("SELECT id FROM venda_pedido WHERE id=%s FOR UPDATE", (pedido.id,)).fetchone()
     pedido = env["venda.pedido"].browse([pedido.id])
     env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado not in ("confirmado", "faturado"):
@@ -1871,6 +1873,12 @@ def _pedido_vals(model, vals, rec):
     if (rec and rec._name == "compra.pedido" and rec.nota_entrada_id and rec.estado != "rascunho"
             and set(vals) - {"estado"}):
         raise FaturaErro("Compra gerada pela nota de entrada. O valor segue a nota.")
+    if rec and rec._name == "venda.pedido" and vals.get("estado") in ("rascunho", "cancelado"):
+        from . import promocoes
+
+        hist = promocoes._historico(_na_empresa(model.env, rec.company_id), "vendas", rec.id)
+        if hist and hist[0] in ("reservado", "confirmado"):
+            raise FaturaErro("Pedido com promoção reservada: utilize a ação de cancelamento ou devolução.")
     # etiqueta gerencial e conta analítica não mudam valor: podem ser ajustadas mesmo depois de faturado
     if rec and set(vals) - {"estado", "analitica_id", "etiqueta_ids"} and _tem_fatura(model.env, rec):
         raise FaturaErro("Já existe fatura para este pedido. Altere a fatura.")
@@ -2005,7 +2013,10 @@ def cancelar_carrinho(env, carrinho):
 
 
 def reabrir_carrinho(env, carrinho):
+    env.conn.execute("SELECT id FROM ped_carrinho WHERE id=%s FOR UPDATE", (carrinho.id,)).fetchone()
     car = env["ped.carrinho"].browse([carrinho.id])
+    if car.venda_id and env["venda.pedido"].browse(car.venda_id).estado == "cancelado":
+        raise FaturaErro("Não é possível reabrir a entrega de pedido cancelado.")
     Model.write(car, {"estado": "pendente"})
     atualizar_estado_carrinho(env, car)
     return env["ped.carrinho"].browse([car.id])
@@ -2014,6 +2025,13 @@ def reabrir_carrinho(env, carrinho):
 def _item_carrinho_hook(model, vals, rec):
     qtd = _d(vals.get("quantidade", rec.quantidade if rec else 0))
     feita = _d(vals.get("quantidade_feita", rec.quantidade_feita if rec else 0))
+    if feita > 0 and (rec is None or "quantidade_feita" in vals or "carrinho_id" in vals):
+        cid = vals.get("carrinho_id") or (rec.carrinho_id if rec else None)
+        if cid:
+            row = model.env.conn.execute("SELECT estado FROM ped_carrinho WHERE id=%s FOR UPDATE",
+                                         (cid,)).fetchone()
+            if row and row[0] == "cancelado":
+                raise FaturaErro("Carrinho cancelado. Reabra antes de registrar.")
     if feita < 0:
         raise FaturaErro("A quantidade entregue ou recebida não pode ser negativa.")
     if feita > qtd:

@@ -92,3 +92,55 @@ def test_snapshot_frete_nao_muda_ao_refaturar(make_env):
         with pytest.raises(F.FaturaErro, match="condições comerciais"):
             F.lancar(env, outra)
         assert P._historico(env, "vendas", ped.id)[0] == "reservado"
+
+
+
+def test_cancelamento_integral_sem_faturamento_libera_cota(make_env):
+    with make_env("A") as env:
+        c, regra, produto = criar(env)
+        regra.write({"limite_itens": D(2)})
+        c.transicionar("liberada")
+        ped = _pedido(env, produto)
+        ped = F.confirmar_venda(env, ped, promocao_token=P.cotar(env, ped)["token"])
+        fat = F.faturar_venda(env, ped)
+        outro = _pedido(env, produto)
+        assert P.cotar(env, outro) is None
+        with pytest.raises(F.FaturaErro, match="utilize"):
+            ped.write({"estado": "cancelado"})
+        with pytest.raises(F.FaturaErro, match="Cancele primeiro"):
+            P.cancelar_sem_faturamento(env, ped)
+        F.cancelar(env, fat)
+        assert P._historico(env, "vendas", ped.id)[0] == "reservado"
+        assert any(b["url"].endswith("/cancelar-promocao") for b in botoes_venda(ped))
+        car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
+        ped = P.cancelar_sem_faturamento(env, ped)
+        assert ped.estado == "cancelado"
+        assert P._historico(env, "vendas", ped.id)[0] == "liberado"
+        assert env["ped.carrinho"].browse(car.id).estado == "cancelado"
+        assert P.cotar(env, outro)["total"] == D(90)
+        assert P.cancelar_sem_faturamento(env, ped).estado == "cancelado"
+        with pytest.raises(F.FaturaErro, match="pedido cancelado"):
+            F.reabrir_carrinho(env, car)
+        with pytest.raises(F.FaturaErro, match="Confirme"):
+            F.faturar_venda(env, ped)
+
+
+def test_cancelamento_nao_libera_pedido_com_entrega_ou_fatura_lancada(make_env):
+    with make_env("A") as env:
+        c, _, produto = criar(env)
+        c.transicionar("liberada")
+        ped = _pedido(env, produto)
+        ped = F.confirmar_venda(env, ped, promocao_token=P.cotar(env, ped)["token"])
+        fat = F.faturar_venda(env, ped)
+        F.cancelar(env, fat)
+        car = env["ped.carrinho"].search(Filter.eq("venda_id", ped.id), limit=1)
+        it = env["ped.carrinho_item"].search(Filter.eq("carrinho_id", car.id), limit=1)
+        F.registrar_no_carrinho(env, car, {it.id: 1})
+        with pytest.raises(F.FaturaErro, match="entrega registrada"):
+            P.cancelar_sem_faturamento(env, ped)
+        assert P._historico(env, "vendas", ped.id)[0] == "reservado"
+        fat = F.faturar_venda(env, ped)
+        F.lancar(env, fat)
+        with pytest.raises(F.FaturaErro, match="não faturados"):
+            P.cancelar_sem_faturamento(env, env["venda.pedido"].browse(ped.id))
+        assert P._historico(env, "vendas", ped.id)[0] == "confirmado"

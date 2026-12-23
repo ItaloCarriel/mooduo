@@ -80,6 +80,13 @@ def botoes_venda(rec) -> list[dict]:
                     "primary": rec.estado != "rascunho"})
         if mov.estado == "lancado" and not mov.estornado:
             out.append({"url": base + "/devolucao", "label": "Devolução de Venda", "method": "get"})
+    if rec.estado == "confirmado" and not mov:
+        from ..addons.mooduo_fatura import promocoes
+
+        if promocoes.cancelavel_sem_faturamento(rec.env, rec):
+            out.append({"url": base + "/cancelar-promocao", "label": "Cancelar pedido",
+                        "confirm": "A reserva da promoção será liberada. O pedido não poderá ser reaberto.",
+                        "confirm_title": "Cancelar pedido promocional?"})
     out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
@@ -755,6 +762,14 @@ def compra_pdf(request: Request, rid: uuid.UUID):
 def venda_faturar(request: Request, rid: uuid.UUID):
     return _acao(request, "venda.pedido", rid, faturar_venda, "Fatura de cliente criada em rascunho.",
                  destino=lambda mov: f"/financeiro/movimentos/{mov.id}")
+
+
+@router.post("/vendas/{rid}/cancelar-promocao")
+def venda_cancelar_promocao(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_fatura import promocoes
+
+    return _acao(request, "venda.pedido", rid, promocoes.cancelar_sem_faturamento,
+                 "Pedido cancelado; reserva da promoção liberada.")
 
 
 @router.post("/compras/{rid}/confirmar")

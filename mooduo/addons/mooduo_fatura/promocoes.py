@@ -201,3 +201,76 @@ def antes_lancar(env, mov, linhas):
     if atuais != orig or frete != dinheiro(ped.frete_valor or 0):
         raise ValueError("A fatura diverge dos itens e preços promocionais aceitos.")
     return liquido
+
+def cancelavel_sem_faturamento(env, pedido):
+    """Ação dedicada: reserva de Vendas, não uma compra externa nem faturada."""
+    if pedido.company_id != env.company_id or pedido.estado != "confirmado":
+        return False
+    hist = _historico(env, "vendas", pedido.id)
+    return bool(hist and hist[0] == "reservado" and not _web(env, pedido))
+
+
+def cancelar_sem_faturamento(env, pedido):
+    """Encerra a reserva apenas após cancelar todos os rascunhos e sem entrega/cobrança.
+
+    Não cancela SEFAZ, não estorna pagamentos, não reutiliza preço da reserva.
+    O savepoint cobre toda a operação, inclusive a verificação de ACL no write.
+    """
+    from . import servico as F
+
+    env.acesso.exigir("venda.pedido", "write")
+    if pedido.company_id != env.company_id:
+        raise F.FaturaErro("Pedido não pertence à empresa ativa.")
+    with env.conn.transaction():
+        env.conn.execute("SELECT id FROM venda_pedido WHERE company_id=%s AND id=%s FOR UPDATE",
+                         (env.company_id, pedido.id)).fetchone()
+        pedido = env["venda.pedido"].browse(pedido.id)
+        hist = _historico(env, "vendas", pedido.id)
+        if pedido.estado == "cancelado" and hist and hist[0] == "liberado":
+            return pedido  # repetição não libera novamente
+        if not cancelavel_sem_faturamento(env, pedido):
+            raise F.FaturaErro("Só pedidos promocionais internos ainda não faturados podem ser cancelados aqui.")
+        faturas = env.conn.execute("SELECT id,estado,emitido_id FROM fin_movimento "
+                                   "WHERE company_id=%s AND venda_id=%s",
+                                   (env.company_id, pedido.id)).fetchall()
+        if any(estado != "cancelado" or emitido for _, estado, emitido in faturas):
+            raise F.FaturaErro("Cancele primeiro a fatura em rascunho, sem nota fiscal vinculada.")
+        fids = [fid for fid, _, _ in faturas]
+        # Mesmo cobrança expirada/incerta ou pagamento histórico requer conciliação;
+        # não inferir ausência de dinheiro pelo estado cancelado do rascunho.
+        if fids:
+            if env.conn.execute("SELECT 1 FROM fin_parcela p WHERE p.company_id=%s "
+                                "AND p.movimento_id=ANY(%s::uuid[]) AND "
+                                "(p.pago>0 OR EXISTS (SELECT 1 FROM fin_parcela_baixa b WHERE b.parcela_id=p.id))",
+                                (env.company_id, fids)).fetchone():
+                raise F.FaturaErro("Há pagamento ou baixa registrada. Confira no Financeiro.")
+            if env.conn.execute("SELECT 1 FROM fin_cobranca_pix c JOIN fin_parcela p ON p.id=c.parcela_id "
+                                "WHERE c.company_id=%s AND p.movimento_id=ANY(%s::uuid[])",
+                                (env.company_id, fids)).fetchone():
+                raise F.FaturaErro("Há cobrança Pix registrada. Confira no Financeiro.")
+            if env.conn.execute("SELECT to_regclass('infinitepay_cobranca') IS NOT NULL").fetchone()[0] and (
+                    env.conn.execute("SELECT 1 FROM infinitepay_cobranca c JOIN fin_movimento_linha l ON l.id=c.linha_id "
+                                     "WHERE c.company_id=%s AND l.movimento_id=ANY(%s::uuid[])",
+                                     (env.company_id, fids)).fetchone()):
+                raise F.FaturaErro("Há cobrança externa registrada. Confira no Financeiro.")
+            if env.conn.execute("SELECT to_regclass('fiscal_emitido') IS NOT NULL").fetchone()[0] and (
+                    env.conn.execute("SELECT 1 FROM fiscal_emitido WHERE company_id=%s AND origem_modelo='fin.movimento' "
+                                     "AND origem_id=ANY(%s::uuid[])", (env.company_id, fids)).fetchone()):
+                raise F.FaturaErro("Há documento fiscal registrado. Confira no Fiscal.")
+        carrinhos = env.conn.execute("SELECT id,estado FROM ped_carrinho "
+                                     "WHERE company_id=%s AND venda_id=%s ORDER BY id FOR UPDATE",
+                                     (env.company_id, pedido.id)).fetchall()
+        for cid, estado in carrinhos:
+            itens = env.conn.execute("SELECT quantidade_feita FROM ped_carrinho_item "
+                                     "WHERE company_id=%s AND carrinho_id=%s FOR UPDATE",
+                                     (env.company_id, cid)).fetchall()
+            if estado in ("parcial", "concluido") or any(qtd > 0 for (qtd,) in itens):
+                raise F.FaturaErro("Há entrega registrada. Confira o retorno das mercadorias.")
+        for fid in fids:
+            F._cancelar_parcelas(env, env["fin.movimento"].browse(fid))
+        for cid, estado in carrinhos:
+            if estado != "cancelado":
+                F.cancelar_carrinho(env, env["ped.carrinho"].browse(cid))
+        uso.transicionar(env, "vendas", str(pedido.id), "liberado")
+        pedido.write({"estado": "cancelado"})
+        return pedido

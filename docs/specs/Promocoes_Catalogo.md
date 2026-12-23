@@ -126,3 +126,14 @@ após cancelar uma fatura em rascunho não autoriza trocar esses valores:
 o lançamento recusa mudança nos dados comerciais aceitos e mantém a
 reserva. A prévia de vitrine também é testada contra o histórico integral
 antes e depois (inclusive quando há reservas legítimas de outras compras).
+
+### Cancelamento de pedido interno sem faturamento (em validação)
+
+O pedido promocional confirmado recebe a ação nativa Cancelar pedido após
+cancelar a fatura em rascunho. Não libera a cota se ainda houver fatura válida,
+documento fiscal, cobrança/baixa histórica ou entrega registrada. A reserva,
+os carrinhos não entregues, as parcelas remanescentes e o estado do pedido são
+encerrados juntos, com isolamento da empresa e transação. Não permite reabrir
+o pedido ou a entrega cancelados e não faz nenhuma chamada a SEFAZ/gateway.
+A operação repetida não devolve cota novamente. Esta ação não se aplica a
+venda faturada, pedido originário da loja nem devolução parcial.

@@ -855,6 +855,14 @@ class Carrinho(_Empresa):
     item_ids = fields.One2many("ped.carrinho_item", "carrinho_id", "Itens", editable=True)
 
     def write(self, vals):
+        if vals.get("estado") in ("pendente", "parcial", "concluido"):
+            from .servico import FaturaErro
+
+            for rec in self:
+                self.env.conn.execute("SELECT id FROM ped_carrinho WHERE id=%s FOR UPDATE", (rec.id,)).fetchone()
+                venda = rec.venda_id
+                if venda and self.env["venda.pedido"].browse(venda).estado == "cancelado":
+                    raise FaturaErro("Não é possível reabrir a entrega de pedido cancelado.")
         res = super().write(vals)
         from .servico import atualizar_estado_carrinho
 

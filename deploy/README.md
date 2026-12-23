@@ -66,6 +66,19 @@ código que não estava em produção. A partir de agora:
   tem prioridade sobre o `.env`. Para um `up` sem a variável não voltar a `mooduo:dev`, grave a tag atual no `.env` de
   produção (`MOODUO_IMAGEM=mooduo:prod-AAAAMMDD`) a cada deploy. Essa mudança no `.env` é decisão do responsável pela produção.
 
+### Checagem do Ponto depois da subida
+
+Em instalações que devem oferecer Ponto, confira a origem local e depois a origem pública. Use a porta da instalação:
+
+```powershell
+python scripts/checar_ponto_deploy.py http://localhost:8180
+```
+
+A checagem exige `/health` saudável e redirecionamento ao login nas quatro rotas de Ponto. Ela não envia
+credenciais nem registra ponto. Um 404 indica que a rota não está disponível na origem testada, mesmo
+que o serviço esteja saudável. Não conclua a publicação do Ponto sem essa checagem e um teste autenticado
+com usuário de teste; a checagem não confirma o build ativo, permissões, migrações ou dados de uma empresa.
+
 ### Logs da produção
 O compose monta `${MOODUO_LOG_HOST_DIR:-./logs}` em `/app/logs`. O `./logs` é relativo à pasta de onde o `docker compose`
 roda, então um deploy feito de um worktree gravava `app.log`/`errors.log` na pasta **desse worktree**: em 16/12/2026 os

@@ -77,6 +77,22 @@
       <input type="hidden" name="_tab" value="{{ R.tab or '' }}">
       {{ arch.form_children(form_arch, R) }}
     </form>
+    {% set ponto_foto = R.extra.get('ponto_foto_referencia') %}
+    {% if ponto_foto %}
+      {% if ponto_foto.ativo %}
+      <form id="ponto-foto-enviar" method="post" action="{{ ponto_foto.rota }}" enctype="multipart/form-data" data-spa="off">
+        {{ csrf_campo() }}<input type="hidden" name="funcionario" value="{{ ponto_foto.funcionario }}">
+        <input type="hidden" name="acao" value="guardar">
+      </form>
+      {% endif %}
+      {% if ponto_foto.tem %}
+      <form id="ponto-foto-remover" method="post" action="{{ ponto_foto.rota }}" enctype="multipart/form-data" data-spa="off"
+            data-confirm="Remover a foto de referência deste vínculo?" data-confirm-ok="Remover foto">
+        {{ csrf_campo() }}<input type="hidden" name="funcionario" value="{{ ponto_foto.funcionario }}">
+        <input type="hidden" name="acao" value="remover">
+      </form>
+      {% endif %}
+    {% endif %}
     {% set loja_produto = R.extra.get('produto_ecommerce') %}
     {% if loja_produto and loja_produto.url_salvar %}
     <form id="produto-publicacao-inline" method="post" action="{{ loja_produto.url_salvar }}" data-loading>{{ csrf_campo() }}</form>

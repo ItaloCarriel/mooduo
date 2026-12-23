@@ -145,7 +145,7 @@ def painel(request: Request, estado: str = "", canal: str = "", de: str = "", at
             receita.append({"rotulo": rotulo, "valor": brl(dados["receita"]), "numero": dados["receita"],
                             "pct": 100*dados["receita"]/pico if pico else 0, "href": href})
     return render(request, "painel_modulos.html", ctx, titulo="Promoções", painel_url=BASE + "/painel",
-                  lista_url=link(estado, canal), kanban_url=link(estado, canal, "kanban"),
+                  lista_url=link(estado, canal), kanban_url=link(estado, canal, "kanban"), kanban_no_celular=True,
                   filtros=[{"nome": "de", "rotulo": "Início", "valor": de.isoformat(), "tipo": "date"},
                            {"nome": "ate", "rotulo": "Fim", "valor": ate.isoformat(), "tipo": "date"},
                            {"nome": "estado", "rotulo": "Situação", "valor": estado,

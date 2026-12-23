@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Registros de ponto{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/ponto_registros.css?v={{ version }}">{% endblock %}
+{% macro tipo_texto(tipo) -%}{{ {'entrada':'Entrada','saida':'Saída'}.get(tipo, 'Não informado') }}{%- endmacro %}
+{% macro origem_texto(origem) -%}{{ {'web':'Web','mobile':'App'}.get(origem, origem or '—') }}{%- endmacro %}
+{% macro seletor(chave, titulo, valores, valor, vazio='Todos', indisponivel=false) -%}
+<label class="ponto-filtro">{{ titulo }}
+  <select name="{{ chave }}" {% if indisponivel %}disabled{% endif %}>
+    <option value="">{{ 'Sem configuração' if indisponivel else vazio }}</option>
+    {% for item in valores %}<option value="{{ item.valor }}" {% if item.valor|string == valor|string %}selected{% endif %}>{{ item.rotulo }}</option>{% endfor %}
+  </select>
+</label>
+{%- endmacro %}
+{% macro card(indicadores, chave, titulo) -%}
+{% set i = indicadores.get(chave) %}
+{% set valor = i.get('valor') if i is mapping else i %}
+{% set href = i.get('url') if i is mapping and valor is not none else none %}
+{% if href %}<a class="ponto-card" href="{{ href }}" data-spa="off">{% else %}<div class="ponto-card">{% endif %}
+  <span class="ponto-card-titulo">{{ titulo }}{% if href %}{{ ui.icon('chev-right') }}{% endif %}</span>
+  {% if valor is none %}<span class="ponto-sem-dados">Sem dados para calcular</span>{% else %}<strong class="ponto-valor">{{ valor }}</strong>{% endif %}
+  {% if i is mapping and i.nota %}<small>{{ i.nota }}</small>{% endif %}
+{% if href %}</a>{% else %}</div>{% endif %}
+{%- endmacro %}
+{% macro grafico(graficos, chave, titulo) -%}
+{% set serie = graficos.get(chave) or [] %}
+<section class="ponto-grafico" aria-label="{{ titulo }}">
+  <h2>{{ titulo }}</h2>
+  {% for item in serie %}
+    {% set valor = item.valor %}
+    {% if item.url %}<a class="ponto-barra" href="{{ item.url }}" data-spa="off">{% else %}<div class="ponto-barra">{% endif %}
+      <span>{{ item.label }}</span>
+      <meter min="0" max="{{ item.maximo }}" value="{{ valor }}" aria-label="{{ item.label }}"></meter>
+      <strong>{{ item.rotulo or valor }}</strong>
+    {% if item.url %}</a>{% else %}</div>{% endif %}
+  {% else %}<p class="ponto-sem-dados">Sem dados para calcular</p>{% endfor %}
+</section>
+{%- endmacro %}
+{% block content %}
+{% set modo = visao|default('lista') %}
+{% set f = filtros|default({}, true) %}
+{% set op = opcoes|default({}, true) %}
+{% set urls = links|default({}, true) %}
+{% set pg = paginacao|default({}, true) %}
+{% set tipos = op.get('tipo', []) %}
+{% set origens = [{'valor':'web','rotulo':'Web'},{'valor':'mobile','rotulo':'App'}] %}
+{% set org = [('filial','Filial'),('centro_custo','Centro de custo'),('departamento','Departamento'),('gestor','Gestor'),('escala','Escala de trabalho')] %}
+<div class="o-control-panel ponto-cp{% if modo == 'painel' %} ponto-cp-painel{% endif %}" data-control-panel>
+  <div class="o-cp-left">
+    {% if modo == 'lista' and registros %}
+    <details class="o-dropdown o-action-menu ponto-imprimir-selecao">
+      <summary class="o-btn o-btn-secondary">Imprimir {{ ui.icon('chev-down') }}</summary>
+      <div class="o-dropdown-menu">
+        <span class="ponto-imprimir-grupo">Registros</span>
+        <button class="o-dropdown-item" type="submit" form="ponto-imprimir" data-no-confirm>Registros por origem</button>
+      </div>
+    </details>
+    {% endif %}
+    {% if modo == 'painel' %}{{ ui.breadcrumbs([('Ponto','/ponto'),('Painel',none)]) }}
+    {% else %}{{ ui.breadcrumbs([('Registros de ponto',none)]) }}{% endif %}
+  </div>
+  <div class="o-cp-center">
+    {% if modo == 'painel' %}
+    <form action="/ponto/registros" method="get" class="ponto-filtros ponto-filtros-painel" aria-label="Filtros do painel">
+      <input type="hidden" name="visao" value="painel">
+      {% for chave in ('q','tipo','origem') %}{% if f.get(chave) %}<input type="hidden" name="{{ chave }}" value="{{ f.get(chave) }}">{% endif %}{% endfor %}
+      <fieldset class="ponto-periodo"><legend>Período</legend>
+        <input type="date" name="inicio" value="{{ f.get('inicio','') }}" aria-label="Início do período">
+        <input type="date" name="fim" value="{{ f.get('fim','') }}" aria-label="Fim do período">
+      </fieldset>
+      {% for chave,titulo in org %}{{ seletor(chave,titulo,op.get(chave,[]),f.get(chave),indisponivel=not op.get(chave)) }}{% endfor %}
+      <div class="ponto-filtro-acoes"><button class="o-btn o-btn-primary" type="submit">Aplicar</button><a class="o-btn o-btn-secondary" href="{{ urls.get('limpar') or '/ponto/registros?visao=painel' }}">Limpar</a></div>
+    </form>
+    {% else %}
+    {% set personalizados %}
+      <div class="o-search-col">
+        <h3>{{ ui.icon('filter') }} Filtros</h3>
+        {% for chave, grupo, rotulo in busca_rapidos|default([]) %}
+          {% if chave == 'entrada' %}<hr>{% endif %}
+          {% set ativos = estado.get('f',[]) %}
+          {% set ligado = chave in ativos %}
+          {% set proximos = ativos|reject('equalto',chave)|list if ligado else ativos + [chave] %}
+          {% if grupo == 'periodo' %}
+            {% set proximos = proximos|reject('equalto','semana' if chave == 'hoje' else 'hoje')|list %}
+            {% set url = url_with(request, f=proximos, inicio=none, fim=none, pagina=none) %}
+          {% else %}
+            {% set url = url_with(request, f=proximos, tipo=none, pagina=none) %}
+          {% endif %}
+          <a class="o-search-opt{{ ' on' if ligado else '' }}" href="{{ url }}">
+            <span class="o-check">{% if ligado %}{{ ui.icon('check') }}{% endif %}</span>{{ rotulo }}
+          </a>
+        {% endfor %}
+        <hr>
+        <details class="ponto-filtro-personalizado">
+          <summary class="o-search-opt"><span class="o-check"></span>Adicionar filtro personalizado</summary>
+          <form method="get" action="/ponto/registros" class="o-search-period">
+            <input type="hidden" name="visao" value="{{ modo }}">
+            {% for chave in ('g','q','ordem','direcao') %}{% if f.get(chave) %}<input type="hidden" name="{{ chave }}" value="{{ f[chave] }}">{% endif %}{% endfor %}
+            <label>Data inicial<input type="date" name="inicio" value="{{ f.get('inicio','') }}"></label>
+            <label>Data final<input type="date" name="fim" value="{{ f.get('fim','') }}"></label>
+            {{ seletor('tipo','Tipo',tipos,f.get('tipo')) }}
+            {{ seletor('origem','Origem',origens,f.get('origem'),vazio='Todas') }}
+            {% for chave,titulo in org if op.get(chave) %}{{ seletor(chave,titulo,op[chave],f.get(chave)) }}{% endfor %}
+            <div class="ponto-filtro-acoes"><button class="o-btn o-btn-primary" type="submit">Aplicar</button><a href="{{ urls.get('limpar') }}">Limpar</a></div>
+          </form>
+        </details>
+      </div>
+    {% endset %}
+    <div class="ponto-busca-nativa">
+      {{ ui.searchview('/ponto/registros', f.get('q',''), busca_facetas|default([]),
+                       group_options=busca_grupos|default([]), group=f.get('g',''),
+                       hidden=busca_hidden|default({}), placeholder='Buscar funcionário ou NSR…',
+                       custom_filters=personalizados) }}
+    </div>
+    {% endif %}
+  </div>
+  <div class="o-cp-right">
+    {% if modo != 'painel' and pg.get('rotulo') %}
+    <nav class="o-pager" aria-label="Paginação">
+      <span class="o-pager-value">{{ pg.rotulo }}</span>
+      {% if pg.anterior %}<a class="o-btn-icon" href="{{ pg.anterior }}" aria-label="Anterior">{{ ui.icon('chev-left') }}</a>{% endif %}
+      {% if pg.proxima %}<a class="o-btn-icon" href="{{ pg.proxima }}" aria-label="Próxima">{{ ui.icon('chev-right') }}</a>{% endif %}
+    </nav>
+    {% endif %}
+    {{ ui.view_switcher('list' if modo == 'lista' else modo, ('kanban','painel') if request.cookies.get('o_cel') == '1' else ('list','kanban','painel'), {'list': urls.get('lista') or '/ponto/registros?visao=lista', 'kanban': urls.get('kanban') or '/ponto/registros?visao=kanban', 'painel': urls.get('painel') or '/ponto/registros?visao=painel'}) }}
+  </div>
+</div>
+{% if erro_filtros %}<div class="o-alert o-alert-warning ponto-aviso" role="alert">{{ erro_filtros }}</div>{% endif %}
+{% if modo == 'painel' %}
+  {% set ind = indicadores|default({}, true) %}
+  {% set g = graficos|default({}, true) %}
+  <div class="o-content ponto-painel" aria-label="Painel de ponto">
+    <section class="ponto-grade ponto-grade-6" aria-label="Força de trabalho agora">
+      {% for chave,titulo in [('ativos','Funcionários ativos'),('trabalhando','Trabalhando agora'),('intervalo','Em intervalo'),('atrasados','Atrasados'),('ausentes','Ausentes'),('taxa_presenca','Taxa de presença')] %}{{ card(ind,chave,titulo) }}{% endfor %}
+    </section>
+    <section class="ponto-grade ponto-grade-4" aria-label="Jornada e horas">
+      {% for chave,titulo in [('horas_trabalhadas','Horas trabalhadas'),('horas_extras','Horas extras'),('horas_nao_realizadas','Horas não realizadas'),('banco_horas','Saldo do banco de horas')] %}{{ card(ind,chave,titulo) }}{% endfor %}
+    </section>
+    {{ grafico(g,'horas','Horas trabalhadas vs. previstas') }}
+    {% if g.get('banco') %}{{ grafico(g,'banco','Composição do banco de horas') }}{% endif %}
+    <section class="ponto-grade ponto-grade-3" aria-label="Absenteísmo e pontualidade">
+      {% for chave,titulo in [('absenteismo','Absenteísmo'),('faltas','Faltas injustificadas'),('atrasos','Atrasos no período')] %}{{ card(ind,chave,titulo) }}{% endfor %}
+    </section>
+    {{ grafico(g,'tendencia','Tendência de atrasos e faltas') }}
+    <section class="ponto-grade ponto-grade-4" aria-label="Integridade dos registros">
+      {% for chave,titulo in [('completo','Ponto completo'),('incompleto','Ponto incompleto'),('sem_marcacao','Sem marcação'),('total','Marcações no período')] %}{{ card(ind,chave,titulo) }}{% endfor %}
+    </section>
+    {% if g.get('marcacoes') %}{{ grafico(g,'marcacoes','Marcações por tipo') }}{% endif %}
+    {% if integracao_ativa %}
+    <section class="ponto-grade ponto-grade-3" aria-label="Integração de marcações">
+      {% for chave,titulo in [('processadas','Processadas'),('pendentes','Pendentes'),('sem_nsr','Sem NSR')] %}{{ card(ind,chave,titulo) }}{% endfor %}
+    </section>
+    {% endif %}
+  </div>
+{% elif not registros %}
+  {{ vz.vazio('Nenhuma marcação encontrada.', 'As marcações registradas no seu escopo aparecem aqui.', app='ponto') }}
+{% elif modo == 'kanban' %}
+  <div class="o-content ponto-kanban" aria-label="Marcações agrupadas">
+  {% for grupo in grupos %}
+    <section aria-label="{{ grupo.rotulo }}">
+      <h2>{{ grupo.rotulo }}</h2>
+      {% for r in grupo.itens %}
+      <a class="ponto-card" href="{{ r.url or '/ponto/registros/' ~ r.nsr }}">
+        <strong>{{ r.funcionario }}</strong><time>{{ r.momento_exibicao }}</time><small>NSR {{ r.nsr }} · {{ tipo_texto(r.tipo) }} · {{ origem_texto(r.origem) }}</small>
+      </a>
+      {% else %}{{ vz.vazio('Nenhuma marcação neste tipo.', compacto=true) }}{% endfor %}
+    </section>
+  {% endfor %}
+  </div>
+{% else %}
+  <form id="ponto-imprimir" method="get" action="/ponto/relatorios/registros-por-origem" target="_blank" rel="noopener" data-spa="off" hidden></form>
+  <div class="o-content o-list-rolagem ponto-lista" tabindex="0" aria-label="Lista de marcações">
+    <table class="o-list" aria-label="Registros de ponto">
+      <thead><tr><th scope="col" class="o-list-select"><input type="checkbox" data-ponto-selecionar-todos aria-label="Selecionar todos desta página"></th>{% for chave, rotulo in [('nsr','NSR'),('funcionario','Funcionário'),('momento','Data e hora'),('tipo','Tipo'),('origem','Origem')] %}
+        <th scope="col"{% if f.get('ordem') == chave %} aria-sort="{{ 'ascending' if f.get('direcao') == 'asc' else 'descending' }}"{% endif %}>
+          {% if sorts and sorts.get(chave) %}<a href="{{ sorts[chave] }}">{{ rotulo }}{% if f.get('ordem') == chave %} {{ '▴' if f.get('direcao') == 'asc' else '▾' }}{% endif %}</a>{% else %}{{ rotulo }}{% endif %}
+        </th>
+      {% endfor %}</tr></thead>
+      <tbody>
+        {% for grupo in (grupos or [{'itens':registros}]) %}
+        {% if grupo.rotulo %}<tr class="ponto-grupo-lista"><th colspan="6" scope="rowgroup">{{ grupo.rotulo }}</th></tr>{% endif %}
+        {% for r in grupo.itens %}
+        {% set destino = r.url or '/ponto/registros/' ~ r.nsr %}
+        <tr class="ponto-linha"><td><input type="checkbox" name="nsr" value="{{ r.nsr }}" form="ponto-imprimir" data-ponto-selecao aria-label="Selecionar registro {{ r.nsr }}"></td><td><a href="{{ destino }}" aria-label="Abrir registro {{ r.nsr }} de {{ r.funcionario }}">{{ r.nsr }}</a></td><td>{{ r.funcionario }}</td><td><time>{{ r.momento_exibicao }}</time></td><td><span class="o-badge{{ ' o-badge-ok' if r.tipo == 'entrada' else '' }}">{{ tipo_texto(r.tipo) }}</span></td><td>{{ origem_texto(r.origem) }}</td></tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <script src="/static/ponto_registros.js?v={{ version }}" defer></script>
+{% endif %}
+{% endblock %}

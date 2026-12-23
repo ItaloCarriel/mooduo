@@ -79,7 +79,13 @@ def test_telas_historico_e_painel_nativas():
         assert "dp_metrica=prom_usos" in painel.text
         lista = c.get("/catalogo/promocoes/utilizacoes?view=list")
         assert lista.status_code == 200 and "Utilizações de promoções" in lista.text
-        mobile = c.get("/catalogo/promocoes/utilizacoes?view=list",
-                       headers={"user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile"})
-        assert mobile.status_code == 200
+        c.cookies.set("o_cel", "1")
+        for rota in ("/catalogo/promocoes?view=list", "/catalogo/promocoes/utilizacoes?view=list",
+                     "/catalogo/promocoes/painel"):
+            mobile = c.get(rota)
+            assert mobile.status_code == 200
+            assert 'aria-label="Ver como lista"' not in mobile.text
+            assert 'aria-label="Ver como kanban"' in mobile.text
+        c.cookies.set("o_cel", "0")
+        assert 'aria-label="Ver como lista"' in c.get("/catalogo/promocoes/painel").text
         assert c.get("/catalogo/promocoes/painel?de=2026-12-20&ate=2026-12-01").status_code == 400

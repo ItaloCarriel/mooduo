@@ -22,6 +22,8 @@
 .ponto-aviso { margin: 12px var(--o-gutter); }
 .ponto-lista { overflow-x: auto; }
 .ponto-lista .o-list { width: 100%; table-layout: fixed; min-width: 590px; }
+/* O scroll é interno ao content: o offset global da navbar encobria a primeira linha. */
+.ponto-lista .o-list thead th { top: 0; }
 .ponto-lista .o-list th:nth-child(2) { width: 12%; }
 .ponto-lista .o-list th:nth-child(3) { width: 34%; }
 .ponto-lista .o-list th:nth-child(4) { width: 24%; }
@@ -29,7 +31,7 @@
 .ponto-lista .o-list :is(th,td) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ponto-linha { cursor: pointer; }
 .ponto-kanban, .ponto-grade { display: grid; gap: 12px; }
-.ponto-kanban { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); padding: 16px var(--o-gutter); align-items: start; }
+.ponto-kanban { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); padding: 16px var(--o-gutter); align-items: start; align-content: start; }
 .ponto-kanban h2 { margin: 0 0 10px; }
 .ponto-kanban .ponto-card { margin-bottom: 8px; }
 .ponto-painel { padding: 16px var(--o-gutter); display: grid; gap: 16px; }

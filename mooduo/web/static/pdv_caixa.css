@@ -255,3 +255,47 @@ body.pc-tela-cheia .pc { height: 100vh; min-height: 0; }
 .pdv-espera .o-emitindo-card { min-width: min(360px, 90vw); }
 .pdv-espera .pdv-espera-titulo { font-size: var(--fs-title, 20px); font-weight: 600; }
 .pdv-espera .pdv-espera-detalhe { color: var(--mooduo-text-muted, #6E6E73); font-size: var(--fs-body, 14px); max-width: 44ch; }
+
+/* Pagamento misto: layout aprovado, limitado ao modal do caixa. */
+.pdv-dlg-pagamento { width: min(900px, 96vw); max-width: 96vw; max-height: 94dvh; overflow: auto; }
+.pdv-dlg-pagamento .o-form-sheet { margin: 0; max-width: none; padding: 20px; color: var(--pc-texto); }
+.pdv-pag-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.pdv-pag-cab h2, .pdv-pag-cab p { margin: 0 0 5px; }
+.pdv-pag-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.pdv-pag-editor h3, .pdv-pag-resumo h3 { font-size: 15px; margin: 0 0 12px; }
+.pdv-pag-editor h3:not(:first-child) { margin-top: 20px; }
+.pdv-pag-valores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pdv-pag-valores .o-field { min-width: 0; }
+.pdv-pag-valores .o-field[hidden] { display: none; }
+.pdv-pag-valores input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.pdv-pag-add { width: 100%; margin: 15px 0 0; min-height: 44px; }
+.pdv-pag-resumo { border: 1px solid var(--pc-borda); background: var(--pc-superficie); border-radius: var(--radius-m); padding: 16px; min-width: 0; }
+.pdv-pag-total { display: flex; flex-direction: column; padding: 12px; border-radius: var(--radius-m); background: var(--pc-sucesso-suave); color: var(--pc-sucesso); gap: 4px; margin-bottom: 12px; }
+.pdv-pag-total strong { font-size: 32px; font-variant-numeric: tabular-nums; }
+.pdv-pag-linha { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 10px 0; }
+.pdv-pag-linha strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdv-pag-saldo { color: var(--pc-primaria); font-size: 17px; }
+#pagto-progresso { width: 100%; height: 9px; accent-color: var(--pc-sucesso); }
+.pdv-pag-resumo h3:not(:first-child) { margin-top: 18px; }
+#pagto-contador { float: right; font-weight: 400; color: var(--pc-texto-suave); }
+#pagto-lista { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+#pagto-lista li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px; border: 1px solid var(--pc-borda); border-radius: var(--radius-m); }
+#pagto-lista li div { min-width: 0; display: grid; gap: 4px; overflow-wrap: anywhere; }
+#pagto-lista li span { font-size: 12px; color: var(--pc-texto-suave); }
+#pagto-lista button { flex-shrink: 0; min-height: 36px; color: var(--pc-perigo); }
+.pdv-pag-status { color: var(--pc-aviso); background: var(--pc-aviso-suave); margin: 14px 0 0; border-radius: var(--radius-m); padding: 10px; font-size: 13px; }
+.pdv-pag-status.is-completo { color: var(--pc-sucesso); background: var(--pc-sucesso-suave); }
+.pdv-pag-rodape { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--pc-borda); }
+@media (max-width: 700px) {
+  .pdv-dlg-pagamento .o-form-sheet { padding: 14px; }
+  .pdv-pag-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .pdv-pag-rodape { position: sticky; bottom: 0; background: var(--pc-superficie); padding: 10px 0; flex-wrap: wrap; }
+  .pdv-pag-rodape button { flex: 1 1 140px; min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .pdv-pag-valores { grid-template-columns: minmax(0, 1fr); }
+}
+.pdv-dlg-pagamento .pdv-pag-cab { padding: 0; }
+.pdv-dlg-pagamento .pdv-pag-cab p, .pdv-dlg-pagamento .pdv-ajuda, .pdv-dlg-pagamento .pdv-troco, .pdv-dlg-pagamento .pdv-erro { padding: 0; }
+.pdv-dlg-pagamento .pdv-pag-status { padding: 10px; }
+.pdv-dlg-pagamento .pdv-pag-rodape { padding: 12px 0 0; background: var(--pc-superficie); }

@@ -259,6 +259,8 @@ def incluir_item(env, venda_id, produto_id, quantidade, *, origem="digitada", le
     # Venda offline: vale o preço que o cliente pagou no navegador (o cadastro pode ter mudado depois).
     preco = _dinheiro(produto.preco_base if preco_unitario is None else preco_unitario)
     bruto = (qtd * preco).quantize(CENT, ROUND_HALF_UP)
+    if bruto <= 0:
+        raise ValueError(f"Produto {produto.sku or produto.nome} ({produto.nome}) sem valor de venda positivo. Confira o preço antes de cobrar.")
     if desconto_tipo in ("percentual", "valor"):
         total_pct = _pct_total_da_venda(env, venda, bruto)
         item_pct = _pct_do_desconto(desconto_tipo, desconto_percentual, desconto_valor, bruto)
@@ -439,6 +441,9 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     if not t["itens"]:
         raise ValueError("A venda está sem itens. Inclua pelo menos um produto.")
     total = t["total_liquido"]
+    motivo = motivo_bloqueio_pagamento(env, venda, t)
+    if motivo:
+        raise ValueError(motivo)
     if not pagamentos:
         raise ValueError("Informe o pagamento.")
     soma = Decimal("0")
@@ -536,10 +541,21 @@ def _cliente_da_venda(env, venda):
     return achou or P.create({"nome": "Consumidor final", "tipo_pessoa": "fisica", "eh_cliente": True})
 
 
-def _linhas_para_fatura(venda, itens) -> list[dict]:
+def motivo_bloqueio_pagamento(env, venda, t: dict) -> str:
+    """Antecipar a restrição da fatura: nenhum item contábil pode ter valor líquido zero.
+    Não grava nada e não altera preços, descontos ou pagamentos do rascunho."""
+    itens = list(env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), order="sequencia", limit=5000))
+    for item, linha in zip(itens, _linhas_para_fatura(venda, itens, desconto=t["desconto"])):
+        if _dinheiro(linha["quantidade"] * linha["preco_unitario"]) <= 0:
+            codigo = f"{item.codigo} - " if item.codigo else ""
+            return f"Item {codigo}{item.descricao} está sem valor líquido positivo. Confira preço e desconto antes de cobrar."
+    return ""
+
+
+def _linhas_para_fatura(venda, itens, *, desconto=None) -> list[dict]:
     """Itens da venda com o desconto do total rateado, no preço líquido, para a fatura fechar com o que foi pago."""
     desc_itens = sum((_dinheiro(i.desconto) for i in itens), Decimal("0"))
-    desc_total = max(Decimal("0"), _dinheiro(venda.desconto) - desc_itens)
+    desc_total = max(Decimal("0"), _dinheiro(venda.desconto if desconto is None else desconto) - desc_itens)
     liquidos = [_dinheiro(i.subtotal) for i in itens]
     base = sum(liquidos, Decimal("0"))
     restante, linhas = desc_total, []

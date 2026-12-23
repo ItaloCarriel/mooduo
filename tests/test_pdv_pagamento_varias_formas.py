@@ -45,3 +45,18 @@ def test_pdv_abre_direto_o_caixa_aberto_deste_computador(web_admin, cenario, mak
         # seguintes do PDV (outro navegador, sem vínculo) são barrados (erros só na suíte completa).
         with make_env("A", rollback=False) as env:
             env.conn.execute("UPDATE fin_caixa SET terminal_id = NULL WHERE id = %s", (uuid.UUID(cenario["caixa_id"]),))
+
+
+def test_nao_ignora_quinta_forma_nem_fecha_outra_venda(web_admin, cenario, make_env):
+    c = cenario["caixa_id"]
+    web_admin.post(f"/pdv/caixa/{c}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"})
+    ajax = {"X-PDV-Ajax": "1"}
+    dados = {"forma_1": cenario["dinheiro_id"], "valor_1": "10.00", "recebido_1": "10.00"}
+    r = web_admin.post(f"/pdv/caixa/{c}/finalizar", headers=ajax,
+                       data={**dados, "forma_5": cenario["dinheiro_id"], "valor_5": "1.00"}).json()
+    assert not r["ok"] and "quatro formas" in r["aviso"]
+    r = web_admin.post(f"/pdv/caixa/{c}/finalizar", headers=ajax,
+                       data={**dados, "venda_id": str(uuid.uuid4())}).json()
+    assert not r["ok"] and "A venda mudou" in r["aviso"]
+    r = web_admin.post(f"/pdv/caixa/{c}/finalizar", headers=ajax, data=dados).json()
+    assert r["ok"] and "/cupom" in r["url"]

@@ -74,6 +74,9 @@
 {% elif el.tag == 'field' %}{{ field_row(el, R) }}
 {% elif el.tag == 'separator' %}<div class="o-group-title">{{ el.get('string') or '' }}</div>
 {% elif el.tag == 'button' %}
+{% elif el.tag == 'div' and el.get('widget') == 'ponto_foto_referencia' %}
+  {% set foto = R.extra.get('ponto_foto_referencia') %}
+  {% if foto %}{% include "_ponto_foto_controles.html" %}{% endif %}
 {% elif el.tag == 'div' and el.get('widget') == 'produto_ecommerce' %}
   {% set loja = R.extra.get('produto_ecommerce') %}
   {% if loja and loja.url %}

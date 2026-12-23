@@ -1525,7 +1525,11 @@
   // Formulário: avisa antes de sair com alterações não salvas.
   $$("form[data-dirty-track]").forEach(function (f) {
     var dirty = false, buttons = $("[data-form-buttons]");
-    var mark = function () { dirty = true; if (buttons) buttons.classList.add("is-dirty"); };
+    var mark = function (ev) {
+      // Um campo pode estar dentro da ficha visualmente, mas pertencer a outro form via form=.
+      if (ev.target.form && ev.target.form !== f) return;
+      dirty = true; if (buttons) buttons.classList.add("is-dirty");
+    };
     f.addEventListener("input", mark); f.addEventListener("change", mark);
     f.addEventListener("submit", function () { dirty = false; });
     window.addEventListener("beforeunload", function (ev) { if (dirty && !window.__mooduoLeaving) { ev.preventDefault(); ev.returnValue = ""; } });

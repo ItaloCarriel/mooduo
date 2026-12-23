@@ -607,7 +607,7 @@ def _registrar_fatura(env, venda, pagamentos, vencimento):
             "parceiro_id": cliente.id, "data": _hoje(env), "ref": venda.numero or None,
             "item_ids": [("create", ln) for ln in _linhas_para_fatura(venda, itens)],
         })
-        pedido = confirmar_venda(env, pedido)
+        pedido = confirmar_venda(env, pedido, preco_congelado=True)
         mov = faturar_venda(env, pedido)
         crediario = [p for p in pagamentos if env["pgto.forma"].browse([p.forma_id]).tipo == "crediario"]
         if crediario:

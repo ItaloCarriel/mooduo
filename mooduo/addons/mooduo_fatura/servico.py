@@ -1073,6 +1073,12 @@ def lancar(env, mov):
     if mov.tipo != "lancamento" and not mov.parceiro_id:
         raise FaturaErro("Informe o cliente ou o fornecedor.")
     linhas = _linhas(env, mov)
+    from . import promocoes
+
+    try:
+        uso_promocao = promocoes.antes_lancar(env, mov, linhas)
+    except ValueError as exc:
+        raise FaturaErro(str(exc)) from None
     tem_valor = any(_dinheiro(ln.debito) or _dinheiro(ln.credito) for ln in linhas)
     if mov.tipo == "lancamento" or tem_valor:
         total = _exigir_balanceadas(linhas)
@@ -1082,6 +1088,10 @@ def lancar(env, mov):
         linhas = _linhas(env, mov)
         total = _exigir_balanceadas(linhas)
         comercial = _total_comercial(linhas)
+    if uso_promocao is not None:
+        pedido = env["venda.pedido"].browse(mov.venda_id)
+        if (comercial or total) != uso_promocao + _dinheiro(pedido.frete_valor):
+            raise FaturaErro("O valor comercial da fatura diverge da promoção reservada.")
     _exigir_compensacao(env, linhas)
     data = mov.data or _hoje(env)
     _codigo_no(env)                                  # nó sem código de numeração não confirma (Etapa 11a)
@@ -1105,6 +1115,10 @@ def lancar(env, mov):
     from .estoque import acompanhar
 
     acompanhar(env, mov)                       # saldo físico: fatura de venda baixa, devolução devolve, estorno desfaz
+    if uso_promocao is not None:
+        from ..mooduo_catalogo import promocoes_uso
+
+        promocoes_uso.transicionar(env, "vendas", str(mov.venda_id), "confirmado", total_confirmado=uso_promocao)
     return mov
 
 
@@ -1374,7 +1388,8 @@ def _conferir_itens(itens) -> None:
             raise FaturaErro("O total do item não pode ser negativo.")
 
 
-def confirmar_venda(env, pedido):
+def confirmar_venda(env, pedido, *, promocao_token=None, preco_congelado=False):
+    env.conn.execute("SELECT 1 FROM venda_pedido WHERE id=%s FOR UPDATE", (pedido.id,))
     pedido = env["venda.pedido"].browse([pedido.id])
     env = _na_empresa(env, pedido.company_id if pedido else None)
     if not pedido or pedido.estado != "rascunho":
@@ -1386,6 +1401,18 @@ def confirmar_venda(env, pedido):
         raise FaturaErro("Este cliente está bloqueado (pede autorização para vender). Libere o cadastro dele antes de confirmar.")
     itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
     _conferir_itens(itens)
+    # Adaptação exclusiva de venda interna; PDV/OS/entregas já contrataram preços.
+    if not preco_congelado:
+        from . import promocoes
+
+        env.conn.execute("SELECT id FROM venda_item WHERE pedido_id=%s FOR UPDATE", (pedido.id,)).fetchall()
+
+        try:
+            with env.conn.transaction():
+                promocoes.aplicar(env, pedido, promocao_token)
+        except ValueError as exc:
+            raise FaturaErro(str(exc)) from None
+        itens = list(env["venda.item"].search(Filter.eq("pedido_id", pedido.id), order="sequencia"))
     data = pedido.data or _hoje(env)
     pedido.write({"estado": "confirmado", "data": data, "nome": pedido.nome or _proximo(env, "venda.pedido", "PED", data)})
     ped = env["venda.pedido"].browse([pedido.id])
@@ -2010,9 +2037,9 @@ def aviso_de_credito(env, pedido) -> str | None:
     return None
 
 
-def confirmar_e_faturar_venda(env, pedido):
+def confirmar_e_faturar_venda(env, pedido, *, promocao_token=None):
     """Confirma o pedido e já gera a fatura em rascunho."""
-    ped = confirmar_venda(env, pedido)
+    ped = confirmar_venda(env, pedido, promocao_token=promocao_token)
     return faturar_venda(env, ped)
 
 

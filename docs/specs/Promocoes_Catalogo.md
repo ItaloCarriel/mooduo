@@ -100,3 +100,22 @@ O PDV offline não aplica nova campanha, nem reprecifica venda já paga
 durante a sincronização; reservas offline e brindes ainda não habilitados.
 A integração de Vendas deve identificar pedidos gerados por PDV/ecommerce
 e preservar seus preços, sem novo desconto.
+
+### Pedido de venda interno (em validação)
+
+O formulário usa seu diálogo nativo de confirmação, com valores anterior,
+desconto e final incluindo frete. Um identificador da composição cotada inclui
+cliente, forma, condição, itens, valores e benefícios. Se qualquer condição
+mudar, o pedido continua rascunho até nova confirmação; API sem aceitação
+explícita não aplica campanhas silenciosamente. A reserva acontece na
+confirmação, na transação do pedido; os valores unitários efetivos têm seis
+casas e são conferidos pela soma por linha e total. Desconto manual e cupom
+monetário de Entregas continuam sem acumulação automática. Pedido encaminhado
+da loja, PDV e demais fluxos que já negociaram preços não recebem novamente
+campanhas; para utilização registrada da loja conferimos itens e total contra
+o snapshot. Na venda interna a reserva só passa a confirmada quando a fatura
+de venda é lançada, evidenciando faturamento, não recebimento de dinheiro.
+A fatura em rascunho não é receita e editar valores promocionais faz o
+lançamento ser recusado. O cancelamento isolado da fatura rascunho não libera
+cota enquanto o pedido segue válido; cancelamento integral do pedido e
+estornos, inclusive parciais, ainda exigem reconciliação própria.

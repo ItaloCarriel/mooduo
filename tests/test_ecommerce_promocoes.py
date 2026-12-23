@@ -52,6 +52,13 @@ def test_cupom_carrinho_preco_confirmacao_e_cancelamento(make_env):
         pid = env.conn.execute("SELECT id FROM ecommerce_pedido WHERE numero=%s", (numero,)).fetchone()[0]
         venda = S.encaminhar(env, site, pid)
         assert env["venda.pedido"].browse(venda).total == D(90)
+        from mooduo.addons.mooduo_fatura import servico as F
+
+        interno = F.confirmar_venda(env, env["venda.pedido"].browse(venda))
+        assert interno.total == D(90)
+        assert F.faturar_venda(env, interno).valor_total == D(90)
+        assert not env.conn.execute("SELECT 1 FROM catalogo_promocao_uso WHERE canal='vendas' AND referencia=%s",
+                                    (str(venda),)).fetchone()
         with pytest.raises(ValueError, match="pedido de venda vinculado"):
             S.situacao(env, site, pid, "cancelado")
         campanha.transicionar("encerrada")

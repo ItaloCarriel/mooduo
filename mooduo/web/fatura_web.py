@@ -55,6 +55,23 @@ def botoes_venda(rec) -> list[dict]:
         out.append({"url": base + "/confirmar", "label": "Só confirmar",
                     "confirm": "O pedido fica confirmado. A fatura nasce no passo seguinte.",
                     "confirm_title": "Confirmar o pedido?"})
+    if rec.estado == "rascunho":
+        from ..addons.mooduo_fatura import promocoes
+
+        try:
+            cotacao = promocoes.cotar(rec.env, rec)
+        except ValueError as exc:
+            for b in out:
+                b["confirm"] = str(exc)
+        else:
+            if cotacao:
+                for b in out:
+                    b["url"] += "?promocao_token=" + cotacao["token"]
+                    b["confirm"] = (f"Preço anterior: {brl(cotacao['antes'])}. "
+                                    f"Desconto: {brl(cotacao['desconto'])}. "
+                                    f"Total com promoção: {brl(cotacao['total'])}. "
+                                    "Confirme os valores para gerar a fatura em rascunho.")
+                    b["confirm_title"] = "Aceitar a promoção e confirmar?"
     mov = _aberta(rec, "venda_id")
     if rec.estado == "confirmado" and not mov:
         out.append({"url": base + "/faturar", "label": "Gerar fatura", "primary": True})
@@ -290,7 +307,7 @@ def _acao(request, model: str, rid: uuid.UUID, fn, ok: str, *, destino=None, avi
 def venda_confirmar(request: Request, rid: uuid.UUID):
     def confirmar(env, rec):
         validar_confirmacao_venda(env, rec)
-        return confirmar_venda(env, rec)
+        return confirmar_venda(env, rec, promocao_token=request.query_params.get("promocao_token"))
 
     return _acao(request, "venda.pedido", rid, confirmar, "Pedido confirmado.")
 
@@ -368,7 +385,7 @@ def venda_confirmar_faturar(request: Request, rid: uuid.UUID):
                 raise FaturaErro("Registro não encontrado nesta empresa.")
             validar_confirmacao_venda(env, ped)
             aviso = aviso_de_credito(env, ped)
-            mov = confirmar_e_faturar_venda(env, ped)
+            mov = confirmar_e_faturar_venda(env, ped, promocao_token=request.query_params.get("promocao_token"))
             nome_ped = ped.nome
             destino = f"/financeiro/movimentos/{mov.id}"
     except Exception as exc:  # noqa: BLE001

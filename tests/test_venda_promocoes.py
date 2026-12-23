@@ -144,3 +144,60 @@ def test_cancelamento_nao_libera_pedido_com_entrega_ou_fatura_lancada(make_env):
         with pytest.raises(F.FaturaErro, match="não faturados"):
             P.cancelar_sem_faturamento(env, env["venda.pedido"].browse(ped.id))
         assert P._historico(env, "vendas", ped.id)[0] == "confirmado"
+
+
+def test_painel_liquido_devolucao_parcial_e_estorno_preserva_cota(make_env):
+    from mooduo.addons.mooduo_catalogo.promocoes_relatorios import resumo
+    from mooduo.addons.mooduo_fatura import devolucao as DV
+    from tests.test_devolucao_modulos import _entrada
+
+    with make_env("A") as env:
+        c, regra, produto = criar(env)
+        produto.write({"valor_compra": D(20)})
+        _entrada(env, produto, 20, 20)
+        regra.write({"limite_itens": D(2)})
+        c.transicionar("liberada")
+        ped = _pedido(env, produto)
+        ped = F.confirmar_venda(env, ped, promocao_token=P.cotar(env, ped)["token"])
+        fat = F.lancar(env, F.faturar_venda(env, ped))
+        hoje = clock.hoje(env)
+
+        def indicadores():
+            r = resumo(env, hoje, hoje, "ativa", "vendas")
+            return tuple(r[k] for k in ("receita", "desconto", "margem"))
+
+        antes = indicadores()
+        # A margem utiliza o custo histórico; não muda com o cadastro.
+        linha = DV.itens_devolviveis(env, fat.id)[0]["linha_id"]
+        dev = DV.devolver(env, fat.id, {linha: "1"}, "Devolução de teste")
+        assert dev.valor_total == D(45)
+        assert indicadores() == (antes[0] - 45, antes[1] - 5, antes[2] - 25)
+        # A devolução contábil não comprova restituição do dinheiro nem libera cota.
+        assert P._historico(env, "vendas", ped.id)[0] == "confirmado"
+        assert P.cotar(env, _pedido(env, produto)) is None
+        DV.estornar_devolucao(env, dev.id)
+        assert indicadores() == antes
+        DV.devolver(env, fat.id, {linha: "2"}, "Devolução integral de teste")
+        assert indicadores() == (antes[0] - 90, antes[1] - 10, antes[2] - 50)
+        assert P._historico(env, "vendas", ped.id)[0] == "confirmado"
+        assert P.cotar(env, _pedido(env, produto)) is None
+
+
+def test_estorno_contabil_da_fatura_reduz_receita_mas_nao_libera_cota(make_env):
+    from mooduo.addons.mooduo_catalogo.promocoes_relatorios import resumo
+
+    with make_env("A") as env:
+        c, regra, produto = criar(env)
+        regra.write({"limite_itens": D(2)})
+        c.transicionar("liberada")
+        ped = _pedido(env, produto)
+        ped = F.confirmar_venda(env, ped, promocao_token=P.cotar(env, ped)["token"])
+        fat = F.lancar(env, F.faturar_venda(env, ped))
+        hoje = clock.hoje(env)
+        antes = resumo(env, hoje, hoje, "ativa", "vendas")
+        F.estornar_movimento(env, fat)
+        depois = resumo(env, hoje, hoje, "ativa", "vendas")
+        assert depois["receita"] == antes["receita"] - 90
+        assert depois["desconto"] == antes["desconto"] - 10
+        assert P._historico(env, "vendas", ped.id)[0] == "confirmado"
+        assert P.cotar(env, _pedido(env, produto)) is None

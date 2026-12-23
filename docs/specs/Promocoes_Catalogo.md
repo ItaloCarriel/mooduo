@@ -137,3 +137,18 @@ encerrados juntos, com isolamento da empresa e transação. Não permite reabrir
 o pedido ou a entrega cancelados e não faz nenhuma chamada a SEFAZ/gateway.
 A operação repetida não devolve cota novamente. Esta ação não se aplica a
 venda faturada, pedido originário da loja nem devolução parcial.
+
+### Devoluções contábeis em Vendas (em validação)
+
+O painel considera a coorte de utilizações confirmadas no período selecionado
+e desconta as devoluções atualmente lançadas vinculadas às linhas da fatura
+interna. Uma devolução estornada deixa de deduzir o resultado. Receita de
+mercadoria volta pelo valor efetivamente lançado, desconto pelo bruto
+proporcional menos o líquido devolvido e margem pelo custo unitário histórico.
+O histórico de utilizações e a quantidade originalmente beneficiada seguem
+imutáveis; a coorte não é um balancete com posição retroativa de devoluções.
+Nem devolução contábil parcial/integral nem o seu estorno provam reembolso no
+gateway ou liberam cota. Uma fatura integralmente estornada com documento de estorno lançado também
+deixa de compor receita, sem duplicar a dedução das devoluções. Reconciliação
+de cancelamento de venda faturada para liberar cota e dos canais externos
+ainda aguardam integração dedicada.

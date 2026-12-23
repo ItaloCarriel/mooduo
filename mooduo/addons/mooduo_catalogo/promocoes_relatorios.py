@@ -77,6 +77,61 @@ def dominio(env, de, ate, estado="", canal="", *, com_custo=False, campanha=None
     return dom
 
 
+
+def _devolucoes_vendas(env, m, dom):
+    """Ajustes contábeis da coorte de vendas internas, sem alterar a reserva.
+
+    Só devoluções lançadas e ligadas à linha de origem entram, ou a reversão
+    integral confirmada do documento contábil. A receita volta
+    pelo débito real, inclusive centavos da última devolução; o bruto e o custo
+    voltam pela quantidade e pelo preço/custo do snapshot, não pelo cadastro.
+    Não equivale a reembolso financeiro nem confirma estorno de gateway.
+    """
+    if "fin.movimento" not in env or "fin.movimento_linha" not in env:
+        return (0, 0, 0, 0)
+    where, args = compile_domain(Filter.and_(m._regra_final("read"), dom,
+        Filter.eq("canal", "vendas")), m._column_types())
+    return env.conn.execute(
+        """WITH linhas_origem AS (
+            SELECT t.company_id,t.id, f.id fatura, o.id linha, f.estornado,
+                   (l->>'quantidade')::numeric qtd_original,
+                   (l->>'preco_unitario')::numeric preco,
+                   (l->>'custo_unitario')::numeric custo,
+                   (t.snapshot->'totais_itens'->>(l->>'id'))::numeric liquido,
+                   NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.snapshot->'linhas') x
+                               WHERE x->>'custo_unitario' IS NULL) custo_completo
+              FROM catalogo_promocao_uso t
+              JOIN fin_movimento f ON f.company_id=t.company_id AND f.venda_id::text=t.referencia
+               AND f.tipo='venda' AND f.estado='lancado' AND f.estorno_de IS NULL
+              CROSS JOIN LATERAL jsonb_array_elements(t.snapshot->'linhas') l
+              JOIN fin_movimento_linha o ON o.company_id=f.company_id AND o.movimento_id=f.id
+               AND o.tipo_linha='produto' AND o.venda_item_id::text=l->>'id'
+             WHERE """ + where + """ AND t.snapshot ? 'documento'
+        ), devolvidos AS (
+            SELECT o.qtd_original, o.preco, o.custo, o.custo_completo,
+                   sum(d.quantidade) qtd, sum(d.debito) valor
+              FROM linhas_origem o
+              JOIN fin_movimento_linha d ON d.company_id=o.company_id AND d.linha_origem_id=o.linha
+               AND d.tipo_linha='produto'
+              JOIN fin_movimento v ON v.company_id=o.company_id AND v.id=d.movimento_id
+               AND v.devolucao_de_id=o.fatura AND v.tipo='devolucao_venda'
+               AND v.estado='lancado' AND NOT v.estornado AND v.estorno_de IS NULL
+             WHERE NOT o.estornado
+             GROUP BY o.id,o.linha,o.qtd_original,o.preco,o.custo,o.custo_completo
+            UNION ALL
+            SELECT o.qtd_original,o.preco,o.custo,o.custo_completo,o.qtd_original,o.liquido
+              FROM linhas_origem o
+             WHERE o.estornado AND EXISTS (
+                 SELECT 1 FROM fin_movimento rev WHERE rev.company_id=o.company_id
+                  AND rev.estorno_de=o.fatura AND rev.estado='lancado' AND NOT rev.estornado)
+        )
+        SELECT coalesce(sum(round(qtd_original*preco,2)-round((qtd_original-qtd)*preco,2)),0),
+               coalesce(sum(valor),0),
+               coalesce(sum(valor) FILTER (WHERE custo_completo),0),
+               coalesce(sum(qtd*custo) FILTER (WHERE custo_completo),0)
+          FROM devolvidos
+        """, args).fetchone()
+
 def resumo(env, de, ate, estado="", canal=""):
     m = env[MODELO]
     dom = dominio(env, de, ate, estado, canal)
@@ -97,8 +152,13 @@ def resumo(env, de, ate, estado="", canal=""):
         "FROM catalogo_promocao_uso t JOIN catalogo_promocao_consumo c "
         "ON (c.company_id,c.uso_id)=(t.company_id,t.id) WHERE " + where_quantidade +
         " GROUP BY t.id,c.item) agrupado", args_quantidade).fetchone()[0]
-    return {"pedidos": m.search_count(dom), "receita": liquido, "desconto": bruto - liquido,
-            "margem": m.sum_of("liquido", com_custo) - custo if qtd_custo else None, "com_custo": qtd_custo,
+    bruto_dev, liquido_dev, liquido_dev_com_custo, custo_dev = _devolucoes_vendas(env, m, dom)
+    # O desconto líquido é a diferença dos dois valores já descontadas as
+    # devoluções. Margem exige o mesmo critério de cobertura de custo.
+    return {"pedidos": m.search_count(dom), "receita": liquido - liquido_dev,
+            "desconto": bruto - bruto_dev - (liquido - liquido_dev),
+            "margem": (m.sum_of("liquido", com_custo) - liquido_dev_com_custo - custo + custo_dev
+                       if qtd_custo else None), "com_custo": qtd_custo,
             "quantidade": quantidade}
 
 

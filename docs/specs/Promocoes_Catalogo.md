@@ -294,3 +294,15 @@ Não há confirmação de consumo/liberação, emissão fiscal ou baixa. Nenhum
 canal chama esse serviço enquanto faltar a configuração fiscal, a prova
 de conciliação e as guardas de ciclo de vida do estoque. O teste chama
 esse método somente com dados sintéticos e campanhas liberadas por fixture.
+
+### Integridade do cadastro durante a reserva
+
+Enquanto há hold físico, o depósito não pode ser inativado e o produto
+não pode ser arquivado, transferido de empresa, passar a controlar lote,
+virar mão de obra nem trocar de tipo. O tipo não pode passar a ser
+incompatível com estoque nem ser arquivado. Nome e preço continuam
+editáveis: custo e preço comercial são snapshots separados. As chaves
+referenciais incluem a elegibilidade do cadastro para que o banco
+proteja inclusive produto global usado por uma empresa que não aparece
+na RLS do contexto de edição. Sem liberar/consumir o hold (etapa futura),
+não há desvinculação. Nenhuma promoção é oferecida por esse mecanismo.

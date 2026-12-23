@@ -143,3 +143,56 @@ def test_movimento_e_reserva_concorrentes(make_env):
             _mov(ambiente(c2), ponto, produto, -1)
         with pytest.raises(CheckViolation, match="insuficiente"), c1.transaction():
             _hold(e1, ponto, produto, regra, u1)
+
+
+def test_reserva_preserva_cadastro_compartilhado_sob_rls(make_env):
+    with make_env("A", allowed="AB") as env:
+        ponto, produto, regra, u1, _ = _cenario_fisico(env)
+        # Tipo próprio global, produto global: o outro contexto consegue
+        # editar os cadastros, mas não enxerga o hold da empresa A.
+        tipo = env["catalogo.tipo_produto"].create({"nome": "Tipo " + uuid4().hex, "shared": True})
+        env.conn.execute("UPDATE core_produto SET company_id=NULL,tipo_produto=%s WHERE id=%s",
+                         (tipo.id, produto))
+        _mov(env, ponto, produto, 3)
+        _hold(env, ponto, produto, regra, u1)
+        for sql, params in (
+            ("UPDATE estoque_ponto SET ativo=false WHERE id=%s", (ponto,)),
+            ("UPDATE core_produto SET ativo=false WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET deleted_at=now() WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET controla_lote=true WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET mao_de_obra=true WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET tipo_produto=NULL WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET company_id=%s WHERE id=%s", (env.company_id, produto)),
+            ("UPDATE catalogo_tipo_produto SET deleted_at=now() WHERE id=%s", (tipo.id,)),
+        ):
+            with pytest.raises(ForeignKeyViolation), env.conn.transaction():
+                env.conn.execute(sql, params)
+        b = next(cid for cid in env.company_ids if cid != env.company_id)
+        env_b = Environment(env.conn, user_id=None, company_id=b, company_ids=[b])
+        env_b.apply_db_context()
+        assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",
+                                (u1,)).fetchone()[0] == 0
+        for sql, params in (
+            ("UPDATE core_produto SET ativo=false WHERE id=%s", (produto,)),
+            ("UPDATE core_produto SET company_id=%s WHERE id=%s", (b, produto)),
+            ("UPDATE catalogo_tipo_produto SET deleted_at=now() WHERE id=%s", (tipo.id,)),
+        ):
+            with pytest.raises(ForeignKeyViolation), env.conn.transaction():
+                env.conn.execute(sql, params)
+        # Nome e preço continuam editáveis, não congelam o cadastro inteiro.
+        env.conn.execute("UPDATE core_produto SET nome='Brinde renomeado',preco_base=8 WHERE id=%s", (produto,))
+        env.conn.execute("UPDATE catalogo_tipo_produto SET nome='Tipo renomeado' WHERE id=%s", (tipo.id,))
+        env.apply_db_context()
+        assert env.conn.execute("SELECT quantidade FROM estoque_promocao_brinde WHERE uso_id=%s",
+                                (u1,)).fetchone()[0] == 2
+
+
+def test_reserva_recusa_tipo_sem_estoque_no_banco(make_env):
+    with make_env("A") as env:
+        ponto, produto, regra, u1, _ = _cenario_fisico(env)
+        tipo = env.conn.execute("SELECT id FROM catalogo_tipo_produto WHERE codigo='09' "
+                                "AND company_id IS NULL AND conta_estoque_id IS NULL").fetchone()[0]
+        env.conn.execute("UPDATE core_produto SET tipo_produto=%s WHERE id=%s", (tipo, produto))
+        _mov(env, ponto, produto, 10)
+        with pytest.raises(CheckViolation, match="Tipo de produto"), env.conn.transaction():
+            _hold(env, ponto, produto, regra, u1)

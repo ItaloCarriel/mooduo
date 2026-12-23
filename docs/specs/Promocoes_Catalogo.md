@@ -93,7 +93,7 @@ cobrança; ao escolher/remover formas ou cupom, recalcula no servidor. A
 finalização compara a soma das formas efetivas ao preço recalculado, reserva
 e aplica descontos exatos por linha, confirma o uso somente após gravar a
 venda e fatura. Se uma forma da composição não é elegível, o benefício de
-pagamento não se aplica. A devolução integral local permite estornar uso.
+pagamento não se aplica. A devolução integral em dinheiro comprovada no próprio caixa permite estornar uso.
 O PDV offline não aplica nova campanha, nem reprecifica venda já paga
 durante a sincronização; reservas offline e brindes ainda não habilitados.
 Vendas identifica o vínculo persistido do e-commerce e os fluxos internos
@@ -201,3 +201,30 @@ um cancelamento parcial. Repetir o cancelamento não libera cota novamente;
 vendas canceladas não podem ser reabertas nem faturadas. Cobrança online,
 pagamento confirmado ou venda faturada exigem reconciliação dedicada, ainda
 não implementada; não realizar chamadas externas nem inferir estorno.
+
+
+### Reembolso e devolução por canal (em validação)
+
+No PDV a reserva congela cada forma, seu tipo e valor na composição realmente
+aceita. Depois do cancelamento, a cota só é devolvida automaticamente quando
+toda a composição era dinheiro e as fatias gravadas e os movimentos de
+estorno local correspondem exatamente ao total e às formas originais.
+Alterar o cadastro de Pix para dinheiro posteriormente não prova reembolso.
+Cartão, Pix, crediário e demais formas sem comprovação financeira ficam com
+a cota consumida; o painel exclui vendas canceladas dos indicadores
+comerciais, independentemente de ainda haver conciliação a fazer.
+
+No Mercado Pago o worker existente consulta o pagamento pelo GET
+autenticado após webhook válido. A evidência exige ID, referência do
+checkout, vendedor, ambiente, moeda, meio, montante original e valor
+reembolsado coerentes. Reembolso parcial confirmado registra o valor sem
+devolver cota; reembolso integral confirmado em pedido promocional ainda
+não encaminhado, sem baixa financeira e sem checkout de outro provedor,
+encerra o pedido e estorna a utilização na mesma transação. Avisos repetidos
+não duplicam o estorno, aprovação antiga não reabre a cobrança. A ficha e
+a confirmação pública distinguem parcial/integral de pagamento aprovado.
+Pedido vinculado conserva cota e pede conciliação; não cria nova venda nem
+fatura promocional após a evidência de reembolso. Ainda não há operação
+automática de estorno da venda faturada ou refund do InfinitePay: nenhuma
+chamada de criação de reembolso é feita. A prova do reembolso usa a
+[documentação da Payments API](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/payment-management/cancellations-and-refunds).

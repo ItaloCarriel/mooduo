@@ -130,3 +130,37 @@ def finalizar(env, pedido_id, destino):
         if destino == "confirmado" or (destino == "liberado" and estado == "reservado"):
             uso.transicionar(env, "ecommerce", str(pedido_id), destino,
                              total_confirmado=subtotal if destino == "confirmado" else None)
+
+
+
+def estornar_reembolsado_sem_venda(env, pedido_id, checkout_id):
+    """Confirmação integral já verificada do MP, com pedido ainda sem venda ERP.
+
+    O worker mantém as travas do checkout e do pedido. Não chama o provedor,
+    não cancela fatura, não faz devolução fiscal/estoque.
+    """
+    row = env.conn.execute("""SELECT p.estado,p.venda_id,p.subtotal,p.frete,
+        c.centavos,c.reembolsado_centavos,c.reembolso_verificado_em,c.pago_em,c.financeiro,c.baixa_ids,p.online_provedor
+        FROM ecommerce_mp_checkout c JOIN ecommerce_pedido p
+          ON p.company_id=c.company_id AND p.id=c.pedido_id
+        WHERE c.company_id=%s AND c.id=%s AND p.id=%s FOR UPDATE OF c,p""",
+        (env.company_id,checkout_id,pedido_id)).fetchone()
+    if not row:
+        return False
+    estado,venda,subtotal,frete,centavos,reembolso,verificado,pago,financeiro,baixas,provedor = row
+    if provedor not in (None, "mercado_pago") or env.conn.execute(
+            "SELECT 1 FROM ecommerce_infinitepay_checkout WHERE company_id=%s AND pedido_id=%s",
+            (env.company_id,pedido_id)).fetchone():
+        return False
+    hist = uso._buscar(env,env.company_id,"ecommerce",str(pedido_id))
+    if not hist or not verificado or not pago or reembolso != centavos or Decimal(centavos) != (subtotal+frete)*100:
+        return False
+    if hist["estado"] == "estornado" and estado == "cancelado":
+        return True
+    if (hist["estado"] != "confirmado" or dinheiro(subtotal) != hist["liquido"]
+            or estado != "pago" or venda or financeiro != "pendente" or baixas is not None):
+        return False
+    uso.transicionar(env,"ecommerce",str(pedido_id),"estornado")
+    env.conn.execute("UPDATE ecommerce_pedido SET estado='cancelado' WHERE company_id=%s AND id=%s",
+                     (env.company_id,pedido_id))
+    return True

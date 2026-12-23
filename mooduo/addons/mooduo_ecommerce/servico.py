@@ -307,6 +307,9 @@ def encaminhar(env, site, pedido):
         raise LojaErro("Pedido não disponível.")
     if base["venda_id"]:
         return base["venda_id"]
+    if env.conn.execute("SELECT 1 FROM ecommerce_mp_checkout WHERE company_id=%s "
+                        "AND pedido_id=%s AND reembolsado_centavos>0", (env.company_id, pedido)).fetchone():
+        raise LojaErro("O pagamento foi reembolsado. Confira a situação antes de encaminhar.")
     for item in base["itens"]:
         if not catalogo(env, site, produtos=[uuid.UUID(item["id"])], limite=1):
             raise LojaErro("Um produto foi excluído; confira o pedido antes de encaminhar.")

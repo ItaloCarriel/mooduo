@@ -77,13 +77,26 @@ def cotar(env, venda, *, formas=(), cupom=""):
                        "desconto": bruto-resultado.liquido, "itens": len(linhas)}}
 
 
-def aplicar(env, venda, cotacao):
+def aplicar(env, venda, cotacao, pagamentos):
     if cotacao is None:
         return
     resultado = cotacao["resultado"]
     if resultado.descontos:
+        # O tipo cadastrado pode mudar depois da cobrança. Congele o tipo e
+        # valor reais da composição sob trava, não só o ID da forma.
+        ids = sorted({p["forma_id"] for p in pagamentos}, key=str)
+        tipos = {str(fid): tipo for fid, tipo in env.conn.execute(
+            "SELECT id,tipo FROM pgto_forma WHERE company_id=%s AND ativo "
+            "AND id=ANY(%s::uuid[]) ORDER BY id FOR SHARE", (env.company_id, ids)).fetchall()}
+        composicao = []
+        for p in pagamentos:
+            forma = str(p["forma_id"])
+            tipo = tipos.get(forma)
+            if tipo is None:
+                raise ValueError("Forma de pagamento mudou. Confira a promoção.")
+            composicao.append({"forma": forma, "tipo": tipo, "valor": str(dinheiro(p["valor"]))})
         reserva = uso.reservar(env, str(venda.id), cotacao["entrada"], cotacao["ctx"],
-                               total_esperado=resultado.liquido)
+                               total_esperado=resultado.liquido, documento={"pagamentos": composicao})
         if any(D(v) != resultado.totais_itens[k] for k, v in reserva["snapshot"]["totais_itens"].items()):
             raise ValueError("As promoções mudaram. Confira os valores antes de cobrar.")
     for i in cotacao["linhas"]:
@@ -102,6 +115,32 @@ def confirmar(env, venda, cotacao):
 
 
 def estornar(env, venda):
-    if env.conn.execute("SELECT 1 FROM catalogo_promocao_uso WHERE company_id=%s AND canal='pdv' "
-                        "AND referencia=%s AND estado='confirmado'", (env.company_id, str(venda.id))).fetchone():
-        uso.transicionar(env, "pdv", str(venda.id), "estornado")
+    """Apenas devolução em dinheiro comprovada pelo movimento local de caixa.
+
+    Pix/cartão/transferência e crediário não têm, neste caixa, uma prova de
+    reembolso financeiro externo. Estorno contábil não é prova; nesses casos
+    a cota continua consumida mesmo que a venda seja cancelada.
+    """
+    if venda.company_id != env.company_id or venda.estado != "cancelada":
+        return False
+    hist = uso._buscar(env, env.company_id, "pdv", str(venda.id))
+    if not hist or hist["estado"] != "confirmado":
+        return False
+    composicao = (hist["snapshot"].get("documento") or {}).get("pagamentos", [])
+    if not composicao or any(p["tipo"] != "dinheiro" for p in composicao):
+        return False
+    esperado = sorted((p["forma"], dinheiro(p["valor"])) for p in composicao)
+    if any(v <= 0 for _, v in esperado) or sum(v for _, v in esperado) != hist["liquido"]:
+        return False
+    pagamentos = env.conn.execute("SELECT p.forma_id,p.valor FROM pos_pagamento p "
+                                  "JOIN pgto_forma f ON f.company_id=p.company_id AND f.id=p.forma_id "
+                                  "WHERE p.company_id=%s AND p.venda_id=%s AND f.tipo='dinheiro'",
+                                  (env.company_id, venda.id)).fetchall()
+    devolucoes = env.conn.execute("SELECT forma_id,valor FROM fin_movimento_caixa "
+                                   "WHERE company_id=%s AND origem_modelo='pos.venda' AND origem_id=%s "
+                                   "AND tipo='estorno'", (env.company_id, venda.id)).fetchall()
+    if (sorted((str(f), dinheiro(v)) for f, v in pagamentos) != esperado
+            or sorted((str(f), dinheiro(v)) for f, v in devolucoes) != esperado):
+        return False
+    uso.transicionar(env, "pdv", str(venda.id), "estornado")
+    return True

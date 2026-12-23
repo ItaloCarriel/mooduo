@@ -221,7 +221,7 @@ def reservar(env,pid,total,pagamento_id):
 
 
 def para_pedido(env,pid):
-    ch = _one(env,"""SELECT id,estado,url,expira_em,pago_em,metodo,pagamento_id,financeiro,diario_id
+    ch = _one(env,"""SELECT id,estado,url,expira_em,pago_em,metodo,pagamento_id,financeiro,diario_id,reembolsado_centavos,reembolso_verificado_em,centavos
         FROM ecommerce_mp_checkout WHERE company_id=%s AND pedido_id=%s""",(env.company_id,pid))
     if ch is not None:
         if ch["estado"] in {"fila","aberto"} and ch["expira_em"] <= datetime.now(timezone.utc):
@@ -325,17 +325,58 @@ def avisar(env,checkout,signature,request_id,pagamento_id):
     return True
 
 
-def _valida_pagamento(data,ch,pagamento_id):
+def _identidade_pagamento(data,ch,pagamento_id):
     try:
         montante = Decimal(str(data["transaction_amount"]))*100
-        estornado = Decimal(str(data.get("transaction_amount_refunded") or 0))
         return (str(data["id"])==pagamento_id and data["external_reference"]==str(ch["id"])
                 and str(data["collector_id"])==ch["vendedor"] and data["live_mode"] is True
-                and data["currency_id"]=="BRL" and montante==ch["centavos"] and estornado==0
+                and data["currency_id"]=="BRL" and montante==ch["centavos"]
                 and ((ch["metodo"]=="pix" and data["payment_method_id"]=="pix" and data["payment_type_id"]=="bank_transfer")
                      or (ch["metodo"]=="cartao" and data["payment_type_id"]=="credit_card")))
     except (KeyError,TypeError,InvalidOperation,ValueError):
         return False
+
+
+def _valida_pagamento(data,ch,pagamento_id):
+    try:
+        return (_identidade_pagamento(data,ch,pagamento_id)
+                and Decimal(str(data.get("transaction_amount_refunded") or 0)) == 0)
+    except (TypeError,InvalidOperation,ValueError):
+        return False
+
+
+def _reembolso_verificado(data,ch,pagamento_id):
+    """Só o GET do pagamento original pode comprovar reembolso, em centavos."""
+    if not ch.get("pago_em") or ch.get("pagamento_id") != pagamento_id or not _identidade_pagamento(data,ch,pagamento_id):
+        return 0
+    try:
+        valor = Decimal(str(data["transaction_amount_refunded"]))*100
+        if not valor.is_finite() or valor != valor.to_integral_value() or not 0 < valor <= ch["centavos"]:
+            return 0
+        if data.get("status") == "refunded" and valor == ch["centavos"]:
+            return int(valor)
+        if (data.get("status") == "approved" and data.get("status_detail") == "partially_refunded"
+                and valor < ch["centavos"]):
+            return int(valor)
+    except (KeyError,TypeError,InvalidOperation,ValueError):
+        pass
+    return 0
+
+
+def _registrar_reembolso(env,ch,valor):
+    """Preserva a evidência financeira sem inventar cancelamento da venda vinculada."""
+    if valor < ch["reembolsado_centavos"]:
+        return
+    env.conn.execute("""UPDATE ecommerce_mp_checkout SET estado='divergencia',
+        reembolsado_centavos=%s,reembolso_verificado_em=CASE
+            WHEN reembolsado_centavos < %s THEN now() ELSE reembolso_verificado_em END
+        WHERE company_id=%s AND id=%s""", (valor,valor,env.company_id,ch["id"]))
+    if valor != ch["centavos"]:
+        return
+    # Para pedido promocional NÃO encaminhado não há fatura/estoque vinculado
+    # a cancelar. Não libere cota de pedido encaminhado só pelo reembolso.
+    from . import promocoes
+    promocoes.estornar_reembolsado_sem_venda(env,ch["pedido_id"],ch["id"])
 
 
 def _evento(env,e,estado):
@@ -370,6 +411,16 @@ def confirmar_um(env):
         return True
     st = data.get("status")
     mesmo = ch["pagamento_id"]==e["pagamento_id"]
+    reembolso = _reembolso_verificado(data,ch,e["pagamento_id"])
+    if reembolso:
+        with env.conn.transaction():
+            _registrar_reembolso(env,ch,reembolso)
+        _evento(env,e,"ok")
+        return True
+    # Um evento antigo de aprovação não reativa uma cobrança já reembolsada.
+    if mesmo and ch["reembolsado_centavos"]:
+        _evento(env,e,"divergencia")
+        return True
     if st in {"pending","in_process","authorized","in_mediation"}:
         _evento(env,e,"fila" if e["tentativas"]<7 else "divergencia")
         return True

@@ -191,6 +191,11 @@
       <p role="status"><strong>Pagamento informado pela loja.</strong> A loja recebeu o pedido {{ loja.numero }}.</p>
     {% elif not c %}
       <p role="status">Seu pedido <strong>{{ loja.numero }}</strong> foi recebido pela loja. Nenhum pagamento foi feito nesta página.</p>
+    {% elif c.reembolsado_centavos %}
+      {% if c.reembolsado_centavos == c.centavos %}<p role="status"><strong>Reembolso integral confirmado pelo provedor.</strong> Consulte a loja sobre o pedido {{ loja.numero }}.</p>
+      {% else %}<p role="status"><strong>Reembolso parcial confirmado pelo provedor.</strong> Consulte a loja sobre o pedido {{ loja.numero }}.</p>{% endif %}
+    {% elif c.estado == 'divergencia' %}
+      <p role="status">O pagamento do pedido <strong>{{ loja.numero }}</strong> está em conferência. Não pague novamente; procure a loja se precisar de ajuda.</p>
     {% elif c.pago_em %}
       <p role="status"><strong>Pagamento confirmado.</strong> A loja recebeu o pedido {{ loja.numero }}.</p>
     {% elif c.url %}

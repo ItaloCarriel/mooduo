@@ -497,7 +497,7 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
                 raise ValueError(f"Sem estoque de {i.descricao}: a venda foi recusada.")
 
     if cotacao:
-        promo.aplicar(env, venda, cotacao)
+        promo.aplicar(env, venda, cotacao, pagamentos)
         t_gravado = totais(env, venda.id)
         if t_gravado != t:
             raise ValueError("O valor das promoções mudou. Confira o total antes de cobrar.")
@@ -695,8 +695,8 @@ def cancelar(env, venda_id, justificativa: str):
             "quantidade": -Decimal(str(original.quantidade)), "origem": "pos.venda.estorno", "origem_id": venda.id,
             "estornado_de": original.id, "criado_em": agora})
     from . import promocoes as promo
-    promo.estornar(env, venda)
     venda.write({"estado": "cancelada", "justificativa": texto})
+    promo.estornar(env, env["pos.venda"].browse(venda.id))
     env["pos.log"].create({"tipo": "cancelamento", "venda_id": venda.id, "sessao_id": sessao.id,
                            "usuario_id": venda.usuario_id, "justificativa": texto})
     return env["pos.venda"].browse([venda.id])

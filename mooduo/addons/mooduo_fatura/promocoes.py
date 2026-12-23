@@ -58,6 +58,15 @@ def conferir_web(env, pedido):
     if hist:
         if estado == "cancelado" or hist[0] not in ("reservado", "confirmado"):
             raise ValueError("A promoção do pedido da loja foi cancelada.")
+        if env.conn.execute("SELECT to_regclass('ecommerce_mp_checkout') IS NOT NULL").fetchone()[0]:
+            try:
+                with env.conn.transaction():
+                    mp = env.conn.execute("SELECT reembolsado_centavos FROM ecommerce_mp_checkout WHERE company_id=%s "
+                                          "AND pedido_id=%s FOR SHARE NOWAIT", (env.company_id, uid)).fetchone()
+            except LockNotAvailable:
+                raise ValueError("O pagamento da loja está em conferência. Aguarde e tente novamente.") from None
+            if mp and mp[0]:
+                raise ValueError("Há reembolso confirmado do pedido da loja. Confira antes de faturar.")
         origem = [_chave(i["id"], i["quantidade"], i["preco"]) for i in itens]
         if frete:
             origem.append(_chave(None, 1, frete))

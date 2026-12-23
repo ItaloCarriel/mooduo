@@ -71,6 +71,10 @@ def dominio(env, de, ate, estado="", canal="", *, com_custo=False, campanha=None
     )
     if canal in dict(CANAIS) and canal:
         dom = Filter.and_(dom, Filter.eq("canal", canal))
+    if env.conn.execute("SELECT to_regclass('pos_venda') IS NOT NULL").fetchone()[0]:
+        dom = Filter.and_(dom, Raw("NOT EXISTS (SELECT 1 FROM pos_venda v WHERE t.canal='pdv' "
+                                   "AND v.company_id=t.company_id AND v.id::text=t.referencia "
+                                   "AND v.estado='cancelada')"))
     if com_custo:
         dom = Filter.and_(dom, Raw("NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.snapshot->'linhas') l "
                                    "WHERE l->>'custo_unitario' IS NULL)"))

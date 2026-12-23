@@ -78,3 +78,41 @@ def test_duas_formas_configuradas_autorizam_misto_sem_aceitar_terceira(make_env)
             p.write({"forma_ids": []})
         S.finalizar(env, venda.id, [{"forma_id": pix.id, "valor": 40}, {"forma_id": dinheiro.id, "valor": 50}])
         assert env["pos.venda"].browse(venda.id).total_liquido == D(90)
+
+
+@pytest.mark.parametrize("tipos,libera", [
+    (["dinheiro"], True), (["pix"], False), (["dinheiro", "cartao_credito"], False),
+])
+def test_cancelamento_promocional_so_libera_devolucao_local(make_env, monkeypatch, tipos, libera):
+    from mooduo.addons.mooduo_catalogo.promocoes_relatorios import resumo
+    from tests.test_pdv_fluxo import _liberar
+
+    with make_env("A") as env:
+        caixa, _, _ = _loja(env)
+        venda = S.venda_do_caixa(env, caixa.id)
+        produto = _produto(env, "Promo cancelamento PDV", preco="100")
+        campanha(env, produto)
+        S.incluir_item(env, venda.id, produto.id, 1)
+        formas = [_forma(env, t, t) for t in tipos]
+        pagamentos = [{"forma_id": f.id, "valor": D(90)/len(formas)} for f in formas]
+        hoje = clock.hoje(env)
+        antes = resumo(env, hoje, hoje, canal="pdv")["receita"]
+        S.finalizar(env, venda.id, pagamentos)
+        assert resumo(env, hoje, hoje, canal="pdv")["receita"] == antes + D(90)
+        hist = env.conn.execute("SELECT snapshot FROM catalogo_promocao_uso WHERE referencia=%s",
+                                (str(venda.id),)).fetchone()[0]
+        assert [p["tipo"] for p in hist["documento"]["pagamentos"]] == tipos
+        if tipos == ["pix"]:
+            # Uma alteração administrativa posterior não transforma um Pix
+            # em devolução local de dinheiro.
+            formas[0].write({"tipo": "dinheiro"})
+        _liberar(monkeypatch)
+        S.cancelar(env, venda.id, "Cliente desistiu da compra, sem problema.")
+        v = env["pos.venda"].browse(venda.id)
+        assert v.estado == "cancelada"
+        estado = env.conn.execute("SELECT estado FROM catalogo_promocao_uso WHERE referencia=%s",
+                                 (str(venda.id),)).fetchone()[0]
+        assert estado == ("estornado" if libera else "confirmado")
+        assert resumo(env, hoje, hoje, canal="pdv")["receita"] == antes
+        # Repetição sem estorno adicional; venda já encerrada.
+        assert not P.estornar(env, v)

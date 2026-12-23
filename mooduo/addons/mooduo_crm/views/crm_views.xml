@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CRM mínimo (base central): leads com o consentimento registrado. O consentimento é só leitura; o lead anonimizado
+     (pedido do titular) não mostra nem aceita de volta nome, e-mail, telefone ou mensagem. -->
+<mooduo>
+
+  <view id="mooduo_crm.lead_list" model="crm.lead" type="list" priority="10">
+    <list string="Leads">
+      <field name="nome" widget="link"/>
+      <field name="empresa"/>
+      <field name="email"/>
+      <field name="origem"/>
+      <field name="plano_interesse"/>
+      <field name="responsavel_id"/>
+      <field name="criado_em"/>
+      <field name="estado" widget="badge"/>
+    </list>
+  </view>
+
+  <view id="mooduo_crm.lead_kanban" model="crm.lead" type="kanban" priority="20" name="Leads: Kanban por etapa">
+    <kanban default_group_by="estado">
+      <templates>
+        <t t-name="card">
+          <field name="nome" class="o-k-title"/>
+          <field name="empresa" class="o-k-sub"/>
+          <field name="plano_interesse" class="o-k-line"/>
+          <field name="responsavel_id" class="o-k-line"/>
+          <field name="anonimizado_em" class="o-k-line" string="Anonimizado em"/>
+          <footer>
+            <field name="origem" widget="badge"/>
+          </footer>
+        </t>
+      </templates>
+    </kanban>
+  </view>
+
+  <view id="mooduo_crm.lead_form" model="crm.lead" type="form" priority="10">
+    <form string="Lead">
+      <sheet>
+        <div class="oe_title" name="title">
+          <h1><field name="nome" string="Nome" placeholder="Nome da pessoa" readonly="anonimizado_em"/></h1>
+        </div>
+        <group name="main">
+          <group name="contato" string="Contato">
+            <field name="email" placeholder="nome@exemplo.invalid" readonly="anonimizado_em"/>
+            <field name="telefone" placeholder="(00) 00000-0000" readonly="anonimizado_em"/>
+            <field name="empresa" readonly="anonimizado_em"/>
+            <field name="ramo"/>
+          </group>
+          <group name="funil" string="Funil">
+            <field name="estado"/>
+            <field name="origem" readonly="id"/>
+            <field name="plano_interesse" placeholder="Ex.: essencial"/>
+            <field name="responsavel_id"/>
+            <field name="parceiro_id"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="mensagem" string="Mensagem">
+            <field name="mensagem" nolabel="1" readonly="anonimizado_em"/>
+          </page>
+          <page name="consentimentos" string="Consentimentos" invisible="not id">
+            <field name="consentimento_ids" widget="grid" nolabel="1" readonly="1">
+              <list>
+                <field name="finalidade"/>
+                <field name="versao_texto"/>
+                <field name="aceito_em"/>
+                <field name="ip"/>
+                <field name="navegador"/>
+              </list>
+            </field>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="outros_g">
+              <group name="gerencial" string="Gerencial">
+                <field name="ativo"/>
+                <field name="criado_em" readonly="1"/>
+                <field name="anonimizado_em" readonly="1"/>
+              </group>
+            </group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+
+  <view id="mooduo_crm.lead_search" model="crm.lead" type="search" priority="10">
+    <search string="Buscar leads…">
+      <field name="nome"/>
+      <field name="email"/>
+      <field name="empresa"/>
+      <field name="telefone" digits="1"/>
+      <filter name="novos" string="Novos" domain='[["estado", "=", "novo"]]'/>
+      <filter name="abertos" string="Em andamento" domain='[["estado", "in", ["novo", "demo", "proposta"]]]'/>
+      <filter name="fechados" string="Fechados" domain='[["estado", "=", "fechado"]]'/>
+      <filter name="perdidos" string="Perdidos" domain='[["estado", "=", "perdido"]]'/>
+      <separator/>
+      <filter name="do_site" string="Do site" domain='[["origem", "=", "site"]]'/>
+      <filter name="do_teste" string="Do teste grátis" domain='[["origem", "=", "teste"]]'/>
+      <filter name="indicacao" string="Indicação" domain='[["origem", "=", "indicacao"]]'/>
+      <separator/>
+      <filter name="anonimizados" string="Anonimizados" domain='[["anonimizado_em", "preenchido", null]]'/>
+      <filter name="arquivados" string="Inativos" domain='[["ativo", "=", false]]'/>
+      <filter name="group_estado" string="Etapa" group_by="estado"/>
+      <filter name="group_origem" string="Origem" group_by="origem"/>
+      <filter name="group_responsavel" string="Responsável" group_by="responsavel_id"/>
+    </search>
+  </view>
+
+</mooduo>

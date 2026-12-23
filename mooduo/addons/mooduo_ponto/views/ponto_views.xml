@@ -26,6 +26,18 @@
       </templates>
     </kanban>
   </view>
+  <view id="mooduo_ponto.jornada_search" model="ponto.jornada" type="search" priority="10">
+    <search string="Buscar jornadas…">
+      <field name="nome"/>
+      <filter name="ativos" string="Ativas" domain='[["ativo", "=", true]]'/>
+      <filter name="arquivados" string="Arquivadas" domain='[["ativo", "=", false]]'/>
+      <filter name="regime_mensalista" string="Mensalistas" domain='[["regime", "=", "mensalista"]]'/>
+      <filter name="regime_horista" string="Horistas" domain='[["regime", "=", "horista"]]'/>
+      <filter name="regime_flexivel" string="Flexíveis" domain='[["regime", "=", "flexivel"]]'/>
+      <filter name="regime_movel" string="Móveis" domain='[["regime", "=", "movel"]]'/>
+      <filter name="group_regime" string="Regime" group_by="regime"/>
+    </search>
+  </view>
   <view id="mooduo_ponto.jornada_form" model="ponto.jornada" type="form" priority="10">
     <form string="Jornada">
       <sheet>
@@ -68,12 +80,26 @@
       </templates>
     </kanban>
   </view>
+  <view id="mooduo_ponto.vinculo_search" model="ponto.vinculo" type="search" priority="10">
+    <search string="Buscar vínculos…">
+      <field name="parceiro_id"/>
+      <field name="jornada_id"/>
+      <field name="filial"/>
+      <field name="centro_custo"/>
+      <field name="departamento"/>
+      <filter name="ativos" string="Ativos" domain='[["ativo", "=", true]]'/>
+      <filter name="arquivados" string="Arquivados" domain='[["ativo", "=", false]]'/>
+      <filter name="group_jornada" string="Jornada" group_by="jornada_id"/>
+      <filter name="group_filial" string="Filial" group_by="filial"/>
+      <filter name="group_departamento" string="Departamento" group_by="departamento"/>
+    </search>
+  </view>
   <view id="mooduo_ponto.vinculo_form" model="ponto.vinculo" type="form" priority="10">
     <form string="Vínculo de ponto">
       <sheet>
-        <div class="oe_title" name="title">
-          <h1><field name="parceiro_id" string="Funcionário" placeholder="Escolha o funcionário" required="1"/></h1>
-        </div>
+        <group name="funcionario">
+          <field name="parceiro_id" string="Funcionário" placeholder="Escolha o funcionário" required="1"/>
+        </group>
         <group name="main">
           <group name="a">
             <field name="jornada_id"/>
@@ -82,6 +108,10 @@
           <group name="b">
             <field name="fim"/>
             <field name="ativo"/>
+            <field name="gestor_id"/>
+            <field name="filial"/>
+            <field name="centro_custo"/>
+            <field name="departamento"/>
           </group>
         </group>
       </sheet>

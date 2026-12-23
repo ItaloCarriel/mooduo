@@ -1,0 +1,26 @@
+.pt-captura {min-height:calc(100dvh - var(--o-navbar-h, 48px));padding:24px 16px;display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center}
+.pt-captura [hidden] {display:none!important}
+.pt-captura:has(.pt-etapa:not([hidden])) {justify-content:flex-start}
+.pt-acoes,.pt-etapa,.pt-aviso {width:min(100%,380px)}
+.pt-relogio {display:grid;place-items:center;background:var(--mooduo-primary-soft);color:var(--mooduo-primary);width:64px;height:64px;border-radius:50%;margin:0 auto 18px}
+.pt-acoes p {max-width:240px;margin:12px auto 20px}
+.pt-acoes .o-btn,.pt-botoes .o-btn {min-height:44px}
+.pt-acoes .o-btn {width:min(100%,230px)}
+.pt-etapa h2 {margin:6px 0 14px;font-size:1.3rem}
+.pt-tipos {border:0;display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0;margin:0 0 12px}
+.pt-tipos legend {padding:0;margin:0 auto 8px;color:var(--mooduo-text-muted)}
+.pt-tipos label {padding:10px 4px;border:1px solid var(--mooduo-border);border-radius:var(--mooduo-radius-md);cursor:pointer}
+.pt-tipos label:has(input:checked) {color:var(--mooduo-primary);background:var(--mooduo-primary-soft);border-color:var(--mooduo-primary)}
+.pt-tipos input {accent-color:var(--mooduo-primary)}
+.pt-quadro {overflow:hidden;border-radius:var(--mooduo-radius-lg);background:#233831;margin-bottom:12px;aspect-ratio:2/1}
+.pt-quadro :is(video,img) {display:block;width:100%;height:100%;object-fit:contain}
+.pt-resumo {text-align:left;display:flex;justify-content:space-between;gap:12px;padding:12px;margin:12px 0;background:var(--mooduo-bg);border-radius:var(--mooduo-radius-lg)}
+.pt-resumo div:last-child {text-align:right}
+.pt-resumo dt {font-size:.75rem;color:var(--mooduo-text-muted)}
+.pt-resumo dd {margin:2px 0 0;font-weight:600}
+.pt-botoes {display:grid;gap:8px;margin-top:12px}
+.pt-aviso {margin:12px 0 0;color:var(--mooduo-text-muted)}
+.pt-aviso[data-erro] {color:var(--mooduo-danger)}
+.pt-aviso[data-carregando]::before {content:'';display:inline-block;width:14px;height:14px;margin-inline-end:8px;border:2px solid var(--mooduo-border-strong);border-top-color:var(--mooduo-primary);border-radius:50%;vertical-align:-2px;animation:pt-giro .7s linear infinite}
+@keyframes pt-giro {to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce) {.pt-aviso[data-carregando]::before {animation:none}}

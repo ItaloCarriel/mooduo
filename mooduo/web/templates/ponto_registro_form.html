@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Registro nº {{ registro.nsr }}{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/ponto_registros.css?v={{ version }}">{% endblock %}
+{% block content %}
+{% set tipo = {'entrada':'Entrada','saida':'Saída'}.get(registro.tipo, 'Não informado') %}
+{% set origem = {'web':'Web','mobile':'App'}.get(registro.origem, registro.origem or '—') %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Registros de ponto',voltar_url or '/ponto/registros'),('Registro nº ' ~ registro.nsr,none)]) }}</div>
+  <div class="o-cp-right">
+    {% if posicao and total %}
+    <nav class="o-pager" aria-label="Registros">
+      <span class="o-pager-value">{{ posicao }} / {{ total }}</span>
+      {% if anterior_url %}<a class="o-btn-icon" href="{{ anterior_url }}" aria-label="Anterior">{{ ui.icon('chev-left') }}</a>{% endif %}
+      {% if proxima_url %}<a class="o-btn-icon" href="{{ proxima_url }}" aria-label="Próximo">{{ ui.icon('chev-right') }}</a>{% endif %}
+    </nav>
+    {% endif %}
+  </div>
+</div>
+<div class="o-content o-form-view ponto-detalhe">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar">
+      <div class="o-statusbar-buttons">
+        <details class="o-dropdown o-action-menu">
+          <summary class="o-btn o-btn-secondary">Imprimir {{ ui.icon('chev-down') }}</summary>
+          <div class="o-dropdown-menu">
+            <span class="ponto-imprimir-grupo">Registros</span>
+            <a class="o-dropdown-item" href="/ponto/relatorios/registros-por-origem?nsr={{ registro.nsr }}" target="_blank" rel="noopener" data-spa="off">Registros por origem</a>
+          </div>
+        </details>
+        <span class="o-muted small">Somente leitura</span>
+      </div>
+      <span class="o-badge o-badge-ok">Registrado</span>
+    </div>
+    <div class="o-form-sheet">
+      <div class="o-title"><span class="o-title-label">Número sequencial de registro (NSR)</span><h1>Registro nº {{ registro.nsr }}</h1></div>
+      <div class="o-inner-group">
+        <section class="o-group" aria-label="Marcação">
+          <h2 class="o-group-title">Marcação</h2>
+          <dl class="ponto-campos">
+            <div class="o-field"><dt class="o-label">Funcionário</dt><dd>{{ registro.funcionario }}</dd></div>
+            <div class="o-field"><dt class="o-label">Tipo</dt><dd>{{ tipo }}</dd></div>
+            <div class="o-field"><dt class="o-label">Data e hora</dt><dd><time>{{ registro.momento_exibicao }}</time></dd></div>
+          </dl>
+        </section>
+        <section class="o-group" aria-label="Origem e comprovação">
+          <h2 class="o-group-title">Origem e comprovação</h2>
+          <dl class="ponto-campos">
+            <div class="o-field"><dt class="o-label">Origem</dt><dd>{{ origem }}</dd></div>
+            {% if registro.foto_url %}<div class="o-field"><dt class="o-label">Foto</dt><dd><a href="{{ registro.foto_url }}" target="_blank" rel="noopener" data-spa="off">Ver foto</a></dd></div>{% endif %}
+          </dl>
+        </section>
+      </div>
+    </div>
+  </div>
+  <aside class="o-chatter" aria-label="Histórico">
+    <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>
+    <ol class="o-thread">
+      <li class="o-message">
+        <span class="o-msg-avatar" aria-hidden="true">✓</span>
+        <div class="o-msg-body">
+          <div class="o-msg-head"><strong>Batida registrada</strong></div>
+          <div class="o-msg-foot"><span>{{ tipo }}</span><time class="o-muted">{{ registro.momento_exibicao }}</time></div>
+        </div>
+      </li>
+    </ol>
+  </aside>
+</div>
+{% endblock %}

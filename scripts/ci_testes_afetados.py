@@ -98,6 +98,10 @@ def _nomes_do_arquivo(caminho: str) -> set[str]:
     if len(partes) > 3 and partes[:2] == ["mooduo", "addons"]:
         addon = partes[2].removeprefix("mooduo_")
         nomes = {n for n in nomes if n == addon or n.startswith(addon + "_")} | {addon, ALIAS_ADDON.get(addon, addon)}
+    # As rotas e telas do Ponto cruzam cadastro, busca, marcações e identificação.
+    # Selecionar só pelo nome do arquivo pode deixar de rodar os testes de outra entrada do mesmo fluxo.
+    if partes[:2] == ["mooduo", "web"] and any(n.startswith("ponto_") for n in nomes):
+        nomes.add("ponto")
     if len(partes) > 1 and partes[0] not in ("mooduo", "scripts"):
         nomes |= {partes[0], partes[0].removeprefix("mooduo_")}  # agente_impressao/, mooduo_console/, ...
     return nomes

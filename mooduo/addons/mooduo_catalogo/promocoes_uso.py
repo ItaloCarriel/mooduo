@@ -146,6 +146,17 @@ def prever_independentes(env, itens: list[Item], ctx: Contexto):
     return [simular([item], regras, ctx, saldo_limites=saldos) for item in itens]
 
 
+def _impressao_documento(itens, ctx, total, documento):
+    fingerprint = _impressao(itens, ctx, total)
+    if documento is not None:
+        # Dados comerciais adicionais do próprio adaptador (não do navegador),
+        # vinculados à mesma tentativa e ao snapshot imutável.
+        documento = json.loads(json.dumps(documento, sort_keys=True))
+        fingerprint = hashlib.sha256(json.dumps(
+            [fingerprint, documento], sort_keys=True).encode()).hexdigest()
+    return fingerprint, documento
+
+
 def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado, documento=None):
     """Recalcular no servidor e reservar exatamente o preço aceito pelo comprador.
 
@@ -160,13 +171,7 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
     if not itens:
         raise ValueError("Informe os itens do pedido.")
     total = dinheiro(total_esperado)
-    fingerprint = _impressao(itens, ctx, total)
-    if documento is not None:
-        # Dados comerciais adicionais do próprio adaptador (não do navegador),
-        # vinculados à mesma tentativa e ao snapshot imutável.
-        documento = json.loads(json.dumps(documento, sort_keys=True))
-        fingerprint = hashlib.sha256(json.dumps(
-            [fingerprint, documento], sort_keys=True).encode()).hexdigest()
+    fingerprint, documento = _impressao_documento(itens, ctx, total, documento)
     anterior = _buscar(env, cid, ctx.canal, referencia)
     if anterior:
         if anterior["impressao"] != fingerprint:
@@ -181,6 +186,14 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
         raise ValueError("Brinde requer o fluxo fiscal e de estoque próprio, ainda não disponível neste canal.")
     if resultado.liquido != total:
         raise ValueError("O preço mudou. Revise o pedido antes de cobrar.")
+    _gravar(env, cid, referencia, itens, ctx, resultado, nomes, fingerprint, documento)
+    return _buscar(env, cid, ctx.canal, referencia)
+
+
+def _gravar(env, cid, referencia, itens, ctx, resultado, nomes, fingerprint, documento, *, brindes=None):
+    """Writer interno compartilhado; o chamador deve adquirir a trava da cota."""
+    if bool(resultado.brindes) != bool(brindes):
+        raise ValueError("O histórico de brindes exige o plano físico correspondente.")
     # Histórico comercial imutável; não depende do preço/custo futuro do cadastro.
     snapshot = json.loads(json.dumps({
         "linhas": _linhas(itens), "totais_itens": resultado.totais_itens,
@@ -189,6 +202,8 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
     }, default=str, ensure_ascii=False))
     if documento is not None:
         snapshot["documento"] = documento
+    if brindes is not None:
+        snapshot["brindes"] = brindes
     uid = uuid4()
     env.conn.execute("INSERT INTO catalogo_promocao_uso "
                      "(id,company_id,canal,referencia,impressao,estado,bruto,liquido,snapshot,reservado_em) "
@@ -199,7 +214,7 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
         env.conn.execute("INSERT INTO catalogo_promocao_consumo "
                          "(company_id,uso_id,regra_id,item,quantidade,desconto) VALUES (%s,%s,%s,%s,%s,%s)",
                          (cid, uid, b.regra, b.item, b.quantidade, b.desconto))
-    return _buscar(env, cid, ctx.canal, referencia)
+    return uid
 
 
 def transicionar(env, canal, referencia, destino, *, total_confirmado=None):

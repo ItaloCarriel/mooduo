@@ -278,3 +278,19 @@ liberação fiscal/estoque em operação própria. Não há writer comercial, ne
 habilitação de campanha nos canais nesta etapa. A aplicação futura precisa
 traduzir a disputa/insuficiência em aviso de nova cotação antes da cobrança,
 conferir tipo contábil e custo histórico e suportar sua conciliação.
+
+### Admissão atômica interna de brindes
+
+O serviço privado em Entrada recalcula o plano e preço aceitos sob a trava
+de cota da empresa, verifica depósito explícito, produto físico ativo e
+sem lote, custo médio unitário positivo e precisão exata das quantidades.
+Congela o custo, identidade e depósito no snapshot. Num único savepoint
+grava utilização, descontos eventualmente elegíveis, intenções e reservas
+de estoque; qualquer falha de saldo, lock ou plano divergente desfaz a
+tentativa inteira. O fingerprint distingue a admissão de brinde da
+reserva monetária ordinária; a retentativa idêntica confere a reserva
+existente, não duplica estoque/cota nem recalcula custo.
+Não há confirmação de consumo/liberação, emissão fiscal ou baixa. Nenhum
+canal chama esse serviço enquanto faltar a configuração fiscal, a prova
+de conciliação e as guardas de ciclo de vida do estoque. O teste chama
+esse método somente com dados sintéticos e campanhas liberadas por fixture.

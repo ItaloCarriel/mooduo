@@ -92,7 +92,7 @@ def _bloco_0(empresa, cont, docs, finalidade: str, ini, fim) -> list[Linha]:
 def _bloco_c(docs, perfil: str, incluir_ibs: bool) -> list[Linha]:
     miolo = []
     for doc in docs:
-        if doc.modelo not in ("55", "65") or doc.so_reforma:
+        if doc.modelo not in ("55", "65") or doc.so_reforma or doc.situacao in ("denegada", "inutilizada"):
             continue
         miolo.append(c100(doc))
         if incluir_ibs:
@@ -106,14 +106,14 @@ def _bloco_c(docs, perfil: str, incluir_ibs: bool) -> list[Linha]:
 
 
 def _d100(doc) -> Linha:
-    sit = {"autorizada": "00", "cancelada": "02", "denegada": "04"}.get(doc.situacao, "00")
+    sit = {"autorizada": "00", "cancelada": "02"}.get(doc.situacao, "00")
     part = "" if sit != "00" or doc.participante is None else doc.participante.cod
     campos = [doc.ind_oper, doc.ind_emit, part, "57", sit, doc.serie, "", doc.numero, doc.chave]
     if sit != "00":
         campos += [""] * 15
     else:
         campos += [
-            data(doc.data), data(doc.data), doc.tp_cte or "0", "", dinheiro(doc.vl_doc), dinheiro(doc.vl_desc),
+            data(doc.data), data(doc.entrada or doc.data), doc.tp_cte or "0", "", dinheiro(doc.vl_doc), dinheiro(doc.vl_desc),
             doc.ind_frt or "9", dinheiro(doc.vl_serv or doc.vl_doc), dinheiro(doc.vl_bc), dinheiro(doc.vl_icms),
             dinheiro(doc.vl_nt), "", "", doc.mun_orig, doc.mun_dest,
         ]
@@ -123,7 +123,7 @@ def _d100(doc) -> Linha:
 def _bloco_d(docs) -> list[Linha]:
     miolo = []
     for doc in docs:
-        if doc.modelo != "57":
+        if doc.modelo != "57" or doc.situacao in ("denegada", "inutilizada"):
             continue
         miolo.append(_d100(doc))
         if doc.situacao == "autorizada" and doc.itens:

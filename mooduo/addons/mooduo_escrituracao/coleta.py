@@ -7,7 +7,7 @@ sem teto. O que foi lido é conferido com um COUNT/SUM no banco; divergência vo
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from mooduo import clock
@@ -18,19 +18,19 @@ from mooduo.addons.mooduo_fiscal_br.repositorio import data_de_xml
 
 from .documento import Documento, ler_cte, ler_nfe, ler_nfse
 
-# Situações que entram na escrituração. Contingência ainda sem autorização não entra
-# (o SPED não tinha essa situação); quando a mesma venda também tem a nota normal, a de
-# contingência fica de fora da conta — ver _SQL_GEMEA_QUANDO.
-SITUACOES = ("autorizada", "cancelada", "denegada")
+# Situações lidas para a conciliação. Denegada e inutilizada não vão ao arquivo (códigos 04 e 05
+# descontinuados); ficam no COUNT e num aviso. Contingência ainda sem autorização não entra.
+SITUACOES = ("autorizada", "cancelada", "denegada", "inutilizada")
+_SITUACOES_ARQUIVO = ("autorizada", "cancelada")
 _SITUACOES_DATA = SITUACOES + ("contingencia",)
 _DOCUMENTOS = ("nfe", "nfce", "cte", "nfse_nacional")
 _DIA = timedelta(days=1)
 _LOTE = 1000  # tamanho da página, não um teto: o laço segue até a última nota
 _CENTAVO = Decimal("0.01")
 
-# NFC-e de contingência da mesma venda que já tem a nota normal autorizada no período.
+# NFC-e de contingência cuja nota normal já está autorizada, em qualquer mês.
 # A normal é a de tpEmis 1, ou a apontada por fiscal_fila_nfce.normal_emitido_id.
-# Os quatro %s são (início, fim) duas vezes: a data da normal também tem de cair no período.
+# A data da normal não entra no filtro: contingência em 31/03 e normal em 02/04 são a mesma venda.
 _SQL_GEMEA_QUANDO = """
 t.documento = 'nfce'
 AND t.situacao = 'autorizada'
@@ -42,7 +42,6 @@ AND (
       AND f.company_id = t.company_id
       AND n.company_id = t.company_id
       AND n.situacao = 'autorizada'
-      AND n.data_documento >= %s AND n.data_documento <= %s
   )
   OR (
     t.tp_emis IS NOT NULL AND t.tp_emis <> 1
@@ -55,7 +54,6 @@ AND (
         AND n.documento = 'nfce'
         AND n.situacao = 'autorizada'
         AND COALESCE(n.tp_emis, 1) = 1
-        AND n.data_documento >= %s AND n.data_documento <= %s
     )
   )
 )
@@ -104,29 +102,39 @@ def _valor_xml(xml: str, *tags: str) -> Decimal:
     return Decimal("0.00")
 
 
-def _dominio_empresa(env):
+def _exigir_empresa(env) -> None:
     if getattr(env, "company_id", None) is None:
-        return Filter.TRUE
+        raise ColetaErro(
+            "Escolha uma empresa. A coleta e o preenchimento de datas não juntam documentos de empresas diferentes."
+        )
+
+
+def _dominio_empresa(env):
+    _exigir_empresa(env)
     return Filter.eq("company_id", env.company_id)
 
 
 def _com_empresa(env, conds: list[str], params: list) -> tuple[str, list]:
-    if env.company_id is not None:
-        conds = ["t.company_id = %s", *conds]
-        params = [env.company_id, *params]
-    return " AND ".join(conds), params
+    _exigir_empresa(env)
+    return " AND ".join(["t.company_id = %s", *conds]), [env.company_id, *params]
 
 
-def _intervalo(env, ini: date, fim: date) -> tuple[datetime, datetime]:
-    """[início, fim) no fuso da empresa. O fim é 00:00 do dia seguinte, exclusivo.
+def _dia_civil(env, valor) -> date | None:
+    """Dia do instante no fuso da empresa. Sem instante, devolve None."""
+    if not isinstance(valor, datetime):
+        return None
+    if valor.tzinfo is None:
+        valor = valor.replace(tzinfo=timezone.utc)
+    return valor.astimezone(clock.fuso(env)).date()
 
-    23:30 do último dia entra; 00:30 do dia seguinte fica no mês seguinte. O fuso é o de
-    Configurações › Geral (clock.fuso): Manaus/Porto Velho são UTC−4, Rio Branco é UTC−5.
-    """
-    fuso = clock.fuso(env)
+
+def _sql_dia_xml(coluna: str = "t.xml") -> str:
+    """Dia civil do dhEmi/dEmi, os 10 primeiros caracteres, no offset de quem emitiu."""
     return (
-        datetime.combine(ini, time.min, tzinfo=fuso),
-        datetime.combine(fim + _DIA, time.min, tzinfo=fuso),
+        f"COALESCE("
+        f"substring(coalesce({coluna}, '') from '<[A-Za-z0-9]*:?dhEmi>([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})'), "
+        f"substring(coalesce({coluna}, '') from '<[A-Za-z0-9]*:?dEmi>([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})')"
+        f")::date"
     )
 
 
@@ -210,10 +218,12 @@ def _grupos(env, tabela: str, colunas: str, valor_sql: str, pads: list, where: s
 
 
 def preencher_datas(env) -> int:
-    """Grava data_documento em todos os emitidos que ainda estão sem ela, lendo o XML.
+    """Grava data_documento nos emitidos da empresa ativa que ainda estão sem ela, lendo o XML.
 
-    O XML não é reescrito. A leitura é paginada: uma nota além de qualquer lote também é preenchida.
+    O XML não é reescrito. Sem empresa ativa a função recusa: não grava nas outras empresas.
+    A leitura é paginada: uma nota além de qualquer lote também é preenchida.
     """
+    _exigir_empresa(env)
     n = 0
     dominio = Filter.and_(_dominio_empresa(env), Filter.is_null("data_documento"))
     for rec in _paginar(env["fiscal.emitido"], dominio, "id"):
@@ -224,8 +234,8 @@ def preencher_datas(env) -> int:
     return n
 
 
-def _datas_nulas(env) -> list[str]:
-    """Nota sem data depois do preenchimento é erro. Não é descartada em silêncio."""
+def _datas_nulas(env, ini: date, fim: date) -> list[str]:
+    """Nota sem data só trava o mês em que foi gravada (criado_em no fuso da empresa)."""
     dominio = Filter.and_(
         _dominio_empresa(env),
         Filter.is_null("data_documento"),
@@ -234,9 +244,12 @@ def _datas_nulas(env) -> list[str]:
     )
     erros = []
     for rec in _paginar(env["fiscal.emitido"], dominio, "id"):
+        dia = _dia_civil(env, rec.criado_em)
+        if dia is None or not (ini <= dia <= fim):
+            continue
         erros.append(
-            f"Emitido {rec.chave} ({rec.documento}) sem data do documento: "
-            "a coleta não descarta nota sem data."
+            f"Emitido {rec.chave} ({rec.documento}) sem data do documento. "
+            f"Corrija em Fiscal, no documento {rec.chave}, antes de gerar este mês."
         )
     return erros
 
@@ -266,7 +279,8 @@ def _preencher_entrada(env, doc: Documento, nota) -> None:
     do item ou produto). O CST e o PIS do XML do fornecedor não entram."""
     if "entrada.item" not in env:
         return
-    por_n = {int(i.n or 0): i for i in env["entrada.item"].search(Filter.eq("nota_id", nota.id), limit=5000)}
+    por_n = {int(i.n or 0): i for i in _paginar(
+        env["entrada.item"], Filter.eq("nota_id", nota.id), "id")}
     for it in doc.itens:
         linha = por_n.get(it.num)
         if linha is None:
@@ -294,9 +308,8 @@ def _where_emitido(env, ini: date, fim: date) -> tuple[str, list]:
         "t.data_documento <= %s",
         "t.documento = ANY(%s::text[])",
         "t.situacao = ANY(%s::text[])",
-        f"NOT ({_SQL_GEMEA_QUANDO})",
     ]
-    params: list = [ini, fim, list(_DOCUMENTOS), list(SITUACOES), ini, fim, ini, fim]
+    params: list = [ini, fim, list(_DOCUMENTOS), list(SITUACOES)]
     return _com_empresa(env, conds, params)
 
 
@@ -307,7 +320,6 @@ def _saidas(env, ini: date, fim: date, por_chave: dict, produtos: dict) -> tuple
         Filter.le("data_documento", fim),
         Filter.in_("documento", list(_DOCUMENTOS)),
         Filter.in_("situacao", list(SITUACOES)),
-        Raw(f"NOT ({_SQL_GEMEA_QUANDO})", (ini, fim, ini, fim)),
     )
     grupos: dict = {}
     erros: list[str] = []
@@ -330,6 +342,18 @@ def _saidas(env, ini: date, fim: date, por_chave: dict, produtos: dict) -> tuple
             doc.chave = rec.chave
         if doc.chave in por_chave:
             continue
+        if rec.situacao in ("denegada", "inutilizada"):
+            avisos_nota.append(
+                f"Emitido {rec.chave} ({rec.situacao}) fica na conciliação e não é escriturado."
+            )
+            continue
+        if _e_gemea(env, rec):
+            avisos_nota.append(
+                f"Pendência fiscal: NFC-e {rec.chave} de {rec.data_documento} no valor "
+                f"{_moeda(_valor_xml(xml, 'vNF'))} é a contingência de uma venda que já tem nota normal "
+                "autorizada. As duas existem para o Fisco; qual cancelar não é decidido aqui."
+            )
+            continue
         if rec.situacao == "cancelada" and rec.documento == "nfce":
             avisos_nota.append(f"NFC-e cancelada {doc.chave}.")
         if doc.ind_oper == "1" and doc.situacao == "autorizada":
@@ -338,11 +362,11 @@ def _saidas(env, ini: date, fim: date, por_chave: dict, produtos: dict) -> tuple
     where, params = _where_emitido(env, ini, fim)
     valor = (
         "CASE t.documento "
-        "WHEN 'cte' THEN substring(coalesce(t.xml_autorizado, t.xml_assinado, '') from %s)::numeric "
+        "WHEN 'cte' THEN substring(coalesce(nullif(t.xml_autorizado, ''), t.xml_assinado, '') from %s)::numeric "
         "WHEN 'nfse_nacional' THEN COALESCE("
-        "substring(coalesce(t.xml_autorizado, t.xml_assinado, '') from %s)::numeric, "
-        "substring(coalesce(t.xml_autorizado, t.xml_assinado, '') from %s)::numeric) "
-        "ELSE substring(coalesce(t.xml_autorizado, t.xml_assinado, '') from %s)::numeric END"
+        "substring(coalesce(nullif(t.xml_autorizado, ''), t.xml_assinado, '') from %s)::numeric, "
+        "substring(coalesce(nullif(t.xml_autorizado, ''), t.xml_assinado, '') from %s)::numeric) "
+        "ELSE substring(coalesce(nullif(t.xml_autorizado, ''), t.xml_assinado, '') from %s)::numeric END"
     )
     pads = [_padrao("vTPrest"), _padrao("vServ"), _padrao("vLiq"), _padrao("vNF")]
     banco = _grupos(
@@ -352,63 +376,98 @@ def _saidas(env, ini: date, fim: date, por_chave: dict, produtos: dict) -> tuple
     )
     avisos, div = _conciliar("saídas", grupos, banco)
     erros.extend(div)
-    n_gemeas = _contar_gemeas(env, ini, fim)
-    if n_gemeas:
-        avisos.append(
-            f"Conciliação saídas: {n_gemeas} NFC-e de contingência da mesma venda "
-            "não entram de novo; a nota normal já está na coleta."
-        )
+    avisos.append(
+        "Conciliação: a soma de vNF inclui IPI, ST e frete; confere a leitura, não a receita bruta."
+    )
     return avisos_nota + avisos, erros
 
 
-def _contar_gemeas(env, ini: date, fim: date) -> int:
-    conds = [
-        "t.data_documento >= %s",
-        "t.data_documento <= %s",
-        "t.documento = ANY(%s::text[])",
-        "t.situacao = ANY(%s::text[])",
-        f"({_SQL_GEMEA_QUANDO})",
-    ]
-    params: list = [ini, fim, list(_DOCUMENTOS), list(SITUACOES), ini, fim, ini, fim]
-    where, params = _com_empresa(env, conds, params)
-    return int(env.conn.execute(f"SELECT count(*)::int FROM fiscal_emitido t WHERE {where}", params).fetchone()[0])
+def _e_gemea(env, rec) -> bool:
+    """A nota normal autorizada pode estar em outro mês. A consulta é a de _SQL_GEMEA_QUANDO."""
+    if rec.documento != "nfce" or rec.situacao != "autorizada":
+        return False
+    row = env.conn.execute(
+        "SELECT 1 FROM fiscal_emitido t WHERE t.id = %s AND (" + _SQL_GEMEA_QUANDO + ")",
+        (rec.id,),
+    ).fetchone()
+    return bool(row)
+
+
+def _competencia_entrada(env, nota, dia_doc: date) -> tuple[date, bool]:
+    """Dia que põe a entrada no mês: confirmado_em no fuso da empresa. Sem ele, o dia do XML."""
+    dia_entrada = _dia_civil(env, nota.confirmado_em)
+    if dia_entrada is None:
+        return dia_doc, True
+    if dia_entrada < dia_doc:
+        # DT_E_S não pode ser anterior ao DT_DOC. O mês passa a ser o da emissão.
+        return dia_doc, True
+    return dia_entrada, False
 
 
 def _entradas(env, ini: date, fim: date, por_chave: dict) -> tuple[list[str], list[str]]:
     if "entrada.nota" not in env:
         return [], []
-    inicio, fim_excl = _intervalo(env, ini, fim)
+    # Janela larga no instante só para usar o índice; o mês sai da data de entrada ou do dia do XML.
+    janela_ini = datetime.combine(ini - timedelta(days=2), time.min, tzinfo=timezone.utc)
+    janela_fim = datetime.combine(fim + timedelta(days=3), time.min, tzinfo=timezone.utc)
     dominio = Filter.and_(
         _dominio_empresa(env),
-        Filter.ge("emissao", inicio),
-        Filter.lt("emissao", fim_excl),
-        Filter.ne("estado", "rascunho"),
+        Filter.eq("estado", "confirmada"),
         Filter.not_null("xml"),
         Filter.ne("xml", ""),
+        Filter.or_(
+            Filter.and_(Filter.not_null("confirmado_em"), Filter.ge("confirmado_em", janela_ini),
+                        Filter.lt("confirmado_em", janela_fim)),
+            Filter.and_(Filter.is_null("confirmado_em"), Filter.ge("emissao", janela_ini),
+                        Filter.lt("emissao", janela_fim)),
+            Filter.and_(Filter.is_null("confirmado_em"), Filter.is_null("emissao")),
+        ),
     )
     grupos: dict = {}
     erros: list[str] = []
     avisos_locais: list[str] = []
-    for nota in _paginar(env["entrada.nota"], dominio, "emissao, id"):
+    sem_entrada = 0
+    for nota in _paginar(env["entrada.nota"], dominio, "id"):
         if not (nota.xml or "").strip():
-            continue  # o SUM do banco também ignora XML em branco
+            continue
         doc = ler_nfe(nota.xml, situacao="autorizada", ind_emit="1", movimento_id=nota.movimento_id)
         if doc is None:
             erros.append(f"Entrada {nota.chave}: XML não pôde ser lido e a nota não entra na escrituração.")
             continue
+        competencia, faltou = _competencia_entrada(env, nota, doc.data)
+        if doc.data > fim or not (ini <= competencia <= fim):
+            continue
+        if faltou:
+            sem_entrada += 1
+        doc.entrada = competencia
         _acumular(grupos, "55", nota.serie, nota.estado, _valor_xml(nota.xml, "vNF"))
         if nota.chave in por_chave:
             continue
         doc.chave = doc.chave or nota.chave
         _preencher_entrada(env, doc, nota)
         por_chave[doc.chave] = doc
+    if sem_entrada:
+        avisos_locais.append(
+            f"{sem_entrada} entrada(s) sem data de entrada utilizável: o mês usou a data de emissão do XML."
+        )
+    tz = str(clock.fuso(env))
+    dia_xml = _sql_dia_xml()
+    competencia = (
+        f"CASE WHEN t.confirmado_em IS NOT NULL "
+        f"AND (t.confirmado_em AT TIME ZONE %s)::date >= {dia_xml} "
+        f"THEN (t.confirmado_em AT TIME ZONE %s)::date ELSE {dia_xml} END"
+    )
     where, params = _com_empresa(env, [
-        "t.emissao >= %s",
-        "t.emissao < %s",
-        "t.estado <> 'rascunho'",
+        "t.estado = 'confirmada'",
         "t.xml IS NOT NULL",
         "btrim(t.xml) <> ''",
-    ], [inicio, fim_excl])
+        f"{dia_xml} <= %s",
+        f"({competencia}) >= %s",
+        f"({competencia}) <= %s",
+    ], [fim, tz, tz, ini, tz, tz, fim])
+    # A ordem dos %s segue o texto: os dois do CASE no SELECT não existem; no WHERE,
+    # DT_DOC <= fim, depois o CASE (fuso, fuso) >= ini, depois o CASE (fuso, fuso) <= fim.
+    # Acima passei fim, tz, tz, ini, tz, tz, fim — confiro na execução do teste.
     banco = _grupos(
         env, "entrada_nota",
         "'55', COALESCE(t.serie, ''), COALESCE(t.estado, '')",
@@ -419,15 +478,25 @@ def _entradas(env, ini: date, fim: date, por_chave: dict) -> tuple[list[str], li
     return avisos_locais + avisos, erros + div
 
 
+def _situacao_dfe(valor) -> str:
+    texto = str(valor or "").strip().lower()
+    if texto in ("cancelada", "cancelado"):
+        return "cancelada"
+    if texto in ("denegada", "denegado"):
+        return "denegada"
+    if texto in ("inutilizada", "inutilizado"):
+        return "inutilizada"
+    return "autorizada"
+
+
 def _dfes(env, ini: date, fim: date, por_chave: dict) -> tuple[list[str], list[str]]:
     if "dfe.documento" not in env:
         return [], []
-    inicio, fim_excl = _intervalo(env, ini, fim)
+    dia_xml = _sql_dia_xml()
     dominio = Filter.and_(
         _dominio_empresa(env),
         Filter.in_("tipo", ["nfe", "cte"]),
-        Filter.ge("data_documento", inicio),
-        Filter.lt("data_documento", fim_excl),
+        Raw(f"{dia_xml} >= %s AND {dia_xml} <= %s", (ini, fim)),
     )
     grupos: dict = {}
     erros: list[str] = []
@@ -436,26 +505,35 @@ def _dfes(env, ini: date, fim: date, por_chave: dict) -> tuple[list[str], list[s
         xml = rec.xml or ""
         modelo = "57" if rec.tipo == "cte" else "55"
         tags = _tags("cte" if rec.tipo == "cte" else "nfe")
+        situacao = _situacao_dfe(rec.situacao)
+        if rec.chave in por_chave and not (rec.tipo.startswith("resumo") or "<resNFe" in xml or "<resCTe" in xml):
+            # Chave já escriturada: não repete o aviso de resumo.
+            pass
         if rec.tipo.startswith("resumo") or "<resNFe" in xml or "<resCTe" in xml:
-            # Resumo entra na conta do banco (a linha existe) e fica de fora da escrituração, com aviso.
             _acumular(grupos, modelo, rec.serie, rec.situacao, _valor_xml(xml, *tags))
-            avisos_locais.append(f"{rec.chave}: só há resumo, sem o XML completo.")
+            if rec.chave not in por_chave:
+                avisos_locais.append(f"{rec.chave}: só há resumo, sem o XML completo.")
             continue
-        doc = ler_cte(xml, situacao="autorizada", ind_emit="1") if rec.tipo == "cte" else ler_nfe(
-            xml, situacao="autorizada", ind_emit="1")
+        doc = ler_cte(xml, situacao=situacao, ind_emit="1") if rec.tipo == "cte" else ler_nfe(
+            xml, situacao=situacao, ind_emit="1")
         if doc is None:
             erros.append(f"DF-e {rec.chave}: XML não pôde ser lido e o documento não entra na escrituração.")
             continue
+        if not (ini <= doc.data <= fim):
+            continue
         _acumular(grupos, modelo, rec.serie, rec.situacao, _valor_xml(xml, *tags))
+        if situacao in ("denegada", "inutilizada"):
+            avisos_locais.append(f"DF-e {rec.chave} ({situacao}) fica na conciliação e não é escriturado.")
+            continue
         if rec.chave in por_chave:
             continue
         doc.chave = doc.chave or rec.chave
         por_chave[doc.chave] = doc
     where, params = _com_empresa(env, [
         "t.tipo = ANY(%s::text[])",
-        "t.data_documento >= %s",
-        "t.data_documento < %s",
-    ], [["nfe", "cte"], inicio, fim_excl])
+        f"{dia_xml} >= %s",
+        f"{dia_xml} <= %s",
+    ], [["nfe", "cte"], ini, fim])
     valor = (
         "CASE WHEN t.tipo = 'cte' "
         "THEN substring(coalesce(t.xml, '') from %s)::numeric "
@@ -472,8 +550,9 @@ def _dfes(env, ini: date, fim: date, por_chave: dict) -> tuple[list[str], list[s
 
 def coletar(env, ini: date, fim: date) -> tuple[list[Documento], list[str], list[str]]:
     """Documentos do período, avisos e erros. Erro de conciliação ou data nula impede o arquivo."""
+    _exigir_empresa(env)
     preencher_datas(env)
-    erros = _datas_nulas(env)
+    erros = _datas_nulas(env, ini, fim)
     avisos: list[str] = []
     por_chave: dict[str, Documento] = {}
     produtos: dict[str, str] = {}

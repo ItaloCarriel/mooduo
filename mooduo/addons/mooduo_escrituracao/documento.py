@@ -114,6 +114,7 @@ class Documento:
     ind_oper: str
     ind_emit: str
     data: date
+    entrada: date | None = None          # DT_E_S da entrada; vazio usa a data do documento
     participante: Participante | None = None
     itens: list[Item] = field(default_factory=list)
     vl_doc: Decimal = Decimal("0")

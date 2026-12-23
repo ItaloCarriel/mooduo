@@ -10,6 +10,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..addons.mooduo_escrituracao.models import FINALIDADES, TIPOS
+from ..addons.mooduo_escrituracao.coleta import ColetaErro
 from ..addons.mooduo_escrituracao.servico import EscrituracaoErro, gerar
 from ..orm import Filter
 from .app import env_of, load_context, render, toast
@@ -134,15 +135,19 @@ def gerar_sped(request: Request, tipo: str = Form("icms_ipi"), competencia: str 
     try:
         with env_of(ctx) as env:
             geracao = gerar(env, tipo=tipo, ini=periodo[0], fim=periodo[1], finalidade=finalidade)
-    except EscrituracaoErro as exc:
-        toast(request, "error", str(exc))
+    except (EscrituracaoErro, ColetaErro) as exc:
+        toast(request, "error", f"Geração inválida. {exc}")
         return RedirectResponse("/fiscal/sped", status_code=303)
     rel = geracao.relatorio or {}
     erros = rel.get("erros") if isinstance(rel, dict) else None
     if geracao.status == "gerado":
         toast(request, "success", "TXT gerado. Ele não vai assinado: o PVA valida, assina e transmite.")
     else:
-        toast(request, "error", (erros or ["A escrituração não foi gerada."])[0])
+        lista = erros or ["A escrituração não foi gerada."]
+        texto = lista[0] if str(lista[0]).startswith("Geração inválida") else f"Geração inválida. {lista[0]}"
+        if len(lista) > 1:
+            texto += f" Há mais {len(lista) - 1} no relatório da geração."
+        toast(request, "error", texto)
     return RedirectResponse("/fiscal/sped", status_code=303)
 
 

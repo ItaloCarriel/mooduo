@@ -121,7 +121,7 @@ def test_mes_com_mais_de_5000_e_mes_antigo_e_data_nula(make_env, companies):
         assert _soma(antigos) == Decimal("5.00")
         assert any("2 documentos, soma 5,00" in a for a in avisos_jan)
         assert not any("divergente" in e for e in erros_jan)
-        assert any(sem_data in e for e in erros_jan)
+        assert not any(sem_data in e for e in erros_jan)
 
 
 def test_xml_ilegivel_diverge_do_banco(make_env):
@@ -148,6 +148,12 @@ def test_fuso_da_empresa_na_virada_e_multiempresa(make_env, companies):
         vespera = datetime(2026, 1, 1, 3, 30, tzinfo=timezone.utc)    # 31/12 23:30 Manaus
         notas = {}
         dfes = {}
+        xml_dia = {
+            "dentro": ("2026-01-31", "23:30:00-04:00"),
+            "fora": ("2026-02-01", "00:30:00-04:00"),
+            "abertura": ("2026-01-01", "00:30:00-04:00"),
+            "vespera": ("2025-12-31", "23:30:00-04:00"),
+        }
         for i, (nome, quando) in enumerate((
             ("dentro", dentro), ("fora", fora), ("abertura", abertura), ("vespera", vespera),
         )):
@@ -155,15 +161,28 @@ def test_fuso_da_empresa_na_virada_e_multiempresa(make_env, companies):
             chave_dfe = _chave_n(9100 + i)
             notas[nome] = chave
             dfes[nome] = chave_dfe
+            dia, hora = xml_dia[nome]
             env["entrada.nota"].create({
                 "chave": chave, "serie": "3", "estado": "confirmada", "emissao": quando,
-                "xml": _xml(chave, "2026-01-15", "3.00", modelo="55", serie="3"),
+                "xml": _xml(chave, dia, "3.00", hora=hora, modelo="55", serie="3"),
             })
             env["dfe.documento"].create({
                 "servico": "nfe", "nsu": f"{i + 1:015d}", "tipo": "nfe", "chave": chave_dfe,
-                "serie": "3", "situacao": "autorizada", "sha256": "ab" * 32, "data_documento": quando,
-                "xml": _xml(chave_dfe, "2026-01-15", "3.00", modelo="55", serie="3"),
+                "serie": "3", "situacao": "Autorizada", "sha256": "ab" * 32, "data_documento": quando,
+                "xml": _xml(chave_dfe, dia, "3.00", hora=hora, modelo="55", serie="3"),
             })
+        # Fornecedor em UTC−3 emite 01/02 00:30: em Manaus ainda é 31/01 23:30, mas o dia do XML é 01/02.
+        sp = _chave_n(9400)
+        sp_quando = datetime(2026, 2, 1, 3, 30, tzinfo=timezone.utc)
+        env["entrada.nota"].create({
+            "chave": sp, "serie": "3", "estado": "confirmada", "emissao": sp_quando,
+            "xml": _xml(sp, "2026-02-01", "3.00", hora="00:30:00-03:00", modelo="55", serie="3"),
+        })
+        env["dfe.documento"].create({
+            "servico": "nfe", "nsu": "000000000000099", "tipo": "nfe", "chave": _chave_n(9401),
+            "serie": "3", "situacao": "Autorizada", "sha256": "ab" * 32, "data_documento": sp_quando,
+            "xml": _xml(_chave_n(9401), "2026-02-01", "3.00", hora="00:30:00-03:00", modelo="55", serie="3"),
+        })
         # Emitido: a data civil sai do dhEmi (já no offset da empresa), não do relógio UTC.
         borda_dentro = _chave_n(9201)
         borda_fora = _chave_n(9202)
@@ -199,14 +218,15 @@ def test_fuso_da_empresa_na_virada_e_multiempresa(make_env, companies):
         assert dfes["fora"] not in chaves and dfes["vespera"] not in chaves
         assert borda_dentro in chaves and borda_fora not in chaves
         assert da_outra not in chaves and rascunho not in chaves
+        assert sp not in chaves and _chave_n(9401) not in chaves
         assert any("situação confirmada" in a and "série 3" in a for a in avisos)
+        assert any("sem data de entrada" in a for a in avisos)
 
-        set_values(env, {"geral.fuso": "America/Rio_Branco"})
-        docs_ac, _avisos, erros_ac = coletar(env, date(2026, 1, 1), date(2026, 1, 31))
-        assert not any("divergente" in e for e in erros_ac)
-        # 01/02 04:30 UTC é 31/01 23:30 no Acre (UTC−5) e 01/02 00:30 em Manaus.
-        chaves_ac = {d.chave for d in docs_ac}
-        assert notas["fora"] in chaves_ac and dfes["fora"] in chaves_ac
+        fev, _avisos_fev, erros_fev = coletar(env, date(2026, 2, 1), date(2026, 2, 28))
+        assert not any("divergente" in e for e in erros_fev)
+        assert sp in {d.chave for d in fev} and _chave_n(9401) in {d.chave for d in fev}
+        entrada_sp = next(d for d in fev if d.chave == sp)
+        assert entrada_sp.data == date(2026, 2, 1) and entrada_sp.entrada == date(2026, 2, 1)
 
 
 def test_entradas_acima_de_5000(make_env, companies):
@@ -336,15 +356,38 @@ def test_cancelada_denegada_fora_da_soma_e_contingencia_uma_vez(make_env):
 
         docs, avisos, erros = coletar(env, date(2026, 3, 1), date(2026, 3, 31))
         chaves = {d.chave for d in docs}
-        assert normal in chaves and cancelada in chaves and denegada in chaves and pela_fila_normal in chaves
+        assert normal in chaves and cancelada in chaves and pela_fila_normal in chaves
+        assert denegada not in chaves
         assert gemea not in chaves and so_contingencia not in chaves and pela_fila_cont not in chaves
         assert _soma(docs) == Decimal("14.00")  # 10 da normal + 4 da normal ligada pela fila
         situacoes = {d.chave: d.situacao for d in docs}
-        assert situacoes[cancelada] == "cancelada" and situacoes[denegada] == "denegada"
-        assert any("contingência da mesma venda" in a for a in avisos)
+        assert situacoes[cancelada] == "cancelada"
+        assert any(gemea in a and "15,00" in a and "Pendência fiscal" in a for a in avisos)
+        assert any(denegada in a and "não é escriturado" in a for a in avisos)
         assert not any("divergente" in e for e in erros)
         serie7 = [a for a in avisos if "série 7" in a and "autorizada" in a]
-        assert serie7 and "1 documentos, soma 10,00" in serie7[0]
+        assert serie7 and "2 documentos, soma 25,00" in serie7[0]
+
+        # Normal no mês seguinte: a contingência de março não volta a contar.
+        tarde = _chave_n(30008)
+        gemea_marco = _chave_n(30009)
+        origem_m = "44444444-4444-4444-4444-444444444444"
+        env["fiscal.emitido"].create({
+            "documento": "nfce", "chave": gemea_marco, "ambiente": 2, "serie": 9, "modelo": 65,
+            "numero": 1, "situacao": "autorizada", "tp_emis": 9, "data_documento": date(2026, 3, 31),
+            "origem_modelo": "venda.pedido", "origem_id": origem_m,
+            "xml_autorizado": _xml(gemea_marco, "2026-03-31", "11.00", serie="9"),
+        })
+        env["fiscal.emitido"].create({
+            "documento": "nfce", "chave": tarde, "ambiente": 2, "serie": 9, "modelo": 65,
+            "numero": 2, "situacao": "autorizada", "tp_emis": 1, "data_documento": date(2026, 4, 2),
+            "origem_modelo": "venda.pedido", "origem_id": origem_m,
+            "xml_autorizado": _xml(tarde, "2026-04-02", "11.00", serie="9"),
+        })
+        marco, avisos_m, erros_m = coletar(env, date(2026, 3, 1), date(2026, 3, 31))
+        assert gemea_marco not in {d.chave for d in marco}
+        assert any(gemea_marco in a and "Pendência fiscal" in a for a in avisos_m)
+        assert not any("divergente" in e for e in erros_m)
 
 
 def test_golden_sped_base_pequena_e_cancelada_listada(make_env):
@@ -354,6 +397,8 @@ def test_golden_sped_base_pequena_e_cancelada_listada(make_env):
         _emitir(env, CHAVE, _nfe(CHAVE), date(2026, 3, 15))
         ger = gerar(env, tipo="icms_ipi", ini=date(2026, 3, 1), fim=date(2026, 3, 31))
         assert ger.status == "gerado" and ger.txt
+        # SHA-256 do TXT da mesma base gerado na main (5ff21c58), antes desta correção.
+        assert ger.sha256 == "49d28ede1eec9b3686cbde7eb8917344ca21b7518672dbd2fb8ecfa3d73f9037"
         _conferir_arquivo(ger.txt)
         c100 = [ln for ln in ger.txt.splitlines() if ln.startswith("|C100|")]
         assert len(c100) == 1 and CHAVE in c100[0] and "|55|00|" in c100[0]
@@ -377,7 +422,122 @@ def test_golden_sped_base_pequena_e_cancelada_listada(make_env):
         })
         com = gerar(env, tipo="icms_ipi", ini=date(2026, 3, 1), fim=date(2026, 3, 31))
         assert com.status == "gerado" and com.txt
-        assert can in com.txt and den in com.txt
-        assert "|55|02|" in com.txt and "|55|04|" in com.txt
+        assert can in com.txt and den not in com.txt
+        assert "|55|02|" in com.txt and "|55|04|" not in com.txt
         assert "77,77" not in com.txt and "66,66" not in com.txt
         assert "10,00" in com.txt
+        contrib = gerar(env, tipo="contribuicoes", ini=date(2026, 3, 1), fim=date(2026, 3, 31))
+        assert den not in (contrib.txt or "") and "|04|" not in (contrib.txt or "")
+
+
+def test_sem_empresa_recusa_e_filial_nao_usa_a_sessao(make_env, companies):
+    with make_env(None, allowed="A") as env:
+        try:
+            coletar(env, date(2026, 3, 1), date(2026, 3, 31))
+            raise AssertionError("coleta sem empresa tinha de recusar")
+        except Exception as exc:
+            assert "empresa" in str(exc).lower()
+    chave_b = _chave_n(41001)
+    with make_env("A", allowed="AB") as env:
+        env["fiscal.emitido"].create({
+            "company_id": companies["B"], "documento": "nfce", "chave": chave_b, "ambiente": 2,
+            "serie": 1, "modelo": 65, "situacao": "autorizada", "data_documento": MARCO,
+            "xml_autorizado": _xml(chave_b, "2026-03-15"),
+        })
+        docs_a, _a, _e = coletar(env, date(2026, 3, 1), date(2026, 3, 31))
+        assert chave_b not in {d.chave for d in docs_a}
+        docs_b, _a, erros_b = coletar(env.with_company(companies["B"]), date(2026, 3, 1), date(2026, 3, 31))
+        assert chave_b in {d.chave for d in docs_b}
+        assert not any("divergente" in e for e in erros_b)
+
+
+def test_entrada_estornada_sai_e_devolucao_mantem_a_entrada(make_env):
+    with make_env("A") as env:
+        quando = datetime(2026, 3, 10, 12, tzinfo=MANAUS)
+        viva = _chave_n(42001)
+        morta = _chave_n(42002)
+        env["entrada.nota"].create({
+            "chave": viva, "serie": "1", "estado": "confirmada", "emissao": quando, "confirmado_em": quando,
+            "xml": _xml(viva, "2026-03-08", "20.00", modelo="55"),
+        })
+        env["entrada.nota"].create({
+            "chave": morta, "serie": "1", "estado": "estornada", "emissao": quando, "confirmado_em": quando,
+            "xml": _xml(morta, "2026-03-08", "9.00", modelo="55"),
+        })
+        # Devolução ao fornecedor é saída própria; a entrada confirmada continua.
+        dev = _chave_n(42003)
+        env["fiscal.emitido"].create({
+            "documento": "nfe", "chave": dev, "ambiente": 2, "serie": 1, "modelo": 55,
+            "situacao": "autorizada", "data_documento": date(2026, 3, 12),
+            "xml_autorizado": _xml(dev, "2026-03-12", "5.00", modelo="55"),
+        })
+        docs, _avisos, erros = coletar(env, date(2026, 3, 1), date(2026, 3, 31))
+        chaves = {d.chave for d in docs}
+        assert viva in chaves and dev in chaves and morta not in chaves
+        entrada = next(d for d in docs if d.chave == viva)
+        assert entrada.data == date(2026, 3, 8) and entrada.entrada == date(2026, 3, 10)
+        assert not any("divergente" in e for e in erros)
+
+
+def test_dfe_cancelada_e_denegada(make_env):
+    with make_env("A") as env:
+        quando = datetime(2026, 3, 15, 12, tzinfo=MANAUS)
+        can = _chave_n(43001)
+        den = _chave_n(43002)
+        env["dfe.documento"].create({
+            "servico": "nfe", "nsu": "000000000000011", "tipo": "nfe", "chave": can, "serie": "1",
+            "situacao": "Cancelada", "sha256": "11" * 32, "data_documento": quando,
+            "xml": _xml(can, "2026-03-15", "6.00", modelo="55"),
+        })
+        env["dfe.documento"].create({
+            "servico": "nfe", "nsu": "000000000000012", "tipo": "nfe", "chave": den, "serie": "1",
+            "situacao": "Denegada", "sha256": "22" * 32, "data_documento": quando,
+            "xml": _xml(den, "2026-03-15", "7.00", modelo="55"),
+        })
+        docs, avisos, erros = coletar(env, date(2026, 3, 1), date(2026, 3, 31))
+        por = {d.chave: d for d in docs}
+        assert por[can].situacao == "cancelada"
+        assert den not in por
+        assert any(den in a and "não é escriturado" in a for a in avisos)
+        assert not any("divergente" in e for e in erros)
+
+
+def test_coleta_erro_vira_geracao_invalida(make_env, monkeypatch):
+    from mooduo.addons.mooduo_escrituracao import servico
+    from mooduo.addons.mooduo_escrituracao.coleta import ColetaErro
+
+    def _quebra(*_a, **_k):
+        raise ColetaErro("A paginação da coleta repetiu um registro. A leitura parou com erro, sem cortar o mês.")
+
+    monkeypatch.setattr(servico, "coletar", _quebra)
+    with make_env("A") as env:
+        _preparar(env)
+        ger = gerar(env, tipo="icms_ipi", ini=date(2026, 3, 1), fim=date(2026, 3, 31))
+        assert ger.status == "invalido"
+        assert "Geração inválida" in (ger.resumo or "")
+        assert "paginação" in (ger.resumo or "")
+
+
+def test_tela_nao_da_500_quando_a_coleta_falha(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mooduo.addons.mooduo_escrituracao.coleta import ColetaErro
+    from mooduo.seed import ADMIN_PASSWORD
+    from mooduo.web.app import app
+    import mooduo.web.escrituracao_web as tela
+
+    def _quebra(*_a, **_k):
+        raise ColetaErro("A paginação da coleta repetiu um registro. A leitura parou com erro, sem cortar o mês.")
+
+    monkeypatch.setattr(tela, "gerar", _quebra)
+    with TestClient(app) as client:
+        client.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        resp = client.post(
+            "/fiscal/sped",
+            data={"tipo": "icms_ipi", "competencia": "2026-03", "finalidade": "original"},
+            follow_redirects=False,
+        )
+        assert resp.status_code == 303
+        pagina = client.get("/fiscal/sped")
+        assert pagina.status_code == 200
+        assert "Geração inválida" in pagina.text and "paginação" in pagina.text

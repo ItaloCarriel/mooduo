@@ -103,7 +103,7 @@ def carrinho_do_cabecalho(request, chave, env, site, *, sessao=None, linhas=None
     sessao = sessao if sessao is not None else _subsessao(request, site, criar=False)
     quantidades = _quantidades(sessao)
     itens, subtotal = linhas if linhas is not None else (
-        S.carrinho(env, site, quantidades) if quantidades else ([], 0)
+        S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", "")) if quantidades else ([], 0)
     )
     prefixo = _base(request, chave)
     return {
@@ -127,7 +127,7 @@ def _novo_carrinho(sessao):
 
 def _logout_loja(env, site, request, sessao):
     A.sair(env, site, sessao.pop("cliente_token", None))
-    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "ultimo_codigo_visitante", "sms_desafio"):
+    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "ultimo_codigo_visitante", "sms_desafio", "cupom_promocao"):
         sessao.pop(k, None)
     sessao["token"] = novo_token()
     _novo_carrinho(sessao)
@@ -210,6 +210,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         favoritos = _favoritos(sessao)
         produtos, facetas, proxima = vitrine.listar(env,site,q=q,categoria=categoria,marcas=marcas,
                                                    favoritos=favoritos if apenas_favoritos else None,pagina=pag)
+        from ..addons.mooduo_ecommerce import promocoes
+        promocoes.precos_unitarios(env, produtos)
         for m in facetas:
             m["selecionada"] = m["id"] in marcas
         for p in produtos:
@@ -248,6 +250,10 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         variantes = D.variantes(env,site,produto["grupo_variante"])
         variantes = sorted(S.catalogo(env,site,publicar=True,produtos=variantes,limite=30),
                            key=lambda v: v["rotulo_variante"].casefold()) if variantes else []
+        from ..addons.mooduo_ecommerce import promocoes
+        promocoes.precos_unitarios(env, [produto])
+        promocoes.precos_unitarios(env, rel)
+        promocoes.precos_unitarios(env, outros)
         faixa = C.opcoes_publicas(env,[pid]).get(pid,{})
         minimo = max(1, faixa.get("minimo", 1))
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
@@ -279,7 +285,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         if visitante_habilitado and not sessao.get("codigo_visitante"):
             sessao["codigo_visitante"] = secrets.token_urlsafe(32)
             request.session[SESSAO] = sessao
-        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades)
+        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""))
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         dados = dados or {}
         fretes = []
@@ -297,6 +303,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         else:
             pagamentos = P.opcoes(env, max((d["total"] for d in entregas), default=subtotal))
         loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
+                    cupom_promocao=sessao.get("cupom_promocao", ""),
+                    desconto_promocao=sum((i.get("desconto_promocao", 0) for i in itens), 0),
                     visitante_habilitado=visitante_habilitado,
                     frete_online=not visitante_habilitado and bool(F.configuracao(env.company_id)), endereco_cotado=endereco_cotado,
                     pagamentos=pagamentos,indisponivel=len(itens)!=len(quantidades),
@@ -441,6 +449,14 @@ async def acao_publica(request, chave):
                 return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)
+            elif acao == "aplicar_cupom":
+                cupom = form.get("cupom", "").strip()
+                if len(cupom) > 80 or any(ord(c) < 32 for c in cupom):
+                    raise S.LojaErro("Informe um código de cupom válido.")
+                if cupom:
+                    sessao["cupom_promocao"] = cupom
+                else:
+                    sessao.pop("cupom_promocao", None)
             elif acao == "favorito" and pid:
                 if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
                     raise HTTPException(404)
@@ -476,7 +492,7 @@ async def acao_publica(request, chave):
                 elif acao == "guardar":
                     destino = _base(request,chave)+f"/produto/{pid}?adicionado=1"
             elif acao == "cotar_frete":
-                itens, _ = S.carrinho(env,site,quantidades)
+                itens, _ = S.carrinho(env,site,quantidades,sessao.get("cupom_promocao", ""))
                 if not itens or len(itens) != len(quantidades) or not F.configuracao(env.company_id):
                     raise S.LojaErro("Não há itens disponíveis para calcular o frete online.")
                 dados = {k: form.get(k,"")[:254] for k in F.CAMPOS}
@@ -510,8 +526,10 @@ async def acao_publica(request, chave):
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),
                                   total_exibido=subtotal+frete, entrega_cotada=cotada,
-                                  cliente_token=sessao.get("cliente_token"), codigo_visitante=codigo_visitante)
+                                  cliente_token=sessao.get("cliente_token"), codigo_visitante=codigo_visitante,
+                                  cupom=sessao.get("cupom_promocao", ""))
                 sessao.pop("fretes",None)
+                sessao.pop("cupom_promocao", None)
                 sessao.update(itens={}, ultimo=numero, ultimo_chave=sessao["chave"], token=novo_token(),
                               ultimo_cliente=str(cliente["id"]) if cliente else None,
                               ultimo_codigo_visitante=codigo_visitante)

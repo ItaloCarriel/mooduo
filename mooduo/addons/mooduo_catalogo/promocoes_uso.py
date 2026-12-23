@@ -80,7 +80,7 @@ def _impressao(itens, ctx, total):
     return hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _calcular(env, itens, ctx, cid, *, bloquear=True):
+def _regras_e_saldos(env, ctx, cid, *, bloquear=True):
     # Lock das campanhas liberadas impede que pausa/encerramento concorram com
     # a leitura de regras. Regra de campanha liberada é imutável pelo ORM.
     campanhas = _rows(env, "SELECT * FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
@@ -106,6 +106,11 @@ def _calcular(env, itens, ctx, cid, *, bloquear=True):
     usados = {str(c["regra_id"]): c["quantidade"] for c in consumo}
     saldos = {r.id: max(Decimal(0), r.limite_itens - usados.get(r.id, Decimal(0)))
               for r in regras if r.limite_itens is not None}
+    return regras, saldos, nomes
+
+
+def _calcular(env, itens, ctx, cid, *, bloquear=True):
+    regras, saldos, nomes = _regras_e_saldos(env, ctx, cid, bloquear=bloquear)
     return simular(itens, regras, ctx, saldo_limites=saldos), nomes
 
 
@@ -116,6 +121,16 @@ def prever(env, itens: list[Item], ctx: Contexto):
         raise AccessError("Contexto de promoção de outra empresa.")
     resultado, _ = _calcular(env, itens, replace(ctx, agora=clock.now()), cid, bloquear=False)
     return resultado
+
+
+def prever_independentes(env, itens: list[Item], ctx: Contexto):
+    """Cada item representa uma compra alternativa, a cota não é consumida."""
+    cid = _empresa(env, ctx.canal)
+    if ctx.empresa != str(cid):
+        raise AccessError("Contexto de promoção de outra empresa.")
+    ctx = replace(ctx, agora=clock.now())
+    regras, saldos, _ = _regras_e_saldos(env, ctx, cid, bloquear=False)
+    return [simular([item], regras, ctx, saldo_limites=saldos) for item in itens]
 
 
 def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado):

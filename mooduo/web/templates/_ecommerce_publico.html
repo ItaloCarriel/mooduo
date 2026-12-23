@@ -67,7 +67,8 @@
     {% if loja.itens %}<div class="shop-jornada"><div class="shop-jornada__conteudo">{% endif %}
     {% for i in loja.itens %}
     <article class="shop-line">
-      <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade</div>
+      <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade
+        {% if i.get("desconto_promocao") %}<br><small>Desconto: {{ moeda(i.desconto_promocao) }}</small>{% endif %}</div>
       <form class="shop-inline shop-form" method="post" action="{{ loja.url }}/acao">
         <input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="produto" value="{{ i.id }}">
         <label for="q-{{ i.id }}">Quantidade<input id="q-{{ i.id }}" type="number" min="1" max="999" value="{{ i.quantidade }}" name="quantidade" required></label>
@@ -78,7 +79,11 @@
     </article>
     {% endfor %}
     {% if loja.itens %}
-
+    <form class="shop-form shop-inline" method="post" action="{{ loja.url }}/acao">
+      {{ acao("aplicar_cupom") }}
+      <label for="cupom-promocao">Cupom de desconto<input id="cupom-promocao" name="cupom" maxlength="80" value="{{ loja.get('cupom_promocao', '') }}" placeholder="Ex.: NATAL10"></label>
+      <button class="site-botao site-botao-2" type="submit">Aplicar</button>
+    </form>
     {% if not loja.visitante_habilitado %}
     <form class="shop-form shop-filtros" method="get" action="{{ loja.url }}/carrinho">
       <label>CEP para calcular a entrega<input name="cep" value="{{ loja.cep }}" inputmode="numeric" autocomplete="postal-code" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}"></label>
@@ -145,6 +150,7 @@
     <aside class="shop-jornada__resumo" aria-labelledby="shop-resumo">
       <h2 id="shop-resumo">Resumo do pedido</h2>
       <dl>
+        {% if loja.get("desconto_promocao") %}<div><dt>Desconto incluído</dt><dd>{{ moeda(loja.desconto_promocao) }}</dd></div>{% endif %}
         <div><dt>Subtotal</dt><dd>{{ moeda(loja.subtotal) }}</dd></div>
         <div><dt>Entrega</dt><dd><span data-shop-frete-valor>{{ moeda(loja.entregas[0].valor) if loja.entregas else 'A calcular' }}</span></dd></div>
         <div><dt><strong>Total</strong></dt><dd><strong data-shop-total-valor aria-live="polite" aria-atomic="true">{{ moeda(loja.entregas[0].total) if loja.entregas else 'A confirmar' }}</strong></dd></div>

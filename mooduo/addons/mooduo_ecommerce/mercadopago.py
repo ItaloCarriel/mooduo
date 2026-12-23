@@ -388,6 +388,8 @@ def confirmar_um(env):
         with env.conn.transaction():
             env.conn.execute("""UPDATE ecommerce_mp_checkout SET estado='pago',pagamento_id=%s,pago_em=now()
                 WHERE company_id=%s AND id=%s""",(e["pagamento_id"],env.company_id,ch["id"]))
+            from . import promocoes
+            promocoes.finalizar(env, ch["pedido_id"], "confirmado")
             env.conn.execute("UPDATE ecommerce_pedido SET estado='pago' WHERE company_id=%s AND id=%s",
                              (env.company_id,ch["pedido_id"]))
     except UniqueViolation:

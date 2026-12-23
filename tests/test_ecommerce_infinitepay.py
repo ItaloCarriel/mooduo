@@ -31,7 +31,8 @@ class Provedor:
         return self.consulta
 
 
-def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monkeypatch):
+@pytest.mark.parametrize("com_promocao", [False, True])
+def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monkeypatch,com_promocao):
     from mooduo.web.app import app
 
     monkeypatch.setattr(settings,"scheduler_interval_seconds",30)
@@ -67,7 +68,15 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
         publicar_site(env)
         lista = f"/s/{site.subdominio}{S.LOJA}"
         produto = env["core.produto"].create({"company_id":cid,"sku":uuid.uuid4().hex,
-                                              "nome":"Produto Checkout Online","preco_base":25.90})
+                                              "nome":"Produto Checkout Online","preco_base":28.78 if com_promocao else 25.90})
+        if com_promocao:
+            from mooduo import clock
+            from datetime import timedelta
+            agora = clock.now()
+            promo = env["catalogo.promocao"].create({"nome":"Checkout promoção", "inicio":agora-timedelta(minutes=1),
+                "fim":agora+timedelta(days=1), "tipo":"percentual", "valor":10})
+            env["catalogo.promocao_regra"].create({"promocao_id":promo.id,"produto_id":produto.id})
+            promo.transicionar("liberada")
         S.publicar_produto(env,site,produto.id,ativo=True,categoria=None,descricao="")
         dados["entrega"] = C.salvar_configuracao(env,"entregas",{"tipo":"retirada","nome":"Retirada Online Teste",
                                                                  "valor":"0","ativo":"1"})
@@ -116,6 +125,13 @@ def test_pedido_loja_link_pagamento_confirmado_e_repeticao(make_env,request,monk
            FROM ecommerce_pedido p JOIN ecommerce_infinitepay_checkout c ON c.pedido_id=p.id AND c.company_id=p.company_id
            WHERE p.company_id=%s AND p.email='online@example.invalid'""",(cid,)).fetchone()
         assert row == ("pago",2590,2590,"pendente")
+        uso = env.conn.execute("SELECT u.estado,u.liquido FROM catalogo_promocao_uso u JOIN ecommerce_pedido p "
+            "ON p.company_id=u.company_id AND p.id::text=u.referencia WHERE p.email='online@example.invalid' "
+            "AND p.company_id=%s AND u.canal='ecommerce'", (cid,)).fetchone()
+        if com_promocao:
+            assert uso == ("confirmado", __import__("decimal").Decimal("25.90"))
+        else:
+            assert uso is None
         assert O.tentar_baixa(env) is None  # nenhum título a receber foi criado automaticamente
     assert "Pagamento confirmado" in visitante.get(recebido).text
 

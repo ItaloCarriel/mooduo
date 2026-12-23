@@ -62,3 +62,23 @@ de uma cobrança puder estar pendente. O adaptador precisa reconciliar essas
 tentativas. Brinde e estorno parcial ainda exigem seus respectivos contratos.
 O serviço não confirma pagamento, não transmite documentos fiscais e não é uma
 rota HTTP. Nenhum canal está disponível só pela existência deste serviço.
+
+### Adaptador de e-commerce (em validação)
+
+A vitrine calcula ofertas de uma unidade sem reservar cota. O carrinho calcula
+quantidade, valor mínimo e cupom no servidor, sobre o preço da tabela do site;
+o preço cadastrado não muda. O checkout verifica novamente o total exibido,
+a precisão comercial das linhas e o resultado sob trava antes da reserva
+do pagamento. A reserva e o pedido são atômicos; o gateway só confirma após
+a validação de valor e identidade que já existia, sem recálculo após cobrança.
+Cancelamento manual sem pagamento libera a cota apenas quando não há pedido de
+venda vinculado ainda válido. Pedido web encaminhado leva o preço comercial
+congelado. A futura integração das vendas deve evitar recalcular campanhas
+em pedidos originados da loja.
+
+Ainda não se consideram condições de grupo de cliente ERP ou forma de
+pagamento ERP no e-commerce: os identificadores públicos não equivalem a
+`core.parceiro` e `pgto.forma`, e não é permitido presumir vínculo por e-mail.
+Brindes e estorno financeiro parcial/gateway aguardam fluxo próprio. Nenhuma
+campanha deve ser liberada em produção enquanto as integrações estiverem
+incompletas.

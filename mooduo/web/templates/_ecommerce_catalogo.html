@@ -101,7 +101,8 @@
               {% set f = loja.faixas.get(p.id) %}
               {% if f and f.rotulo|lower not in [(p.marca or '')|lower,(p.categoria or '')|lower] %}{{ faixa(f) }}{% endif %}
             </div>
-            <strong id="catalogo-preco-{{ p.id }}" class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong>
+            {% if p.get("preco_promocional") %}<small><s>{{ p.preco_base|brl }}</s> · Oferta</small>{% endif %}
+            <strong id="catalogo-preco-{{ p.id }}" class="shop-catalogo__preco">{{ p.get("preco_promocional", p.preco_base)|brl }}</strong>
             <small class="vitrine__sku">Consulte o frete por CEP</small>
             <a class="site-botao vitrine__cta" href="{{ loja.url }}/produto/{{ p.id }}" aria-describedby="catalogo-nome-{{ p.id }}">Ver detalhes <span aria-hidden="true">→</span></a>
           </div>
@@ -134,7 +135,7 @@
       <li><article class="shop-catalogo__card">
         <a href="{{ loja.url }}/produto/{{ p.id }}">
           {{ foto(p) }}
-          <div class="shop-catalogo__card-texto"><strong>{{ p.nome }}</strong><span>{{ p.preco_base|brl }}</span></div>
+          <div class="shop-catalogo__card-texto"><strong>{{ p.nome }}</strong><span>{{ p.get("preco_promocional", p.preco_base)|brl }}</span></div>
         </a>
       </article></li>
       {% endfor %}
@@ -187,7 +188,8 @@
         {{ faixa(loja.faixa_visual) }}
         {% if p.sku %}<p class="shop-catalogo__codigo">Código {{ p.sku }}</p>{% endif %}
         <h1 id="shop-titulo">{{ titulo or p.nome }}</h1>
-        <p class="shop-catalogo__valor"><strong class="shop-catalogo__preco">{{ p.preco_base|brl }}</strong><span>por unidade</span></p>
+        {% if p.get("preco_promocional") %}<small><s>{{ p.preco_base|brl }}</s> · Oferta</small>{% endif %}
+        <p class="shop-catalogo__valor"><strong class="shop-catalogo__preco">{{ p.get("preco_promocional", p.preco_base)|brl }}</strong><span>por unidade</span></p>
         {% if loja.avaliacoes and loja.avaliacoes.total %}<p><a href="#avaliacoes">Ver {{ loja.avaliacoes.total }} {{ 'avaliação' if loja.avaliacoes.total == 1 else 'avaliações' }}</a></p>{% endif %}
         {% if loja.atributos %}
         <h2>O que você precisa saber</h2>

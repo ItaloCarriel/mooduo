@@ -83,6 +83,14 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
             (id,company_id,site_id,chave,numero,nome,email,itens,subtotal,frete,entrega,pagamento)
             VALUES (%s,%s,%s,%s,'WEB-MP-TESTE','Cliente fictício','teste@example.invalid','[]',25,2.50,'Motoboy','Mercado Pago')""",
             (pedido,cid,site.id,uuid.uuid4()))
+        from mooduo import clock
+        from mooduo.addons.mooduo_catalogo.promocoes import Contexto, Item
+        from mooduo.addons.mooduo_catalogo.promocoes_uso import reservar
+        from tests.test_promocoes_cadastro import criar
+        campanha, _, produto = criar(env, tipo="valor", valor=Decimal(5))
+        campanha.transicionar("liberada")
+        reservar(env, str(pedido), [Item("1", str(produto.id), "", Decimal(1), Decimal(30))],
+                 Contexto(str(cid), "ecommerce", clock.now()), total_esperado=25)
         assert [x["id"] for x in M.opcoes(env,Decimal("27.50"))] == [M.PIX]
         with pytest.raises(M.ErroMercadoPago):
             M.reservar(env,pedido,Decimal("27.50"),M.CARTAO)
@@ -110,6 +118,8 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
         assert M.confirmar_um(env)
         assert M.para_pedido(env,pedido)["estado"] == "pago"
         assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
+        assert env.conn.execute("SELECT estado,liquido FROM catalogo_promocao_uso WHERE referencia=%s",
+                                (str(pedido),)).fetchone() == ("confirmado", Decimal(25))
         assert not M.confirmar_um(env)
         assert M.tentar_baixa(env,pedido) is None  # não há diário nem pedido de venda
         diario = env["fin.diario"].create({"company_id":env.company_id,"codigo":"MP-TESTE","nome":"Diário teste MP","tipo":"banco"})

@@ -110,12 +110,19 @@ def moeda(valor):
     return Decimal(valor or 0).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def carrinho(env, site, quantidades):
+def _carrinho_calculado(env, site, quantidades, cupom=""):
     """Reconstroi itens com preços reais e apenas produtos publicados no site atual."""
     achou = catalogo(env, site, publicar=True, produtos=quantidades, limite=MAX_ITENS)
     linhas = [{**p, "quantidade": quantidades[p["id"]], "total": moeda(p["preco_base"] * quantidades[p["id"]])}
               for p in achou]
-    return linhas, sum((i["total"] for i in linhas), Decimal("0.00"))
+    from . import promocoes
+    entrada, resultado = promocoes.calcular(env, linhas, cupom)
+    return linhas, sum((i["total"] for i in linhas), Decimal("0.00")), entrada, resultado
+
+
+def carrinho(env, site, quantidades, cupom=""):
+    linhas, subtotal, _, _ = _carrinho_calculado(env, site, quantidades, cupom)
+    return linhas, subtotal
 
 
 def cep_valido(valor):
@@ -123,7 +130,7 @@ def cep_valido(valor):
 
 
 def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido,
-           entrega_cotada=None, cliente_token=None, codigo_visitante=None):
+           entrega_cotada=None, cliente_token=None, codigo_visitante=None, cupom=""):
     from .conta import cliente_atual
     from .configuracao import entregas_disponiveis, validar_quantidades
     from .pagamentos import opcoes, reservar
@@ -141,7 +148,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
                                 (site.id, env.company_id, chave, cliente_id, digest)).fetchone()
     if anterior:
         return anterior[0]
-    linhas, subtotal = carrinho(env, site, quantidades)
+    linhas, subtotal, entrada_promocao, resultado_promocao = _carrinho_calculado(env, site, quantidades, cupom)
     if not linhas or len(linhas) != len(quantidades):
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
@@ -180,19 +187,26 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     pedido = uuid.uuid4()
     numero = "WEB-" + pedido.hex[:12].upper()
     itens = [{"id":str(p["id"]), "nome":p["nome"], "sku":p["sku"], "quantidade":p["quantidade"],
-              "preco":str(p["preco_base"]), "total":str(p["total"])} for p in linhas]
-    env.conn.execute(
-        """INSERT INTO ecommerce_pedido
-           (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id,
-            rastreio_hash,rastreio_expira_em)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
-                   CASE WHEN %s THEN now() + interval '90 days' ELSE NULL END)""",
-        (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
-         subtotal, frete, entrega["nome"], pagamento["nome"],
-         pagamento["tipo"] if pagamento["tipo"] in {"infinitepay","mercado_pago"} else None,
-         entrega.get("provedor"), entrega.get("ref"), cliente_id, digest, bool(digest)),
-    )
-    reservar(env,pedido,total,pagamento)
+              "preco":str(p.get("preco_final", p["preco_base"])), "total":str(p["total"]),
+              **({"preco_original":str(p["preco_base"]), "desconto_promocao":str(p["desconto_promocao"])}
+                 if p.get("desconto_promocao") else {})} for p in linhas]
+    from . import promocoes
+    # O chamador HTTP converte ValueError em tela de erro; o savepoint garante
+    # que uma falha jamais deixe reserva ou pedido parcialmente gravados.
+    with env.conn.transaction():
+        promocoes.reservar(env, pedido, linhas, entrada_promocao, resultado_promocao, cupom)
+        env.conn.execute(
+            """INSERT INTO ecommerce_pedido
+               (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id,
+                rastreio_hash,rastreio_expira_em)
+               VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
+                       CASE WHEN %s THEN now() + interval '90 days' ELSE NULL END)""",
+            (pedido, env.company_id, site.id, chave, numero, nome, email, telefone, cep, endereco, Jsonb(itens),
+             subtotal, frete, entrega["nome"], pagamento["nome"],
+             pagamento["tipo"] if pagamento["tipo"] in {"infinitepay","mercado_pago"} else None,
+             entrega.get("provedor"), entrega.get("ref"), cliente_id, digest, bool(digest)),
+        )
+        reservar(env,pedido,total,pagamento)
     return numero
 
 
@@ -291,8 +305,13 @@ def situacao(env, site, pedido, estado):
     p = ficha(env, site, pedido, bloquear=True)
     if not p or p["estado"] not in {"pendente","recebido"} or estado not in {"pago","cancelado"}:
         raise LojaErro("Não é possível alterar a situação deste pedido.")
-    env.conn.execute("UPDATE ecommerce_pedido SET estado=%s WHERE id=%s AND company_id=%s AND site_id=%s",
-                     (estado,pedido,env.company_id,site.id))
+    if p.get("online_provedor"):
+        raise LojaErro("A situação do pagamento online é confirmada pelo provedor.")
+    from . import promocoes
+    with env.conn.transaction():
+        promocoes.finalizar(env, pedido, "confirmado" if estado == "pago" else "liberado")
+        env.conn.execute("UPDATE ecommerce_pedido SET estado=%s WHERE id=%s AND company_id=%s AND site_id=%s",
+                         (estado,pedido,env.company_id,site.id))
 
 
 def relatorio(env, site):

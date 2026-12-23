@@ -91,3 +91,17 @@ def test_dois_caixas_disputam_ultima_cota(make_env):
     with ThreadPoolExecutor(2) as pool:
         resultados = list(pool.map(caixa, [uuid4().hex, uuid4().hex]))
     assert sorted(resultados) == ["recalcular", "reservado"]
+
+
+
+def test_snapshot_documento_adicional_faz_parte_da_idempotencia(make_env):
+    with make_env("A") as env:
+        _, prod = _cenario(env)
+        itens, ctx = _pedido(env, prod)
+        ref = uuid4().hex
+        doc = {"frete": "5.00", "parceiro": uuid4().hex}
+        uso = reservar(env, ref, itens, ctx, total_esperado=90, documento=doc)
+        assert uso["snapshot"]["documento"] == doc
+        assert reservar(env, ref, itens, ctx, total_esperado=90, documento=doc)["id"] == uso["id"]
+        with pytest.raises(ValueError, match="outros dados"):
+            reservar(env, ref, itens, ctx, total_esperado=90, documento={**doc, "frete": "15.00"})

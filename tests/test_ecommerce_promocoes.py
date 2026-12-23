@@ -74,13 +74,16 @@ def test_preco_vitrine_com_lista_sem_expor_custo(make_env):
         campanha, _, produto = criar(env)
         campanha.transicionar("liberada")
         S.publicar_produto(env, site, produto.id, ativo=True, categoria=None, descricao="")
+        # Outros testes de concorrência gravam utilizações na empresa A.
+        # A vitrine não pode criar nem modificar nenhuma delas.
+        sql = "SELECT id,estado,snapshot FROM catalogo_promocao_uso WHERE company_id=%s ORDER BY id"
+        antes = env.conn.execute(sql, (env.company_id,)).fetchall()
         linhas = S.catalogo(env, site, publicar=True, produtos=[produto.id], limite=1)
         P.precos_unitarios(env, linhas)
         assert linhas[0]["preco_base"] == D(50)
         assert linhas[0]["preco_promocional"] == D(45)
         assert "custo_unitario" not in linhas[0] and "valor_compra" not in linhas[0]
-        assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_uso WHERE company_id=%s",
-                                (env.company_id,)).fetchone()[0] == 0
+        assert env.conn.execute(sql, (env.company_id,)).fetchall() == antes
 
 
 def test_legado_da_ficha_prevalece_sobre_campanha_na_loja(make_env):

@@ -74,3 +74,21 @@ def test_legado_e_descontos_manuais_nao_acumulam(make_env):
         assert q["total"] == D(90) and not q["resultado"].descontos
         manual = _pedido(env, produto, desconto_percentual=D(5))
         assert P.cotar(env, manual) is None
+
+
+def test_snapshot_frete_nao_muda_ao_refaturar(make_env):
+    with make_env("A") as env:
+        c, _, produto = criar(env)
+        c.transicionar("liberada")
+        ped = _pedido(env, produto, frete_valor=D(5))
+        ped = F.confirmar_venda(env, ped, promocao_token=P.cotar(env, ped)["token"])
+        fat = F.faturar_venda(env, ped)
+        F.cancelar(env, fat)
+        # Cancelar apenas o rascunho preserva a reserva do pedido.
+        assert P._historico(env, "vendas", ped.id)[0] == "reservado"
+        ped.write({"frete_valor": D(15)})
+        outra = F.faturar_venda(env, ped)
+        assert outra.valor_total == D(105)
+        with pytest.raises(F.FaturaErro, match="condições comerciais"):
+            F.lancar(env, outra)
+        assert P._historico(env, "vendas", ped.id)[0] == "reservado"

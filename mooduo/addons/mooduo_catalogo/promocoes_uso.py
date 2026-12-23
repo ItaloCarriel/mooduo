@@ -133,7 +133,7 @@ def prever_independentes(env, itens: list[Item], ctx: Contexto):
     return [simular([item], regras, ctx, saldo_limites=saldos) for item in itens]
 
 
-def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado):
+def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_esperado, documento=None):
     """Recalcular no servidor e reservar exatamente o preço aceito pelo comprador.
 
     Mesmo identificador + mesmos dados devolve o snapshot anterior, inclusive após
@@ -148,6 +148,12 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
         raise ValueError("Informe os itens do pedido.")
     total = dinheiro(total_esperado)
     fingerprint = _impressao(itens, ctx, total)
+    if documento is not None:
+        # Dados comerciais adicionais do próprio adaptador (não do navegador),
+        # vinculados à mesma tentativa e ao snapshot imutável.
+        documento = json.loads(json.dumps(documento, sort_keys=True))
+        fingerprint = hashlib.sha256(json.dumps(
+            [fingerprint, documento], sort_keys=True).encode()).hexdigest()
     anterior = _buscar(env, cid, ctx.canal, referencia)
     if anterior:
         if anterior["impressao"] != fingerprint:
@@ -168,6 +174,8 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
         "descontos": [asdict(b) for b in resultado.descontos],
         "campanhas": nomes, "alertas": resultado.alertas,
     }, default=str, ensure_ascii=False))
+    if documento is not None:
+        snapshot["documento"] = documento
     uid = uuid4()
     env.conn.execute("INSERT INTO catalogo_promocao_uso "
                      "(id,company_id,canal,referencia,impressao,estado,bruto,liquido,snapshot,reservado_em) "

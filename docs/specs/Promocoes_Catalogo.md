@@ -119,3 +119,10 @@ A fatura em rascunho não é receita e editar valores promocionais faz o
 lançamento ser recusado. O cancelamento isolado da fatura rascunho não libera
 cota enquanto o pedido segue válido; cancelamento integral do pedido e
 estornos, inclusive parciais, ainda exigem reconciliação própria.
+
+A reserva do pedido interno agora inclui o frete, cliente, forma, condição e
+cupom contratados, vinculados ao identificador imutável do ledger. Refaturar
+após cancelar uma fatura em rascunho não autoriza trocar esses valores:
+o lançamento recusa mudança nos dados comerciais aceitos e mantém a
+reserva. A prévia de vitrine também é testada contra o histórico integral
+antes e depois (inclusive quando há reservas legítimas de outras compras).

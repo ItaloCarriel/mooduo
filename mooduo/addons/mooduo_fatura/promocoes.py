@@ -122,6 +122,12 @@ def cotar(env, pedido):
             "token": token, "antes": bruto+frete, "desconto": bruto-resultado.liquido, "total": final}
 
 
+def _documento(pedido):
+    return {"parceiro": str(pedido.parceiro_id or ""), "forma": str(pedido.forma_pagamento_id or ""),
+            "condicao": str(pedido.condicao_id or ""), "frete": str(dinheiro(pedido.frete_valor or 0)),
+            "cupom": (pedido.cupom_codigo or "").strip().casefold()}
+
+
 def aplicar(env, pedido, token):
     if conferir_web(env, pedido):
         if token:
@@ -134,7 +140,8 @@ def aplicar(env, pedido, token):
         raise ValueError("Confira o preço atualizado e confirme novamente a promoção.")
     r = cotacao["resultado"]
     if r.descontos:
-        hist = uso.reservar(env, str(pedido.id), cotacao["entrada"], cotacao["ctx"], total_esperado=r.liquido)
+        hist = uso.reservar(env, str(pedido.id), cotacao["entrada"], cotacao["ctx"], total_esperado=r.liquido,
+                            documento=_documento(pedido))
         if {k: D(v) for k, v in hist["snapshot"]["totais_itens"].items()} != r.totais_itens:
             raise ValueError("A distribuição do desconto mudou. Confirme novamente.")
         if [(b["regra"], b["item"], D(b["desconto"]), D(b["quantidade"])) for b in hist["snapshot"]["descontos"]] != [
@@ -167,6 +174,16 @@ def antes_lancar(env, mov, linhas):
     estado, liquido, snapshot = hist
     if estado != "reservado" or not ped:
         raise ValueError("A utilização da campanha não está reservada.")
+    documento = snapshot.get("documento")
+    # Também valida o frete e as condições aceitas, não somente o desconto:
+    # cancelar uma fatura em rascunho não permite trocar o cliente ou o frete
+    # e gerar outra usando a mesma reserva.
+    if (documento is None or documento != _documento(ped)
+            or documento["parceiro"] != str(mov.parceiro_id or "")
+            or documento["forma"] != str(mov.forma_pagamento_id or "")):
+        raise ValueError("A fatura diverge das condições comerciais da promoção aceita.")
+    if ped.estado not in ("confirmado", "faturado"):
+        raise ValueError("O pedido da promoção não está confirmado.")
     orig = {i["id"]: (i["produto"], D(i["quantidade"]), D(snapshot["totais_itens"][i["id"]])) for i in snapshot["linhas"]}
     atuais = {}
     frete = D(0)

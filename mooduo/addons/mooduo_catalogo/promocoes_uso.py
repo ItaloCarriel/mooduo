@@ -70,7 +70,7 @@ def _linhas(itens):
     # Ordem faz parte da simulação quando várias linhas disputam a última cota.
     return [{"id": i.id, "produto": i.produto, "categoria": i.categoria,
              "quantidade": _numero(i.quantidade), "preco_unitario": _numero(i.preco_unitario),
-             "custo_unitario": _numero(i.custo_unitario)} for i in itens]
+             "custo_unitario": _numero(i.custo_unitario), "bloqueado": i.bloqueado} for i in itens]
 
 
 def _impressao(itens, ctx, total):

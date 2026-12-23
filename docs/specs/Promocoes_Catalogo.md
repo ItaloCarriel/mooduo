@@ -82,3 +82,21 @@ pagamento ERP no e-commerce: os identificadores públicos não equivalem a
 Brindes e estorno financeiro parcial/gateway aguardam fluxo próprio. Nenhuma
 campanha deve ser liberada em produção enquanto as integrações estiverem
 incompletas.
+
+### Caixa conectado e convivência com a ficha de produto (em validação)
+
+O preço de canal positivo é a base. Se a promoção antiga da ficha está vigente
+e reduz esse preço, ela prevalece (datas antigas inclusivas); nenhuma campanha
+nova acumula sobre ela. Uma lista de preços mais barata nunca é aumentada. A
+campanha nova tem início inclusivo/fim exclusivo por instante. A mesma regra
+é aplicada à vitrine e ao PDV conectado. O PDV não acumula automaticamente
+campanha com descontos manuais existentes. O painel do caixa cota antes da
+cobrança; ao escolher/remover formas ou cupom, recalcula no servidor. A
+finalização compara a soma das formas efetivas ao preço recalculado, reserva
+e aplica descontos exatos por linha, confirma o uso somente após gravar a
+venda e fatura. Se uma forma da composição não é elegível, o benefício de
+pagamento não se aplica. A devolução integral local permite estornar uso.
+O PDV offline não aplica nova campanha, nem reprecifica venda já paga
+durante a sincronização; reservas offline e brindes ainda não habilitados.
+A integração de Vendas deve identificar pedidos gerados por PDV/ecommerce
+e preservar seus preços, sem novo desconto.

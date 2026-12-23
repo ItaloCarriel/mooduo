@@ -74,3 +74,20 @@ def test_preco_vitrine_com_lista_sem_expor_custo(make_env):
         assert "custo_unitario" not in linhas[0] and "valor_compra" not in linhas[0]
         assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_uso WHERE company_id=%s",
                                 (env.company_id,)).fetchone()[0] == 0
+
+
+def test_legado_da_ficha_prevalece_sobre_campanha_na_loja(make_env):
+    from mooduo import clock
+    with make_env("A") as env:
+        site = site_da_empresa(env) or criar_site(env)
+        campanha, _, produto = criar(env)
+        hoje = clock.hoje(env)
+        produto.write({"preco_base": D(100), "em_promocao": True, "preco_promocao": D(90),
+                       "promocao_inicio": hoje, "promocao_fim": hoje})
+        campanha.transicionar("liberada")
+        S.publicar_produto(env, site, produto.id, ativo=True, categoria=None, descricao="")
+        linhas = S.catalogo(env, site, publicar=True, produtos=[produto.id], limite=1)
+        P.precos_unitarios(env, linhas)
+        assert linhas[0]["preco_promocional"] == D(90)
+        itens, total = S.carrinho(env, site, {produto.id: 1})
+        assert total == D(90) and itens[0]["desconto_promocao"] == D(10)

@@ -120,6 +120,7 @@ class Item:
     quantidade: Decimal
     preco_unitario: Decimal
     custo_unitario: Decimal | None = None
+    bloqueado: bool = False  # preço já promocionado por regra legada do produto
 
     def __post_init__(self):
         if not self.id or not self.produto or decimal(self.quantidade) <= ZERO or decimal(self.preco_unitario) <= ZERO:
@@ -230,6 +231,8 @@ def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
         if not _elegivel(c, ctx, bruto):
             continue
         for i in itens:
+            if i.bloqueado:
+                continue
             if not (r.produto and r.produto == i.produto or r.categoria and r.categoria == i.categoria):
                 continue
             qtd = decimal(i.quantidade)

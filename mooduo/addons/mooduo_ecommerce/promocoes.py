@@ -11,6 +11,7 @@ from decimal import Decimal
 from mooduo import clock
 from ..mooduo_catalogo import promocoes_uso as uso
 from ..mooduo_catalogo.promocoes import Contexto, Item, dinheiro
+from ..mooduo_catalogo.promocoes_precos import preco_legado
 
 PRECISAO = Decimal("0.000001")
 
@@ -22,38 +23,50 @@ def contexto(env, cupom=""):
 def ativos(env):
     return bool(env.conn.execute(
         "SELECT 1 FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
-        "AND canal_ecommerce AND inicio<=now() AND fim>now() LIMIT 1", (env.company_id,)).fetchone())
+        "AND canal_ecommerce AND inicio<=%s AND fim>%s LIMIT 1", (env.company_id, clock.now(), clock.now())).fetchone())
 
 
 def itens(env, linhas):
     """Constrói o contexto com custo e categoria internos, não dados do browser."""
     ids = [p["id"] for p in linhas]
     dados = env.conn.execute(
-        "SELECT id,categoria_id,coalesce(nullif(custo_medio_compra,0),nullif(valor_compra,0)) "
+        "SELECT id,categoria_id,coalesce(nullif(custo_medio_compra,0),nullif(valor_compra,0)), "
+        "em_promocao,preco_promocao,promocao_inicio,promocao_fim "
         "FROM core_produto WHERE company_id=%s AND id=ANY(%s::uuid[]) AND ativo AND deleted_at IS NULL",
         (env.company_id, ids)).fetchall()
-    mapa = {pid: (cat, custo) for pid, cat, custo in dados}
+    mapa = {pid: (cat, custo, {"em_promocao": ativa, "preco_promocao": preco,
+                              "promocao_inicio": ini, "promocao_fim": fim})
+            for pid, cat, custo, ativa, preco, ini, fim in dados}
     if len(mapa) != len(ids):
         raise ValueError("O catálogo mudou. Atualize seu carrinho.")
-    return [Item(str(p["id"]), str(p["id"]), str(mapa[p["id"]][0] or ""),
-                 Decimal(p.get("quantidade", 1)), p["preco_base"],
-                 mapa[p["id"]][1] if (mapa[p["id"]][1] or 0) > 0 else None) for p in linhas]
+    entrada = []
+    for p in linhas:
+        cat, custo, cadastro = mapa[p["id"]]
+        preco, legado = preco_legado(p["preco_base"], cadastro, clock.hoje(env))
+        entrada.append(Item(str(p["id"]), str(p["id"]), str(cat or ""), Decimal(p.get("quantidade", 1)),
+                            preco, custo if (custo or 0) > 0 else None, bloqueado=legado))
+    return entrada
 
 
 def precos_unitarios(env, linhas):
     """Indicação de preço para uma unidade, nunca promete a última cota."""
-    if not linhas or not ativos(env):
+    if not linhas:
         return
     contexto_atual = contexto(env)
-    for resultado, p in zip(uso.prever_independentes(env, itens(env, linhas), contexto_atual), linhas):
-        if resultado.desconto > 0 and not resultado.brindes:
+    entrada = itens(env, linhas)
+    if not ativos(env) and not any(i.bloqueado for i in entrada):
+        return
+    for resultado, p in zip(uso.prever_independentes(env, entrada, contexto_atual), linhas):
+        if resultado.liquido < p["preco_base"] and not resultado.brindes:
             p["preco_promocional"] = resultado.liquido
 
 
 def calcular(env, linhas, cupom=""):
-    if not linhas or not ativos(env):
+    if not linhas:
         return None, None
     entrada = itens(env, linhas)
+    if not ativos(env) and not any(i.bloqueado for i in entrada):
+        return None, None
     resultado = uso.prever(env, entrada, contexto(env, cupom))
     if resultado.brindes:
         # Brinde exige um fluxo fiscal/estoque próprio; não inserir linha zero.
@@ -78,9 +91,11 @@ def validar_precisao(linhas):
 
 
 def reservar(env, pid, linhas, entrada, resultado, cupom=""):
-    if resultado is None or not resultado.descontos:
+    if resultado is None:
         return
     validar_precisao(linhas)
+    if not resultado.descontos:
+        return
     reserva = uso.reservar(env, str(pid), entrada, contexto(env, cupom), total_esperado=resultado.liquido)
     totais = {str(p["id"]): p["total"] for p in linhas}
     if any(Decimal(reserva["snapshot"]["totais_itens"][pid]) != total for pid, total in totais.items()):

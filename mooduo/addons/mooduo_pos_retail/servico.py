@@ -230,6 +230,7 @@ def venda_do_caixa(env, caixa_id, usuario_id=None):
 
 
 def _venda_editavel(env, venda_id):
+    _travar(env, "pos_venda", venda_id)
     venda = env["pos.venda"].browse([venda_id])
     if not venda:
         raise ValueError("Esta venda não existe nesta loja.")
@@ -281,6 +282,9 @@ def _item_da_venda(env, item_id):
     if not item:
         raise ValueError("Este item não está na venda.")
     _venda_editavel(env, item.venda_id)
+    item = env["pos.venda_item"].browse([item_id])
+    if not item:
+        raise ValueError("Este item não está na venda.")
     return item
 
 
@@ -363,6 +367,7 @@ def suspender(env, venda_id):
 
 
 def retomar(env, venda_id):
+    _travar(env, "pos_venda", venda_id)
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.estado != "suspensa":
         raise ValueError("Só dá para retomar uma venda suspensa.")
@@ -378,6 +383,7 @@ def retomar(env, venda_id):
 
 
 def descartar(env, venda_id):
+    _travar(env, "pos_venda", venda_id)
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.estado not in ("rascunho", "suspensa"):
         raise ValueError("Só dá para descartar venda em andamento ou suspensa. Venda paga se cancela.")
@@ -424,7 +430,7 @@ def consumidor_padrao(env, venda):
 
 
 def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bloqueio: bool = False,
-              em_sincronizacao: bool = False, recuperada: bool = False, paga_em=None) -> dict:
+              em_sincronizacao: bool = False, recuperada: bool = False, paga_em=None, cupom: str = "") -> dict:
     """Fecha a venda: pagamentos somam o total; troco só em dinheiro; baixa o estoque; crediário vira título aberto.
 
     ``pagamentos``: [{"forma_id", "valor", "valor_recebido" (opcional, para troco)}].
@@ -455,6 +461,11 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
         soma += valor
         if forma.tipo == "crediario" and not venda.cliente_id:
             raise ValueError("Crediário precisa de um cliente cadastrado na venda.")
+    from . import promocoes as promo
+    cotacao = None if em_sincronizacao else promo.cotar(env, venda, formas=[p["forma_id"] for p in pagamentos], cupom=cupom)
+    if cotacao:
+        t = cotacao["totais"]
+        total = t["total_liquido"]
     if soma != total:
         diferenca = total - soma
         if diferenca > 0:
@@ -485,6 +496,16 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
             if _saldo(env, i.produto_id, ponto.id) < Decimal(str(i.quantidade)):
                 raise ValueError(f"Sem estoque de {i.descricao}: a venda foi recusada.")
 
+    if cotacao:
+        promo.aplicar(env, venda, cotacao)
+        t_gravado = totais(env, venda.id)
+        if t_gravado != t:
+            raise ValueError("O valor das promoções mudou. Confira o total antes de cobrar.")
+        motivo = motivo_bloqueio_pagamento(env, venda, t_gravado)
+        if motivo:
+            raise ValueError(motivo)
+        # Os recordsets de itens carregados antes da aplicação têm os valores antigos.
+        itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
     numero = _seq.proximo(env, "pos.venda")
     agora = clock.now()
     pagamentos_criados = []
@@ -516,6 +537,7 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     venda.write(fechamento)
     venda = env["pos.venda"].browse([venda.id])
     _registrar_fatura(env, venda, pagamentos_criados, vencimento)
+    promo.confirmar(env, venda, cotacao)
     troco = sum((Decimal(str(p.troco)) for p in pagamentos_criados), Decimal("0"))
     return {"numero": numero, "total": total, "troco": troco, "venda_id": venda.id}
 
@@ -672,6 +694,8 @@ def cancelar(env, venda_id, justificativa: str):
             "ponto_id": original.ponto_id, "produto_id": original.produto_id, "tipo": "estorno",
             "quantidade": -Decimal(str(original.quantidade)), "origem": "pos.venda.estorno", "origem_id": venda.id,
             "estornado_de": original.id, "criado_em": agora})
+    from . import promocoes as promo
+    promo.estornar(env, venda)
     venda.write({"estado": "cancelada", "justificativa": texto})
     env["pos.log"].create({"tipo": "cancelamento", "venda_id": venda.id, "sessao_id": sessao.id,
                            "usuario_id": venda.usuario_id, "justificativa": texto})

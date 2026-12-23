@@ -79,3 +79,22 @@ def test_rejeita_item_zero_e_desconto_integral():
 @pytest.mark.parametrize("estado", ["rascunho", "pausada", "encerrada", "cancelada"])
 def test_nao_liberada_nao_aplica(estado):
     assert simular([I], [replace(R, campanha=replace(C, estado=estado))], CTX).liquido == D("60")
+
+
+def test_precedencia_oferta_legada_nao_acumula_campanha():
+    from mooduo.addons.mooduo_catalogo.promocoes_precos import preco_legado
+
+    cadastro = {"em_promocao": True, "preco_promocao": D(90),
+                "promocao_inicio": AGORA.date(), "promocao_fim": AGORA.date()}
+    for instante in (AGORA - timedelta(seconds=1), AGORA, C.fim):
+        preco, legado = preco_legado(D(100), cadastro, AGORA.date())
+        assert preco == D(90) and legado
+        item = Item("i", "p", "cat", D(1), preco, bloqueado=legado)
+        assert simular([item], [R], replace(CTX, agora=instante)).liquido == D(90)
+    preco, legado = preco_legado(D(100), cadastro, AGORA.date()+timedelta(days=1))
+    assert preco == D(100) and not legado
+    item = Item("i", "p", "cat", D(1), preco)
+    assert simular([item], [R], replace(CTX, agora=AGORA-timedelta(seconds=1))).liquido == D(100)
+    assert simular([item], [R], CTX).liquido == D(90)
+    assert simular([item], [R], replace(CTX, agora=C.fim)).liquido == D(100)
+    assert preco_legado(D(0), cadastro, AGORA.date()) == (D(0), False)

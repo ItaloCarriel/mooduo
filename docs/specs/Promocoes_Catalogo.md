@@ -152,3 +152,14 @@ gateway ou liberam cota. Uma fatura integralmente estornada com documento de est
 deixa de compor receita, sem duplicar a dedução das devoluções. Reconciliação
 de cancelamento de venda faturada para liberar cota e dos canais externos
 ainda aguardam integração dedicada.
+
+### Formas permitidas e cupom da venda interna (em validação)
+
+A condição de pagamento aceita uma coleção explícita de formas ativas da
+empresa. O servidor exige que todas as formas do pagamento misto pertençam a
+essa coleção. O antigo campo singular é migrado e aceito somente como entrada
+de compatibilidade, convertida para a coleção; não há acumulação implícita.
+Formas de outra empresa ou inativas não podem ser configuradas.
+O cupom do Catálogo é separado em `venda.pedido.cupom_promocao`, no formulário
+nativo, sem reaproveitar o código ou desconto monetário do cupom de Entregas.
+A confirmação inclui o cupom no token e snapshot e recusa cotação obsoleta.

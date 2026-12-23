@@ -86,10 +86,15 @@ def _regras_e_saldos(env, ctx, cid, *, bloquear=True):
     campanhas = _rows(env, "SELECT * FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
                        "AND inicio<=%s AND fim>%s ORDER BY id" + (" FOR SHARE" if bloquear else ""),
                        (cid, ctx.agora, ctx.agora))
+    formas = {}
+    for row in _rows(env, "SELECT r.promocao_id,r.forma_id FROM catalogo_promocao_forma r "
+                     "JOIN catalogo_promocao c ON c.id=r.promocao_id "
+                     "WHERE c.company_id=%s AND c.id=ANY(%s::uuid[])", (cid, [c["id"] for c in campanhas])):
+        formas.setdefault(row["promocao_id"], []).append(row["forma_id"])
     regras = []
     nomes = {}
     for c in campanhas:
-        campanha = _campanha(c)
+        campanha = _campanha({**c, "forma_ids": formas.get(c["id"], [])})
         if ctx.canal not in campanha.canais:
             continue
         linhas = _rows(env, "SELECT * FROM catalogo_promocao_regra WHERE company_id=%s "

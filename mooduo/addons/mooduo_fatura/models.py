@@ -305,6 +305,11 @@ class Diario(_Sincronizado):
             r.display_name = f"{r.codigo} {r.nome}" if r.codigo else r.nome
 
 
+def _promocao_disponivel(rec):
+    from . import promocoes
+    return promocoes.instalado(rec.env)
+
+
 class PedidoVenda(_Empresa):
     """sale.order — a confirmação não fatura sozinha; Faturar gera a fatura de cliente."""
 
@@ -337,6 +342,8 @@ class PedidoVenda(_Empresa):
     # Cupom do fechamento da compra (portal): snapshot do desconto concedido.
     # Compõe o total e entra na fatura como desconto efetivo das linhas.
     cupom_codigo = fields.Char("Cupom aplicado")
+    cupom_promocao = fields.Char("Cupom de promoção")
+    promocao_disponivel = fields.Boolean("Promoções disponíveis", compute=lambda rec: _promocao_disponivel(rec))
     cupom_desconto_valor = fields.Numeric("Desconto do cupom", digits=(16, 2))
     entrega_janela = fields.Char("Janela de entrega escolhida")
     observacao = fields.Text("Notas")

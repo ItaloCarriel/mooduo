@@ -69,3 +69,22 @@ def test_agendar_sem_regra_ou_preco_zero(make_env):
                            "tipo": "percentual", "valor": D("10")})
         with pytest.raises(ValueError, match="Adicione produtos"):
             p.transicionar("liberada")
+
+
+def test_formas_nao_aceitam_empresa_diferente_ou_inativa(make_env):
+    from tests.test_pdv_fluxo import _forma
+
+    with make_env("B", rollback=False) as env:
+        outra = _forma(env, "pix", "Pix de outra empresa").id
+    with make_env("A") as env:
+        p, _, _ = criar(env)
+        ativa = _forma(env, "pix", "Pix")
+        inativa = _forma(env, "dinheiro", "Dinheiro inativo")
+        inativa.write({"ativo": False})
+        for forma in (outra, inativa.id):
+            with pytest.raises(AccessError, match="formas ativas"):
+                p.write({"forma_ids": [ativa.id, forma]})
+        p.write({"forma_pagamento_id": ativa.id})  # API anterior
+        assert p.browse(p.id).forma_ids == [ativa.id]
+        p.write({"forma_ids": []})
+        assert not p.browse(p.id).forma_ids

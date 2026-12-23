@@ -96,7 +96,7 @@ def cotar(env, pedido):
     formas = {str(forma.id)} if forma and forma.ativo and forma.company_id == env.company_id else set()
     ctx = Contexto(str(env.company_id), "vendas", clock.now(),
                    grupos_clientes=frozenset({str(grupo)}) if grupo else frozenset(),
-                   formas_pagamento=frozenset(formas), cupom=pedido.cupom_codigo or "")
+                   formas_pagamento=frozenset(formas), cupom=pedido.cupom_promocao or "")
     resultado = uso.prever(env, entrada, ctx)
     bruto = sum((dinheiro(i.quantidade*i.preco_unitario) for i in linhas), D(0))
     if resultado.brindes or resultado.liquido >= bruto:
@@ -125,7 +125,7 @@ def cotar(env, pedido):
 def _documento(pedido):
     return {"parceiro": str(pedido.parceiro_id or ""), "forma": str(pedido.forma_pagamento_id or ""),
             "condicao": str(pedido.condicao_id or ""), "frete": str(dinheiro(pedido.frete_valor or 0)),
-            "cupom": (pedido.cupom_codigo or "").strip().casefold()}
+            "cupom": (pedido.cupom_promocao or "").strip().casefold()}
 
 
 def aplicar(env, pedido, token):

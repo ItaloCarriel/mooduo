@@ -55,7 +55,7 @@ def _campanha(row):
                     prioridade=int(row.get("prioridade", 10)), acumulavel=bool(row.get("acumulavel", False)),
                     valor_minimo_pedido=_numero(row.get("valor_minimo_pedido")),
                     grupos_clientes=frozenset({str(row["grupo_cliente_id"])}) if row.get("grupo_cliente_id") else frozenset(),
-                    formas_pagamento=frozenset({str(row["forma_pagamento_id"])}) if row.get("forma_pagamento_id") else frozenset(),
+                    formas_pagamento=frozenset(str(f) for f in row.get("forma_ids", ()) or ()),
                     cupom=row.get("cupom") or "")
 
 
@@ -110,6 +110,8 @@ class Promocao(_Empresa):
     valor_minimo_pedido = fields.Monetary("Valor mínimo do pedido", default=Decimal("0"))
     grupo_cliente_id = fields.Many2one("clientes.grupo", "Grupo de clientes", check_company=True)
     forma_pagamento_id = fields.Many2one("pgto.forma", "Forma de pagamento", check_company=True)
+    forma_ids = fields.Many2many("pgto.forma", "catalogo_promocao_forma", "Formas de pagamento",
+        column1="promocao_id", column2="forma_id")
     cupom = fields.Char("Código de cupom")
     observacao = fields.Text("Observações")
     criado_em = fields.Datetime("Criada em", readonly=True)
@@ -123,6 +125,23 @@ class Promocao(_Empresa):
                        ("canal_ecommerce", "E-commerce")) if rec._records[0].get(k)),
         depends=("canal_pdv", "canal_vendas", "canal_ecommerce"))
 
+    def _normalizar_formas(self, vals):
+        vals = dict(vals)
+        # Compatibilidade de clientes antigos que enviavam somente uma forma.
+        if "forma_pagamento_id" in vals:
+            unica = vals.pop("forma_pagamento_id")
+            if "forma_ids" in vals:
+                raise ValueError("Informe as formas de pagamento em um único campo.")
+            vals["forma_ids"] = [unica] if unica else []
+        if "forma_ids" in vals:
+            ids = self._fields["forma_ids"].convert(vals["forma_ids"])
+            formas = self.env["pgto.forma"].browse(ids)
+            if len(formas) != len(set(ids)) or any(
+                    f.company_id != self.env.company_id or not f.ativo for f in formas):
+                raise AccessError("Selecione formas ativas da empresa atual.")
+            vals["forma_ids"] = ids
+        return vals
+
     def create_batch(self, rows):
         _exigir_admin(self.env)
         for row in rows:
@@ -131,7 +150,7 @@ class Promocao(_Empresa):
                 raise ValueError("Crie a campanha em rascunho.")
         normalizadas = []
         for row in rows:
-            row = _datas_locais(self.env, row)
+            row = _datas_locais(self.env, self._normalizar_formas(row))
             _validar_beneficio(row)
             if not row.get("inicio") or not row.get("fim") or row["fim"] <= row["inicio"]:
                 raise ValueError("Informe início e término; o término deve ser posterior ao início.")
@@ -148,7 +167,7 @@ class Promocao(_Empresa):
                 _empresa_ativa(self.env, vals["company_id"])
             if rec.estado != "rascunho" or vals.get("estado", "rascunho") != "rascunho":
                 raise ValueError("Campanhas liberadas não são editáveis; use o controle de situação.")
-        vals = _datas_locais(self.env, vals)
+        vals = _datas_locais(self.env, self._normalizar_formas(vals))
         for rec in self.browse(self.ids):
             combinados = {**rec._records[0], **vals}
             _validar_beneficio(combinados)

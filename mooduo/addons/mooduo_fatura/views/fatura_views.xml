@@ -19,6 +19,8 @@
             <field name="data" readonly="estado and estado != 'rascunho'"/>
             <field name="condicao_id" readonly="estado and estado != 'rascunho'"/>
             <field name="forma_pagamento_id" required="not estado or estado == 'rascunho'" readonly="estado and estado != 'rascunho'"/>
+            <field name="promocao_disponivel" invisible="1"/>
+            <field name="cupom_promocao" placeholder="ex.: NATAL10" invisible="not promocao_disponivel" readonly="estado and estado != 'rascunho'"/>
           </group>
         </group>
         <notebook>

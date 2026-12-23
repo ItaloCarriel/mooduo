@@ -60,3 +60,21 @@ def test_legado_sem_duplo_desconto_e_offline_sem_recalculo(make_env):
         S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": 100}], em_sincronizacao=True)
         assert env["pos.venda"].browse(venda.id).total_liquido == D(100)
         assert not env.conn.execute("SELECT 1 FROM catalogo_promocao_uso WHERE referencia=%s", (str(venda.id),)).fetchone()
+
+
+def test_duas_formas_configuradas_autorizam_misto_sem_aceitar_terceira(make_env):
+    with make_env("A") as env:
+        caixa, _, _ = _loja(env)
+        venda = S.venda_do_caixa(env, caixa.id)
+        pix, dinheiro, cartao = [_forma(env, tipo, nome) for tipo, nome in (
+            ("pix", "Pix"), ("dinheiro", "Dinheiro"), ("cartao_credito", "Cartão"))]
+        prod = _produto(env, "Promoção múltiplas formas", preco="100")
+        p = campanha(env, prod, forma_ids=[pix.id, dinheiro.id])
+        assert set(p.browse(p.id).forma_ids) == {pix.id, dinheiro.id}
+        S.incluir_item(env, venda.id, prod.id, 1)
+        assert P.cotar(env, venda, formas=[pix.id, dinheiro.id])["totais"]["total_liquido"] == D(90)
+        assert P.cotar(env, venda, formas=[pix.id, cartao.id])["totais"]["total_liquido"] == D(100)
+        with pytest.raises(ValueError, match="não são editáveis"):
+            p.write({"forma_ids": []})
+        S.finalizar(env, venda.id, [{"forma_id": pix.id, "valor": 40}, {"forma_id": dinheiro.id, "valor": 50}])
+        assert env["pos.venda"].browse(venda.id).total_liquido == D(90)

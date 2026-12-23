@@ -201,3 +201,20 @@ def test_estorno_contabil_da_fatura_reduz_receita_mas_nao_libera_cota(make_env):
         assert depois["desconto"] == antes["desconto"] - 10
         assert P._historico(env, "vendas", ped.id)[0] == "confirmado"
         assert P.cotar(env, _pedido(env, produto)) is None
+
+
+def test_cupom_do_catalogo_e_separado_do_cupom_de_entregas(make_env):
+    with make_env("A") as env:
+        c, _, produto = criar(env, cupom="NATAL10")
+        c.transicionar("liberada")
+        ped = _pedido(env, produto, cupom_codigo="NATAL10")
+        assert P.cotar(env, ped) is None
+        ped.write({"cupom_promocao": "natal10"})
+        cotacao = P.cotar(env, ped)
+        assert cotacao["total"] == D(90)
+        ped.write({"cupom_promocao": "outro"})
+        with pytest.raises(F.FaturaErro, match="confirme"):
+            F.confirmar_venda(env, ped, promocao_token=cotacao["token"])
+        assert ped.browse(ped.id).estado == "rascunho"
+        ped.write({"cupom_promocao": "NATAL10", "cupom_desconto_valor": D(20)})
+        assert P.cotar(env, ped) is None  # cupom de Entregas não acumula

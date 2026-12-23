@@ -49,9 +49,14 @@ def bloco_9(anteriores: list[Linha]) -> list[Linha]:
     return out
 
 
+def escrituravel(doc) -> bool:
+    """Denegada e inutilizada não vão ao arquivo desde 2023 (códigos 04 e 05 descontinuados)."""
+    return doc.situacao not in ("denegada", "inutilizada")
+
+
 def c100(doc) -> Linha:
-    sit = {"autorizada": "00", "cancelada": "02", "denegada": "04"}.get(doc.situacao, "00")
-    curta = sit in {"02", "03", "04", "05"}
+    sit = {"autorizada": "00", "cancelada": "02"}.get(doc.situacao, "00")
+    curta = sit in {"02", "03"}
     part = "" if curta or doc.participante is None else doc.participante.cod
     campos = [doc.ind_oper, doc.ind_emit, part, doc.modelo, sit, doc.serie, doc.numero, doc.chave]
     if curta:
@@ -60,7 +65,7 @@ def c100(doc) -> Linha:
         from .registro import data
 
         campos += [
-            data(doc.data), data(doc.data), dinheiro(doc.vl_doc), doc.ind_pgto or "0", dinheiro(doc.vl_desc),
+            data(doc.data), data(doc.entrada or doc.data), dinheiro(doc.vl_doc), doc.ind_pgto or "0", dinheiro(doc.vl_desc),
             dinheiro(0), dinheiro(doc.vl_merc), doc.ind_frt or "9", dinheiro(doc.vl_frt), dinheiro(doc.vl_seg),
             dinheiro(doc.vl_out), dinheiro(doc.vl_bc), dinheiro(doc.vl_icms), dinheiro(doc.vl_bc_st),
             dinheiro(doc.vl_st), dinheiro(doc.vl_ipi), dinheiro(doc.vl_pis), dinheiro(doc.vl_cofins),

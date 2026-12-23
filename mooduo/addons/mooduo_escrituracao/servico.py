@@ -7,7 +7,7 @@ from datetime import date
 
 from mooduo.orm import Filter
 
-from .coleta import coletar
+from .coleta import ColetaErro, coletar
 from .leiautes.efd_contribuicoes import v006
 from .leiautes.efd_contribuicoes.apuracao import ApuracaoErro, excecoes_cfop_da_empresa
 from .leiautes.efd_icms_ipi import v020
@@ -29,12 +29,16 @@ def _empresa_unica(env):
 
 
 def resumo_do_relatorio(erros: list, avisos: list) -> str:
-    """Texto lido na tela da geração: o que impediu o arquivo e o que só merece conferência."""
+    """Texto lido na tela da geração: o que impediu o arquivo, a conciliação e o que só merece conferência."""
+    conciliacao = [a for a in avisos if a.startswith("Conciliação")]
+    outros = [a for a in avisos if not a.startswith("Conciliação")]
     partes = []
     if erros:
         partes.append("Impedem o arquivo:\n" + "\n".join(f"- {e}" for e in erros))
-    if avisos:
-        partes.append("Para conferir:\n" + "\n".join(f"- {a}" for a in avisos))
+    if conciliacao:
+        partes.append("Conciliação:\n" + "\n".join(f"- {a}" for a in conciliacao))
+    if outros:
+        partes.append("Para conferir:\n" + "\n".join(f"- {a}" for a in outros))
     return "\n\n".join(partes)
 
 
@@ -46,11 +50,22 @@ def gerar(env, *, tipo: str, ini: date, fim: date, finalidade: str = "original")
         raise EscrituracaoErro("A finalidade é original ou retificadora.")
     pacote = _PACOTE[tipo]
     cont = env["escrituracao.contabilista"].search(Filter.TRUE, limit=1)
-    docs, avisos = coletar(env, ini, fim)
+    try:
+        docs, avisos, erros = coletar(env, ini, fim)
+    except ColetaErro as exc:
+        msg = f"Geração inválida. {exc}"
+        return env["escrituracao.geracao"].create({
+            "tipo": tipo, "dt_ini": ini, "dt_fin": fim, "cod_ver": pacote.COD_VER, "guia": pacote.GUIA,
+            "finalidade": finalidade, "status": "invalido",
+            "relatorio": {"erros": [msg], "avisos": []},
+            "resumo": resumo_do_relatorio([msg], []),
+            "usuario_id": env.user_id,
+        })
     excecoes = excecoes_cfop_da_empresa(env, empresa) if tipo == "contribuicoes" else {}
-    erros, mais = conferir(
+    erros_leiaute, mais = conferir(
         env, tipo=tipo, ini=ini, fim=fim, finalidade=finalidade, docs=docs, empresa=empresa,
         contabilista=cont or None, excecoes_cfop=excecoes)
+    erros = erros + erros_leiaute
     avisos = avisos + mais
     anterior = None
     if finalidade == "retificadora":

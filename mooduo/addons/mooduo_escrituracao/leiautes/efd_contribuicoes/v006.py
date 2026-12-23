@@ -85,7 +85,8 @@ def doc_servico(item) -> bool:
 def _a100(doc) -> Linha:
     sit = "02" if doc.situacao == "cancelada" else "00"
     part = "" if sit != "00" or doc.participante is None else doc.participante.cod
-    campos = [doc.ind_oper, doc.ind_emit, part, sit, doc.serie, "", doc.numero, doc.chave, data(doc.data), data(doc.data)]
+    campos = [doc.ind_oper, doc.ind_emit, part, sit, doc.serie, "", doc.numero, doc.chave,
+              data(doc.data), data(doc.entrada or doc.data)]
     if sit != "00":
         campos += [""] * 9
     else:
@@ -119,7 +120,7 @@ def _item_c170(doc, it):
 def _bloco_c(docs) -> list[Linha]:
     miolo = []
     for doc in docs:
-        if doc.modelo not in ("55", "65") or doc.so_reforma:
+        if doc.modelo not in ("55", "65") or doc.so_reforma or doc.situacao in ("denegada", "inutilizada"):
             continue
         miolo.append(c100(doc))
         for it in doc.itens:
@@ -136,7 +137,7 @@ def _bloco_d(docs) -> list[Linha]:
             continue
         miolo.append(Linha("D", "D100", [
             doc.ind_oper, doc.ind_emit, doc.participante.cod if doc.participante else "", "57", "00", doc.serie, "",
-            doc.numero, doc.chave, data(doc.data), data(doc.data), doc.tp_cte or "0", "", dinheiro(doc.vl_doc),
+            doc.numero, doc.chave, data(doc.data), data(doc.entrada or doc.data), doc.tp_cte or "0", "", dinheiro(doc.vl_doc),
             dinheiro(doc.vl_desc), doc.ind_frt or "9", dinheiro(doc.vl_serv or doc.vl_doc), dinheiro(doc.vl_bc),
             dinheiro(doc.vl_icms), dinheiro(doc.vl_nt), "", "",
         ]))

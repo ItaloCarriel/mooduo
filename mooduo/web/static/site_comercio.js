@@ -21,6 +21,21 @@
       emit("checkout_submit_attempt");
     }
   });
+  const forma = document.querySelector("[data-shop-forma-cotada]");
+  const enviar = document.querySelector("[data-shop-enviar-pedido]");
+  const aviso = document.querySelector("[data-shop-cotacao-aviso]");
+  if (forma && enviar && aviso) {
+    const rever = () => {
+      const cotada = forma.dataset.shopFormaCotada;
+      const atual = forma.selectedOptions[0];
+      const precisa = (cotada || atual?.dataset.shopRequerCotacao === "1") && cotada !== forma.value;
+      enviar.disabled = Boolean(precisa);
+      aviso.textContent = precisa ? "Confira o preço para a forma escolhida." :
+        (cotada ? "Valores calculados para a forma selecionada." : "");
+    };
+    rever();
+    forma.addEventListener("change", rever);
+  }
   const freight = document.querySelector("[data-shop-frete-valor]");
   const total = document.querySelector("[data-shop-total-valor]");
   if (!freight || !total) return;

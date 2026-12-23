@@ -36,7 +36,7 @@
       {% for chave, rotulo, tipo in campos if chave != 'nome' %}
       <p><small>{{ rotulo }}</small> {{ linha[chave ~ '_label'] or linha[chave] or '—' }}</p>
       {% endfor %}
-      <span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span>
+      <span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ (status_rotulos[0] if linha.ativo else status_rotulos[1]) if status_rotulos else ('Ativo' if linha.ativo else 'Inativo') }}</span>
       {% endif %}
     </article>{% endfor %}
   </div>
@@ -61,7 +61,7 @@
           {% else %}{% set valor = linha[chave] %}{% endif %}
           <td data-label="{{ rotulo }}" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{% if loop.first %}<a href="{{ href }}">{{ valor }}</a>{% else %}{{ valor if valor is not none else "—" }}{% endif %}</td>
         {% endfor %}
-        {% if secao != "categorias" %}<td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>{% endif %}
+        {% if secao != "categorias" %}<td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ (status_rotulos[0] if linha.ativo else status_rotulos[1]) if status_rotulos else ('Ativo' if linha.ativo else 'Inativo') }}</span></td>{% endif %}
       </tr>
     {% endfor %}
     </tbody>

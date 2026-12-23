@@ -1,7 +1,7 @@
 """Preço promocional de mercadorias do catálogo publicado.
 
 Grupo de cliente ERP só é considerado por vínculo administrativo explícito
-da conta autenticada da loja. Formas de pagamento ainda exigem mapeamento próprio.
+da conta autenticada da loja. Formas são classificadas explicitamente.
 """
 from __future__ import annotations
 
@@ -18,7 +18,8 @@ PRECISAO = Decimal("0.000001")
 def contexto(env, cupom="", *, identidade=None):
     grupo = (identidade or {}).get("grupo_cliente_id")
     return Contexto(str(env.company_id), "ecommerce", clock.now(), cupom=cupom,
-                    grupos_clientes=frozenset({grupo}) if grupo else frozenset())
+                    grupos_clientes=frozenset({grupo}) if grupo else frozenset(),
+                    formas_pagamento=frozenset((identidade or {}).get("formas_pagamento", ())))
 
 
 def ativos(env):

@@ -124,11 +124,13 @@
       {% endif %}
       <fieldset><legend>Entrega</legend>
       {% for d in loja.entregas %}
-      <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" data-shop-frete="{{ moeda(d.valor) }}" data-shop-total="{{ moeda(d.total) }}" required {% if loop.first %}checked{% endif %}>
+      <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" data-shop-frete="{{ moeda(d.valor) }}" data-shop-total="{{ moeda(d.total) }}" required {% if (loja.entrega_selecionada and loja.entrega_selecionada.id == d.id) or (not loja.entrega_selecionada and loop.first) %}checked{% endif %}>
         {{ d.nome }} · {{ moeda(d.valor) }} · Total {{ moeda(d.total) }}{% if d.minutos %} · Aproximadamente {{ d.minutos }} min{% endif %}</label>
       <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
       {% endfor %}</fieldset>
-      <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+      <label>Forma de pagamento<select name="pagamento" required data-shop-forma-cotada="{{ loja.pagamento_cotado or '' }}">{% for p in loja.pagamentos %}<option value="{{ p.id }}"{% if p.id == loja.pagamento_cotado %} selected{% endif %}{% if p.requer_cotacao %} data-shop-requer-cotacao="1"{% endif %}>{{ p.nome }}</option>{% endfor %}</select></label>
+      {% if loja.cotar_pagamento %}<button class="site-botao site-botao-2" type="submit" name="acao" value="cotar_pagamento" formnovalidate>Conferir preço para esta forma</button>
+      <p role="status" data-shop-cotacao-aviso>{% if loja.pagamento_cotado %}Valores calculados para a forma selecionada.{% else %}Confira o preço para a forma escolhida.{% endif %}</p>{% endif %}
       {% if loja.cliente %}
       <p>Pedido em nome de <strong>{{ loja.cliente.nome }}</strong>{% if loja.cliente.email %} ({{ loja.cliente.email }}){% endif %}.</p>
       {% endif %}
@@ -143,7 +145,7 @@
       {% else %}
       <p>Seus dados ficam com a loja para processar este pedido. Se escolher pagamento online, o provedor abre uma página própria e confirma o pagamento à loja. Nunca informe dados de cartão no Mooduo.</p>
       {% endif %}
-      <button type="submit" class="site-botao">Enviar pedido</button>
+      <button type="submit" class="site-botao" data-shop-enviar-pedido>Enviar pedido</button>
     </form>
     {% endif %}
     </div>
@@ -152,8 +154,8 @@
       <dl>
         {% if loja.get("desconto_promocao") %}<div><dt>Desconto incluído</dt><dd>{{ moeda(loja.desconto_promocao) }}</dd></div>{% endif %}
         <div><dt>Subtotal</dt><dd>{{ moeda(loja.subtotal) }}</dd></div>
-        <div><dt>Entrega</dt><dd><span data-shop-frete-valor>{{ moeda(loja.entregas[0].valor) if loja.entregas else 'A calcular' }}</span></dd></div>
-        <div><dt><strong>Total</strong></dt><dd><strong data-shop-total-valor aria-live="polite" aria-atomic="true">{{ moeda(loja.entregas[0].total) if loja.entregas else 'A confirmar' }}</strong></dd></div>
+        <div><dt>Entrega</dt><dd><span data-shop-frete-valor>{{ moeda((loja.entrega_selecionada or loja.entregas[0]).valor) if loja.entregas else 'A calcular' }}</span></dd></div>
+        <div><dt><strong>Total</strong></dt><dd><strong data-shop-total-valor aria-live="polite" aria-atomic="true">{{ moeda((loja.entrega_selecionada or loja.entregas[0]).total) if loja.entregas else 'A confirmar' }}</strong></dd></div>
       </dl>
       {% if (loja.cliente or loja.visitante_habilitado) and loja.entregas and loja.pagamentos and not loja.indisponivel %}
       <a class="site-botao site-botao-2" href="#checkout">Revisar e finalizar</a>

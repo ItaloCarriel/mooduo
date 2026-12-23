@@ -120,11 +120,16 @@ def _carrinho_calculado(env, site, quantidades, cupom="", *, identidade=None):
     return linhas, sum((i["total"] for i in linhas), Decimal("0.00")), entrada, resultado
 
 
-def carrinho(env, site, quantidades, cupom="", *, cliente_token=None):
+def carrinho(env, site, quantidades, cupom="", *, cliente_token=None, pagamento_cotado_id=None):
     from .vinculo_comercial import identidade
 
-    linhas, subtotal, _, _ = _carrinho_calculado(env, site, quantidades, cupom,
-                                                 identidade=identidade(env, site, cliente_token))
+    from .pagamento_promocao import cotar
+
+    contexto = identidade(env, site, cliente_token)
+    opcao, formas = cotar(env, pagamento_cotado_id)
+    if formas:
+        contexto.update(formas_pagamento=list(formas), pagamento_opcao_id=str(opcao["id"]))
+    linhas, subtotal, _, _ = _carrinho_calculado(env, site, quantidades, cupom, identidade=contexto)
     return linhas, subtotal
 
 
@@ -133,7 +138,7 @@ def cep_valido(valor):
 
 
 def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, total_exibido,
-           entrega_cotada=None, cliente_token=None, codigo_visitante=None, cupom=""):
+           entrega_cotada=None, cliente_token=None, codigo_visitante=None, cupom="", pagamento_cotado_id=None):
     from .conta import cliente_atual
     from .configuracao import entregas_disponiveis, validar_quantidades
     from .pagamentos import opcoes, reservar
@@ -156,6 +161,15 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     vinculo = identidade(env, site, cliente_token, bloquear=True)
     if cliente and vinculo.get("cliente_loja_id") != str(cliente_id):
         raise LojaErro("Sua sessão mudou. Entre na conta novamente.")
+    from .pagamento_promocao import cotar
+
+    opcao, formas = cotar(env, pagamento_id, bloquear=True)
+    if formas:
+        if pagamento_cotado_id != pagamento_id:
+            raise LojaErro("Confira os valores com a forma de pagamento escolhida antes de enviar o pedido.")
+        vinculo.update(formas_pagamento=list(formas), pagamento_opcao_id=str(opcao["id"]))
+    elif pagamento_cotado_id and pagamento_cotado_id != pagamento_id:
+        raise LojaErro("A forma de pagamento mudou. Confira os valores antes de enviar o pedido.")
     linhas, subtotal, entrada_promocao, resultado_promocao = _carrinho_calculado(
         env, site, quantidades, cupom, identidade=vinculo)
     if not linhas or len(linhas) != len(quantidades):
@@ -216,6 +230,11 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
              entrega.get("provedor"), entrega.get("ref"), cliente_id, digest, bool(digest)),
         )
         reservar(env,pedido,total,pagamento)
+        if formas and pagamento["tipo"] == "infinitepay":
+            pix = env.conn.execute("SELECT pix FROM ecommerce_infinitepay_checkout WHERE company_id=%s AND pedido_id=%s",
+                                   (env.company_id, pedido)).fetchone()
+            if not pix or bool(pix[0]) != ("pix" in opcao["componentes"]):
+                raise LojaErro("Os meios de pagamento mudaram. Confira os valores antes de enviar o pedido.")
     return numero
 
 

@@ -203,7 +203,8 @@ def opcoes(env,total):
     if not settings.scheduler_interval_seconds or not 100<=_centavos(total)<=999999999:
         return []
     cfg = _ativa(env)
-    return [{"id":pid,"nome":ROTULOS[metodo],"tipo":"mercado_pago"} for pid,metodo in IDS.items()
+    return [{"id":pid,"nome":ROTULOS[metodo],"tipo":"mercado_pago",
+             "componentes": ("pix",) if metodo == "pix" else ("cartao_credito",)} for pid,metodo in IDS.items()
             if cfg and cfg[metodo]]
 
 

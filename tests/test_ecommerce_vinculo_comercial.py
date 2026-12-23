@@ -76,12 +76,21 @@ def test_conta_com_grupo_desconto_e_checkout_revalida(make_env):
 
 def test_vinculo_isolado_e_conta_revogada(make_env, companies):
     with make_env("A", allowed="AB") as env:
-        site = site_da_empresa(env) or criar_site(env)
+        # search() do ORM enxerga todas as empresas permitidas, não apenas a ativa.
+        # Prepare cada site com domínio isolado, depois teste com acesso às duas.
+        def site_exclusivo(empresa):
+            isolado = Environment(env.conn, user_id=None, company_id=empresa, company_ids=[empresa],
+                                  node_id=env.node_id, node_tag=env.node_tag)
+            isolado.apply_db_context()
+            return site_da_empresa(isolado) or criar_site(isolado)
+
+        site = site_exclusivo(companies["A"])
         token, cid, parceiro, grupo = conta_e_parceiro(env, site)
+        outro_site = site_exclusivo(companies["B"])
+        assert outro_site.id != site.id and outro_site.company_id == companies["B"]
         admin = como_admin(env)
-        outra = Environment(env.conn, user_id=admin.user_id, company_id=companies["B"],
-                            company_ids=env.company_ids, node_id=env.node_id, node_tag=env.node_tag)
-        outro_site = site_da_empresa(outra) or criar_site(outra)
+        outra = admin.with_company(companies["B"])
+        assert admin.company_ids == env.company_ids
         outro_parceiro = outra["core.parceiro"].create({"company_id": outra.company_id, "nome": "Outra empresa"})
         with pytest.raises(S.LojaErro, match="cliente ativo desta empresa"):
             V.vincular(admin, site, cid, outro_parceiro.id)

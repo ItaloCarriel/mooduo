@@ -116,7 +116,8 @@ def _centavos(total):
 def opcoes(env, total):
     cfg = _selecionada(env) if 100 <= _centavos(total) <= 999999999 else None
     if cfg:
-        return [{"id":OPCAO,"nome":ROTULO if cfg["pix"] else "InfinitePay · Cartão","tipo":"infinitepay"}]
+        return [{"id":OPCAO,"nome":ROTULO if cfg["pix"] else "InfinitePay · Cartão","tipo":"infinitepay",
+                 "componentes": ("cartao_credito", "pix") if cfg["pix"] else ("cartao_credito",)}]
     return []
 
 

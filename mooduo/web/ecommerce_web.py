@@ -32,7 +32,7 @@ CONFIG = (
     ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"), ("Preços por produto", "precos"),
     ("Métodos de entrega", "entregas"), ("Prefixos de CEP", "cep"), ("Formas de pagamento", "pagamentos"),
     ("InfinitePay", "infinitepay"), ("Mercado Pago", "mercado-pago"),
-    ("Tokens de pagamentos", "tokens"),
+    ("Tokens de pagamentos", "tokens"), ("Vínculos comerciais", "vinculos-comerciais"),
 )
 
 
@@ -103,7 +103,7 @@ def carrinho_do_cabecalho(request, chave, env, site, *, sessao=None, linhas=None
     sessao = sessao if sessao is not None else _subsessao(request, site, criar=False)
     quantidades = _quantidades(sessao)
     itens, subtotal = linhas if linhas is not None else (
-        S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", "")) if quantidades else ([], 0)
+        S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token")) if quantidades else ([], 0)
     )
     prefixo = _base(request, chave)
     return {
@@ -211,7 +211,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         produtos, facetas, proxima = vitrine.listar(env,site,q=q,categoria=categoria,marcas=marcas,
                                                    favoritos=favoritos if apenas_favoritos else None,pagina=pag)
         from ..addons.mooduo_ecommerce import promocoes
-        promocoes.precos_unitarios(env, produtos)
+        from ..addons.mooduo_ecommerce.vinculo_comercial import identidade
+        promocoes.precos_unitarios(env, produtos, identidade=identidade(env, site, sessao.get("cliente_token")))
         for m in facetas:
             m["selecionada"] = m["id"] in marcas
         for p in produtos:
@@ -251,9 +252,11 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         variantes = sorted(S.catalogo(env,site,publicar=True,produtos=variantes,limite=30),
                            key=lambda v: v["rotulo_variante"].casefold()) if variantes else []
         from ..addons.mooduo_ecommerce import promocoes
-        promocoes.precos_unitarios(env, [produto])
-        promocoes.precos_unitarios(env, rel)
-        promocoes.precos_unitarios(env, outros)
+        from ..addons.mooduo_ecommerce.vinculo_comercial import identidade
+        vinculo = identidade(env, site, sessao.get("cliente_token"))
+        promocoes.precos_unitarios(env, [produto], identidade=vinculo)
+        promocoes.precos_unitarios(env, rel, identidade=vinculo)
+        promocoes.precos_unitarios(env, outros, identidade=vinculo)
         faixa = C.opcoes_publicas(env,[pid]).get(pid,{})
         minimo = max(1, faixa.get("minimo", 1))
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
@@ -285,7 +288,7 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         if visitante_habilitado and not sessao.get("codigo_visitante"):
             sessao["codigo_visitante"] = secrets.token_urlsafe(32)
             request.session[SESSAO] = sessao
-        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""))
+        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token"))
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         dados = dados or {}
         fretes = []
@@ -492,7 +495,7 @@ async def acao_publica(request, chave):
                 elif acao == "guardar":
                     destino = _base(request,chave)+f"/produto/{pid}?adicionado=1"
             elif acao == "cotar_frete":
-                itens, _ = S.carrinho(env,site,quantidades,sessao.get("cupom_promocao", ""))
+                itens, _ = S.carrinho(env,site,quantidades,sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token"))
                 if not itens or len(itens) != len(quantidades) or not F.configuracao(env.company_id):
                     raise S.LojaErro("Não há itens disponíveis para calcular o frete online.")
                 dados = {k: form.get(k,"")[:254] for k in F.CAMPOS}
@@ -920,6 +923,76 @@ def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
         S.situacao(env,site,pid,estado)
 
     return _salvar(request,f"/site/ecommerce/pedidos/{pid}",salvar)
+
+
+_VINCULOS = "/site/ecommerce/config/vinculos-comerciais"
+
+
+@router.get("/config/vinculos-comerciais")
+def vinculos_comerciais(request: Request, q: str = Query("", max_length=120),
+                        f: list[str] = Query(default=[]), view: str = "list",
+                        offset: int = Query(0, ge=0, le=500000)):
+    from .app import eh_celular, url_with
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    view = view if view in ("list", "kanban", "painel") else "list"
+    if eh_celular(request) and view == "list":
+        view = "kanban"
+    filtros = [("vinculado", "vinculo", "Com vínculo"), ("sem_vinculo", "vinculo", "Sem vínculo")]
+    ativos = [v for v, _, _ in filtros if v in f]
+    estado = ativos[0] if len(ativos) == 1 else ""
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, offset=None)}] if q else [])
+    facets += [{"kind": "filter", "label": label, "remove": url_with(request, f=[x for x in ativos if x != v], offset=None)}
+               for v, _, label in filtros if v in ativos]
+    with env_of(ctx) as env:
+        site = _site(env)
+        _, total = V.contas(env, site, q=q, estado=estado, limite=0)
+        offset = min(offset // 30, max(0, total - 1) // 30) * 30
+        linhas, total = V.contas(env, site, q=q, estado=estado, offset=offset)
+        cards = [{"label": "Contas", "valor": total, "href": url_with(request, view="list", offset=None)}]
+        for v, _, label in filtros:
+            if estado and estado != v:
+                continue
+            _, n = V.contas(env, site, q=q, estado=v, limite=0)
+            cards.append({"label": label, "valor": n, "href": url_with(request, view="list", f=[v], offset=None)})
+    return _no_cache(render(request, "ecommerce_config_lista.html", ctx, titulo="Vínculos comerciais",
+                  campos=(("nome", "Conta da loja", "texto"), ("email", "E-mail", "texto"),
+                          ("parceiro", "Cliente ERP", "texto"), ("grupo", "Grupo", "texto")),
+                  linhas=linhas, q=q, total=total, offset=offset, limite=30, filtros=ativos, facets=facets,
+                  filter_options=filtros, view=view, cards=cards, caminho_override=_VINCULOS, secao="vinculos-comerciais",
+                  pai=None, ajuda="", no_new=True, kanban_no_celular=True))
+
+
+@router.get("/config/vinculos-comerciais/{rid:uuid}")
+def ficha_vinculo_comercial(request: Request, rid: uuid.UUID, busca: str = Query("", max_length=120)):
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        linhas, _ = V.contas(env, site, rid=rid, limite=1)
+        if not linhas:
+            raise HTTPException(404)
+        registro = linhas[0]
+        candidatos = V.candidatos(env, q=busca, atual=registro["parceiro_id"])
+    return _no_cache(render(request, "ecommerce_vinculo_comercial.html", ctx, caminho=_VINCULOS,
+                             registro=registro, candidatos=candidatos, busca=busca))
+
+
+@router.post("/config/vinculos-comerciais/{rid:uuid}")
+def salvar_vinculo_comercial(request: Request, rid: uuid.UUID, parceiro_id: str = Form("")):
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    def salvar(env, site):
+        parceiro = _id(parceiro_id)
+        if parceiro_id and parceiro is None:
+            raise S.LojaErro("Selecione um cadastro válido.")
+        V.vincular(env, site, rid, parceiro)
+
+    return _salvar(request, f"{_VINCULOS}/{rid}", salvar)
 
 
 @router.get("/config/visitante")

@@ -1,8 +1,7 @@
 """Preço promocional de mercadorias do catálogo publicado.
 
-O checkout usa apenas condições que pode verificar: o cupom informado e as
-quantidades reais. Grupo de cliente ERP e forma pgto.forma não são presumidos
-a partir do e-mail ou do identificador de pagamento público da loja.
+Grupo de cliente ERP só é considerado por vínculo administrativo explícito
+da conta autenticada da loja. Formas de pagamento ainda exigem mapeamento próprio.
 """
 from __future__ import annotations
 
@@ -16,8 +15,10 @@ from ..mooduo_catalogo.promocoes_precos import preco_legado
 PRECISAO = Decimal("0.000001")
 
 
-def contexto(env, cupom=""):
-    return Contexto(str(env.company_id), "ecommerce", clock.now(), cupom=cupom)
+def contexto(env, cupom="", *, identidade=None):
+    grupo = (identidade or {}).get("grupo_cliente_id")
+    return Contexto(str(env.company_id), "ecommerce", clock.now(), cupom=cupom,
+                    grupos_clientes=frozenset({grupo}) if grupo else frozenset())
 
 
 def ativos(env):
@@ -48,11 +49,11 @@ def itens(env, linhas):
     return entrada
 
 
-def precos_unitarios(env, linhas):
+def precos_unitarios(env, linhas, *, identidade=None):
     """Indicação de preço para uma unidade, nunca promete a última cota."""
     if not linhas:
         return
-    contexto_atual = contexto(env)
+    contexto_atual = contexto(env, identidade=identidade)
     entrada = itens(env, linhas)
     if not ativos(env) and not any(i.bloqueado for i in entrada):
         return
@@ -61,13 +62,13 @@ def precos_unitarios(env, linhas):
             p["preco_promocional"] = resultado.liquido
 
 
-def calcular(env, linhas, cupom=""):
+def calcular(env, linhas, cupom="", *, identidade=None):
     if not linhas:
         return None, None
     entrada = itens(env, linhas)
     if not ativos(env) and not any(i.bloqueado for i in entrada):
         return None, None
-    resultado = uso.prever(env, entrada, contexto(env, cupom))
+    resultado = uso.prever(env, entrada, contexto(env, cupom, identidade=identidade))
     if resultado.brindes:
         # Brinde exige um fluxo fiscal/estoque próprio; não inserir linha zero.
         # Enquanto não houver adaptador não aplicar esse benefício no checkout.
@@ -90,16 +91,22 @@ def validar_precisao(linhas):
         raise ValueError("Não foi possível representar o desconto com precisão. Atualize o carrinho.")
 
 
-def reservar(env, pid, linhas, entrada, resultado, cupom=""):
+def reservar(env, pid, linhas, entrada, resultado, cupom="", *, identidade=None):
     if resultado is None:
         return
     validar_precisao(linhas)
     if not resultado.descontos:
         return
-    reserva = uso.reservar(env, str(pid), entrada, contexto(env, cupom), total_esperado=resultado.liquido)
+    reserva = uso.reservar(env, str(pid), entrada, contexto(env, cupom, identidade=identidade),
+                           total_esperado=resultado.liquido, documento=dict(identidade or {}))
     totais = {str(p["id"]): p["total"] for p in linhas}
     if any(Decimal(reserva["snapshot"]["totais_itens"][pid]) != total for pid, total in totais.items()):
         raise ValueError("Os descontos mudaram. Atualize o carrinho.")
+    beneficios = [(b.regra, b.item, b.quantidade, b.desconto) for b in resultado.descontos]
+    gravados = [(b["regra"], b["item"], Decimal(b["quantidade"]), Decimal(b["desconto"]))
+                for b in reserva["snapshot"]["descontos"]]
+    if gravados != beneficios:
+        raise ValueError("As condições da promoção mudaram. Atualize o carrinho.")
 
 
 def finalizar(env, pedido_id, destino):

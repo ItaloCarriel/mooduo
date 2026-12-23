@@ -163,3 +163,18 @@ Formas de outra empresa ou inativas não podem ser configuradas.
 O cupom do Catálogo é separado em `venda.pedido.cupom_promocao`, no formulário
 nativo, sem reaproveitar o código ou desconto monetário do cupom de Entregas.
 A confirmação inclui o cupom no token e snapshot e recusa cotação obsoleta.
+
+### Grupo de cliente na loja (em validação)
+
+Em Site → Configuração → Vínculos comerciais, o administrador escolhe uma
+conta existente da loja e vincula explicitamente um cliente ativo do ERP da
+mesma empresa. O e-mail nunca é utilizado como prova de vínculo. Desvincular,
+arquivar o cadastro/grupo ou revogar a sessão impede novos benefícios. Não
+concede acesso a documentos ou dados do cliente ERP. O grupo elegível deriva
+do vínculo e da sessão autenticada, incluindo vitrine, carrinho, frete e
+checkout; visitantes não têm grupo. O fechamento bloqueia a conta e as
+relações comerciais enquanto reserva o preço, guarda apenas os IDs no
+snapshot interno e recusa um total desatualizado. A mudança posterior não
+altera pedidos já aceitos. A relação de contas não é usada para alterar o
+fluxo de cadastro/faturamento ERP de pedidos existentes. Formas de pagamento
+no e-commerce ainda requerem mapeamento explícito próprio.

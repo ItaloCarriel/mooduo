@@ -5,7 +5,7 @@
 {% set caminho = caminho_override or root ~ '/' ~ secao %}
 <div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">
-    {% if secao != 'tokens' %}<a class="o-btn o-btn-primary" href="{{ caminho }}/novo">Novo</a>{% endif %}
+    {% if secao != 'tokens' and not no_new %}<a class="o-btn o-btn-primary" href="{{ caminho }}/novo">Novo</a>{% endif %}
     {{ ui.breadcrumbs([('Site', '/site'), ('E-commerce', '/site/ecommerce')] + ([(pai[0], root ~ '/' ~ pai[1])] if pai else []) + [(titulo, None)]) }}
   </div>
   {% if secao != 'tokens' %}
@@ -14,13 +14,13 @@
   </div>
   <div class="o-cp-right">
     {% if view != 'painel' %}{{ ui.pager(offset, limite, total) }}{% endif %}
-    {{ ui.view_switcher(view, ('list','kanban','painel')) }}
+    {{ ui.view_switcher(view, ('kanban','painel') if kanban_no_celular and request.cookies.get('o_cel') == '1' else ('list','kanban','painel')) }}
   </div>
   {% endif %}
 </div>
 
 <div class="o-content{% if view == 'painel' %} pm-pagina{% endif %}">
-  {% if secao != 'tokens' %}
+  {% if secao != 'tokens' and ajuda %}
   <div class="o-alert o-alert-info" role="note">{{ ui.icon('info') }}<div>{{ ajuda }}</div></div>
   {% endif %}
   {% if view == 'painel' and secao != 'tokens' %}
@@ -59,7 +59,7 @@
           {% elif tipo in ('metodo','atributo','lista','faixa','sku') %}{% set valor = linha[chave ~ '_label'] or 'Indisponível' %}
           {% elif tipo == 'moeda' %}{% set valor = linha[chave]|brl %}
           {% else %}{% set valor = linha[chave] %}{% endif %}
-          <td data-label="{{ rotulo }}" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{% if loop.first %}<a href="{{ href }}">{{ valor }}</a>{% else %}{{ valor }}{% endif %}</td>
+          <td data-label="{{ rotulo }}" class="{{ 'num' if tipo in ('moeda','inteiro') }}">{% if loop.first %}<a href="{{ href }}">{{ valor }}</a>{% else %}{{ valor if valor is not none else "—" }}{% endif %}</td>
         {% endfor %}
         {% if secao != "categorias" %}<td data-label="Situação"><span class="o-badge {{ 'o-badge-ok' if linha.ativo else 'o-badge-muted' }}">{{ 'Ativo' if linha.ativo else 'Inativo' }}</span></td>{% endif %}
       </tr>
@@ -78,7 +78,7 @@
       <a class="o-btn o-btn-secondary" href="{{ caminho }}">Limpar busca e filtros</a>
     {% else %}
       <p class="o-nocontent-title">Nenhum registro cadastrado</p>
-      <a class="o-btn o-btn-primary o-btn-lg" href="{{ caminho }}/novo">Novo</a>
+      {% if not no_new %}<a class="o-btn o-btn-primary o-btn-lg" href="{{ caminho }}/novo">Novo</a>{% endif %}
     {% endif %}
   </div>
   {% endif %}

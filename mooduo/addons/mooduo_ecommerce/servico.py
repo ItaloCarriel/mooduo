@@ -110,18 +110,21 @@ def moeda(valor):
     return Decimal(valor or 0).quantize(Decimal("0.01"), ROUND_HALF_UP)
 
 
-def _carrinho_calculado(env, site, quantidades, cupom=""):
+def _carrinho_calculado(env, site, quantidades, cupom="", *, identidade=None):
     """Reconstroi itens com preços reais e apenas produtos publicados no site atual."""
     achou = catalogo(env, site, publicar=True, produtos=quantidades, limite=MAX_ITENS)
     linhas = [{**p, "quantidade": quantidades[p["id"]], "total": moeda(p["preco_base"] * quantidades[p["id"]])}
               for p in achou]
     from . import promocoes
-    entrada, resultado = promocoes.calcular(env, linhas, cupom)
+    entrada, resultado = promocoes.calcular(env, linhas, cupom, identidade=identidade)
     return linhas, sum((i["total"] for i in linhas), Decimal("0.00")), entrada, resultado
 
 
-def carrinho(env, site, quantidades, cupom=""):
-    linhas, subtotal, _, _ = _carrinho_calculado(env, site, quantidades, cupom)
+def carrinho(env, site, quantidades, cupom="", *, cliente_token=None):
+    from .vinculo_comercial import identidade
+
+    linhas, subtotal, _, _ = _carrinho_calculado(env, site, quantidades, cupom,
+                                                 identidade=identidade(env, site, cliente_token))
     return linhas, subtotal
 
 
@@ -148,7 +151,13 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
                                 (site.id, env.company_id, chave, cliente_id, digest)).fetchone()
     if anterior:
         return anterior[0]
-    linhas, subtotal, entrada_promocao, resultado_promocao = _carrinho_calculado(env, site, quantidades, cupom)
+    from .vinculo_comercial import identidade
+
+    vinculo = identidade(env, site, cliente_token, bloquear=True)
+    if cliente and vinculo.get("cliente_loja_id") != str(cliente_id):
+        raise LojaErro("Sua sessão mudou. Entre na conta novamente.")
+    linhas, subtotal, entrada_promocao, resultado_promocao = _carrinho_calculado(
+        env, site, quantidades, cupom, identidade=vinculo)
     if not linhas or len(linhas) != len(quantidades):
         raise LojaErro("O carrinho mudou. Confira os produtos disponíveis antes de enviar.")
     validar_quantidades(env, quantidades)
@@ -194,7 +203,7 @@ def fechar(env, site, *, chave, quantidades, dados, entrega_id, pagamento_id, to
     # O chamador HTTP converte ValueError em tela de erro; o savepoint garante
     # que uma falha jamais deixe reserva ou pedido parcialmente gravados.
     with env.conn.transaction():
-        promocoes.reservar(env, pedido, linhas, entrada_promocao, resultado_promocao, cupom)
+        promocoes.reservar(env, pedido, linhas, entrada_promocao, resultado_promocao, cupom, identidade=vinculo)
         env.conn.execute(
             """INSERT INTO ecommerce_pedido
                (id,company_id,site_id,chave,numero,nome,email,telefone,cep,endereco,itens,subtotal,frete,entrega,pagamento,online_provedor,frete_provedor,frete_referencia,cliente_loja_id,

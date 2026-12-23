@@ -197,13 +197,57 @@ def _texto_pdf(pdf: bytes) -> str:
     import re
     import zlib
 
+    # Os PDFs sintéticos do FPDF têm /Length direto no dicionário de cada
+    # stream. Não procure endstream dentro de bytes comprimidos: em particular,
+    # o último byte do checksum zlib pode ser 0x0d. O antigo \r?\n descartava
+    # esse CR legítimo e escondia uma página inteira conforme o horário do rodapé.
     textos = []
-    for fluxo in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+    cabecalho = re.compile(
+        rb"(?m)^\d+ \d+ obj\r?\n<<(?P<dic>(?:(?!\bendobj\b).)*?)>>\r?\nstream\r?\n", re.S)
+    pos = 0
+    while m := cabecalho.search(pdf, pos):
+        tamanho = re.search(rb"/Length\s+(\d+)\b(?!\s+\d+\s+R\b)", m["dic"])
+        if not tamanho:
+            pos = m.end()
+            continue
+        fim = m.end() + int(tamanho[1])
+        pos = fim
+        if not pdf.startswith((b"\nendstream", b"\r\nendstream"), fim):
+            continue
+        if b"/FlateDecode" not in m["dic"]:
+            continue
         try:
-            textos.append(zlib.decompress(fluxo).decode("latin-1", "replace"))
+            textos.append(zlib.decompress(pdf[m.end():fim]).decode("latin-1", "replace"))
         except zlib.error:
             continue
     return "\n".join(textos)
+
+
+def test_leitura_pdf_preserva_byte_cr_do_checksum_zlib():
+    import zlib
+
+    # A soma Adler-32 termina em CR (13) sem depender de relógio, biblioteca
+    # de PDF, fontes ou dados de cliente. A regex anterior descartava esse byte.
+    original = b"BT (DANFE SIMPLIFICADO) Tj ET " + b"!" * 220
+    fluxo = zlib.compress(original)
+    assert fluxo[-1:] == b"\r"
+    for quebra in (b"\n", b"\r\n"):
+        pdf = (b"%PDF-1.4\n1 0 obj\n<< /Filter /FlateDecode /Length " +
+               str(len(fluxo)).encode() + b" >>\nstream" + quebra +
+               fluxo + quebra + b"endstream\nendobj\n")
+        assert _texto_pdf(pdf) == original.decode("latin-1")
+
+
+@pytest.mark.parametrize("minuto", [59, 109, 118])
+def test_danfe_simplificado_nao_depende_do_horario_do_rodape(monkeypatch, minuto):
+    import datetime as dt
+
+    from mooduo import clock
+
+    instante = dt.datetime(2026, 12, 22, tzinfo=dt.timezone.utc) + dt.timedelta(minutes=minuto)
+    monkeypatch.setattr(clock, "now", lambda: instante)
+    texto = _texto_pdf(P.gerar_formato(_nfe(tp_amb="2"), "simplificado"))
+    assert "DANFE SIMPLIFICADO" in texto and "mooduo.com.br" in texto
 
 
 def test_deve_montar_rodape_com_data_site_e_versao(monkeypatch):

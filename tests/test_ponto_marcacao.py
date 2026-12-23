@@ -26,9 +26,13 @@ def _funcionario_com_jornada(env, login: str):
     jornada = env.conn.execute(
         "INSERT INTO ponto_jornada (id, company_id, nome) VALUES (gen_random_uuid(), %s, 'Comercial') RETURNING id",
         (env.company_id,)).fetchone()[0]
+    # A vigência segue a data local da empresa, não CURRENT_DATE do banco.
+    from mooduo import clock
+
     env.conn.execute(
-        "INSERT INTO ponto_vinculo (id, company_id, parceiro_id, jornada_id) VALUES (gen_random_uuid(), %s, %s, %s)",
-        (env.company_id, parceiro.id, jornada))
+        "INSERT INTO ponto_vinculo (id, company_id, parceiro_id, jornada_id, inicio) "
+        "VALUES (gen_random_uuid(), %s, %s, %s, %s)",
+        (env.company_id, parceiro.id, jornada, clock.hoje(env)))
     env.user_id = uid
     return uid
 
@@ -130,3 +134,23 @@ def test_registro_apagado_por_fora_aparece_como_buraco(make_env):
 def test_decodificar_aceita_jpeg_e_png_reais():
     assert P.decodificar_foto(_data_url(JPEG, "image/jpeg")) == (JPEG, "image/jpeg")
     assert P.decodificar_foto(_data_url(PNG, "image/png")) == (PNG, "image/png")
+
+
+def test_vinculo_respeita_data_local_e_nao_antecipa_vigencia(make_env, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from zoneinfo import ZoneInfo
+
+    from mooduo import clock
+
+    # 03h UTC ainda é o dia anterior na empresa. O vínculo criado hoje não
+    # pode ser recusado por uma data default do banco adiantada em um dia.
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 12, 23, 3, tzinfo=timezone.utc))
+    monkeypatch.setattr(clock, "fuso", lambda env=None: ZoneInfo("America/Manaus"))
+    with make_env("A") as env:
+        _funcionario_com_jornada(env, "ponto.fuso")
+        assert clock.hoje(env).isoformat() == "2026-12-22"
+        assert _bater(env)["nsr"] == 1
+        env.conn.execute("UPDATE ponto_vinculo SET inicio=%s WHERE company_id=%s",
+                         (clock.hoje(env) + timedelta(days=1), env.company_id))
+        with pytest.raises(P.PontoErro, match="vínculo"):
+            _bater(env)

@@ -10,6 +10,7 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
+from mooduo import clock
 from mooduo.addons.mooduo_ponto import servico as P
 from mooduo.web import ponto_web as web
 
@@ -34,9 +35,9 @@ def _jornada(env, nome, login, gestor=None, filial=None):
         (env.company_id, nome + " jornada"),
     ).fetchone()[0]
     env.conn.execute(
-        """INSERT INTO ponto_vinculo (id, company_id, parceiro_id, jornada_id, gestor_id, filial)
-           VALUES (gen_random_uuid(), %s, %s, %s, %s, %s)""",
-        (env.company_id, pessoa.id, j, gestor, filial),
+        """INSERT INTO ponto_vinculo (id, company_id, parceiro_id, jornada_id, gestor_id, filial, inicio)
+           VALUES (gen_random_uuid(), %s, %s, %s, %s, %s, %s)""",
+        (env.company_id, pessoa.id, j, gestor, filial, clock.hoje(env)),
     )
     return uid
 

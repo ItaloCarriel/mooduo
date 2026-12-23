@@ -5,7 +5,7 @@
 {% set n_itens = d.itens|length %}
 {% set ultimo = d.itens[-1] if d.itens else None %}
 {% set formas_venda = d.formas|rejectattr('tipo', 'equalto', 'crediario')|list %}
-<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}" data-itens="{{ n_itens }}">
+<div id="pdv-painel" class="pc-painel" data-total="{{ '%.2f' % (total|float) }}" data-itens="{{ n_itens }}" data-venda-id="{{ d.venda.id }}" data-bloqueio-pagamento="{{ d.bloqueio_pagamento|default('') }}">
   {# ---------------------------------------------- último item lido #}
   <div class="pc-faixa" aria-live="polite">
     {% if ultimo %}{{ ultimo.quantidade|round(3) }} × {{ ultimo.descricao }}{% else %}Caixa livre · leia o código de barras{% endif %}

@@ -152,6 +152,8 @@
     var total = totalCentavos();
     var pago = pagamentos.reduce(function (s, p) { return s + p.valor; }, 0);
     if (!rascunho.itens.length) return Promise.reject(new Error('A venda está sem itens.'));
+    var invalido = rascunho.itens.find(function (i) { return i.subtotal <= 0; });
+    if (invalido) return Promise.reject(new Error('Item ' + invalido.nome + ' sem valor positivo. Confira antes de cobrar.'));
     if (pago !== total) {
       return Promise.reject(new Error(pago < total ? 'Faltam ' + moeda(total - pago) + ' para fechar a venda.'
                                                    : 'Os pagamentos passaram ' + moeda(pago - total) + ' do total.'));
@@ -316,6 +318,7 @@
       qtd = Math.round(qtd * 1000) / 1000;
     }
     var preco = centavos(p.preco);
+    if (Math.round(qtd * preco) <= 0) { aviso('Produto ' + p.nome + ' sem valor positivo. Confira o cadastro antes de cobrar.'); return; }
     var existente = rascunho.itens.filter(function (i) { return i.id === p.id && !pesado; })[0];
     if (existente) { existente.quantidade += 1; existente.subtotal = Math.round(existente.quantidade * existente.preco); }
     else {
@@ -327,6 +330,8 @@
   }
 
   function adicionarPagamento() {
+    var invalido = rascunho.itens.find(function (i) { return i.subtotal <= 0; });
+    if (invalido) { aviso('Item ' + invalido.nome + ' sem valor positivo. Confira antes de cobrar.'); return; }
     var forma = document.getElementById('pdv-off-forma');
     var tipo = forma.options[forma.selectedIndex] ? forma.options[forma.selectedIndex].dataset.tipo : '';
     var valor = centavos(document.getElementById('pdv-off-valor').value);

@@ -418,6 +418,7 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         "turno": sessao.aberta_em,
         "impressoras": _T.impressoras_do_caixa(env, c.id),
     }
+    dados["bloqueio_pagamento"] = S.motivo_bloqueio_pagamento(env, venda, dados["totais"]) if dados["totais"] else ""
     dados["caixa"]["numero"], dados["caixa"]["serie"] = c.numero, c.serie_nfce
     from .pdv_nfce_web import emite_sozinha
 
@@ -564,6 +565,11 @@ async def finalizar(request: Request, caixa_id: str):
 
     def fn(env, ctx):
         # Lido dentro da ação: valor ou forma inválidos viram aviso na tela, não erro 500.
+        # Nunca ignore silenciosamente uma quinta forma enviada pelo cliente.
+        for chave in form.keys():
+            prefixo, _, indice = chave.rpartition("_")
+            if prefixo in {"forma", "valor", "recebido"} and indice.isdigit() and int(indice) not in range(1, 5):
+                raise ValueError("Use no máximo quatro formas de pagamento.")
         pagamentos = []
         for i in range(1, 5):
             forma = (form.get(f"forma_{i}") or "").strip()
@@ -576,6 +582,9 @@ async def finalizar(request: Request, caixa_id: str):
                                                     Filter.eq("estado", "rascunho")), limit=1)
         if not venda:
             raise ValueError("Não há venda em andamento neste caixa.")
+        venda_informada = (form.get("venda_id") or "").strip()
+        if venda_informada and venda.id != _uuid(venda_informada):
+            raise ValueError("A venda mudou. Confira o cupom anterior antes de cobrar novamente.")
         return S.finalizar(env, venda.id, pagamentos, vencimento=None)
 
     def ok(r):

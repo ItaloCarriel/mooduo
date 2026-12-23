@@ -246,7 +246,7 @@ def minuta_vigente(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie
 
 
 # Extração da tabela oficial IT 2025.002 v1.71 publicada em 30/10/2026.
-# Fonte: https://dfe-portal.svrs.rs.gov.br/Dfe/Documentos
+# Fonte oficial e referência documental: docs/specs/Promocoes_Catalogo.md.
 # Arquivo XLSX sha256 d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8
 # Aba cClass 2026-09-01: CST 000, classe 000001, início 01/01/2026, sem fim,
 # indNFe=1, pRedIBS=pRedCBS=0; grupos especiais não exigidos.

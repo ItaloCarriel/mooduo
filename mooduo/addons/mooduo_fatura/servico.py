@@ -1876,7 +1876,12 @@ def _pedido_vals(model, vals, rec):
     if rec and rec._name == "venda.pedido" and vals.get("estado") in ("rascunho", "cancelado"):
         from . import promocoes
 
-        hist = promocoes._historico(_na_empresa(model.env, rec.company_id), "vendas", rec.id)
+        empresa = _na_empresa(model.env, rec.company_id)
+        web = promocoes._web(empresa, rec)
+        if (vals["estado"] != rec.estado and web and promocoes._historico(empresa, "ecommerce", web[0])
+                and (vals["estado"] != "cancelado" or web[4] != "cancelado")):
+            raise FaturaErro("Cancele a promoção do pedido da loja na própria loja.")
+        hist = promocoes._historico(empresa, "vendas", rec.id)
         if hist and hist[0] in ("reservado", "confirmado"):
             raise FaturaErro("Pedido com promoção reservada: utilize a ação de cancelamento ou devolução.")
     # etiqueta gerencial e conta analítica não mudam valor: podem ser ajustadas mesmo depois de faturado

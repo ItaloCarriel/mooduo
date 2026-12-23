@@ -166,11 +166,27 @@ def test_mapeamento_nativo_e_checkout_http(make_env):
         assert r.status_code == 200 and "Nenhum pagamento foi feito" in r.text
     finally:
         with make_env("A", rollback=False) as env:
+            # Esta fixture HTTP comita; remova somente a sua utilização e forma
+            # sintéticas para não contaminar os testes de configuração padrão.
+            refs = env.conn.execute("SELECT id FROM ecommerce_pedido WHERE company_id=%s AND email=%s",
+                                    (env.company_id, email)).fetchall()
+            for (ref,) in refs:
+                usos = env.conn.execute("SELECT id FROM catalogo_promocao_uso WHERE company_id=%s "
+                                        "AND canal='ecommerce' AND referencia=%s",
+                                        (env.company_id, str(ref))).fetchall()
+                for (uid,) in usos:
+                    env.conn.execute("DELETE FROM catalogo_promocao_consumo WHERE company_id=%s AND uso_id=%s",
+                                     (env.company_id, uid))
+                    env.conn.execute("DELETE FROM catalogo_promocao_uso WHERE company_id=%s AND id=%s",
+                                     (env.company_id, uid))
             env.conn.execute("DELETE FROM ecommerce_pedido WHERE company_id=%s AND email=%s", (env.company_id, email))
             env.conn.execute("DELETE FROM ecommerce_pagamento_promocao WHERE company_id=%s AND opcao_id=%s", (env.company_id, pagamento))
             env.conn.execute("DELETE FROM ecommerce_forma_pagamento WHERE company_id=%s AND id=%s", (env.company_id, pagamento))
             env.conn.execute("DELETE FROM ecommerce_metodo_entrega WHERE company_id=%s AND id=%s", (env.company_id, entrega))
             env["catalogo.promocao"].browse(promo_id).transicionar("encerrada")
+            env.conn.execute("DELETE FROM catalogo_promocao_forma WHERE promocao_id=%s AND forma_id=%s", (promo_id, fid))
+            env.conn.execute("DELETE FROM pgto_forma WHERE company_id=%s AND id=%s", (env.company_id, fid))
+            assert not env.conn.execute("SELECT 1 FROM pgto_forma WHERE id=%s", (fid,)).fetchone()
             env["core.produto"].browse(pid).archive()
             if criado:
                 remover_site(env)

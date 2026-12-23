@@ -8,6 +8,7 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal
 from datetime import date
 
+from psycopg.errors import LockNotAvailable
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
@@ -330,16 +331,40 @@ def encaminhar(env, site, pedido):
 
 
 def situacao(env, site, pedido, estado):
-    p = ficha(env, site, pedido, bloquear=True)
-    if not p or p["estado"] not in {"pendente","recebido"} or estado not in {"pago","cancelado"}:
-        raise LojaErro("Não é possível alterar a situação deste pedido.")
-    if p.get("online_provedor"):
-        raise LojaErro("A situação do pagamento online é confirmada pelo provedor.")
-    from . import promocoes
-    with env.conn.transaction():
-        promocoes.finalizar(env, pedido, "confirmado" if estado == "pago" else "liberado")
-        env.conn.execute("UPDATE ecommerce_pedido SET estado=%s WHERE id=%s AND company_id=%s AND site_id=%s",
-                         (estado,pedido,env.company_id,site.id))
+    from . import pagamentos, promocoes
+    from ..mooduo_fatura import promocoes as vendas
+
+    try:
+        with env.conn.transaction():
+            p = ficha(env, site, pedido, bloquear=True)
+            if not p or estado not in {"pago", "cancelado"}:
+                raise LojaErro("Não é possível alterar a situação deste pedido.")
+            if p.get("online_provedor") or pagamentos.situacao(env, pedido):
+                raise LojaErro("A situação do pagamento online é confirmada pelo provedor.")
+            hist = vendas._historico(env, "ecommerce", pedido)
+            if p["estado"] == estado == "cancelado" and hist and hist[0] == "liberado":
+                return
+            if p["estado"] not in {"pendente", "recebido"}:
+                raise LojaErro("Não é possível alterar a situação deste pedido.")
+            if estado == "cancelado" and hist:
+                if hist[0] != "reservado":
+                    raise LojaErro("A promoção já foi utilizada. Confira o pagamento antes de cancelar.")
+                # A origem e a venda são encerradas no mesmo savepoint, antes de
+                # liberar a cota. Qualquer erro reverte também o estado da loja.
+                env.conn.execute("UPDATE ecommerce_pedido SET estado='cancelado' "
+                                 "WHERE id=%s AND company_id=%s AND site_id=%s",
+                                 (pedido, env.company_id, site.id))
+                if p["venda_id"]:
+                    vendas.cancelar_venda_da_loja(env, p["venda_id"], origem_id=pedido)
+                promocoes.finalizar(env, pedido, "liberado")
+            else:
+                promocoes.finalizar(env, pedido, "confirmado" if estado == "pago" else "liberado")
+                env.conn.execute("UPDATE ecommerce_pedido SET estado=%s WHERE id=%s AND company_id=%s AND site_id=%s",
+                                 (estado, pedido, env.company_id, site.id))
+    except LockNotAvailable:
+        raise LojaErro("O pedido está em processamento. Aguarde e tente novamente.") from None
+    except ValueError as exc:
+        raise LojaErro(str(exc)) from None
 
 
 def relatorio(env, site):

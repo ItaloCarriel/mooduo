@@ -71,14 +71,12 @@ o preço cadastrado não muda. O checkout verifica novamente o total exibido,
 a precisão comercial das linhas e o resultado sob trava antes da reserva
 do pagamento. A reserva e o pedido são atômicos; o gateway só confirma após
 a validação de valor e identidade que já existia, sem recálculo após cobrança.
-Cancelamento manual sem pagamento libera a cota apenas quando não há pedido de
-venda vinculado ainda válido. Pedido web encaminhado leva o preço comercial
-congelado. A futura integração das vendas deve evitar recalcular campanhas
-em pedidos originados da loja.
+Cancelamento manual sem pagamento libera a cota somente após a verificação
+do pedido de venda vinculado. Pedido web encaminhado leva o preço comercial
+congelado e não recebe novo desconto na confirmação de Vendas.
 
-Ainda não se consideram condições de grupo de cliente ERP ou forma de
-pagamento ERP no e-commerce: os identificadores públicos não equivalem a
-`core.parceiro` e `pgto.forma`, e não é permitido presumir vínculo por e-mail.
+Grupo de cliente e formas ERP são associados explicitamente em Configuração
+do Site, nunca por e-mail ou pela coincidência dos identificadores públicos.
 Brindes e estorno financeiro parcial/gateway aguardam fluxo próprio. Nenhuma
 campanha deve ser liberada em produção enquanto as integrações estiverem
 incompletas.
@@ -98,8 +96,8 @@ venda e fatura. Se uma forma da composição não é elegível, o benefício de
 pagamento não se aplica. A devolução integral local permite estornar uso.
 O PDV offline não aplica nova campanha, nem reprecifica venda já paga
 durante a sincronização; reservas offline e brindes ainda não habilitados.
-A integração de Vendas deve identificar pedidos gerados por PDV/ecommerce
-e preservar seus preços, sem novo desconto.
+Vendas identifica o vínculo persistido do e-commerce e os fluxos internos
+de preço congelado, preservando os preços aceitos sem novo desconto.
 
 ### Pedido de venda interno (em validação)
 
@@ -176,5 +174,30 @@ checkout; visitantes não têm grupo. O fechamento bloqueia a conta e as
 relações comerciais enquanto reserva o preço, guarda apenas os IDs no
 snapshot interno e recusa um total desatualizado. A mudança posterior não
 altera pedidos já aceitos. A relação de contas não é usada para alterar o
-fluxo de cadastro/faturamento ERP de pedidos existentes. Formas de pagamento
-no e-commerce ainda requerem mapeamento explícito próprio.
+fluxo de cadastro/faturamento ERP de pedidos existentes.
+
+### Formas de pagamento na loja (em validação)
+
+Em Site → Configuração → Formas ERP para promoções, o administrador associa
+cada componente real das opções de checkout a uma forma ERP ativa da empresa.
+Mercado Pago Pix e cartão têm opções distintas; InfinitePay com ambos ativos
+exige o mapeamento de ambos, sem presumir Pix. Um mapa ausente/incompleto não
+qualifica a condição. O comprador confere o total para a forma selecionada
+antes de fechar, sem criar uma cobrança na cotação. Qualquer troca de forma,
+mapeamento ou preço requer nova conferência, e a reserva usa configuração
+travada e registra os identificadores efetivos. A forma manual a combinar
+é uma condição comercial selecionada, não prova de recebimento de dinheiro.
+
+### Cancelamento de pedido promocional encaminhado pela loja (em validação)
+
+A ação Cancelar da ficha existente verifica que o pedido manual continua
+pendente/recebido, sem checkout online ou confirmação prévia. Quando existe
+venda vinculada, exige que ela pertença à empresa ativa, esteja em rascunho
+ou confirmada sem faturamento, e suas faturas estejam previamente canceladas.
+Verifica também baixas, cobranças e entregas registradas. O pedido original,
+a venda, as parcelas e os carrinhos são encerrados e a cota liberada na mesma
+transação. Uma trava ocupada provoca uma rejeição para tentar novamente, não
+um cancelamento parcial. Repetir o cancelamento não libera cota novamente;
+vendas canceladas não podem ser reabertas nem faturadas. Cobrança online,
+pagamento confirmado ou venda faturada exigem reconciliação dedicada, ainda
+não implementada; não realizar chamadas externas nem inferir estorno.

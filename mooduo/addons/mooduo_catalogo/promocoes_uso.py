@@ -80,7 +80,7 @@ def _impressao(itens, ctx, total):
     return hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def _regras_e_saldos(env, ctx, cid, *, bloquear=True):
+def _regras_e_saldos(env, ctx, cid, *, bloquear=True, planejar_brindes=False):
     # Lock das campanhas liberadas impede que pausa/encerramento concorram com
     # a leitura de regras. Regra de campanha liberada é imutável pelo ORM.
     campanhas = _rows(env, "SELECT * FROM catalogo_promocao WHERE company_id=%s AND estado='liberada' "
@@ -97,17 +97,25 @@ def _regras_e_saldos(env, ctx, cid, *, bloquear=True):
         campanha = _campanha({**c, "forma_ids": formas.get(c["id"], [])})
         if ctx.canal not in campanha.canais:
             continue
+        # A oferta comercial não pode prometer brinde sem reserva física e
+        # tratamento fiscal próprios. Excluí-la ANTES do motor preserva os
+        # descontos elegíveis de outras campanhas, inclusive não acumuláveis.
+        if c["tipo"] == "brinde" and not planejar_brindes:
+            continue
         linhas = _rows(env, "SELECT * FROM catalogo_promocao_regra WHERE company_id=%s "
                        "AND promocao_id=%s ORDER BY id", (cid, c["id"]))
         if len(linhas) > 1000:
             raise ValueError("Limite de regras por campanha excedido.")
         regras.extend(_regra(r, campanha, c) for r in linhas)
         nomes[campanha.id] = campanha.nome
-    consumo = _rows(env, "SELECT c.regra_id, sum(c.quantidade) AS quantidade "
-                    "FROM catalogo_promocao_consumo c JOIN catalogo_promocao_uso u "
+    consumo = _rows(env, "SELECT c.regra_id, sum(c.quantidade) AS quantidade FROM ("
+                    "SELECT company_id,uso_id,regra_id,quantidade FROM catalogo_promocao_consumo "
+                    "WHERE company_id=%s UNION ALL "
+                    "SELECT company_id,uso_id,regra_id,quantidade_elegivel FROM catalogo_promocao_brinde "
+                    "WHERE company_id=%s) c JOIN catalogo_promocao_uso u "
                     "ON (u.company_id,u.id)=(c.company_id,c.uso_id) "
-                    "WHERE c.company_id=%s AND u.estado IN ('reservado','confirmado') "
-                    "GROUP BY c.regra_id", (cid,))
+                    "WHERE u.estado IN ('reservado','confirmado') "
+                    "GROUP BY c.regra_id", (cid,cid))
     usados = {str(c["regra_id"]): c["quantidade"] for c in consumo}
     saldos = {r.id: max(Decimal(0), r.limite_itens - usados.get(r.id, Decimal(0)))
               for r in regras if r.limite_itens is not None}
@@ -212,6 +220,12 @@ def transicionar(env, canal, referencia, destino, *, total_confirmado=None):
     permitidos = {"reservado": {"confirmado", "liberado"}, "confirmado": {"estornado"}}
     if destino not in permitidos.get(uso["estado"], set()):
         raise ValueError("Transição de utilização não permitida.")
+    # Um uso com brinde terá sua própria confirmação/baixa e estorno
+    # fiscal e de estoque. Até que essa prova esteja implementada, o
+    # adaptador monetário nunca pode confirmar nem devolver a cota do brinde.
+    if env.conn.execute("SELECT 1 FROM catalogo_promocao_brinde WHERE company_id=%s "
+                        "AND uso_id=%s LIMIT 1", (cid, uso["id"])).fetchone():
+        raise ValueError("Brinde exige conciliação fiscal e de estoque própria.")
     agora = clock.now()
     env.conn.execute("UPDATE catalogo_promocao_uso SET estado=%s, "
                      "confirmado_em=CASE WHEN %s='confirmado' THEN %s ELSE confirmado_em END, "

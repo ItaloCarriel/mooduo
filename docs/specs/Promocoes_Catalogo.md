@@ -234,3 +234,26 @@ nem nova fatura promocional após a evidência de reembolso. Ainda não há
 operação automática de estorno da venda faturada ou refund do InfinitePay: nenhuma
 chamada de criação de reembolso é feita. A prova do reembolso usa a
 [documentação da Payments API](https://www.mercadopago.com.br/developers/pt/docs/checkout-bricks/additional-content/payment-management/cancellations-and-refunds).
+
+### Brindes: base transacional, ainda sem oferta comercial
+
+O motor calcula a quantidade elegível e, separadamente, as unidades do
+brinde. O histórico de intenção possui chave da utilização, regra, item,
+produto de brinde, ambas as quantidades e custo unitário congelado.
+A cota soma unidades elegíveis dos descontos e das intenções vinculadas
+a usos reservados/confirmados; não soma as unidades doadas como se fossem
+unidades compradas. A FK confere a identidade exata do brinde cadastrado
+na regra e a RLS limita a empresa. Enquanto não houver conciliação própria, a transição monetária
+de um uso com intenção de brinde é recusada, preservando sua cota.
+Não se cria item de venda a preço zero.
+
+A tabela é **somente a base do fluxo**: intenção não é reserva física,
+faturamento, documento fiscal nem saída de estoque. Nenhum adaptador
+grava intenções ou oferece brindes enquanto não houver garantia de
+estoque e operação fiscal específica. A liberação da campanha de brinde
+é recusada, e a leitura dos canais exclui regras de brinde antes do motor,
+inclusive se uma configuração legada tiver sido liberada; assim outros
+descontos válidos continuam funcionando. O próximo passo deve assegurar
+estoque real com concorrência de todos os movimentos e tratamento fiscal
+por empresa/UF/regime antes de habilitar a oferta. Sem transmissão fiscal,
+sem cota garantida offline e sem lançamento em produção nesta etapa.

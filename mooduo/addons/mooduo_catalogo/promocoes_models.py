@@ -192,6 +192,9 @@ class Promocao(_Empresa):
         if destino not in transicoes.get(atual.estado, set()):
             raise ValueError("Transição de campanha não permitida.")
         if destino == "liberada":
+            if atual.tipo == "brinde":
+                raise ValueError("Brinde requer reserva de estoque e operação fiscal próprias. "
+                                 "Mantenha a campanha em rascunho até a integração estar disponível.")
             if atual.fim <= clock.now():
                 raise ValueError("A vigência já terminou.")
             if not regras_da_campanha(self.env, atual):

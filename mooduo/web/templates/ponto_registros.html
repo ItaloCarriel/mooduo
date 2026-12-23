@@ -45,7 +45,7 @@
 {% set tipos = op.get('tipo', []) %}
 {% set origens = [{'valor':'web','rotulo':'Web'},{'valor':'mobile','rotulo':'App'}] %}
 {% set org = [('filial','Filial'),('centro_custo','Centro de custo'),('departamento','Departamento'),('gestor','Gestor'),('escala','Escala de trabalho')] %}
-<div class="o-control-panel ponto-cp{% if modo == 'painel' %} ponto-cp-painel{% endif %}">
+<div class="o-control-panel ponto-cp{% if modo == 'painel' %} ponto-cp-painel{% endif %}" data-control-panel>
   <div class="o-cp-left">
     {% if modo == 'lista' and registros %}
     <details class="o-dropdown o-action-menu ponto-imprimir-selecao">
@@ -122,7 +122,7 @@
       {% if pg.proxima %}<a class="o-btn-icon" href="{{ pg.proxima }}" aria-label="Próxima">{{ ui.icon('chev-right') }}</a>{% endif %}
     </nav>
     {% endif %}
-    {{ ui.view_switcher('list' if modo == 'lista' else modo, ('list','kanban','painel'), {'list': urls.get('lista') or '/ponto/registros?visao=lista', 'kanban': urls.get('kanban') or '/ponto/registros?visao=kanban', 'painel': urls.get('painel') or '/ponto/registros?visao=painel'}) }}
+    {{ ui.view_switcher('list' if modo == 'lista' else modo, ('kanban','painel') if request.cookies.get('o_cel') == '1' else ('list','kanban','painel'), {'list': urls.get('lista') or '/ponto/registros?visao=lista', 'kanban': urls.get('kanban') or '/ponto/registros?visao=kanban', 'painel': urls.get('painel') or '/ponto/registros?visao=painel'}) }}
   </div>
 </div>
 {% if erro_filtros %}<div class="o-alert o-alert-warning ponto-aviso" role="alert">{{ erro_filtros }}</div>{% endif %}

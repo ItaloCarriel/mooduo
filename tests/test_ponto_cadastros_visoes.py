@@ -66,6 +66,7 @@ def test_visoes_nativas_tem_busca_com_os_filtros_usados_pelos_cards(cadastros):
     caminho = Path(__file__).resolve().parents[1] / "mooduo/addons/mooduo_ponto/views/ponto_views.xml"
     root = ElementTree.parse(caminho).getroot()
     for modelo, filtros in cadastros._PAINEL_CADASTROS.values():
+        assert cadastros._RECORDS_CONFIG[modelo]["kanban_no_celular"] is True
         views = {v.get("type"): v for v in root.findall(f"view[@model='{modelo}']")}
         assert {"list", "kanban", "form", "search"} <= views.keys()
         assert {filtro for _, filtro in filtros} <= {node.get("name") for node in views["search"].iter("filter")}

@@ -14,7 +14,7 @@ from mooduo import clock
 from mooduo.addons.mooduo_ponto import servico as P
 
 from . import busca_avancada as busca
-from .app import env_of, load_context, render
+from .app import eh_celular, env_of, load_context, render
 
 router = APIRouter()
 BASE = "/ponto/registros"
@@ -137,6 +137,8 @@ def _parametros(request, hoje):
     qs = request.query_params
     visao = qs.get("visao")
     visao = visao if visao in VISOES else "lista"
+    if visao == "lista" and eh_celular(request):
+        visao = "kanban"
     filtros = {k: qs.get(k, "").strip()[:140] for k in ("q", "inicio", "fim", "tipo", "origem", *DIMENSOES)}
     selecionados = list(dict.fromkeys(k for k in qs.getlist("f") if k in {r[0] for r in FILTROS_RAPIDOS}))
     if selecionados:
@@ -369,7 +371,7 @@ def registros_ponto(request: Request):
             if not request.query_params:
                 favorito = busca.favorito_padrao(env, ctx["user"]["id"], chave)
                 if favorito:
-                    return RedirectResponse(f"{BASE}?visao=lista&{favorito}", status_code=303, headers=_contexto())
+                    return RedirectResponse(f"{BASE}?visao={visao}&{favorito}", status_code=303, headers=_contexto())
             favoritos = [{**fav, "consulta": f"visao={visao}&{fav['consulta']}"}
                          for fav in busca.listar_favoritos(env, ctx["user"]["id"], chave)]
         condicoes, params = _condicoes(filtros, fuso)

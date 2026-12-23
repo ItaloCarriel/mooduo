@@ -31,7 +31,7 @@ if "ponto.jornada" not in _RECORDS_CONFIG:
         archive_one="não pode mais ser usada em novos vínculos; os vínculos já existentes continuam iguais.",
         archive_many="As jornadas selecionadas não podem mais ser usadas em novos vínculos.")
     _cfg_jornada.update({"app": "ponto", "breadcrumb_root": ("Ponto", "/ponto"),
-                        "painel_url": "/ponto/cadastros/jornadas/painel"})
+                        "painel_url": "/ponto/cadastros/jornadas/painel", "kanban_no_celular": True})
     _RECORDS_CONFIG["ponto.jornada"] = _cfg_jornada
 
 if "ponto.vinculo" not in _RECORDS_CONFIG:
@@ -41,7 +41,7 @@ if "ponto.vinculo" not in _RECORDS_CONFIG:
         archive_one="deixa de bater ponto nesta empresa a partir de agora; as marcações anteriores continuam guardadas.",
         archive_many="Os funcionários selecionados deixam de bater ponto nesta empresa; as marcações anteriores continuam guardadas.")
     _cfg_vinculo.update({"app": "ponto", "breadcrumb_root": ("Ponto", "/ponto"),
-                         "painel_url": "/ponto/cadastros/vinculos/painel"})
+                         "painel_url": "/ponto/cadastros/vinculos/painel", "kanban_no_celular": True})
     _RECORDS_CONFIG["ponto.vinculo"] = _cfg_vinculo
 
 

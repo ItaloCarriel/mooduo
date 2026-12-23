@@ -1000,7 +1000,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             vista = pick_view(request, view, cfg["view_key"], cfg["default_view"], kanban_ok=kanban_root is not None)
         # O seletor do painel também aparece no celular: permita a Lista quando pedida
         # explicitamente, sem alterar a preferência do desktop nem o Kanban padrão móvel.
-        if view == "list" and eh_celular(request) and (
+        if view == "list" and eh_celular(request) and not cfg.get("kanban_no_celular") and (
                 painel_url or facet_lista(env, model, request.query_params)):
             vista = "list"
             cfg = {**cfg, "lista_no_celular": True}

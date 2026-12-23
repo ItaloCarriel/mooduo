@@ -99,6 +99,12 @@ def test_http_lista_entrega_searchview_nativa_com_painel_intacto(monkeypatch):
             assert all(s in r.text for s in ("Agrupar por", "Favoritos", "Adicionar filtro personalizado"))
             assert "17/12/2026" in r.text
             assert "Remover Entradas" in r.text
+        celular = cliente.get("/ponto/registros?visao=lista&f=entrada&g=data", headers={"cookie": "o_cel=1"})
+        assert celular.status_code == 200
+        assert 'aria-label="Marcações agrupadas"' in celular.text
+        assert 'aria-label="Registros de ponto"' not in celular.text
+        assert 'title="Lista"' not in celular.text
+        assert "Remover Entradas" in celular.text and "17/12/2026" in celular.text
         painel = cliente.get("/ponto/registros?visao=painel")
         assert painel.status_code == 200
         assert "Filtros do painel" in painel.text and "data-search-toggle" not in painel.text

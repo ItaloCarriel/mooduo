@@ -2,7 +2,7 @@
 {% block title %}{{ titulo }} · Painel{% endblock %}
 {% block head_extra %}<link rel="stylesheet" href="/static/ponto_registros.css?v={{ version }}">{% endblock %}
 {% block content %}
-<div class="o-control-panel">
+<div class="o-control-panel" data-control-panel>
   <div class="o-cp-left">{{ ui.breadcrumbs([('Ponto','/ponto'),(titulo,visoes.list),('Painel',none)]) }}</div>
   <div class="o-cp-center">
     <form class="o-searchview ponto-busca" action="{{ rota }}" method="get">
@@ -11,7 +11,7 @@
       <a class="o-btn o-btn-secondary" href="{{ rota }}">Limpar</a>
     </form>
   </div>
-  <div class="o-cp-right">{{ ui.view_switcher('painel',('list','kanban','painel'),visoes) }}</div>
+  <div class="o-cp-right">{{ ui.view_switcher('painel', ('kanban','painel') if request.cookies.get('o_cel') == '1' else ('list','kanban','painel'), visoes) }}</div>
 </div>
 <div class="o-content ponto-painel">
   <section class="ponto-grade ponto-grade-3" aria-label="{{ titulo }} por categoria">

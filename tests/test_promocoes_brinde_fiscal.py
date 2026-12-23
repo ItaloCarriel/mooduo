@@ -98,3 +98,76 @@ def test_versao_vigente_escopo_autoria_rls_sem_fallback(make_env):
                 (env.company_id, produto, ponto, uf, uf, municipio, municipio, dia + timedelta(days=3), dia + timedelta(days=4), uuid4()))
         assert env.conn.execute("SELECT count(*) FROM estoque_brinde_config_fiscal").fetchone()[0] == 2
         assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE produto_id=%s", (produto,)).fetchone()[0] == 0
+
+
+def test_rtc_tabela_oficial_exclui_classes_de_outros_cenarios():
+    from datetime import date
+    d = {**_dados(), "icms": {"cst": "00", "orig": "0", "mod_bc": "3", "base_unitaria": "8.2", "aliquota": "10"},
+         "ibscbs": {"cst": "000", "c_class_trib": "000001", "base_unitaria": "8.2",
+                    "ibs_uf": ".1", "ibs_mun": "0", "cbs": ".9"}}
+    normal = _norm(d, crt=3)
+    assert F._referencia_rtc(normal, date(2026, 12, 23))["nf_e"] is True
+    for classe in ("000002", "000003", "000005", "000999"):
+        with pytest.raises(ValueError, match="cClassTrib"):
+            F._referencia_rtc(_norm({**d, "ibscbs": {**d["ibscbs"], "c_class_trib": classe}}, crt=3),
+                              date(2026, 12, 23))
+    with pytest.raises(ValueError, match="Atualize"):
+        F._referencia_rtc(normal, date(2027, 2, 1))
+
+
+def test_aprovacao_revogacao_revisao_mesmo_dia_e_cadastro_fiscal(make_env):
+    from mooduo.orm import Filter
+    with make_env("A", allowed="AB") as base:
+        ponto, produto, _, _, _, _ = _cenario_admissao(base)
+        base.conn.execute("UPDATE core_company SET regime_tributario='simples' WHERE id=%s", (base.company_id,))
+        uf, municipio = base.conn.execute("SELECT uf,municipio_ibge FROM core_company WHERE id=%s",
+                                         (base.company_id,)).fetchone()
+        admin = base.conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
+        env = Environment(base.conn, user_id=admin, company_id=base.company_id, company_ids=base.company_ids,
+                          node_id=base.node_id, node_tag=base.node_tag)
+        env.apply_db_context()
+        dia = clock.hoje(env)
+        escopo = dict(produto=produto, ponto=ponto, uf_destino=uf, municipio_destino=municipio, ind_ie=9, ind_final=True)
+        cadastro = {**escopo, "inicio": dia, "fim": dia+timedelta(days=5), "dados": _dados()}
+        versao1 = F.cadastrar(env, **cadastro)
+        with pytest.raises(ValueError, match="não aprovada"):
+            F.aprovada_vigente(env, **escopo, dia=dia)
+        with pytest.raises(ValueError, match="NCM"):
+            F.aprovar(env, versao1, motivo="Conferência sintética")
+        ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "39269090"), limit=1)
+        if not ncm:
+            ncm = env["fiscal.ncm"].create({"codigo": "39269090", "descricao": "NCM sintético", "company_id": env.company_id})
+        env.conn.execute("UPDATE core_produto SET ncm_id=%s,origem_mercadoria='0' WHERE id=%s", (ncm.id, produto))
+        id_aprov = F.aprovar(env, versao1, motivo="Conferência sintética de estrutura", cest_nao_aplicavel=True)
+        snap = F.aprovada_vigente(env, **escopo, dia=dia)
+        assert snap["aprovacao"] == str(id_aprov)
+        assert snap["produto_fiscal"]["ncm"] == "39269090"
+        env.conn.execute("UPDATE core_produto SET origem_mercadoria='1' WHERE id=%s", (produto,))
+        with pytest.raises(ValueError, match="diverge"):
+            F.aprovada_vigente(env, **escopo, dia=dia)
+        env.conn.execute("UPDATE core_produto SET origem_mercadoria='0' WHERE id=%s", (produto,))
+        assert F.aprovada_vigente(env, **escopo, dia=dia) == snap
+        # Não voltar para uma versão aprovada quando a nova ainda é minuta.
+        versao2 = F.cadastrar(env, **{**cadastro, "dados": {**_dados(), "valor_unitario": "9"}})
+        assert F.minuta_vigente(env, **escopo, dia=dia)["revisao"] == 2
+        with pytest.raises(ValueError, match="não aprovada"):
+            F.aprovada_vigente(env, **escopo, dia=dia)
+        with pytest.raises(ValueError, match="revisão vigente"):
+            F.aprovar(env, versao1, motivo="Outro parecer")
+        F.aprovar(env, versao2, motivo="Revisão do valor", cest_nao_aplicavel=True)
+        assert F.aprovada_vigente(env, **escopo, dia=dia)["minuta"]["dados"]["valor_unitario"] == "9"
+        rev = F.revogar(env, versao2, motivo="Revisão necessária")
+        assert F.revogar(env, versao2, motivo="Repetição") == rev
+        with pytest.raises(ValueError, match="revogada"):
+            F.aprovada_vigente(env, **escopo, dia=dia)
+        with pytest.raises(ValueError, match="já aprovada"):
+            F.aprovar(env, versao2, motivo="Tentativa de reativação")
+        # Prova de histórico imutável, sem alteração direta.
+        assert env.conn.execute("UPDATE estoque_brinde_fiscal_evento SET motivo='mudança' WHERE id=%s", (rev,)).rowcount == 0
+        assert env.conn.execute("SELECT count(*) FROM estoque_brinde_fiscal_evento WHERE company_id=%s",
+                                (env.company_id,)).fetchone()[0] == 3
+        b = next(c for c in env.company_ids if c != env.company_id)
+        eb = Environment(env.conn, user_id=admin, company_id=b, company_ids=[b])
+        eb.apply_db_context()
+        with pytest.raises(AccessError):
+            F.revogar(eb, versao2, motivo="Outro ambiente")

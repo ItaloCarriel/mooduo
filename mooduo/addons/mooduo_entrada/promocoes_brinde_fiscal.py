@@ -226,7 +226,7 @@ def minuta_vigente(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie
     escopo = _escopo(env, produto, ponto, uf_destino, municipio_destino, ind_ie, ind_final)
     rows = U._rows(env, "SELECT * FROM estoque_brinde_config_fiscal WHERE company_id=%s AND produto_id=%s "
                    "AND ponto_id=%s AND uf_origem=%s AND uf_destino=%s AND municipio_origem=%s AND municipio_destino=%s AND crt=%s AND ind_ie=%s AND ind_final=%s "
-                   "AND inicio<=%s ORDER BY inicio DESC LIMIT 1", (*escopo, dia))
+                   "AND inicio<=%s ORDER BY inicio DESC,revisao DESC LIMIT 1", (*escopo, dia))
     if not rows or dia >= rows[0]["fim"]:
         raise ValueError("Sem minuta fiscal vigente para o cenário de brinde.")
     row = rows[0]
@@ -242,4 +242,153 @@ def minuta_vigente(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie
     return {"id": str(row["id"]), "empresa": str(escopo[0]), "produto": str(escopo[1]), "ponto": str(escopo[2]),
             "municipio_origem": escopo[5], "municipio_destino": escopo[6],
             **_chaves_escopo(escopo), "inicio": row["inicio"].isoformat(), "fim": row["fim"].isoformat(),
-            "responsavel": str(row["responsavel_id"]), "dados": dados}
+            "responsavel": str(row["responsavel_id"]), "revisao": row["revisao"], "dados": dados}
+
+
+# Extração da tabela oficial IT 2025.002 v1.71 publicada em 30/10/2026.
+# Fonte: https://dfe-portal.svrs.rs.gov.br/Dfe/Documentos
+# Arquivo XLSX sha256 d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8
+# Aba cClass 2026-09-01: CST 000, classe 000001, início 01/01/2026, sem fim,
+# indNFe=1, pRedIBS=pRedCBS=0; grupos especiais não exigidos.
+# Não é regra automática de tributação: a classe é informada pelo responsável.
+# As demais classes 000 são de cenários específicos ou não aceitam NF-e.
+def _referencia_rtc(dados, dia):
+    g = dados["ibscbs"]
+    if g is None:
+        return None
+    if g["cst"] != "000" or g["c_class_trib"] != "000001" or dia < date(2026, 1, 1):
+        raise ValueError("cClassTrib sem suporte comprovado para a NF-e de brinde nesta tabela.")
+    # Não aprovar com uma tabela antiga indefinidamente. Nova edição oficial
+    # requer atualizar a extração e reaprovar a minuta antes de usar.
+    if dia > date(2027, 1, 31):
+        raise ValueError("Atualize a referência oficial cClassTrib antes de aprovar para essa data.")
+    return {"versao": "IT 2025.002 v1.71", "publicacao": "2026-10-30",
+            "sha256": "d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8",
+            "cst": "000", "classe": "000001", "nf_e": True, "inicio": "2026-01-01"}
+
+
+def _admin(env):
+    if not env.user_id or not is_admin(env):
+        raise AccessError("Administrador identificado obrigatório para aprovar ou revogar a minuta.")
+
+
+def _travar(env):
+    if not env.company_id or env.company_id not in env.company_ids:
+        raise AccessError("Empresa ativa obrigatória.")
+    if env.conn.info.transaction_status != TransactionStatus.INTRANS:
+        raise RuntimeError("Configuração exige transação.")
+    env.conn.execute("SELECT estoque_brinde_fiscal_travar(%s)", (env.company_id,))
+
+
+def _cadastro_fiscal_produto(env, produto, dados, *, cest_nao_aplicavel):
+    # NCM não é inferido pelo nome e CEST, se cadastrado, precisa ter vínculo
+    # com aquele NCM. Nunca confiar em gravação de outra empresa compartilhada.
+    cid = env.company_id
+    rows = U._rows(env, "SELECT p.id,p.sku,p.nome,p.uom,p.gtin,p.origem_mercadoria,p.ncm_id,p.cest_id "
+                   "FROM core_produto p WHERE p.id=%s AND (p.company_id IS NULL OR p.company_id=%s) "
+                   "AND p.ativo AND p.deleted_at IS NULL AND NOT p.controla_lote AND NOT p.mao_de_obra FOR SHARE NOWAIT",
+                   (produto, cid))
+    if not rows or not rows[0]["ncm_id"]:
+        raise ValueError("Brinde sem NCM cadastrado e ativo.")
+    p = rows[0]
+    ncm = env.conn.execute("SELECT codigo FROM fiscal_ncm WHERE id=%s AND deleted_at IS NULL "
+                           "AND (company_id IS NULL OR company_id=%s) FOR SHARE NOWAIT", (p["ncm_id"], cid)).fetchone()
+    if not ncm or not re.fullmatch(r"[0-9]{8}", ncm[0]):
+        raise ValueError("NCM do brinde inválido.")
+    if type(cest_nao_aplicavel) is not bool or bool(p["cest_id"]) == cest_nao_aplicavel:
+        raise ValueError("Confirme explicitamente o CEST ou declare que não se aplica ao brinde.")
+    cest = ""
+    if p["cest_id"]:
+        c = env.conn.execute("SELECT codigo FROM fiscal_cest WHERE id=%s AND deleted_at IS NULL "
+                             "AND (company_id IS NULL OR company_id=%s) FOR SHARE NOWAIT", (p["cest_id"], cid)).fetchone()
+        if not c or not re.fullmatch(r"[0-9]{7}", c[0]) or not env.conn.execute(
+            "SELECT 1 FROM fiscal_cest_ncm WHERE cest_id=%s AND ncm_id=%s FOR SHARE NOWAIT",
+            (p["cest_id"], p["ncm_id"]),
+        ).fetchone():
+            raise ValueError("CEST incompatível com o NCM do brinde.")
+        cest = c[0]
+    if not p["sku"] or not p["nome"] or not p["uom"] or p["origem_mercadoria"] != dados["icms"]["orig"]:
+        raise ValueError("Cadastro fiscal de origem, código ou unidade do brinde diverge da minuta.")
+    return {"id": str(p["id"]), "sku": p["sku"], "nome": p["nome"], "unidade": p["uom"],
+            "gtin": p["gtin"] or "", "origem": p["origem_mercadoria"], "ncm": ncm[0], "ncm_id": str(p["ncm_id"]),
+            "cest": cest, "cest_id": str(p["cest_id"]) if p["cest_id"] else ""}
+
+
+def _minuta_id(env, config_id):
+    rows = U._rows(env, "SELECT * FROM estoque_brinde_config_fiscal WHERE company_id=%s AND id=%s",
+                   (env.company_id, UUID(str(config_id))))
+    if not rows:
+        raise AccessError("Minuta não pertence à empresa ativa.")
+    return rows[0]
+
+
+def _kwargs_da_minuta(row):
+    return dict(produto=row["produto_id"], ponto=row["ponto_id"], uf_destino=row["uf_destino"],
+                municipio_destino=row["municipio_destino"], ind_ie=row["ind_ie"], ind_final=row["ind_final"])
+
+
+def _snapshot(env, minuta, dia, *, cest_nao_aplicavel):
+    dados = minuta["dados"]
+    return {"referencia_rtc": _referencia_rtc(dados, dia),
+            "produto_fiscal": _cadastro_fiscal_produto(env, UUID(minuta["produto"]), dados, cest_nao_aplicavel=cest_nao_aplicavel),
+            "cest_nao_aplicavel": cest_nao_aplicavel,
+            "minuta": minuta}
+
+
+def aprovar(env, config_id, *, motivo, cest_nao_aplicavel=False):
+    """Aprovação explícita da minuta; não é emissão nem validação SEFAZ."""
+    _admin(env)
+    motivo = _texto(motivo, 2000)
+    _travar(env)
+    row = _minuta_id(env, config_id)
+    dia = max(clock.hoje(env), row["inicio"])
+    minuta = minuta_vigente(env, **_kwargs_da_minuta(row), dia=dia)
+    if minuta["id"] != str(row["id"]):
+        raise ValueError("A minuta não é a revisão vigente deste cenário.")
+    if env.conn.execute("SELECT 1 FROM estoque_brinde_fiscal_evento WHERE config_id=%s AND company_id=%s",
+                        (row["id"], env.company_id)).fetchone():
+        raise ValueError("Minuta já aprovada ou revogada; crie nova revisão.")
+    snap = _snapshot(env, minuta, dia, cest_nao_aplicavel=cest_nao_aplicavel)
+    # Também validar o último dia da vigência; o início sozinho não basta
+    # quando a referência oficial tem prazo interno de revisão.
+    from datetime import timedelta
+    _referencia_rtc(minuta["dados"], row["fim"] - timedelta(days=1))
+    return env.conn.execute(
+        "INSERT INTO estoque_brinde_fiscal_evento(company_id,config_id,acao,autor_id,motivo,snapshot) "
+        "VALUES (%s,%s,'aprovar',%s,%s,%s) RETURNING id",
+        (env.company_id, row["id"], env.user_id, motivo, Jsonb(snap))).fetchone()[0]
+
+
+def revogar(env, config_id, *, motivo):
+    _admin(env)
+    motivo = _texto(motivo, 2000)
+    _travar(env)
+    row = _minuta_id(env, config_id)
+    eventos = U._rows(env, "SELECT acao,id FROM estoque_brinde_fiscal_evento WHERE company_id=%s AND config_id=%s",
+                      (env.company_id, row["id"]))
+    mapa = {e["acao"]: e["id"] for e in eventos}
+    if "revogar" in mapa:
+        return mapa["revogar"]
+    if "aprovar" not in mapa:
+        raise ValueError("A minuta ainda não foi aprovada.")
+    return env.conn.execute(
+        "INSERT INTO estoque_brinde_fiscal_evento(company_id,config_id,acao,autor_id,motivo) "
+        "VALUES (%s,%s,'revogar',%s,%s) RETURNING id", (env.company_id, row["id"], env.user_id, motivo)).fetchone()[0]
+
+
+def aprovada_vigente(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie, ind_final, dia):
+    """Retorna prova versionada e revalidada; não habilita a oferta do canal."""
+    _travar(env)
+    minuta = minuta_vigente(env, produto=produto, ponto=ponto, uf_destino=uf_destino,
+                            municipio_destino=municipio_destino, ind_ie=ind_ie, ind_final=ind_final, dia=dia)
+    e = U._rows(env, "SELECT * FROM estoque_brinde_fiscal_evento WHERE company_id=%s AND config_id=%s",
+                 (env.company_id, UUID(minuta["id"])))
+    eventos = {r["acao"]: r for r in e}
+    if "aprovar" not in eventos or "revogar" in eventos:
+        raise ValueError("Minuta fiscal não aprovada ou revogada.")
+    aprovado = eventos["aprovar"]
+    atual = _snapshot(env, minuta, dia, cest_nao_aplicavel=aprovado["snapshot"].get("cest_nao_aplicavel"))
+    if atual != aprovado["snapshot"]:
+        raise ValueError("Cadastro fiscal mudou; nova revisão e aprovação obrigatórias.")
+    return {**atual, "aprovacao": str(aprovado["id"]), "aprovador": str(aprovado["autor_id"]),
+            "aprovado_em": aprovado["criado_em"].isoformat()}

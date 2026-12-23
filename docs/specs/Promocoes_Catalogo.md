@@ -335,3 +335,26 @@ montagem da NF-e específica sem cobrança (tPag 90) em homologação e validaç
 XML/regras fiscais, sem derivar a tributação da venda. Também faltam prova de
 autorização e movimento único vinculado para consumir/resolver a reserva e
 controle de reversão. Não emitir nem entregar brindes com esta infraestrutura.
+
+### Brinde: aprovação explícita e revogação imediata (infraestrutura)
+
+Entrada 0017 acrescenta revisão no mesmo dia (ordem por início e revisão,
+sem fallback), eventos imutáveis de aprovação/revogação com responsável
+administrador identificado, razão e snapshot. Minutas antigas continuam sem
+aprovação. Inserções e leitura de uma minuta aprovada serializam por empresa
+com try-lock transacional; revogação não reativa. A nova revisão ainda não
+aprovada bloqueia oferta. Aprovação valida NCM ativo e CEST compatível pelo
+vínculo oficial cadastrado (ou declaração expressa de não aplicabilidade),
+origem, identificação e unidade do produto. Na futura admissão, comparar
+snapshot atual com aprovado; alteração fiscal exige nova revisão. Ainda não
+há aprovação legal automática nem emissão/cobrança/canais habilitados.
+
+Referência oficial extraída em 23/12/2026:
+https://dfe-portal.svrs.rs.gov.br/Dfe/Documentos, publicação 30/10/2026,
+Tabela IT 2025.002 v.1.71 - cClassTrib.xlsx
+(SHA256 d104ce4df4d2fd8ea6329ce794d8d8ce03855f3adc1692b99f5446d87c4c71f8).
+Apenas classe 000001/CST 000 (grupo integral, indNFe=1) é estruturalmente
+suportada; não inferir que se aplica a qualquer brinde nem usar outras classes
+000 específicas. Prazo de revisão **interno** da referência até 31/01/2027
+(não é fim de vigência legal); revisar tabela oficial e aprovar novamente.
+Validação estrutural não é validação tributária ou autorização SEFAZ.

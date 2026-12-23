@@ -257,3 +257,24 @@ descontos válidos continuam funcionando. O próximo passo deve assegurar
 estoque real com concorrência de todos os movimentos e tratamento fiscal
 por empresa/UF/regime antes de habilitar a oferta. Sem transmissão fiscal,
 sem cota garantida offline e sem lançamento em produção nesta etapa.
+
+### Proteção física (infraestrutura em validação)
+
+A migração de Entrada cria a reserva física por empresa, depósito (ponto),
+produto e intenção comercial exata, incluindo quantidade. A admissão exige
+utilização reservada, depósito ativo e produto físico ativo sem controle de
+lote. Somente saldo sem lote e saldo total suficientes no próprio depósito
+podem sustentar a reserva. Não altera o livro de movimentos, nem emite nota.
+O saldo negativo legado continua permitido quando não existe reserva.
+
+Todos os INSERT/UPDATE/DELETE no livro de movimentos, inclusive estornos,
+ajustes e mudanças de lote, passam por uma trava transacional comum com a
+admissão. A conferência verifica o saldo resultante; se uma transação disputa
+uma chave, ela é recusada para repetir a operação (SQLSTATE 55P03), sem
+aguardar duas chaves em ordem inversa. A trava exige READ COMMITTED, padrão
+do aplicativo; leitura do saldo ocorre depois da trava. Reserva ainda não
+pode ser alterada nem excluída: o próximo fluxo deve comprovar consumo ou
+liberação fiscal/estoque em operação própria. Não há writer comercial, nem
+habilitação de campanha nos canais nesta etapa. A aplicação futura precisa
+traduzir a disputa/insuficiência em aviso de nova cotação antes da cobrança,
+conferir tipo contábil e custo histórico e suportar sua conciliação.

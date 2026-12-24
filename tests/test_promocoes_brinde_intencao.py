@@ -124,6 +124,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_execucao as EX
     from mooduo.addons.mooduo_entrada import promocoes_brinde_atestado as AT
     from mooduo.addons.mooduo_entrada import promocoes_brinde_worker as W
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_conciliar_atestado as V
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.serialization import pkcs12
@@ -326,6 +327,14 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
                                (x["id"],))[0]
             atestado = AT.verificar_atestado(x, gravado, agora=clock.now())
             assert atestado["atestado_worker_verificado"] and not atestado["permite_consumir"]
+            conciliado = V._conciliar(admin, ctx.canal, ref)
+            assert conciliado["estado"] == "aguardando_capturas"
+            assert conciliado["capturas"]["autorizacao"]["estado"] == "retorno_desconhecido"
+            assert not conciliado["permite_consumir"]
+            with pytest.raises(RuntimeError, match="conexão independente"):
+                V.conciliar(env.conn, empresa=env.company_id, autor=admin.user_id,
+                            canal=ctx.canal, referencia=ref)
+
             with pytest.raises(UniqueViolation), env.conn.transaction():
                 env.conn.execute(query, tuple(rec.values()))
             assert env.conn.execute("UPDATE estoque_brinde_retorno_atestado SET assinatura=%s "
@@ -341,6 +350,20 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
             ex_consulta = EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=c["tentativa_id"])
             assert ex_consulta["operacao"] == "consulta" and ex_consulta["execucao_id"] != exe["execucao_id"]
             assert not ex_consulta["permite_consumir"]
+            xc = U._rows(admin, "SELECT * FROM estoque_brinde_execucao WHERE id=%s",
+                         (ex_consulta["execucao_id"],))[0]
+            rc = {k: xc[k] for k in (*AT._IDS[1:], *AT._HASHES, "operacao")}
+            rc.update(execucao_id=xc["id"], execucao_criada_em=xc["criado_em"], recebido_em=clock.now(),
+                      origem="worker_mtls_v1", chave_atestado_sha256=hashlib.sha256(public).hexdigest(),
+                      status_http=503, estado_transporte="resposta", resposta=corpo,
+                      resposta_sha256=hashlib.sha256(corpo).hexdigest())
+            rc["assinatura"] = key.sign(AT._payload(rc))
+            W._guardar(admin, rc)
+            conciliado = V._conciliar(admin, ctx.canal, ref)
+            assert conciliado["atestado_duplo_verificado"]
+            assert conciliado["estado"] == "retornos_requerem_revisao"
+            assert not conciliado["evidencia_autorizacao"] and not conciliado["permite_consumir"]
+
             raise RuntimeError("rollback do laboratório")
         assert not env.conn.execute("SELECT id FROM estoque_brinde_execucao WHERE tentativa_id=%s",
                                     (claim["tentativa_id"],)).fetchone()

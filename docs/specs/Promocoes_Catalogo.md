@@ -712,3 +712,27 @@ Nenhum retorno é autorização fiscal. Testes de transporte são somente
 MockTransport sem assinatura real, testes de storage usam chave efêmera,
 e falha antes de commit impede até a tentativa de comunicação.
 Ainda falta ensaio mTLS/isolamento da implantação e adoção fiscal independente.
+
+### Conciliação privada do par atestado (sem adoção)
+
+`promocoes_brinde_conciliar_atestado.conciliar` abre uma transação de topo
+com administrador vinculado, relê a reserva, a intenção e o XML imutável
+da empresa ativa, revalida contexto, numeração, semente e certificado, e
+recusa qualquer uso de laboratório. Não recebe retorno, XML ou chave
+pública do operador. As capturas são relidas com suas tentativas e
+execuções; cada uma tem o claim recomposto e o atestado verificado pela
+chave fixada. O classificador puro valida envelope, serviço, XSD do
+pacote, ambiente, chave, status, digest e horários. A rota de laboratório
+continua retornando exclusivamente diagnóstico não autenticado.
+
+Uma assinatura válida não permite consumo. Sem as duas capturas há
+pendência. Exige consulta posterior à captura da autorização e execução
+distinta, mesma identidade certificada. Só há candidato à adoção quando
+ambos forem positivos (100/150), sem eventos, com o protocolo integral
+idêntico (hash de XML em C14N exclusivo) e hora dentro da janela da
+autorização. Rejeição, timeout, eventos, protocolo anterior/divergente
+ou consulta não localizada mantêm a reserva. Resultado não expõe XML,
+protocolo literal ou endereço; sempre sem autorização de consumo. Ainda
+não grava documento fiscal nem conciliação definitiva, não consome
+estoque e não libera a cota. Testes usam chaves efêmeras e SOAP fictício;
+o ambiente real continua bloqueado.

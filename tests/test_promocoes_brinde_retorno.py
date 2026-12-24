@@ -15,8 +15,8 @@ from tests.test_fiscal_nfe import assinador as assinador
 from tests.test_promocoes_brinde_conciliacao import _fixture
 
 
-def _caso(assinador, op="autorizacao"):
-    uso, reg, ctx = _fixture(assinador)
+def _caso(assinador, op="autorizacao", *, empresa_uuid=False):
+    uso, reg, ctx = _fixture(assinador, empresa_uuid=empresa_uuid)
     xml = reg["xml_assinado"].encode()
     ctx["certificado_der"] = assinador.certificado_der
     identidade = I.identidade(uso, xml, **ctx)

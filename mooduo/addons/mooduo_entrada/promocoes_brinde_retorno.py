@@ -7,7 +7,7 @@ captura mTLS exigirá identidade de origem independente deste laboratório.
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
@@ -97,13 +97,25 @@ def diagnosticar_retorno_sintetico(uso, xml, intencao, tentativa, *, certificado
     dados = conferir_claim(uso, xml, intencao, tentativa, certificado_der=certificado_der, **contexto)
     if not tentativa["criado_em"] <= recebido_em <= contexto["agora"]:
         raise ValueError("Horário de captura incompatível.")
-    resultado = {
+    classificacao = _classificar(xml, dados, tentativa, bruto, status_http, recebido_em)
+    # Não partilhar protocolo ou seu compromisso com o laboratório.
+    classificacao.pop("protocolo_sha256", None)
+    classificacao.pop("protocolo_em", None)
+    classificacao["estado"] = {"protocolo_coerente": "protocolo_coerente_sintetico",
+                                "nao_localizada": "nao_localizada_sintetica"}.get(
+                                    classificacao["estado"], classificacao["estado"])
+    return {
         "tentativa_id": str(tentativa["id"]), "uso_id": dados["uso_id"], "operacao": tentativa["operacao"],
         "ambiente": 2, "origem": "fixture_sintetica", "evidencia_autenticada": False, "permite_consumir": False,
-        "estado": "retorno_desconhecido", "http": status_http, "recebido_em": recebido_em.isoformat(),
+        "http": status_http, "recebido_em": recebido_em.isoformat(),
         "xml_sha256": dados["xml_sha256"], "requisicao_sha256": tentativa["requisicao_sha256"],
-        "destino_sha256": tentativa["destino_sha256"], "resposta_sha256": None,
+        "destino_sha256": tentativa["destino_sha256"], **classificacao,
     }
+
+
+def _classificar(xml, dados, tentativa, bruto, status_http, recebido_em):
+    """Classificação pura, sem afirmação de origem, autorização ou consumo."""
+    resultado = {"estado": "retorno_desconhecido", "resposta_sha256": None}
     if isinstance(bruto, bytes) and 0 < len(bruto) <= _MAX_RESPOSTA:
         resultado["resposta_sha256"] = hashlib.sha256(bruto).hexdigest()
     if status_http != 200 or resultado["resposta_sha256"] is None:
@@ -126,7 +138,7 @@ def diagnosticar_retorno_sintetico(uso, xml, intencao, tentativa, *, certificado
             return resultado
         prots = ret.findall(C.NFE + "protNFe")
         if not prots:
-            resultado["estado"] = ("nao_localizada_sintetica" if op == "consulta" and cstat == 217
+            resultado["estado"] = ("nao_localizada" if op == "consulta" and cstat == 217
                                    else "sem_protocolo_conclusivo")
             return resultado
         prot = C._um(C._um(ret, "protNFe"), "infProt")
@@ -143,8 +155,14 @@ def diagnosticar_retorno_sintetico(uso, xml, intencao, tentativa, *, certificado
                 or C._texto(prot, "digVal") != digest or not C._texto(prot, "nProt").isdigit()
                 or not dados["emissao"] <= datetime.fromisoformat(C._texto(prot, "dhRecbto")) <= recebido_em):
             raise ValueError("Protocolo incoerente com documento, status ou captura.")
-        resultado["estado"] = "protocolo_coerente_sintetico"
-    except (ValueError, TypeError, etree.XMLSyntaxError):
+        # Compare o protocolo inteiro (incluindo campos opcionais e
+        # assinatura quando presente), sem aceitar número isolado. C14N
+        # exclusivo elimina namespaces herdados do envelope.
+        prot_bytes = etree.tostring(C._um(ret, "protNFe"), method="c14n", exclusive=True)
+        resultado["protocolo_sha256"] = hashlib.sha256(prot_bytes).hexdigest()
+        resultado["protocolo_em"] = datetime.fromisoformat(C._texto(prot, "dhRecbto")).astimezone(timezone.utc)
+        resultado["estado"] = "protocolo_coerente"
+    except (ValueError, TypeError, etree.LxmlError):
         # Não incluir dados, XML, conteúdo de fault ou motivo arbitrário em logs.
         resultado["estado"] = "resposta_incoerente"
     return resultado

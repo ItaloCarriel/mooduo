@@ -19,8 +19,11 @@ from tests.test_fiscal_nfe import assinador as assinador
 from tests.test_promocoes_brinde_nfe import EMISSAO, _caso
 
 
-def _fixture(assinador, *, ambiente=2, alteracao=None):
+def _fixture(assinador, *, ambiente=2, alteracao=None, empresa_uuid=False):
     linhas, kw = _caso()
+    if empresa_uuid:
+        kw["empresa"] = str(uuid4())
+        linhas[0]["fiscal"]["aprovacao"]["minuta"]["empresa"] = kw["empresa"]
     uso = {"id": uuid4(), "company_id": kw["empresa"], "estado": "reservado", "impressao": "a" * 64,
            "snapshot": {"brindes": linhas}, "reservado_em": EMISSAO - timedelta(seconds=1)}
     item, natureza, _ = N._item(linhas[0], empresa=kw["empresa"], emitente=kw["emitente"],

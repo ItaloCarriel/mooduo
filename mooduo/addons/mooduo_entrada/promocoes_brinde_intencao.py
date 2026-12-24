@@ -108,6 +108,31 @@ def _certificado_configurado(env, cnpj, agora):
     return _certificado_objeto(env, cnpj, agora).certificado_x509.public_bytes(serialization.Encoding.DER)
 
 
+def _contexto_identidade(env, documento):
+    """Contexto fiscal protegido da empresa; o chamador mantém as travas."""
+    from mooduo import clock
+    from mooduo.addons.mooduo_core.documentos import so_digitos
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_entrada import promocoes_brindes as P
+    from mooduo.addons.mooduo_fiscal_br import servico as S
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
+
+    emitente = N._emitente(env)
+    S.exigir_habilitado(env, "nfe")
+    ambiente = S.ambiente_configurado(env)
+    if ambiente != 2:
+        raise ValueError("Preparação de brinde disponível somente em homologação.")
+    agora = clock.now()
+    cert_der = _certificado_configurado(env, emitente.cnpj, agora)
+    destino, r = P._dados_destino_fiscal(env, documento)
+    end = B.Endereco(r["logradouro"], r["numero"], r["bairro"], r["municipio_ibge"],
+                     r["cidade"], r["estado"], so_digitos(r["cep"]))
+    dest = B.Destinatario(r["cpf_cnpj"], r["nome"], end, ind_ie=destino["ind_ie"],
+                         ie=so_digitos(r["inscricao_estadual"]) if destino["ind_ie"] == 1 else "")
+    return dict(certificado_der=cert_der, ambiente=ambiente, emitente=emitente,
+                destinatario=dest, destino=destino, agora=agora.astimezone(clock.fuso(env)))
+
+
 def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: bytes):
     """Guarda intenção e bytes numa única transação do chamador.
 
@@ -119,15 +144,10 @@ def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: byt
     """
     from psycopg.errors import LockNotAvailable, UniqueViolation
 
-    from mooduo import clock
     from mooduo.addons.mooduo_catalogo import promocoes_uso as U
-    from mooduo.addons.mooduo_core.documentos import so_digitos
     from mooduo.addons.mooduo_core.models import is_admin
-    from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
     from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
     from mooduo.addons.mooduo_entrada import promocoes_brindes as P
-    from mooduo.addons.mooduo_fiscal_br import servico as S
-    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
     from mooduo.orm import AccessError
 
     U._empresa(env, canal)  # empresa ativa e transação pré-existente
@@ -138,21 +158,9 @@ def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: byt
             uso = P.revalidar_reserva_fiscal(env, canal, referencia, documento=documento)
             if not env.conn.execute("SELECT to_regclass('fiscal_emitido')").fetchone()[0]:
                 raise ValueError("Emissor fiscal não instalado.")
-            emitente = N._emitente(env)
-            S.exigir_habilitado(env, "nfe")
-            ambiente = S.ambiente_configurado(env)
-            if ambiente != 2:
-                raise ValueError("Preparação de brinde disponível somente em homologação.")
-            agora = clock.now()
-            cert_der = _certificado_configurado(env, emitente.cnpj, agora)
-            destino, r = P._dados_destino_fiscal(env, documento)
-            end = B.Endereco(r["logradouro"], r["numero"], r["bairro"], r["municipio_ibge"],
-                             r["cidade"], r["estado"], so_digitos(r["cep"]))
-            dest = B.Destinatario(r["cpf_cnpj"], r["nome"], end, ind_ie=destino["ind_ie"],
-                                 ie=so_digitos(r["inscricao_estadual"]) if destino["ind_ie"] == 1 else "")
-            dados = identidade(uso, xml_assinado, certificado_der=cert_der, ambiente=ambiente,
-                               emitente=emitente, destinatario=dest, destino=destino,
-                               agora=agora.astimezone(clock.fuso(env)))
+            contexto = _contexto_identidade(env, documento)
+            ambiente = contexto["ambiente"]
+            dados = identidade(uso, xml_assinado, **contexto)
             # A preparação somente pode assinar a identidade numérica já
             # reservada na sequência comum, nunca um número escolhido pelo cliente.
             if not env.conn.execute(

@@ -1,0 +1,991 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-porta-bits-em-fila",
+      "nome": "Porta-bits em fila",
+      "descricao": "Recebe seis bits pequenos em cavidades de 7 mm.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 91,
+            "min": 85,
+            "max": 97,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 35,
+            "min": 30,
+            "max": 40,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 18,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": -30,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": -18,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": -6,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": 6,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": 18,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 7,
+                  "altura": 18
+                },
+                "x": 30,
+                "y": 0,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-brocas-em-escada",
+      "nome": "Porta-brocas em escada",
+      "descricao": "Cinco cavidades graduadas de 3 a 10 mm.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 81,
+            "min": 75,
+            "max": 87,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 38,
+            "min": 33,
+            "max": 43,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 25,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 3,
+                  "altura": 25
+                },
+                "x": -26,
+                "y": -3,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 4,
+                  "altura": 25
+                },
+                "x": -14,
+                "y": 4,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 6,
+                  "altura": 25
+                },
+                "x": -2,
+                "y": -3,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 8,
+                  "altura": 25
+                },
+                "x": 10,
+                "y": 4,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 25
+                },
+                "x": 25,
+                "y": -3,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-comprida-de-parafusos",
+      "nome": "Bandeja comprida de parafusos",
+      "descricao": "Deixa fixadores de comprimentos diferentes separados.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 128,
+            "min": 120,
+            "max": 136,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 46,
+            "min": 41,
+            "max": 51,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 20
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 20
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 18
+                },
+                "x": 0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-de-triagem-de-arruelas",
+      "nome": "Bandeja de triagem de arruelas",
+      "descricao": "Três compartimentos para separar diâmetros.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 112,
+            "min": 104,
+            "max": 120,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 66,
+            "min": 61,
+            "max": 71,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 22
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 22
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 20
+                },
+                "x": -18.666666666666668,
+                "z": 1
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 20
+                },
+                "x": 18.666666666666668,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-berco-de-tres-soquetes",
+      "nome": "Berço de três soquetes",
+      "descricao": "Encaixes de 18, 21 e 24 mm para guardar soquetes fora do uso.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 112,
+            "min": 106,
+            "max": 118,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 59,
+            "min": 54,
+            "max": 64,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 27,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 27
+                },
+                "x": -33,
+                "y": -5,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 21,
+                  "altura": 27
+                },
+                "x": 0,
+                "y": 4,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 24,
+                  "altura": 27
+                },
+                "x": 34,
+                "y": -5,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-placa-gabarito-de-circulos",
+      "nome": "Placa gabarito de círculos",
+      "descricao": "Aberturas de referência; conferir dimensões após impressão.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 118,
+            "min": 112,
+            "max": 124,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 43,
+            "min": 38,
+            "max": 48,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 5
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 5,
+                "x": -44
+              },
+              {
+                "op": "furo",
+                "diametro": 8,
+                "x": -27
+              },
+              {
+                "op": "furo",
+                "diametro": 12,
+                "x": -8
+              },
+              {
+                "op": "furo",
+                "diametro": 16,
+                "x": 15
+              },
+              {
+                "op": "furo",
+                "diametro": 20,
+                "x": 41
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-calco-chanfrado-para-alinhamento-leve",
+      "nome": "Calço chanfrado para alinhamento leve",
+      "descricao": "Referência de posicionamento, não indicado para sustentar cargas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 64,
+            "min": 58,
+            "max": 70,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 43,
+            "min": 38,
+            "max": 48,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 13
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 90,
+                  "profundidade": 65,
+                  "altura": 20
+                },
+                "rx": 10,
+                "z": 19
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-porta-pontas-de-pincel-em-duas-fileiras",
+      "nome": "Porta-pontas de pincel em duas fileiras",
+      "descricao": "Mantém seis cabos separados para secagem.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 78,
+            "min": 72,
+            "max": 84,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 62,
+            "min": 57,
+            "max": 67,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 24,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": -22,
+                "y": -12,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": -22,
+                "y": 12,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": 0,
+                "y": -12,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": 0,
+                "y": 12,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": 22,
+                "y": -12,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 10,
+                  "altura": 24
+                },
+                "x": 22,
+                "y": 12,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-testador-de-folgas-para-encaixes",
+      "nome": "Testador de folgas para encaixes",
+      "descricao": "Varia quatro fendas para ensaio de tolerância da impressora.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 78,
+            "min": 72,
+            "max": 84,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 40,
+            "min": 35,
+            "max": 45,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 6
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 2,
+                  "profundidade": 30,
+                  "altura": 10
+                },
+                "x": -24,
+                "y": 10
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 3,
+                  "profundidade": 30,
+                  "altura": 10
+                },
+                "x": -8,
+                "y": 10
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": 30,
+                  "altura": 10
+                },
+                "x": 8,
+                "y": 10
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 5,
+                  "profundidade": 30,
+                  "altura": 10
+                },
+                "x": 24,
+                "y": 10
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-suporte-para-rolo-pequeno-de-fita",
+      "nome": "Suporte para rolo pequeno de fita",
+      "descricao": "Disco de repouso com poste central.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "oficina-leve"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 77,
+            "min": 71,
+            "max": 83,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "cilindro",
+              "diametro": "$largura",
+              "altura": 5
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 18,
+                  "altura": 35
+                },
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

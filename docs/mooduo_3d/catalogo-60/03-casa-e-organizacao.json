@@ -1,0 +1,880 @@
+{
+  "formato": "mooduo-3d-pacote",
+  "versao": 1,
+  "modelos": [
+    {
+      "codigo": "studio-descarregador-de-bolsos",
+      "nome": "Descarregador de bolsos",
+      "descricao": "Bandeja rasa com nichos largo e estreito para acessórios.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 146,
+            "min": 138,
+            "max": 154,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 82,
+            "min": 77,
+            "max": 87,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 15,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 15
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 13
+                },
+                "x": 0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-de-bijuterias-tres-nichos",
+      "nome": "Bandeja de bijuterias três nichos",
+      "descricao": "Três espaços rasos para separar peças pequenas.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 119,
+            "min": 111,
+            "max": 127,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 65,
+            "min": 60,
+            "max": 70,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 13,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 13
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 11
+                },
+                "x": -19.833333333333332,
+                "z": 1
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 11
+                },
+                "x": 19.833333333333332,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-bandeja-compacta-de-gaveta",
+      "nome": "Bandeja compacta de gaveta",
+      "descricao": "Contém objetos pequenos e empilhamento não é necessário.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 90,
+            "min": 82,
+            "max": 98,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 68,
+            "min": 63,
+            "max": 73,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 23,
+              "raio": 5
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 23
+                },
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-descanso-hexagonal-com-canaletas",
+      "nome": "Descanso hexagonal com canaletas",
+      "descricao": "Apoio de mesa para objetos frios.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 95,
+            "min": 89,
+            "max": 101,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 6,
+              "diametro": "$largura",
+              "espessura": 6
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 58,
+                  "profundidade": 2.5,
+                  "altura": 3
+                },
+                "y": -16,
+                "z": 4
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 58,
+                  "profundidade": 2.5,
+                  "altura": 3
+                },
+                "y": -8,
+                "z": 4
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 58,
+                  "profundidade": 2.5,
+                  "altura": 3
+                },
+                "y": 0,
+                "z": 4
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 58,
+                  "profundidade": 2.5,
+                  "altura": 3
+                },
+                "y": 8,
+                "z": 4
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 58,
+                  "profundidade": 2.5,
+                  "altura": 3
+                },
+                "y": 16,
+                "z": 4
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-descanso-octogonal-com-anel",
+      "nome": "Descanso octogonal com anel",
+      "descricao": "Apoio de mesa com borda elevada.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 98,
+            "min": 92,
+            "max": 104,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "poligono_regular",
+              "lados": 8,
+              "diametro": "$largura",
+              "espessura": 5
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 8,
+                  "diametro": 87,
+                  "espessura": 2
+                },
+                "z": 4
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "poligono_regular",
+                  "lados": 8,
+                  "diametro": 81,
+                  "espessura": 4
+                },
+                "z": 5
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-apoio-para-controle-remoto",
+      "nome": "Apoio para controle remoto",
+      "descricao": "Base com canal único para controle estreito.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 93,
+            "min": 87,
+            "max": 99,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 66,
+            "min": 61,
+            "max": 71,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 18,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 52,
+                  "profundidade": 18,
+                  "altura": 17
+                },
+                "rx": 10,
+                "z": 7
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-organizador-de-tres-frascos-pequenos",
+      "nome": "Organizador de três frascos pequenos",
+      "descricao": "Acomoda três frascos de até 23 mm de base.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 116,
+            "min": 110,
+            "max": 122,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 52,
+            "min": 47,
+            "max": 57,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 22,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 22
+                },
+                "x": -30,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 22
+                },
+                "x": 0,
+                "y": 0,
+                "z": 3
+              },
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 22
+                },
+                "x": 30,
+                "y": 0,
+                "z": 3
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-gancho-seco-de-bancada",
+      "nome": "Gancho seco de bancada",
+      "descricao": "Bandeja com poste para elásticos e laços leves.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 76,
+            "min": 70,
+            "max": 82,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 58,
+            "min": 53,
+            "max": 63,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 5,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 12,
+                  "altura": 47
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "cilindro",
+                  "diametro": 23,
+                  "altura": 4
+                },
+                "z": 45
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-berco-para-esponja-com-drenagem",
+      "nome": "Berço para esponja com drenagem",
+      "descricao": "Base com furos para facilitar o escoamento.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 96,
+            "min": 90,
+            "max": 102,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 68,
+            "min": 63,
+            "max": 73,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "placa_arredondada",
+              "largura": "$largura",
+              "altura": "$profundidade",
+              "espessura": 5,
+              "raio": 4
+            },
+            "operacoes": [
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": -26,
+                "y": -14
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": -26,
+                "y": 14
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 0,
+                "y": -14
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 0,
+                "y": 14
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 26,
+                "y": -14
+              },
+              {
+                "op": "furo",
+                "diametro": 6,
+                "x": 26,
+                "y": 14
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    },
+    {
+      "codigo": "studio-caixa-aberta-para-pilhas-soltas",
+      "nome": "Caixa aberta para pilhas soltas",
+      "descricao": "Separa pilhas por tamanho; não é compartimento elétrico.",
+      "licenca": "empresa",
+      "autor": "Mooduo",
+      "tags": [
+        "casa-e-organizacao"
+      ],
+      "receita": {
+        "schema": 1,
+        "unidade": "mm",
+        "parametros": [
+          {
+            "chave": "largura",
+            "rotulo": "Largura",
+            "tipo": "numero",
+            "padrao": 102,
+            "min": 94,
+            "max": 110,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          },
+          {
+            "chave": "profundidade",
+            "rotulo": "Profundidade",
+            "tipo": "numero",
+            "padrao": 64,
+            "min": 59,
+            "max": 69,
+            "unidade": "mm",
+            "ajuda": "Medida da peça em milímetros."
+          }
+        ],
+        "partes": [
+          {
+            "id": "corpo",
+            "cor": "#517C68",
+            "forma": {
+              "tipo": "caixa",
+              "largura": "$largura",
+              "profundidade": "$profundidade",
+              "altura": 28
+            },
+            "operacoes": [
+              {
+                "op": "subtrair",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": "$largura - 6",
+                  "profundidade": "$profundidade - 6",
+                  "altura": 28
+                },
+                "z": 3
+              },
+              {
+                "op": "unir",
+                "forma": {
+                  "tipo": "caixa",
+                  "largura": 4,
+                  "profundidade": "$profundidade - 4",
+                  "altura": 26
+                },
+                "x": 0,
+                "z": 1
+              }
+            ]
+          }
+        ],
+        "limites": {
+          "triangulos_max": 200000,
+          "caixa_max_mm": [
+            180,
+            180,
+            160
+          ]
+        },
+        "geracao": "botao",
+        "saidas": [
+          "stl",
+          "3mf"
+        ]
+      }
+    }
+  ]
+}

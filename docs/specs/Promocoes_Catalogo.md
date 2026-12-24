@@ -815,6 +815,34 @@ autenticam identidade. Não há escritor de adoção, migração de papéis
 ou autorização de consumo. Validação em PostgreSQL real via CI é
 obrigatória; resultado sintético/SQL incorporado não equivale a isso.
 
+**Ensaio com instalação real e pré-verificação.** O segundo teste do
+laboratório usa dois objetos Settings exclusivos e efêmeros (migrador e
+executor), com banco aleatório e sem modificar settings globais. Passa
+somente Settings do migrador a `db.bootstrap` e `install_all`, aplica
+migrações reais, cria objeto administrativo sintético e repete o
+bootstrap/reparo e instalação. Confere que a posse de tabelas e funções
+fiscais, Studio e do objeto reparado permanece no migrador. O executor
+recebe somente o conjunto de DML/leitura usado pelo ensaio, não uma
+política completa do ERP; registros ordinários são rascunhos locais.
+O teste chama a primitiva real `studio._ddl`: no migrador a operação
+sintética é registrada; no executor não tem DDL e a transação não deixa
+mudança ou registro. Isso identifica uma incompatibilidade real da
+arquitetura atual do Estúdio, não comprova seu uso completo pelo executor.
+
+A função experimental `db_papeis.verificar_executor_brinde` é somente
+leitura, sem chamada no startup nem no emissor. Verifica identidade real,
+ausência de associações a outros papéis e privilégios de criação/TEMP,
+resolução canônica de esquemas, RLS e propriedade das duas tabelas,
+nega gravação da reserva ao executor comum e identifica as duas
+guardas de 0012 habilitadas sob dono separado. Concessão indevida deve
+falhar fechada. Não é verificação criptográfica do corpo da função nem
+atestado de origem da sessão. O ensaio exige PostgreSQL real e ainda
+não autoriza implantação. Em uma solução de produção a credencial
+migradora nunca estará no processo do ERP; operações de DDL do Estúdio
+precisarão de canal independente, validação estrutural restrita,
+autorização e auditoria. Não conceder novamente a posse ou SET ROLE ao
+runtime para manter a compatibilidade do Estúdio.
+
 ### Cota offline preparada (ainda sem entrega ao caixa)
 
 Catálogo 0032 e `mooduo_pos_retail.promocoes_offline.preparar` acrescentam

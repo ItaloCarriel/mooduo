@@ -42,7 +42,7 @@ def _transacao_duravel(conn, *, empresa, autor):
     # transação de topo; falha no COMMIT não devolve um claim ao chamador.
 
 
-def _envelope(identidade, xml, *, operacao, lote, agora):
+def _requisicao(identidade, xml, *, operacao, lote, agora):
     """Usa os builders e roteamento fiscais existentes, sem instanciar conexão."""
     from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as T, validator
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import roteamento, xsd
@@ -71,9 +71,16 @@ def _envelope(identidade, xml, *, operacao, lote, agora):
                                     etree.tostring(raiz, encoding="unicode"))
     # O futuro transporte deve revalidar ambos os hashes e usar uma única
     # chamada, sem a política padrão de retentativas do ClienteSoap.
-    return {"requisicao_sha256": hashlib.sha256(envelope).hexdigest(),
-            "destino_sha256": hashlib.sha256(dest.url.encode()).hexdigest(),
-            "autorizador": dest.autorizador, "pacote_xsd": pacote.id}
+    prova = {"requisicao_sha256": hashlib.sha256(envelope).hexdigest(),
+             "destino_sha256": hashlib.sha256(dest.url.encode()).hexdigest(),
+             "autorizador": dest.autorizador, "pacote_xsd": pacote.id}
+    acao = f"{T.WSDL}{T.SERVICOS[operacao]}/{T.OPERACAO[operacao]}"
+    return envelope, dest.url, acao, prova
+
+
+def _envelope(identidade, xml, *, operacao, lote, agora):
+    """Compromisso público apenas de hashes; envelope e destino ficam internos."""
+    return _requisicao(identidade, xml, operacao=operacao, lote=lote, agora=agora)[3]
 
 
 def _uso(env, canal, referencia):

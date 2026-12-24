@@ -120,6 +120,10 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
     from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
     from mooduo.addons.mooduo_entrada import promocoes_brinde_assinatura as A
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_captura as CP
+    from mooduo.addons.mooduo_entrada import promocoes_brindes as P
+    from mooduo.addons.mooduo_catalogo import promocoes_uso as U
+    from mooduo.addons.mooduo_core.documentos import so_digitos
     from mooduo.addons.mooduo_entrada import promocoes_brinde_tentativa as T
     from mooduo.addons.mooduo_entrada import promocoes_brinde_numero as Q
     from mooduo.addons.mooduo_fiscal_br import faturamento as FT, servico as S
@@ -244,6 +248,29 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         claim = T._preparar_claim(admin, ctx.canal, ref, operacao="autorizacao")
         assert claim["estado"] == "intencao_registrada" and claim["permite_consumir"] is False
         assert claim["xml_sha256"] == dados["xml_sha256"]
+        # Somente metadados e bytes de fixture, na tabela de laboratório,
+        # sem simular autorização fiscal nem gravar fiscal_emitido.
+        corpo = b"HTTP 503 SINTETICO"
+        uso_atual = U._buscar(admin, env.company_id, ctx.canal, ref)
+        tentativa = U._rows(admin, "SELECT * FROM estoque_brinde_tentativa WHERE id=%s",
+                            (claim["tentativa_id"],))[0]
+        destino, r = P._dados_destino_fiscal(admin, doc)
+        end = B.Endereco(r["logradouro"], r["numero"], r["bairro"], r["municipio_ibge"],
+                         r["cidade"], r["estado"], so_digitos(r["cep"]))
+        dest = B.Destinatario(r["cpf_cnpj"], r["nome"], end, ind_ie=destino["ind_ie"],
+                             ie=so_digitos(r["inscricao_estadual"]) if destino["ind_ie"] == 1 else "")
+        agora = clock.now().astimezone(clock.fuso(admin))
+        captura = CP.capturar_sintetico(uso_atual, bruto, dados, tentativa, fixture=CP.FixtureResposta(503, corpo),
+                                       recebido_em=agora, certificado_der=assinador.certificado_der, ambiente=2,
+                                       emitente=emit, destinatario=dest, destino=destino, agora=agora)
+        resultado = CP.guardar_captura_sintetica(admin, captura)
+        assert not resultado["evidencia_autenticada"] and not resultado["permite_consumir"]
+        assert env.conn.execute("SELECT resposta FROM estoque_brinde_captura_sintetica WHERE tentativa_id=%s",
+                                (claim["tentativa_id"],)).fetchone()[0] == corpo
+        with pytest.raises(UniqueViolation), env.conn.transaction():
+            CP.guardar_captura_sintetica(admin, captura)
+        assert env.conn.execute("UPDATE estoque_brinde_captura_sintetica SET evidencia_autenticada=true "
+                                "WHERE tentativa_id=%s", (claim["tentativa_id"],)).rowcount == 0
         with pytest.raises(ValueError, match="já iniciado"):
             T._preparar_claim(admin, ctx.canal, ref, operacao="autorizacao")
         # Simula a marca de incerteza, jamais um retorno externo.
@@ -262,6 +289,8 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0] == antes
         env.apply_db_context()
         assert not env.conn.execute("SELECT id FROM estoque_brinde_tentativa WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
+        assert not env.conn.execute("SELECT resposta FROM estoque_brinde_captura_sintetica WHERE uso_id=%s",
                                     (uso["id"],)).fetchone()
         assert not env.conn.execute("SELECT chave FROM fiscal_brinde_semente WHERE uso_id=%s",
                                     (uso["id"],)).fetchone()

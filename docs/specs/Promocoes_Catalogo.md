@@ -622,3 +622,17 @@ não se reemite a remessa silenciosamente. O retorno interno contém somente
 identificação do uso, hash e estado de preparação, sem XML nem credenciais.
 A prévia continua fictícia. Nenhuma rota, worker, comunicação com autorizador,
 autorização fiscal, cobrança ou baixa de estoque é habilitada por essa etapa.
+
+### Laboratório de captura de retorno (sem comunicação externa)
+
+O laboratório recompõe o envelope SOAP e destino pelo mesmo builder e
+roteamento que congelaram os hashes do claim. A sessão só possui
+MockTransport local; não aceita sessão ou transporte externo. Uma única
+chamada preserva status HTTP e bytes originais, inclusive erro, sem
+redirect ou retry; timeout e limite de tamanho não geram protocolo.
+A tabela de laboratório, distinta de qualquer evidência autenticada,
+vincula a captura à tentativa e aos hashes, protege o corpo e impede
+duplicidade, alteração e promoção da origem sintética. Mesmo um retorno
+coerente nunca autoriza o documento ou o consumo do estoque. O caminho
+real ainda exige captura independentemente autenticada por mTLS, commit
+durável antes da chamada única e conciliação após incerteza.

@@ -859,3 +859,31 @@ sem reprecificar e guarda de aplicação independente. A separação de
 propriedade de banco segue pré-requisito: o ERP proprietário não pode
 ser tratado como fronteira de segurança. Não existe rota publicando o
 voucher; nenhum candidato autoriza receber pagamento ou movimentar estoque.
+
+### Registro local de candidato (laboratório)
+O módulo `pdv_promocao_registro.mjs` permanece isolado, sem importação pelo
+caixa ou service worker. Usa um banco IndexedDB próprio, sem mexer na fila
+`mooduo-pdv`. A assinatura, identidade, cesta e intervalo são revalidados
+antes de qualquer escrita sobre cópia dos argumentos. UUID é chave primária;
+uso e venda/empresa têm índices únicos. Registro idêntico é idempotente;
+mudanças de terminal, chave, bytes, assinatura ou identidade são recusadas.
+Transação readwrite com durabilidade strict retorna somente após oncomplete,
+serializando disputas de duas abas. Uma única transição monotônica
+registrado → em_reconciliacao demonstra a reserva local de tentativa; não
+há reset, liberação de cota ou baixa de pagamento. Após interrupção, nova
+tentativa requer conciliação, não repetição.
+
+Essa persistência é local ao perfil/origem. Não prova identidade de
+dispositivo nem tempo, não resiste a limpeza/cópia/alteração por scripts
+com privilégios da origem, e não pode ser usada como autorização de
+cobrança. O sistema ainda precisa de evidência independente desses fatos,
+conciliação server-side da venda e decisão segura em caso de perda do
+registro local. Todos os retornos mantêm permite_cobrar_offline=false.
+
+Teste de navegador sintético: `MOODUO_TEST_CHROMIUM=/caminho/chromium
+pytest tests/test_promocoes_offline_voucher.py -k registro_indexeddb`
+(requer Playwright e Chromium próprios de teste). Duas abas disputam
+registro e tentativa, a conexão aborta após add, persistência relaxed é
+recusada e reabertura do perfil preserva o estado. A origem é interceptada
+pelo teste; nenhum endpoint real é acessado. Sem o executável de teste
+configurado, esse teste específico é pulado, não substituído por mock.

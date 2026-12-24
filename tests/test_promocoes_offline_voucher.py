@@ -166,3 +166,139 @@ def test_emissao_so_apos_commit_e_retry_duravel(make_env, monkeypatch, tmp_path)
     with make_env("B") as env:
         assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_offline_voucher WHERE uso_id=%s",
                                 (r["uso_id"],)).fetchone()[0] == 0
+
+
+def test_registro_indexeddb_duas_abas_e_reabertura(monkeypatch, tmp_path):
+    """Chromium real com origem sintética interceptada, sem rede ou venda."""
+    playwright = pytest.importorskip("playwright.sync_api")
+    chromium = os.environ.get("MOODUO_TEST_CHROMIUM")
+    if not chromium:
+        pytest.skip("Defina MOODUO_TEST_CHROMIUM para habilitar o teste de navegador real.")
+    chave, pub, _ = _chave(monkeypatch, tmp_path)
+    uso, ledger, agora = _uso()
+    payload = V._payload(uso, ledger, hashlib.sha256(pub).hexdigest(), agora)
+    esperado = json.loads(payload)
+    terminal = str(uuid4())
+
+    def envelope(d):
+        b = json.dumps(d, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+        return {"uso_id": d["uso"], "payload": b.hex(), "assinatura": chave.sign(V.DOMINIO + b).hex()}
+
+    arg = {"chave": pub.hex(), "envelope": {
+        "uso_id": uso["id"], "payload": payload.hex(), "assinatura": chave.sign(V.DOMINIO + payload).hex()},
+        "esperado": esperado, "agora": O._instante(agora), "terminal": terminal}
+    static = Path(__file__).resolve().parent.parent / "mooduo" / "web" / "static"
+    origem = "https://pdv-sintetico.test/"
+    perfil = tmp_path / "perfil"
+
+    def preparar_contexto(context):
+        def responder(route):
+            path = route.request.url.removeprefix(origem)
+            if route.request.url == origem:
+                route.fulfill(status=200, content_type="text/html", body="<!doctype html><title>PDV teste</title>")
+            elif route.request.url.startswith(origem) and path in (
+                    "pdv_promocao_registro.mjs", "pdv_promocao_voucher.mjs"):
+                route.fulfill(status=200, content_type="text/javascript", body=(static / path).read_text())
+            else:
+                route.abort()
+
+        context.route("**/*", responder)
+        p = context.new_page()
+        p.goto(origem)
+        return p
+
+    chamada = """async ({a, iniciar}) => {
+        const m = await import('/pdv_promocao_registro.mjs');
+        const fn = iniciar ? m.iniciarReconciliacao : m.registrarCandidato;
+        try {return {ok: await fn(indexedDB, crypto, a.chave, a.envelope, a.esperado, a.agora, a.terminal)};}
+        catch (e) {return {erro: e.message, nome: e.name};}
+    }"""
+
+    def rodar(p, a=arg, iniciar=False):
+        return p.evaluate(chamada, {"a": a, "iniciar": iniciar})
+
+    # Sincroniza as duas abas usando BroadcastChannel: cada aba chama a função
+    # independentemente, e o teste não depende de ordenação das transações.
+    corrida = """async ({a, chamada, iniciar, canal}) => {
+        const bc = new BroadcastChannel(canal);
+        window.resultadoCorrida = null;
+        bc.onmessage = async e => {
+            if (e.data === "vai") {
+                bc.close();
+                window.resultadoCorrida = await (0,eval)(chamada)({a,iniciar});
+            }
+        };
+        window.dispararCorrida = async () => {
+            bc.postMessage("vai");
+            bc.close();
+            window.resultadoCorrida = await (0,eval)(chamada)({a,iniciar});
+        };
+    }"""
+
+    def disputar(p, q, iniciar):
+        args = {"a": arg, "chamada": chamada, "iniciar": iniciar, "canal": str(uuid4())}
+        p.evaluate(corrida, args)
+        q.evaluate(corrida, args)
+        p.evaluate("() => window.dispararCorrida()")
+        q.wait_for_function("window.resultadoCorrida !== null")
+        return [x.evaluate("window.resultadoCorrida") for x in (p, q)]
+
+    with playwright.sync_playwright() as pw:
+        ctx = pw.chromium.launch_persistent_context(str(perfil), executable_path=chromium,
+                                                     headless=True, args=["--no-sandbox"])
+        try:
+            p = preparar_contexto(ctx)
+            q = ctx.new_page()
+            q.goto(origem)
+            assert "erro" in rodar(p, iniciar=True)
+            adulterado = copy.deepcopy(arg)
+            adulterado["envelope"]["assinatura"] = "00" * 64
+            assert "erro" in rodar(q, adulterado)
+            # Sem garantia strict, não escreve; abort após o add também não
+            # pode virar recibo. O mesmo candidato permanece não registrado.
+            for modo in ("relaxed", "abort"):
+                r = p.evaluate("""async ({a, chamada, modo}) => {
+                    const proto = modo === "relaxed" ? IDBDatabase.prototype : IDBObjectStore.prototype;
+                    const nome = modo === "relaxed" ? "transaction" : "add";
+                    const anterior = proto[nome];
+                    proto[nome] = modo === "relaxed"
+                        ? function(s, m) {return anterior.call(this, s, m, {durability:"relaxed"});}
+                        : function(v) {
+                            const req = anterior.call(this, v);
+                            req.addEventListener("success", () => this.transaction.abort());
+                            return req;
+                        };
+                    try {return await (0,eval)(chamada)({a,iniciar:false});}
+                    finally {proto[nome] = anterior;}
+                }""", {"a": arg, "chamada": chamada, "modo": modo})
+                assert "erro" in r
+                assert "não registrado" in rodar(q, iniciar=True)["erro"]
+            # Ambos registram, porém somente um cria o registro.
+            rs = disputar(p, q, False)
+            assert sorted(r["ok"]["repetido"] for r in rs) == [False, True]
+            assert all(not r["ok"]["permite_cobrar_offline"] for r in rs)
+            assert "erro" in rodar(p, {**arg, "terminal": str(uuid4())})
+            outro = {**esperado, "uso": str(uuid4())}
+            assert "erro" in rodar(q, {**arg, "esperado": outro, "envelope": envelope(outro)})
+            # Assinatura válida com UUID diferente não permite nova reserva
+            # para mesma venda ou mesmo uso.
+            for d in ({**outro, "uuid_local": str(uuid4())},
+                      {**esperado, "venda": str(uuid4()), "uuid_local": str(uuid4())}):
+                r = rodar(p, {**arg, "esperado": d, "envelope": envelope(d)})
+                assert r.get("nome") == "ConstraintError"
+            rr = disputar(p, q, True)
+            assert sum("ok" in r for r in rr) == 1
+            assert sum("erro" in r for r in rr) == 1
+            assert all(r["ok"]["estado"] == "em_reconciliacao" and not r["ok"]["permite_cobrar_offline"]
+                       for r in rr if "ok" in r)
+        finally:
+            ctx.close()
+        ctx = pw.chromium.launch_persistent_context(str(perfil), executable_path=chromium,
+                                                     headless=True, args=["--no-sandbox"])
+        try:
+            p = preparar_contexto(ctx)
+            assert rodar(p)["ok"]["estado"] == "em_reconciliacao"
+            assert "reconciliação" in rodar(p, iniciar=True)["erro"]
+            assert "erro" in rodar(p, {**arg, "agora": esperado["fim"]})
+        finally:
+            ctx.close()

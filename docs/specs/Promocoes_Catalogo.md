@@ -556,3 +556,27 @@ desconhecido ou consulta registrada não comprova envio ou autorização.
 Após queda, nunca reenviar automaticamente ou gerar nova chave. Regras
 para nova consulta sob supervisão, prova autenticada e conciliação física
 continuam pendentes. Testes não chamam nenhum autorizador.
+
+### Brinde: laboratório de retorno fiscal (sem rede)
+
+O diagnóstico privado reconstitui a identidade assinada com o certificado
+esperado e compara todos os campos congelados da intenção, inclusive
+empresa, uso, depósito, chave, data, snapshot e certificado. Reconstitui
+o compromisso do envelope e destino a partir da operação e lote gravados,
+não aceita URL ou credencial arbitrária. Divergência bloqueia.
+
+O laboratório recebe somente uma resposta sintética em memória, com
+horário de captura e status HTTP. Não usa callbacks de rede. Limita o
+corpo, recusa DTD, SOAP sem corpo exclusivo e serviço inesperado; valida
+os XMLs de retorno pelos XSDs oficiais do pacote vigente. Compara ambiente,
+chave da consulta e protocolo, status, digest da assinatura original e
+datas. HTTP não conclusivo, timeout, resposta inválida, rejeição,
+documento não localizado e eventos são diagnósticos distintos; nenhum
+libera reserva. Retorna hashes e códigos, sem XML, chave, protocolo,
+motivo arbitrário ou dados do cliente.
+
+Mesmo quando o protocolo sintético é coerente, a origem é invariavelmente
+`fixture_sintetica`, `evidencia_autenticada=false` e
+`permite_consumir=false`. Não grava no banco, nem adota protocolo como
+autorização. O worker real e a captura autenticada, única e durável do
+transporte mTLS ainda precisam de implementação e validação separadas.

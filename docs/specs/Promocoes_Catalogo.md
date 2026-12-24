@@ -358,3 +358,27 @@ suportada; não inferir que se aplica a qualquer brinde nem usar outras classes
 000 específicas. Prazo de revisão **interno** da referência até 31/01/2027
 (não é fim de vigência legal); revisar tabela oficial e aprovar novamente.
 Validação estrutural não é validação tributária ou autorização SEFAZ.
+
+### Brinde: prova fiscal aceita na reserva física (infraestrutura)
+
+A cotação fiscal interna exige destinatário identificado (cliente ativo da
+empresa ou compartilhado autorizado), CPF/CNPJ válido, endereço/CEP/IBGE
+completos e indicação explícita de consumidor final no documento comercial
+autorizado pelo adaptador. Guarda apenas identidade do cadastro por hash e
+ID do parceiro, o cenário e a aprovação vigente de cada produto; não
+duplica documento pessoal/endereço no snapshot comercial.
+
+A admissão exige a prova fiscal aceita, revalida a revisão aprovada, a
+vigência e o cadastro sob travas transacionais antes de gravar uso, intenção
+e hold. A impressão de idempotência inclui a prova fiscal; o retriable
+mesmo documento só reutiliza o hold se a prova fiscal permanecer idêntica.
+A migração Catálogo 0031 bloqueia atualização do snapshot, identidade,
+valores ou data de reserva, preservando as transições do ciclo. A guarda
+interna `revalidar_reserva_fiscal` exige mesmo documento e hold íntegro,
+reconsulta a aprovação e não libera cota nem cobra se faltar a prova ou
+se a aprovação for revogada, expirar ou o cadastro mudar.
+
+Nada disso libera a campanha de brinde nos canais ou autoriza a emissão
+da NF-e. Ainda faltam o XML específico sem pagamento, conciliação fiscal e
+física, integração real dos canais e regras de cancelamento. Não usar
+este serviço para cobrar ou gerar documento autorizado.

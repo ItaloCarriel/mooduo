@@ -208,7 +208,7 @@ def cadastrar(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie, ind
         raise ValueError("Vigência deve ser futura ou atual, com fim exclusivo posterior ao início.")
     validado = normalizar(dados, **_chaves_escopo(escopo))
     if not env.conn.execute(
-        "SELECT 1 FROM entrada_cfop WHERE codigo=%s AND ativo AND (company_id IS NULL OR company_id=%s)",
+        "SELECT 1 FROM entrada_cfop WHERE codigo=%s AND ativo AND (company_id IS NULL OR company_id=%s) FOR SHARE NOWAIT",
         (validado["cfop"], env.company_id),
     ).fetchone():
         raise ValueError("CFOP não consta no cadastro ativo.")
@@ -235,7 +235,7 @@ def minuta_vigente(env, *, produto, ponto, uf_destino, municipio_destino, ind_ie
                                              **_chaves_escopo(escopo)) != dados:
         raise ValueError("Minuta fiscal inválida.")
     if not env.conn.execute(
-        "SELECT 1 FROM entrada_cfop WHERE codigo=%s AND ativo AND (company_id IS NULL OR company_id=%s)",
+        "SELECT 1 FROM entrada_cfop WHERE codigo=%s AND ativo AND (company_id IS NULL OR company_id=%s) FOR SHARE NOWAIT",
         (dados["cfop"], env.company_id),
     ).fetchone():
         raise ValueError("CFOP da minuta não está ativo.")

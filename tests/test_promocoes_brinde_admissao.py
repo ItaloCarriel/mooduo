@@ -1,14 +1,20 @@
 """Admissão real interna, nunca usada por canal comercial nesta etapa."""
 from dataclasses import replace
+from datetime import timedelta
 from decimal import Decimal as D
 from uuid import uuid4
 
 import pytest
+from psycopg.errors import CheckViolation
 
 from mooduo.addons.mooduo_catalogo import promocoes_uso as U
 from mooduo.addons.mooduo_catalogo.promocoes import simular
-from mooduo.addons.mooduo_entrada.promocoes_brindes import _reservar_plano
-from mooduo.orm import AccessError, Environment
+from mooduo import clock
+from mooduo.addons.mooduo_entrada import promocoes_brinde_fiscal as F
+from mooduo.addons.mooduo_entrada.promocoes_brindes import (
+    _reservar_plano, cotar_fiscal, revalidar_reserva_fiscal,
+)
+from mooduo.orm import AccessError, Environment, Filter
 from tests.test_promocoes_brinde_estoque import _mov
 from tests.test_promocoes_uso import _cenario, _cenario_brinde, _pedido
 
@@ -33,18 +39,59 @@ def _estoque(env, ponto, produto, quantidade=1, custo="3.50"):
     return movimento
 
 
-def _admitir(env, ref, itens, ctx, plano, ponto, *, total=100, documento=None):
+
+def _admin(env):
+    admin = env.conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
+    return Environment(env.conn, user_id=admin, company_id=env.company_id,
+                       company_ids=env.company_ids, node_id=env.node_id, node_tag=env.node_tag)
+
+
+def _preparar_admissao(env):
+    ponto, produto, regra, itens, ctx, plano = _cenario_admissao(env)
+    env.conn.execute("UPDATE core_company SET regime_tributario='simples', uf='RO', "
+                     "municipio_ibge='1100205',municipio='Porto Velho' WHERE id=%s", (env.company_id,))
+    ncm = env["fiscal.ncm"].search(Filter.eq("codigo", "39269090"), limit=1)
+    if not ncm:
+        ncm = env["fiscal.ncm"].create({"codigo": "39269090", "descricao": "NCM sintético",
+                                       "company_id": env.company_id})
+    env.conn.execute("UPDATE core_produto SET ncm_id=%s,origem_mercadoria='0' WHERE id=%s", (ncm.id, produto))
+    # Gerado exclusivamente para o banco de testes; sem dados de um cliente real.
+    cpf = str(uuid4().int % 1000000000).zfill(9)
+    for tam in (9, 10):
+        cpf += str((sum(int(cpf[i]) * (tam + 1 - i) for i in range(tam)) * 10) % 11 % 10)
+    parceiro = env["core.parceiro"].create({"nome": "Destinatário sintético " + uuid4().hex,
+        "company_id": env.company_id, "cpf_cnpj": cpf, "estado": "RO", "municipio_ibge": "1100205",
+        "cidade": "Porto Velho", "logradouro": "Rua Teste", "numero": "1",
+        "bairro": "Teste", "cep": "76800000", "eh_cliente": True})
+    doc = {"pedido": "sintetico", "parceiro": str(parceiro.id), "consumidor_final": True}
+    admin = _admin(env)
+    admin.apply_db_context()
+    dia = clock.hoje(admin)
+    cfg = F.cadastrar(admin, produto=produto, ponto=ponto, uf_destino="RO", municipio_destino="1100205",
+                      ind_ie=9, ind_final=True, inicio=dia, fim=dia + timedelta(days=2),
+                      dados={"natureza": "REMESSA TESTE", "cfop": "5910", "valor_unitario": "8.2",
+                             "fundamento": "Cenário sintético", "icms": {"cst": "102", "orig": "0"},
+                             "pis": {"cst": "08"}, "cofins": {"cst": "08"}, "ipi": None, "ibscbs": None})
+    F.aprovar(admin, cfg, motivo="Apenas fixture", cest_nao_aplicavel=True)
+    env.apply_db_context()
+    fiscal = cotar_fiscal(env, plano, ponto_id=ponto, documento=doc)
+    return ponto, produto, regra, itens, ctx, plano, (doc, fiscal)
+
+
+def _admitir(env, ref, itens, ctx, plano, ponto, *, prova, total=100, documento=None):
+    doc, fiscal = prova
     return _reservar_plano(env, ref, itens, ctx, total_esperado=total,
                           brindes_esperados=plano, ponto_id=ponto,
-                          documento=documento or {"pedido": "sintetico"})
+                          documento={**doc, **(documento or {})}, fiscal_esperado=fiscal)
+
 
 
 def test_admissao_atomicidade_idempotencia_custo_e_cota(make_env):
     with make_env("A") as env:
-        ponto, presente, regra, itens, ctx, plano = _cenario_admissao(env)
+        ponto, presente, regra, itens, ctx, plano, prova = _preparar_admissao(env)
         entrada = _estoque(env, ponto, presente)
         ref = uuid4().hex
-        uso = _admitir(env, ref, itens, ctx, plano, ponto)
+        uso = _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
         assert uso["estado"] == "reservado"
         assert uso["liquido"] == D("100")
         assert uso["snapshot"]["brindes"][0]["custo_unitario"] == "3.5"
@@ -58,9 +105,9 @@ def test_admissao_atomicidade_idempotencia_custo_e_cota(make_env):
                                 (presente,)).fetchone()[0] == 1
         # Alteração de custo de estoque não reprecifica nem altera custo congelado.
         env.conn.execute("UPDATE estoque_movimento SET custo_unitario=5 WHERE id=%s", (entrada,))
-        assert _admitir(env, ref, itens, ctx, plano, ponto) == uso
+        assert _admitir(env, ref, itens, ctx, plano, ponto, prova=prova) == uso
         with pytest.raises(ValueError, match="outros dados"):
-            _admitir(env, ref, itens, ctx, plano, ponto, documento={"pedido": "outro"})
+            _admitir(env, ref, itens, ctx, plano, ponto, prova=prova, documento={"pedido": "outro"})
         with pytest.raises(ValueError, match="outros dados"):
             U.reservar(env, ref, itens, ctx, total_esperado=100, documento={"pedido": "sintetico"})
         with pytest.raises(ValueError, match="conciliação"):
@@ -69,7 +116,7 @@ def test_admissao_atomicidade_idempotencia_custo_e_cota(make_env):
         assert saldos[str(regra)] == D("3")
         ref2 = uuid4().hex
         with pytest.raises(ValueError, match="Estoque insuficiente"):
-            _admitir(env, ref2, itens, ctx, plano, ponto)
+            _admitir(env, ref2, itens, ctx, plano, ponto, prova=prova)
         assert not U._buscar(env, env.company_id, ctx.canal, ref2)
         _, saldos, _ = U._regras_e_saldos(env, ctx, env.company_id, planejar_brindes=True)
         assert saldos[str(regra)] == D("3")
@@ -77,27 +124,27 @@ def test_admissao_atomicidade_idempotencia_custo_e_cota(make_env):
 
 def test_admissao_rejeita_plano_obsoleto_e_sem_custo(make_env):
     with make_env("A") as env:
-        ponto, presente, _, itens, ctx, plano = _cenario_admissao(env)
+        ponto, presente, _, itens, ctx, plano, prova = _preparar_admissao(env)
         entrada = _estoque(env, ponto, presente, custo="0")
         ref = uuid4().hex
         with pytest.raises(ValueError, match="custo unitário"):
-            _admitir(env, ref, itens, ctx, plano, ponto)
+            _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
         env.conn.execute("UPDATE estoque_movimento SET custo_unitario=3 WHERE id=%s", (entrada,))
         with pytest.raises(ValueError, match="plano de brindes mudou"):
-            _admitir(env, ref, itens, ctx, (replace(plano[0], quantidade=D("2")),), ponto)
+            _admitir(env, ref, itens, ctx, (replace(plano[0], quantidade=D("2")),), ponto, prova=prova)
         with pytest.raises(ValueError, match="plano de brindes mudou"):
-            _admitir(env, ref, itens, ctx, plano, ponto, total=99)
+            _admitir(env, ref, itens, ctx, plano, ponto, prova=prova, total=99)
         with pytest.raises(ValueError, match="precisão"):
-            _admitir(env, ref, itens, ctx, (replace(plano[0], quantidade=D(".0001")),), ponto)
+            _admitir(env, ref, itens, ctx, (replace(plano[0], quantidade=D(".0001")),), ponto, prova=prova)
         env.conn.execute("UPDATE core_produto SET controla_lote=true WHERE id=%s", (presente,))
-        with pytest.raises(ValueError, match="sem controle de lote"):
-            _admitir(env, ref, itens, ctx, plano, ponto)
+        with pytest.raises(ValueError, match="Produto físico"):
+            _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
         assert not U._buscar(env, env.company_id, ctx.canal, ref)
 
 
 def test_admissao_isolamento_ab_e_ponto_explicito(make_env):
     with make_env("A", allowed="AB") as env:
-        ponto, presente, _, itens, ctx, plano = _cenario_admissao(env)
+        ponto, presente, _, itens, ctx, plano, prova = _preparar_admissao(env)
         _estoque(env, ponto, presente)
         b = next(cid for cid in env.company_ids if cid != env.company_id)
         eb = Environment(env.conn, user_id=None, company_id=b, company_ids=[b])
@@ -106,25 +153,60 @@ def test_admissao_isolamento_ab_e_ponto_explicito(make_env):
         env.apply_db_context()
         ref = uuid4().hex
         with pytest.raises(ValueError, match="Ponto de estoque"):
-            _admitir(env, ref, itens, ctx, plano, ponto_b)
+            _admitir(env, ref, itens, ctx, plano, ponto_b, prova=prova)
         with pytest.raises(AccessError):
-            _admitir(env, ref, itens, replace(ctx, empresa=str(b)), plano, ponto)
+            _admitir(env, ref, itens, replace(ctx, empresa=str(b)), plano, ponto, prova=prova)
         assert not U._buscar(env, env.company_id, ctx.canal, ref)
-        assert _admitir(env, ref, itens, ctx, plano, ponto)["estado"] == "reservado"
+        assert _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)["estado"] == "reservado"
 
 
 def test_falha_da_segunda_reserva_desfaz_primeira_e_historico(make_env):
     with make_env("A") as env:
-        ponto, presente, regra, itens, ctx, plano = _cenario_admissao(env)
+        ponto, presente, regra, itens, ctx, plano, prova = _preparar_admissao(env)
         _estoque(env, ponto, presente)
         ref = uuid4().hex
         dois_itens = itens + [replace(itens[0], id="2")]
         dois_brindes = plano + (replace(plano[0], item="2"),)
         with pytest.raises(ValueError, match="Estoque insuficiente"):
-            _admitir(env, ref, dois_itens, ctx, dois_brindes, ponto, total=200)
+            _admitir(env, ref, dois_itens, ctx, dois_brindes, ponto, prova=prova, total=200)
         assert not U._buscar(env, env.company_id, ctx.canal, ref)
         assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_brinde WHERE regra_id=%s",
                                 (regra,)).fetchone()[0] == 0
         assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE regra_id=%s",
                                 (regra,)).fetchone()[0] == 0
-        assert _admitir(env, ref, itens, ctx, plano, ponto)["estado"] == "reservado"
+        assert _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)["estado"] == "reservado"
+
+
+def test_reserva_revalida_prova_fiscal_destino_e_revogacao_sem_liberar(make_env):
+    with make_env("A") as env:
+        ponto, presente, _, itens, ctx, plano, prova = _preparar_admissao(env)
+        _estoque(env, ponto, presente, quantidade=2)
+        doc, fiscal = prova
+        ref = uuid4().hex
+        uso = _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
+        assert uso["snapshot"]["brindes"][0]["fiscal"]["destino"] == fiscal["destino"]
+        assert uso["snapshot"]["brindes"][0]["fiscal"]["aprovacao"] == fiscal["aprovacoes"][str(presente)]
+        assert "cpf_cnpj" not in fiscal["destino"]
+        assert revalidar_reserva_fiscal(env, ctx.canal, ref, documento=doc)["id"] == uso["id"]
+        with pytest.raises(CheckViolation, match="Snapshot de promoção imutável"), env.conn.transaction():
+            env.conn.execute("UPDATE catalogo_promocao_uso SET snapshot='{}' WHERE id=%s", (uso["id"],))
+        with pytest.raises(ValueError, match="Documento comercial"):
+            revalidar_reserva_fiscal(env, ctx.canal, ref, documento={**doc, "consumidor_final": False})
+        env.conn.execute("UPDATE core_parceiro SET numero='22' WHERE id=%s", (doc["parceiro"],))
+        with pytest.raises(ValueError, match="Prova fiscal"):
+            revalidar_reserva_fiscal(env, ctx.canal, ref, documento=doc)
+        with pytest.raises(ValueError, match="Prova fiscal"):
+            _admitir(env, uuid4().hex, itens, ctx, plano, ponto, prova=prova)
+        env.conn.execute("UPDATE core_parceiro SET numero='1' WHERE id=%s", (doc["parceiro"],))
+        admin = _admin(env)
+        admin.apply_db_context()
+        cfg = fiscal["aprovacoes"][str(presente)]["minuta"]["id"]
+        F.revogar(admin, cfg, motivo="Revogação sintética")
+        env.apply_db_context()
+        with pytest.raises(ValueError, match="revogada"):
+            revalidar_reserva_fiscal(env, ctx.canal, ref, documento=doc)
+        with pytest.raises(ValueError, match="revogada"):
+            _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
+        assert U._buscar(env, env.company_id, ctx.canal, ref)["estado"] == "reservado"
+        assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",
+                                (uso["id"],)).fetchone()[0] == 1

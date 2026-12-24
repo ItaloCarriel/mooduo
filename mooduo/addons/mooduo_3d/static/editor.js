@@ -6,6 +6,8 @@ const D = JSON.parse(document.getElementById("m3d-dados").textContent);
 const $ = (id) => document.getElementById(id);
 const form = $("m3d-form"), canvas = $("m3d-canvas"), over = $("m3d-over"), statusEl = $("m3d-status");
 const btnGerar = $("m3d-gerar"), autotag = $("m3d-autotag"), savestate = $("m3d-savestate"), dims = $("m3d-dims");
+const relevo = D.relevo || {};
+let alterandoImagem = false;
 const params = new Map((D.receita.parametros || []).map((p) => [p.chave, p]));
 const fmt = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const fmt1 = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
@@ -22,6 +24,7 @@ let historico = [], futuro = [];
 // ------------------------------------------------------------------ valores do formulário
 function lerCampo(chave) {
   const p = params.get(chave), el = form.elements[chave];
+  if (p?.tipo === "imagem") return relevo[chave]?.id || null;
   if (!p || !el) return undefined;
   if (p.tipo === "booleano") return !!el.checked;
   if (p.tipo === "numero" || p.tipo === "inteiro") {
@@ -310,7 +313,8 @@ function gerar(auto = false) {
   if (!ultimo) status("Gerando o modelo 3D…", "wait");
   else if (modo === "auto") status("Prévia automática · atualizando…", "wait");
   else status("Gerando o modelo 3D… Você pode continuar ajustando.", "wait");
-  worker.postMessage({ tipo: "gerar", id, receita: D.receita, valores, bloqueados: D.bloqueados });
+  worker.postMessage({ tipo: "gerar", id, receita: D.receita, valores, bloqueados: D.bloqueados,
+    ativos: Object.fromEntries(Object.values(relevo).map(a => [a.id, { contornos: a.contornos }])) });
   limiteTimer = setTimeout(() => {
     if (!emAndamento || emAndamento.id !== id) return;
     worker.terminate();
@@ -468,7 +472,7 @@ $("m3d-preset-confirmar").addEventListener("click", async () => {
   if (!nome) { erroDoAjuste("<b>Dê um nome ao ajuste.</b> Por exemplo: Placa padrão da loja."); $("f-preset-nome").setAttribute("aria-invalid", "true"); $("f-preset-nome").focus(); return; }
   const marcado = form.querySelector('input[name="__preset_escopo"]:checked');
   const escopo = marcado ? marcado.value : "meu";
-  const corpo = { nome, valores: lerValores(), escopo, bloqueado: escopo !== "meu" };
+  const corpo = { nome, valores: Object.fromEntries(Object.entries(lerValores()).filter(([k]) => params.get(k)?.tipo !== "imagem")), escopo, bloqueado: escopo !== "meu" };
   const btn = $("m3d-preset-confirmar"); btn.disabled = true;
   let r;
   try { r = await postJson(D.urls.presets, corpo); } finally { btn.disabled = false; }
@@ -527,8 +531,75 @@ $("m3d-salvar").addEventListener("click", salvar);
 // Liberado quando a última geração bate com os campos (D19). Salva o projeto (a exportação é registrada nele) e abre a
 // tela de exportação, que gera de novo na qualidade final e monta o arquivo no navegador.
 const btnBaixar = $("m3d-baixar");
+// A imagem pertence ao projeto, não aos ajustes ou ao catálogo.
+for (const box of form.querySelectorAll("[data-relevo]")) {
+  const chave = box.dataset.relevo, entrada = box.querySelector("input"), quadro = box.querySelector("[data-imagem-miniatura]");
+  const abrir = box.querySelector("[data-imagem-abrir]"), remover = box.querySelector("[data-imagem-remover]");
+  const rotulo = box.querySelector("[data-imagem-nome]"), aviso = box.querySelector("[data-imagem-aviso]");
+  function mensagemImagem(texto, erro = false) {
+    aviso.textContent = texto;
+    aviso.classList.toggle("m3d-relevo-erro", erro);
+  }
+  function desenhar() {
+    const a = relevo[chave];
+    quadro.toggleAttribute("hidden", !a);
+    remover.hidden = rotulo.hidden = !a;
+    rotulo.textContent = a?.nome || "";
+    abrir.textContent = a ? "Trocar imagem" : "Escolher imagem";
+    if (!a) return;
+    const pts = a.contornos.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const x0 = Math.min(...xs), y1 = Math.max(...ys), w = Math.max(...xs) - x0, h = y1 - Math.min(...ys);
+    const esc = 58 / Math.max(w, h);
+    // SVG acompanha a cor do tema inclusive se ela mudar com o editor aberto.
+    const d = a.contornos.map(linha => linha.map(([x, y], i) =>
+      (i ? "L" : "M") + ((72 - w * esc) / 2 + (x - x0) * esc).toFixed(2) + " " +
+      ((72 - h * esc) / 2 + (y1 - y) * esc).toFixed(2)).join(" ") + " Z").join(" ");
+    quadro.querySelector("path").setAttribute("d", d);
+  }
+  async function atualizar(file) {
+    if (alterandoImagem) return;
+    entrada.value = "";
+    const foco = document.activeElement;
+    if (file && file.size > 4 * 1024 * 1024) { mensagemImagem("O arquivo deve ter até 4 MB.", true); return; }
+    alterandoImagem = true;
+    abrir.disabled = remover.disabled = true;
+    atualizarBaixar();
+    mensagemImagem(file ? "Preparando relevo…" : "Removendo imagem…");
+    try {
+      if (!projeto && file) await salvar();
+      if (!projeto) { mensagemImagem("Salve o projeto antes de anexar.", true); return; }
+      $("m3d-salvar").disabled = true;
+      const url = D.urls.projeto + encodeURIComponent(projeto.id) + "/relevo/" + encodeURIComponent(chave);
+      const headers = { Accept: "application/json", "x-m3d-ativo-anterior": relevo[chave]?.id || "" };
+      if (file) Object.assign(headers, { "Content-Type": "application/octet-stream", "x-m3d-arquivo": encodeURIComponent(file.name) });
+      const r = await fetch(url, { method: file ? "POST" : "DELETE", body: file || undefined, headers, credentials: "same-origin" });
+      const result = await r.json();
+      if (!r.ok || !result.ok) { mensagemImagem(result.mensagem || result.detail || "Não foi possível alterar a imagem.", true); return; }
+      if (result.ativo) relevo[chave] = result.ativo; else delete relevo[chave];
+      mensagemImagem(file ? "Imagem salva no projeto." : "Imagem removida do projeto.");
+      desenhar();
+      const antes = salvo;
+      mudou(false, chave);
+      if (antes) marcarSalvo(true, result.estado_rotulo);
+    } catch (_erro) {
+      mensagemImagem("Não consegui confirmar a alteração. Reabra o projeto antes de tentar novamente.", true);
+    } finally {
+      alterandoImagem = false;
+      $("m3d-salvar").disabled = false;
+      abrir.disabled = remover.disabled = false;
+      if (foco === abrir || foco === remover) (foco.hidden ? abrir : foco).focus();
+      atualizarBaixar();
+    }
+  }
+  abrir.addEventListener("click", () => entrada.click());
+  entrada.addEventListener("change", () => { if (entrada.files[0]) atualizar(entrada.files[0]); });
+  remover.addEventListener("click", () => atualizar(null));
+  desenhar();
+}
+
+
 function atualizarBaixar() {
-  const ok = !!ultimo && !emAndamento && ultimosValoresGerados === JSON.stringify(lerValores());
+  const ok = !alterandoImagem && !!ultimo && !emAndamento && ultimosValoresGerados === JSON.stringify(lerValores());
   btnBaixar.disabled = !ok;
   btnBaixar.setAttribute("aria-disabled", ok ? "false" : "true");
   btnBaixar.title = ok ? "Baixar em 3MF, STL ou OBJ" : "Gere o modelo com os ajustes atuais para baixar";

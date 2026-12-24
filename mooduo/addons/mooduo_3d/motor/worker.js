@@ -9,7 +9,7 @@ import * as opentype from "./vendor/opentype.min.mjs";
 import { criarMotor } from "./interpretador.js";
 import { exportar as exportarArquivo, sha256 } from "./exportar.js";
 
-let manifold = null, esquema = null, motor = null, disponiveis = [];
+let manifold = null, esquema = null, limitesEmpresa = null, disponiveis = [];
 const fontes = {};
 
 async function iniciar(msg) {
@@ -26,7 +26,7 @@ async function iniciar(msg) {
   const [m] = await Promise.all([pWasm, pEsquema, pFontes]);
   manifold = m;
   // D26: o limite de caixa da empresa (se houver) baixa o efetivo na geração e, portanto, na exportação
-  motor = criarMotor({ manifold, esquema, fontes, ativos: {}, limitesEmpresa: msg.limitesEmpresa || null });
+  limitesEmpresa = msg.limitesEmpresa || null;
   // tempos dos arquivos que o worker baixou (para decompor a primeira prévia; relativos ao t0 deste "iniciar")
   const recursos = performance.getEntriesByType("resource").map((e) => ({ nome: e.name.split("/").pop(),
     inicio_ms: Math.round(e.startTime - t0), fim_ms: Math.round(e.responseEnd - t0), bytes: e.transferSize || e.encodedBodySize || 0 }));
@@ -57,6 +57,7 @@ async function gerar(msg) {
   await Promise.all(fontesUsadas(msg.receita, msg.valores || {}).map(carregarFonte));
   const t1 = performance.now();
   const bloqueados = msg.bloqueados || [];
+  const motor = criarMotor({ manifold, esquema, fontes, ativos: msg.ativos || {}, limitesEmpresa });
   const r = motor.gerar(msg.receita, msg.valores || {}, { liberado: bloqueados.length ? (c) => !bloqueados.includes(c) : null });
   const ms = performance.now() - t1; // A8: só o motor; baixar fonte numa rede lenta não conta para a regra dos 1,5 s
   const partes = (r.partes || []).map((p) => ({ id: p.id, nome: p.nome, cor: p.cor, numProp: p.numProp, ntri: p.ntri, volume: p.volume,
@@ -72,6 +73,7 @@ async function exportar(msg) {
   const t0 = performance.now();
   await Promise.all(fontesUsadas(msg.receita, msg.valores || {}).map(carregarFonte));
   const bloqueados = msg.bloqueados || [];
+  const motor = criarMotor({ manifold, esquema, fontes, ativos: msg.ativos || {}, limitesEmpresa });
   const r = motor.gerar(msg.receita, msg.valores || {}, { liberado: bloqueados.length ? (c) => !bloqueados.includes(c) : null });
   if (!r.ok) { postMessage({ tipo: "exportado", id: msg.id, ok: false, erros: r.erros }); return; }
   const t1 = performance.now();

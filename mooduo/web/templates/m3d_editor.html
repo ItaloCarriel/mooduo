@@ -54,6 +54,19 @@
 {%- elif c.tipo == 'forma' %}
   {{ cabeca(c) }}
   <div class="m3d-shapes" role="radiogroup" aria-labelledby="l-{{ c.chave }}">{% for v, rot in c.opcoes %}<label class="m3d-shape"><input type="radio" name="{{ c.chave }}" value="{{ v }}"{% if v == c.valor %} checked{% endif %}{% if c.bloqueado %} disabled{% endif %}>{{ ico(v) }}{{ rot }}</label>{% endfor %}</div>
+{%- elif c.tipo == 'imagem' %}
+  {{ cabeca(c) }}
+  {%- if not c.bloqueado %}
+  <div class="m3d-drop m3d-relevo" data-relevo="{{ c.chave }}">
+    <input type="file" accept="image/png,image/jpeg,image/webp" aria-labelledby="l-{{ c.chave }}" hidden>
+    <svg data-imagem-miniatura width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="Miniatura do relevo" hidden><path fill="currentColor" fill-rule="evenodd"/></svg>
+    <p data-imagem-nome hidden></p>
+    <p>PNG, JPEG ou WebP até 4 MB. Lado maior: pelo menos 400 px.</p>
+    <div class="m3d-drop-acts"><button type="button" class="o-btn o-btn-secondary" data-imagem-abrir>Escolher imagem</button>
+    <button type="button" class="o-btn o-btn-secondary" data-imagem-remover hidden>Remover imagem</button></div>
+    <p data-imagem-aviso role="status" aria-live="polite"></p>
+  </div>
+  {%- endif %}
 {%- elif c.tipo == 'booleano' %}
   <label class="m3d-switchrow o-switch"><span>{{ c.rotulo }}{% if c.selo %} <span class="m3d-pro">{{ ico('cadeado') }}{{ c.selo }}</span>{% endif %}</span><input type="checkbox" name="{{ c.chave }}"{% if c.valor %} checked{% endif %}{% if c.bloqueado %} disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span></label>
 {%- endif %}

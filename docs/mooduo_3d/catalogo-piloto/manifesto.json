@@ -1,0 +1,110 @@
+[
+  {
+    "codigo": "studio-piloto-robo-jardineiro-chibi",
+    "nome": "Robô jardineiro chibi",
+    "descricao": "Personagem original em peça única, com pedestal, viseira escavada e vasinho estilizado.",
+    "tags": [
+      "personagens"
+    ],
+    "lote": "01-personagens.json"
+  },
+  {
+    "codigo": "studio-piloto-alquimista-da-lua",
+    "nome": "Alquimista da lua",
+    "descricao": "Busto original com chapéu estrelado e base oval; silhueta simples para impressão decorativa.",
+    "tags": [
+      "personagens"
+    ],
+    "lote": "01-personagens.json"
+  },
+  {
+    "codigo": "studio-piloto-piloto-de-nuvens",
+    "nome": "Piloto de nuvens",
+    "descricao": "Busto original de capacete arredondado com visor gravado, ombreiras e pedestal.",
+    "tags": [
+      "personagens"
+    ],
+    "lote": "01-personagens.json"
+  },
+  {
+    "codigo": "studio-piloto-cupe-retro-de-mesa",
+    "nome": "Cupê retrô de mesa",
+    "descricao": "Miniatura automotiva original e sem logotipo. Rodas fundidas, sem eixos móveis.",
+    "tags": [
+      "veiculos"
+    ],
+    "lote": "02-veiculos.json"
+  },
+  {
+    "codigo": "studio-piloto-furgao-urbano-em-miniatura",
+    "nome": "Furgão urbano em miniatura",
+    "descricao": "Van decorativa original de teto alto e janelas rasas. Rodas e carroceria em peça única.",
+    "tags": [
+      "veiculos"
+    ],
+    "lote": "02-veiculos.json"
+  },
+  {
+    "codigo": "studio-piloto-buggy-de-dunas-estilizado",
+    "nome": "Buggy de dunas estilizado",
+    "descricao": "Veículo original compacto com cabine aberta e pneus fundidos. Sem componentes móveis.",
+    "tags": [
+      "veiculos"
+    ],
+    "lote": "02-veiculos.json"
+  },
+  {
+    "codigo": "studio-piloto-coruja-geometrica-de-mesa",
+    "nome": "Coruja geométrica de mesa",
+    "descricao": "Coruja decorativa com olhos e penas gravados em um sólido de base plana.",
+    "tags": [
+      "animais"
+    ],
+    "lote": "03-animais.json"
+  },
+  {
+    "codigo": "studio-piloto-gato-sentado-estilizado",
+    "nome": "Gato sentado estilizado",
+    "descricao": "Animal decorativo com orelhas triangulares, focinho e cauda apoiada no pedestal.",
+    "tags": [
+      "animais"
+    ],
+    "lote": "03-animais.json"
+  },
+  {
+    "codigo": "studio-piloto-tartaruga-de-casco-hexagonal",
+    "nome": "Tartaruga de casco hexagonal",
+    "descricao": "Tartaruga decorativa com casco facetado, pescoço curto e nadadeiras fundidas.",
+    "tags": [
+      "animais"
+    ],
+    "lote": "03-animais.json"
+  },
+  {
+    "codigo": "studio-piloto-moldura-retrato-retangular",
+    "nome": "Moldura retrato retangular",
+    "descricao": "Janela padrão de 66 × 96 mm, rebaixo traseiro de 72 × 102 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+    "tags": [
+      "molduras"
+    ],
+    "lote": "04-molduras.json"
+  },
+  {
+    "codigo": "studio-piloto-moldura-quadrada-arredondada",
+    "nome": "Moldura quadrada arredondada",
+    "descricao": "Janela padrão de 77 × 77 mm, rebaixo de 83 × 83 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+    "tags": [
+      "molduras"
+    ],
+    "lote": "04-molduras.json"
+  },
+  {
+    "codigo": "studio-piloto-moldura-octogonal-circular",
+    "nome": "Moldura octogonal circular",
+    "descricao": "Janela circular padrão de 78 mm, rebaixo traseiro de 84 mm, 3 mm de profundidade; sem vidro ou apoio vertical.",
+    "tags": [
+      "molduras"
+    ],
+    "lote": "04-molduras.json"
+  }
+]

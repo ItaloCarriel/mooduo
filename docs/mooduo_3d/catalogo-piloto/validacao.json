@@ -1,0 +1,302 @@
+[
+  {
+    "codigo": "studio-piloto-robo-jardineiro-chibi",
+    "lote": "01-personagens.json",
+    "casos": 3,
+    "triangulos": 7426,
+    "caixa": {
+      "min": [
+        -28,
+        -20.5,
+        0
+      ],
+      "max": [
+        29.5,
+        20.5,
+        63
+      ],
+      "medidas": [
+        57.5,
+        41,
+        63
+      ]
+    },
+    "stl_bytes": 371384,
+    "tresmf_bytes": 74038
+  },
+  {
+    "codigo": "studio-piloto-alquimista-da-lua",
+    "lote": "01-personagens.json",
+    "casos": 3,
+    "triangulos": 10650,
+    "caixa": {
+      "min": [
+        -30.5,
+        -26,
+        0
+      ],
+      "max": [
+        30.5,
+        26,
+        71
+      ],
+      "medidas": [
+        61,
+        52,
+        71
+      ]
+    },
+    "stl_bytes": 532584,
+    "tresmf_bytes": 108664
+  },
+  {
+    "codigo": "studio-piloto-piloto-de-nuvens",
+    "lote": "01-personagens.json",
+    "casos": 3,
+    "triangulos": 15774,
+    "caixa": {
+      "min": [
+        -29.5,
+        -23.5,
+        0
+      ],
+      "max": [
+        29.5,
+        23.5,
+        58
+      ],
+      "medidas": [
+        59,
+        47,
+        58
+      ]
+    },
+    "stl_bytes": 788784,
+    "tresmf_bytes": 164787
+  },
+  {
+    "codigo": "studio-piloto-cupe-retro-de-mesa",
+    "lote": "02-veiculos.json",
+    "casos": 3,
+    "triangulos": 3760,
+    "caixa": {
+      "min": [
+        -46,
+        -22,
+        0
+      ],
+      "max": [
+        45.5,
+        22,
+        31
+      ],
+      "medidas": [
+        91.5,
+        44,
+        31
+      ]
+    },
+    "stl_bytes": 188084,
+    "tresmf_bytes": 33943
+  },
+  {
+    "codigo": "studio-piloto-furgao-urbano-em-miniatura",
+    "lote": "02-veiculos.json",
+    "casos": 3,
+    "triangulos": 3292,
+    "caixa": {
+      "min": [
+        -50,
+        -23.5,
+        0
+      ],
+      "max": [
+        50,
+        23.5,
+        44
+      ],
+      "medidas": [
+        100,
+        47,
+        44
+      ]
+    },
+    "stl_bytes": 164684,
+    "tresmf_bytes": 29778
+  },
+  {
+    "codigo": "studio-piloto-buggy-de-dunas-estilizado",
+    "lote": "02-veiculos.json",
+    "casos": 3,
+    "triangulos": 3164,
+    "caixa": {
+      "min": [
+        -41.5,
+        -23.5,
+        0
+      ],
+      "max": [
+        41.5,
+        23.5,
+        36
+      ],
+      "medidas": [
+        83,
+        47,
+        36
+      ]
+    },
+    "stl_bytes": 158284,
+    "tresmf_bytes": 28884
+  },
+  {
+    "codigo": "studio-piloto-coruja-geometrica-de-mesa",
+    "lote": "03-animais.json",
+    "casos": 3,
+    "triangulos": 22750,
+    "caixa": {
+      "min": [
+        -28,
+        -28,
+        0
+      ],
+      "max": [
+        28,
+        28,
+        67
+      ],
+      "medidas": [
+        56,
+        56,
+        67
+      ]
+    },
+    "stl_bytes": 1137584,
+    "tresmf_bytes": 242400
+  },
+  {
+    "codigo": "studio-piloto-gato-sentado-estilizado",
+    "lote": "03-animais.json",
+    "casos": 3,
+    "triangulos": 27730,
+    "caixa": {
+      "min": [
+        -30,
+        -22.5,
+        0
+      ],
+      "max": [
+        31,
+        22.5,
+        63
+      ],
+      "medidas": [
+        61,
+        45,
+        63
+      ]
+    },
+    "stl_bytes": 1386584,
+    "tresmf_bytes": 292882
+  },
+  {
+    "codigo": "studio-piloto-tartaruga-de-casco-hexagonal",
+    "lote": "03-animais.json",
+    "casos": 3,
+    "triangulos": 16112,
+    "caixa": {
+      "min": [
+        -40.5,
+        -29,
+        0
+      ],
+      "max": [
+        40.5,
+        29,
+        46
+      ],
+      "medidas": [
+        81,
+        58,
+        46
+      ]
+    },
+    "stl_bytes": 805684,
+    "tresmf_bytes": 168882
+  },
+  {
+    "codigo": "studio-piloto-moldura-retrato-retangular",
+    "lote": "04-molduras.json",
+    "casos": 5,
+    "triangulos": 176,
+    "caixa": {
+      "min": [
+        -45,
+        -60,
+        0
+      ],
+      "max": [
+        45,
+        60,
+        7
+      ],
+      "medidas": [
+        90,
+        120,
+        7
+      ]
+    },
+    "stl_bytes": 8884,
+    "tresmf_bytes": 2483
+  },
+  {
+    "codigo": "studio-piloto-moldura-quadrada-arredondada",
+    "lote": "04-molduras.json",
+    "casos": 3,
+    "triangulos": 1104,
+    "caixa": {
+      "min": [
+        -51.5,
+        -51.5,
+        0
+      ],
+      "max": [
+        51.5,
+        51.5,
+        7
+      ],
+      "medidas": [
+        103,
+        103,
+        7
+      ]
+    },
+    "stl_bytes": 55284,
+    "tresmf_bytes": 10450
+  },
+  {
+    "codigo": "studio-piloto-moldura-octogonal-circular",
+    "lote": "04-molduras.json",
+    "casos": 3,
+    "triangulos": 1056,
+    "caixa": {
+      "min": [
+        -58.79999923706055,
+        -58.79999923706055,
+        0
+      ],
+      "max": [
+        58.79999923706055,
+        58.79999923706055,
+        7
+      ],
+      "medidas": [
+        117.5999984741211,
+        117.5999984741211,
+        7
+      ]
+    },
+    "stl_bytes": 52884,
+    "tresmf_bytes": 9891
+  }
+]

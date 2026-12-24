@@ -73,3 +73,107 @@ def identidade(uso, xml_assinado: bytes, *, certificado_der: bytes, ambiente, em
         "xml_sha256": hashlib.sha256(xml_assinado).hexdigest(),
         "certificado_sha256": hashlib.sha256(certificado_der).hexdigest(),
     }
+
+
+def _certificado_configurado(env, cnpj, agora):
+    """Usa o cofre do DFe, sem criar cliente HTTP ou assinar documento."""
+    from cryptography.hazmat.primitives import serialization
+
+    from mooduo.addons.mooduo_dfe import servico as DFE
+    from mooduo.addons.mooduo_core.documentos import cnpj_valido
+
+    # Trava cada empresa da cadeia antes da leitura do .pfx. A configuração
+    # herdada não pode ser trocada enquanto a identidade é registrada.
+    cid, vistos = env.company_id, set()
+    while cid:
+        if cid in vistos:
+            raise ValueError("Herança de certificado fiscal inconsistente.")
+        vistos.add(cid)
+        row = env.conn.execute("SELECT parent_id FROM core_company WHERE id=%s FOR SHARE NOWAIT",
+                               (cid,)).fetchone()
+        if not row:
+            raise ValueError("Empresa do certificado indisponível.")
+        cid = row[0]
+    cert = DFE.carregar_certificado(env)
+    x509_cert = cert.certificado_x509
+    if (not cnpj_valido(cert.cnpj) or cert.cnpj[:8] != cnpj[:8]
+            or not x509_cert.not_valid_before_utc <= agora < x509_cert.not_valid_after_utc):
+        raise ValueError("Certificado sem CNPJ compatível ou fora da validade.")
+    return x509_cert.public_bytes(serialization.Encoding.DER)
+
+
+def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: bytes):
+    """Guarda intenção e bytes numa única transação do chamador.
+
+    Exclusivamente interno: não recebe parâmetros de certificado/ambiente
+    do cliente, não gera XML, assina, aloca número, grava fiscal_emitido,
+    registra envio ou chama rede. Neste recorte só aceita homologação.
+    O chamador futuro terá de COMMITAR antes de qualquer envio e reconciliar
+    resultado desconhecido. O retorno contém somente a identidade.
+    """
+    from psycopg.errors import LockNotAvailable, UniqueViolation
+
+    from mooduo import clock
+    from mooduo.addons.mooduo_catalogo import promocoes_uso as U
+    from mooduo.addons.mooduo_core.documentos import so_digitos
+    from mooduo.addons.mooduo_core.models import is_admin
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_entrada import promocoes_brindes as P
+    from mooduo.addons.mooduo_fiscal_br import servico as S
+    from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
+    from mooduo.orm import AccessError
+
+    U._empresa(env, canal)  # empresa ativa e transação pré-existente
+    if not env.user_id or not is_admin(env):
+        raise AccessError("Administrador identificado obrigatório para preparar a remessa.")
+    try:
+        with env.conn.transaction():
+            uso = P.revalidar_reserva_fiscal(env, canal, referencia, documento=documento)
+            if not env.conn.execute("SELECT to_regclass('fiscal_emitido')").fetchone()[0]:
+                raise ValueError("Emissor fiscal não instalado.")
+            emitente = N._emitente(env)
+            S.exigir_habilitado(env, "nfe")
+            ambiente = S.ambiente_configurado(env)
+            if ambiente != 2:
+                raise ValueError("Preparação de brinde disponível somente em homologação.")
+            agora = clock.now()
+            cert_der = _certificado_configurado(env, emitente.cnpj, agora)
+            destino, r = P._dados_destino_fiscal(env, documento)
+            end = B.Endereco(r["logradouro"], r["numero"], r["bairro"], r["municipio_ibge"],
+                             r["cidade"], r["estado"], so_digitos(r["cep"]))
+            dest = B.Destinatario(r["cpf_cnpj"], r["nome"], end, ind_ie=destino["ind_ie"],
+                                 ie=so_digitos(r["inscricao_estadual"]) if destino["ind_ie"] == 1 else "")
+            dados = identidade(uso, xml_assinado, certificado_der=cert_der, ambiente=ambiente,
+                               emitente=emitente, destinatario=dest, destino=destino,
+                               agora=agora.astimezone(clock.fuso(env)))
+            cols = tuple(dados)
+            anterior = U._rows(env, "SELECT " + ",".join("i." + k for k in cols) +
+                                ",x.xml_assinado FROM estoque_brinde_intencao_emissao i "
+                                "LEFT JOIN estoque_brinde_xml_preparado x ON (x.company_id,x.uso_id)=(i.company_id,i.uso_id) "
+                                "WHERE i.company_id=%s AND i.uso_id=%s", (env.company_id, uso["id"]))
+            if anterior:
+                atual = anterior[0]
+                if (atual["xml_assinado"] is None or bytes(atual["xml_assinado"]) != xml_assinado
+                        or any(str(atual[k]) != str(dados[k]) if k in ("company_id", "uso_id", "ponto_id")
+                               else atual[k] != dados[k] for k in cols)):
+                    raise ValueError("Já existe outra intenção de emissão; concilie antes de continuar.")
+                # Uma repetição exata não representa autorização de reenvio.
+                return dados
+            if env.conn.execute(
+                "SELECT 1 FROM fiscal_emitido WHERE company_id=%s AND documento='nfe' "
+                "AND (chave=%s OR (origem_modelo=%s AND origem_id=%s) "
+                "OR (ambiente=%s AND serie=%s AND numero=%s)) FOR SHARE NOWAIT",
+                (env.company_id, dados["chave"], C._ORIGEM, uso["id"],
+                 ambiente, dados["serie"], dados["numero"])
+            ).fetchone():
+                raise ValueError("Já existe documento fiscal para esta origem ou numeração; concilie primeiro.")
+            env.conn.execute("INSERT INTO estoque_brinde_intencao_emissao(" + ",".join(cols) + ",autor_id) VALUES(" +
+                             ",".join(["%s"] * (len(cols) + 1)) + ")", (*dados.values(), env.user_id))
+            env.conn.execute("INSERT INTO estoque_brinde_xml_preparado(company_id,uso_id,xml_sha256,xml_assinado,autor_id) "
+                             "VALUES(%s,%s,%s,%s,%s)",
+                             (env.company_id, uso["id"], dados["xml_sha256"], xml_assinado, env.user_id))
+            return dados
+    except LockNotAvailable as exc:
+        raise ValueError("Contexto fiscal em atualização. Revise antes de preparar novamente.") from exc
+    except UniqueViolation as exc:
+        raise ValueError("Outra intenção usa esta numeração fiscal. Concilie antes de continuar.") from exc

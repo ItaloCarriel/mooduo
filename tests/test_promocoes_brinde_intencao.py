@@ -1,12 +1,15 @@
 """Intenções e certificados sintéticos; não emite nem autoriza NF-e."""
 import hashlib
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from cryptography import x509
 from lxml import etree
 from psycopg.errors import CheckViolation, UniqueViolation
 
 from mooduo import clock
+from mooduo.orm import AccessError
 from mooduo.addons.mooduo_entrada import promocoes_brinde_conciliacao as C
 from mooduo.addons.mooduo_entrada import promocoes_brinde_intencao as I
 from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
@@ -70,8 +73,10 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
         emissao = clock.now()
         cnpj = env.conn.execute("SELECT cnpj FROM core_company WHERE id=%s", (env.company_id,)).fetchone()[0]
         chave = B.chave_acesso("RO", emissao, cnpj, 55, 1, 155, 1, 87654321)
+        bruto = b"fixture de constraints, nao e documento fiscal"
+        sha = hashlib.sha256(bruto).hexdigest()
         vals = (env.company_id, uso["id"], ponto, 2, cnpj, 1, 155, chave, emissao,
-                "fixture", C._vinculo(uso), "a" * 64, "b" * 64, admin.user_id)
+                "fixture", C._vinculo(uso), sha, "b" * 64, admin.user_id)
         sql = ("INSERT INTO estoque_brinde_intencao_emissao(company_id,uso_id,ponto_id,ambiente,emitente_cnpj,"
                "serie,numero,chave,emissao,pacote_xsd,snapshot_sha256,xml_sha256,certificado_sha256,autor_id) "
                "VALUES(" + ",".join(["%s"] * len(vals)) + ")")
@@ -83,6 +88,13 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
             env.conn.execute(evento, (env.company_id, uso["id"], acao, admin.user_id))
         with pytest.raises(CheckViolation), env.conn.transaction():
             evento_sql("retorno_desconhecido")
+        with pytest.raises(CheckViolation), env.conn.transaction():
+            evento_sql("envio_iniciado")
+        inserir = ("INSERT INTO estoque_brinde_xml_preparado(company_id,uso_id,xml_sha256,xml_assinado,autor_id) "
+                   "VALUES(%s,%s,%s,%s,%s)")
+        with pytest.raises(CheckViolation), env.conn.transaction():
+            env.conn.execute(inserir, (env.company_id, uso["id"], sha, b"outros bytes", admin.user_id))
+        env.conn.execute(inserir, (env.company_id, uso["id"], sha, bruto, admin.user_id))
         evento_sql("envio_iniciado")
         evento_sql("retorno_desconhecido")
         with pytest.raises(UniqueViolation), env.conn.transaction():
@@ -93,7 +105,7 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
         env.conn.execute("UPDATE estoque_brinde_intencao_emissao SET xml_sha256=%s WHERE uso_id=%s",
                          ("c" * 64, uso["id"]))
         assert env.conn.execute("SELECT xml_sha256 FROM estoque_brinde_intencao_emissao WHERE uso_id=%s",
-                                (uso["id"],)).fetchone()[0] == "a" * 64
+                                (uso["id"],)).fetchone()[0] == sha
         env.conn.execute("DELETE FROM estoque_brinde_intencao_evento WHERE uso_id=%s", (uso["id"],))
         assert env.conn.execute("SELECT count(*) FROM estoque_brinde_intencao_evento WHERE uso_id=%s",
                                 (uso["id"],)).fetchone()[0] == 2
@@ -101,3 +113,66 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
                                 (uso["id"],)).fetchone()[0] == "reservado"
         assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",
                                 (uso["id"],)).fetchone()[0] == 1
+
+
+def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatch, assinador):
+    from mooduo.addons.mooduo_dfe import servico as DFE
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_fiscal_br import servico as S
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import assinatura, matriz
+
+    with make_env("A") as env:
+        ponto, produto, _, itens, ctx, plano, prova = _preparar_admissao(env)
+        _estoque(env, ponto, produto)
+        env.conn.execute("UPDATE core_company SET inscricao_estadual='00000000000000',"
+                         "logradouro='Rua Teste',numero='1',bairro='Teste',cep='76800000',"
+                         "fiscal_emite_nfe=true WHERE id=%s", (env.company_id,))
+        doc, _ = prova
+        ref = uuid4().hex
+        uso = _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
+        admin = _admin(env)
+        admin.apply_db_context()
+        # Apenas certificado efêmero e identidade do emitente da fixture.
+        # Nenhuma chave privada real, SOAP, alocação de série ou protocolo.
+        emit = N._emitente(admin)
+        cert = SimpleNamespace(cnpj=emit.cnpj, certificado_x509=x509.load_der_x509_certificate(assinador.certificado_der))
+        monkeypatch.setattr(DFE, "carregar_certificado", lambda e: cert)
+        monkeypatch.setattr(S, "ambiente_configurado", lambda e: 2)
+        raiz, _ = N.previa_homologacao(admin, ctx.canal, ref, documento=doc)
+        inf = C._um(raiz, "infNFe")
+        ide = C._um(inf, "ide")
+        from datetime import datetime
+        emissao = datetime.fromisoformat(C._texto(ide, "dhEmi"))
+        chave = B.chave_acesso(emit.endereco.uf, emissao, emit.cnpj, 55, 1, 177, 1, 87654321)
+        inf.set("Id", "NFe" + chave)
+        for k, v in (("serie", "1"), ("nNF", "177"), ("cNF", "87654321"), ("cDV", chave[-1])):
+            C._um(ide, k).text = v
+        C._um(C._um(inf, "infAdic"), "infCpl").text = C._informacao(uso)
+        assinatura.assinar(raiz, id_referencia="NFe" + chave, assinador=assinador,
+                           algoritmo=matriz.pacote_vigente("nfe", emissao).algoritmo_assinatura)
+        bruto = etree.tostring(raiz, encoding="UTF-8", xml_declaration=True)
+        def guardar(xml):
+            return I.persistir_preparacao(admin, ctx.canal, ref, documento=doc, xml_assinado=xml)
+        antes = env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0]
+        dados = guardar(bruto)
+        assert dados["chave"] == chave and dados["xml_sha256"] == hashlib.sha256(bruto).hexdigest()
+        assert guardar(bruto) == dados
+        assert env.conn.execute("SELECT xml_assinado FROM estoque_brinde_xml_preparado WHERE uso_id=%s",
+                                (uso["id"],)).fetchone()[0] == bruto
+        with pytest.raises(ValueError, match="outra intenção"):
+            guardar(bruto + b"\n")
+        monkeypatch.setattr(S, "ambiente_configurado", lambda e: 1)
+        with pytest.raises(ValueError, match="somente em homologação"):
+            guardar(bruto)
+        monkeypatch.setattr(S, "ambiente_configurado", lambda e: 2)
+        cert.cnpj = ""
+        with pytest.raises(ValueError, match="CNPJ compatível"):
+            guardar(bruto)
+        assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0] == antes
+        assert env.conn.execute("SELECT count(*) FROM estoque_brinde_intencao_evento WHERE uso_id=%s",
+                                (uso["id"],)).fetchone()[0] == 0
+        env.apply_db_context()
+        assert not env.conn.execute("SELECT xml_assinado FROM estoque_brinde_xml_preparado WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
+        with pytest.raises(AccessError):
+            I.persistir_preparacao(env, ctx.canal, ref, documento=doc, xml_assinado=bruto)

@@ -485,3 +485,39 @@ forjado. Será necessária conciliação por chave, regras de nova tentativa,
 revogação e integração transacional com estoque. Até esse fluxo existir,
 o diagnóstico anterior mantém `permite_consumir=false` e o brinde
 permanece indisponível nos canais.
+
+### Brinde: persistência privada da preparação assinada
+
+A migração Entrada 0019 acrescenta uma tabela privada para os bytes
+assinados, com FK composta ao hash da intenção e conferência SHA-256
+nativa no PostgreSQL. O XML (que contém dados do destinatário) é
+acessível somente ao administrador identificado da empresa autorizada,
+sem modelo/rota de listagem, sem anexos e sem cópia para o ledger
+comercial. As linhas e seus bytes são imutáveis. O evento de início
+exige o XML correspondente já presente na base; não se admite anexar
+XML após existir evento. A posse do XML e a existência do evento não
+comprovam transmissão ou autorização. O banco e seus backups precisam
+manter os mesmos controles de acesso dos demais documentos fiscais.
+
+O serviço privado `persistir_preparacao` exige transação do documento e
+administrador identificado. Revalida o hold e aprovação fiscal, emitente,
+destinatário e ambiente; lê o certificado pelo cofre DFe sob travas de
+cadastro, exige CNPJ de raiz compatível e validade temporal, verifica a
+assinatura exata com seu DER público. O serviço não carrega certificado
+via parâmetros do usuário e não instancia transporte. Somente homologação
+neste recorte. Grava metadados e bytes juntos em savepoint, sem gerar
+número, documento fiscal, tentativa, movimento, fatura ou protocolo.
+Repetição byte a byte com identidade idêntica é idempotente; mudança de
+certificado, reserva, documento, XML ou numeração exige conciliação.
+Bloqueia, na preparação, NF-e local pré-existente por chave, origem ou
+numeração/ambiente; a futura integração com o emissor ainda deve garantir
+exclusividade da numeração contra outros fluxos concorrentes.
+
+Não há chamada desse serviço por canais, nem envio automático. A futura
+orquestração precisa confirmar a transação em disco antes de qualquer
+rede (savepoint não equivale a commit), providenciar número pelo emissor
+e proteger a evidência original capturada pelo transporte confiável.
+Ausência de comprovação independente da cadeia ICP-Brasil/autorizador e
+retorno desconhecido mantêm a reserva intacta, sem tentar outra chave.
+Testes usam unicamente certificado efêmero, cadastros e XML de fixture
+sem valor fiscal; não contatam SEFAZ.

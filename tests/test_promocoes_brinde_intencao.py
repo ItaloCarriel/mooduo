@@ -118,6 +118,7 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
 def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatch, assinador):
     from mooduo.addons.mooduo_dfe import servico as DFE
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
     from mooduo.addons.mooduo_entrada import promocoes_brinde_tentativa as T
     from mooduo.addons.mooduo_entrada import promocoes_brinde_numero as Q
     from mooduo.addons.mooduo_fiscal_br import faturamento as FT, servico as S
@@ -162,22 +163,36 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         with pytest.raises(AccessError):
             Q.reservar_numero(env, ctx.canal, ref, documento=doc)
         admin.apply_db_context()
-        raiz, _ = N.previa_homologacao(admin, ctx.canal, ref, documento=doc)
+        raiz, chave = M.preparar_xml(admin, ctx.canal, ref, documento=doc)
+        raiz2, chave2 = M.preparar_xml(admin, ctx.canal, ref, documento=doc)
+        assert chave == chave2 and etree.tostring(raiz) == etree.tostring(raiz2)
+        assert env.conn.execute("DELETE FROM fiscal_brinde_semente WHERE uso_id=%s", (uso["id"],)).rowcount == 0
         inf = C._um(raiz, "infNFe")
         ide = C._um(inf, "ide")
         from datetime import datetime
         emissao = datetime.fromisoformat(C._texto(ide, "dhEmi"))
-        chave = B.chave_acesso(emit.endereco.uf, emissao, emit.cnpj, 55, 1, proximo, 1, 87654321)
-        inf.set("Id", "NFe" + chave)
-        for k, v in (("serie", "1"), ("nNF", str(proximo)), ("cNF", "87654321"), ("cDV", chave[-1])):
-            C._um(ide, k).text = v
-        C._um(C._um(inf, "infAdic"), "infCpl").text = C._informacao(uso)
+        assert int(C._texto(ide,"nNF")) == proximo
+        assert C._texto(C._um(inf,"infAdic"),"infCpl") == C._informacao(uso)
         assinatura.assinar(raiz, id_referencia="NFe" + chave, assinador=assinador,
                            algoritmo=matriz.pacote_vigente("nfe", emissao).algoritmo_assinatura)
         bruto = etree.tostring(raiz, encoding="UTF-8", xml_declaration=True)
         def guardar(xml):
             return I.persistir_preparacao(admin, ctx.canal, ref, documento=doc, xml_assinado=xml)
         antes = env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0]
+        # Mesmo cenário e número, porém uma chave diferente, assinada
+        # pelo mesmo certificado sintético, não substitui a montagem.
+        alternativa, _ = M.preparar_xml(admin, ctx.canal, ref, documento=doc)
+        alt_inf = C._um(alternativa, "infNFe")
+        alt_ide = C._um(alt_inf, "ide")
+        cnf = 87654321 if C._texto(alt_ide, "cNF") != "87654321" else 87654322
+        alt_chave = B.chave_acesso(emit.endereco.uf, emissao, emit.cnpj, 55, 1, proximo, 1, cnf)
+        alt_inf.set("Id", "NFe" + alt_chave)
+        C._um(alt_ide, "cNF").text = str(cnf)
+        C._um(alt_ide, "cDV").text = alt_chave[-1]
+        assinatura.assinar(alternativa, id_referencia="NFe" + alt_chave, assinador=assinador,
+                           algoritmo=matriz.pacote_vigente("nfe", emissao).algoritmo_assinatura)
+        with pytest.raises(ValueError, match="montagem fiscal congelada"):
+            guardar(etree.tostring(alternativa, encoding="UTF-8", xml_declaration=True))
         dados = guardar(bruto)
         assert dados["chave"] == chave and dados["xml_sha256"] == hashlib.sha256(bruto).hexdigest()
         assert guardar(bruto) == dados
@@ -225,6 +240,8 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0] == antes
         env.apply_db_context()
         assert not env.conn.execute("SELECT id FROM estoque_brinde_tentativa WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
+        assert not env.conn.execute("SELECT chave FROM fiscal_brinde_semente WHERE uso_id=%s",
                                     (uso["id"],)).fetchone()
         assert not env.conn.execute("SELECT xml_assinado FROM estoque_brinde_xml_preparado WHERE uso_id=%s",
                                     (uso["id"],)).fetchone()

@@ -118,6 +118,7 @@ def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: byt
     from mooduo.addons.mooduo_core.documentos import so_digitos
     from mooduo.addons.mooduo_core.models import is_admin
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
     from mooduo.addons.mooduo_entrada import promocoes_brindes as P
     from mooduo.addons.mooduo_fiscal_br import servico as S
     from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
@@ -155,6 +156,16 @@ def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: byt
                  dados["snapshot_sha256"], dados["emitente_cnpj"])
             ).fetchone():
                 raise ValueError("XML não corresponde à reserva de numeração fiscal.")
+            # Assinar somente a montagem congelada, incluindo hora, cNF e
+            # conteúdo completo. A assinatura não altera a árvore infNFe.
+            raiz = C._xml(xml_assinado, "NFe")
+            if not env.conn.execute(
+                "SELECT 1 FROM fiscal_brinde_semente WHERE company_id=%s AND uso_id=%s "
+                "AND chave=%s AND emissao=%s AND conteudo_sha256=%s AND certificado_sha256=%s",
+                (env.company_id, uso["id"], dados["chave"], dados["emissao"],
+                 M.hash_conteudo(raiz), dados["certificado_sha256"])
+            ).fetchone():
+                raise ValueError("XML não corresponde à montagem fiscal congelada.")
             cols = tuple(dados)
             anterior = U._rows(env, "SELECT " + ",".join("i." + k for k in cols) +
                                 ",x.xml_assinado FROM estoque_brinde_intencao_emissao i "

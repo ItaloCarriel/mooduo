@@ -87,7 +87,7 @@ def _item(linha, *, empresa, emitente, destino, dia):
     return item, dados["natureza"], dados["fundamento"]
 
 
-def _montar(linhas, *, empresa, emitente, destinatario, destino, emissao):
+def _montar(linhas, *, empresa, emitente, destinatario, destino, emissao, identidade_reservada=None):
     from mooduo.addons.mooduo_fiscal_br.emissor.nfe import builder as B
 
     if (not isinstance(emissao, datetime) or emissao.utcoffset() is None or
@@ -116,13 +116,20 @@ def _montar(linhas, *, empresa, emitente, destinatario, destino, emissao):
         for ente in ("ibs_uf", "ibs_mun", "cbs"):
             _centavos(sum(g[ente]["v"] for g in gs))
     info = "PREVIA SEM VALOR FISCAL. " + " | ".join(fundamentos)
+    serie, numero, cnf = 999, 1, 12345678
+    if identidade_reservada is not None:
+        serie, numero, cnf, info = identidade_reservada
+        if (not 1 <= serie <= 999 or not 1 <= numero <= 999999999 or
+                not 1 <= cnf <= 99999999 or cnf == 12345678 or
+                not info.startswith("MOODUO-BRINDE-V1 ")):
+            raise ValueError("Identidade reservada inválida para a remessa.")
     if len(info) > 5000:
         raise ValueError("Fundamentos da remessa excedem o leiaute da NF-e.")
-    # Numeração exclusivamente fictícia, fixa; não consulta/altera série ou
-    # sequência da empresa. O retorno nunca é um documento assinado.
+    # A prévia mantém identidade fictícia; a montagem interna recebe somente
+    # a identidade congelada pelo serviço privado. Nunca assina ou transmite.
     nf = B.NotaFiscal(emitente=emitente, destinatario=destinatario, itens=itens,
-                      pagamentos=[B.Pagamento("90", Decimal(0))], numero=1, serie=999,
-                      codigo_numerico=12345678, modelo=55, ambiente=2, emissao=emissao,
+                      pagamentos=[B.Pagamento("90", Decimal(0))], numero=numero, serie=serie,
+                      codigo_numerico=cnf, modelo=55, ambiente=2, emissao=emissao,
                       natureza=naturezas.pop(), tp_nf=1, fin_nfe=1,
                       id_dest=1 if emitente.endereco.uf == destino["uf"] else 2,
                       ind_final=int(destino["ind_final"]), ind_pres=0, modalidade_frete=9,

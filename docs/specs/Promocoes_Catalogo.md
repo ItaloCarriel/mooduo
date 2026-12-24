@@ -636,3 +636,22 @@ duplicidade, alteração e promoção da origem sintética. Mesmo um retorno
 coerente nunca autoriza o documento ou o consumo do estoque. O caminho
 real ainda exige captura independentemente autenticada por mTLS, commit
 durável antes da chamada única e conciliação após incerteza.
+
+### Cerca durável de execução (sem comunicação externa)
+
+A migração Entrada 0022 registra uma única execução por tentativa, com
+identificador próprio e compromisso dos hashes XML, requisição, destino e
+certificado, em homologação. O serviço privado relê a reserva e a preparação
+assinada e recompõe os compromissos antes da gravação, dentro da transação
+de topo com commit síncrono. Não devolve URL, XML ou permissão para enviar.
+Repetição, inclusive após crash, não recebe uma nova execução. Uma consulta
+exige autorização previamente comprometida e o evento de incerteza. A cerca
+não é prova de chamada nem de resposta. O laboratório e a execução são
+mutuamente exclusivos por uso inteiro (também entre autorização e consulta),
+serializados pela mesma trava transacional, com RLS e imutabilidade.
+
+Não há worker mTLS ativo. O futuro escritor de resposta real deve ter uma
+identidade independente (chave privada protegida do worker, verificação por
+chave pública confiável e compromisso com essa execução) e armazenamento
+separado do laboratório. Uma linha de execução por si só, ou dados fornecidos
+pelo usuário/SQL, jamais comprovam a origem do retorno.

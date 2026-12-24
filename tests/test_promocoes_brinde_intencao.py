@@ -121,6 +121,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
     from mooduo.addons.mooduo_entrada import promocoes_brinde_assinatura as A
     from mooduo.addons.mooduo_entrada import promocoes_brinde_captura as CP
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_execucao as EX
     from mooduo.addons.mooduo_entrada import promocoes_brindes as P
     from mooduo.addons.mooduo_catalogo import promocoes_uso as U
     from mooduo.addons.mooduo_core.documentos import so_digitos
@@ -263,7 +264,36 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         captura = CP.capturar_sintetico(uso_atual, bruto, dados, tentativa, fixture=CP.FixtureResposta(503, corpo),
                                        recebido_em=agora, certificado_der=assinador.certificado_der, ambiente=2,
                                        emitente=emit, destinatario=dest, destino=destino, agora=agora)
+        # A cerca é testada num savepoint descartável, nunca envia rede.
+        with pytest.raises(RuntimeError, match="conexão independente"):
+            EX.reservar_execucao(env.conn, empresa=env.company_id, autor=admin.user_id,
+                                 canal=ctx.canal, referencia=ref, tentativa_id=claim["tentativa_id"])
+        with pytest.raises(ValueError, match="não pertence"):
+            EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=uuid4())
+        with pytest.raises(RuntimeError, match="rollback do laboratório"), env.conn.transaction():
+            exe = EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])
+            assert exe["estado"] == "execucao_comprometida"
+            assert not exe["evidencia_autenticada"] and not exe["permite_consumir"]
+            assert env.conn.execute("SELECT certificado_sha256 FROM estoque_brinde_execucao WHERE id=%s",
+                                    (exe["execucao_id"],)).fetchone()[0] == dados["certificado_sha256"]
+            with pytest.raises(ValueError, match="já comprometida"):
+                EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])
+            with pytest.raises(CheckViolation, match="Laboratório incompatível"), env.conn.transaction():
+                CP.guardar_captura_sintetica(admin, captura)
+            assert env.conn.execute("UPDATE estoque_brinde_execucao SET id=%s WHERE id=%s",
+                                    (uuid4(), exe["execucao_id"])).rowcount == 0
+            env.conn.execute("INSERT INTO estoque_brinde_intencao_evento(company_id,uso_id,acao,autor_id) "
+                             "VALUES(%s,%s,'retorno_desconhecido',%s)", (env.company_id, uso["id"], admin.user_id))
+            c = T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
+            ex_consulta = EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=c["tentativa_id"])
+            assert ex_consulta["operacao"] == "consulta" and ex_consulta["execucao_id"] != exe["execucao_id"]
+            assert not ex_consulta["permite_consumir"]
+            raise RuntimeError("rollback do laboratório")
+        assert not env.conn.execute("SELECT id FROM estoque_brinde_execucao WHERE tentativa_id=%s",
+                                    (claim["tentativa_id"],)).fetchone()
         resultado = CP.guardar_captura_sintetica(admin, captura)
+        with pytest.raises(ValueError, match="laboratório"):
+            EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])
         assert not resultado["evidencia_autenticada"] and not resultado["permite_consumir"]
         assert env.conn.execute("SELECT resposta FROM estoque_brinde_captura_sintetica WHERE tentativa_id=%s",
                                 (claim["tentativa_id"],)).fetchone()[0] == corpo
@@ -280,6 +310,8 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         assert consulta["xml_sha256"] == claim["xml_sha256"]
         assert consulta["requisicao_sha256"] != claim["requisicao_sha256"]
         assert consulta["permite_consumir"] is False
+        with pytest.raises(ValueError, match="laboratório"):
+            EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=consulta["tentativa_id"])
         with pytest.raises(ValueError, match="já preparada"):
             T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
         assert env.conn.execute("SELECT count(*) FROM estoque_brinde_tentativa WHERE uso_id=%s",

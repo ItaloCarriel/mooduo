@@ -607,3 +607,18 @@ Não há chamada por tela, canal ou worker, e a operação não emite,
 inutiliza, gera XML ou movimenta estoque. A futura orquestração deve
 gerar e assinar a remessa vinculada e confirmar o registro durável antes
 da rede; testes usam apenas banco descartável e certificado efêmero.
+
+### Preparação assinada da remessa (homologação, integração privada)
+
+A reserva de numeração compartilha a sequência da NF-e comum; uma semente
+imutável congela hora, fuso, código numérico, chave, conteúdo e certificado.
+A preparação assinada obtém o documento exclusivamente do uso reservado,
+carrega o certificado A1 do cofre DFe sob travas e usa o algoritmo da matriz
+fiscal vigente. A gravação da identidade e dos bytes assinados ocorre antes
+de qualquer tentativa de comunicação, dentro de transação própria com commit
+síncrono. Repetição revalida os bytes exatos armazenados, sem nova assinatura.
+Divergência de cadastro, certificado, ambiente ou pacote exige conciliação;
+não se reemite a remessa silenciosamente. O retorno interno contém somente
+identificação do uso, hash e estado de preparação, sem XML nem credenciais.
+A prévia continua fictícia. Nenhuma rota, worker, comunicação com autorizador,
+autorização fiscal, cobrança ou baixa de estoque é habilitada por essa etapa.

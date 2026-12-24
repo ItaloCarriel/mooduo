@@ -75,9 +75,8 @@ def identidade(uso, xml_assinado: bytes, *, certificado_der: bytes, ambiente, em
     }
 
 
-def _certificado_configurado(env, cnpj, agora):
-    """Usa o cofre do DFe, sem criar cliente HTTP ou assinar documento."""
-    from cryptography.hazmat.primitives import serialization
+def _certificado_objeto(env, cnpj, agora):
+    """Certificado A1 interno do cofre DFe, sob travas, sem cliente HTTP."""
 
     from mooduo.addons.mooduo_dfe import servico as DFE
     from mooduo.addons.mooduo_core.documentos import cnpj_valido
@@ -99,7 +98,14 @@ def _certificado_configurado(env, cnpj, agora):
     if (not cnpj_valido(cert.cnpj) or cert.cnpj[:8] != cnpj[:8]
             or not x509_cert.not_valid_before_utc <= agora < x509_cert.not_valid_after_utc):
         raise ValueError("Certificado sem CNPJ compatível ou fora da validade.")
-    return x509_cert.public_bytes(serialization.Encoding.DER)
+    return cert
+
+
+def _certificado_configurado(env, cnpj, agora):
+    """Exporta somente o certificado público da configuração protegida."""
+    from cryptography.hazmat.primitives import serialization
+
+    return _certificado_objeto(env, cnpj, agora).certificado_x509.public_bytes(serialization.Encoding.DER)
 
 
 def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: bytes):

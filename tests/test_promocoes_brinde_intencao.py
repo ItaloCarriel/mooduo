@@ -119,6 +119,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_dfe import servico as DFE
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
     from mooduo.addons.mooduo_entrada import promocoes_brinde_montagem as M
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_assinatura as A
     from mooduo.addons.mooduo_entrada import promocoes_brinde_tentativa as T
     from mooduo.addons.mooduo_entrada import promocoes_brinde_numero as Q
     from mooduo.addons.mooduo_fiscal_br import faturamento as FT, servico as S
@@ -139,7 +140,8 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         # Apenas certificado efêmero e identidade do emitente da fixture.
         # Nenhuma chave privada real, SOAP, alocação de série ou protocolo.
         emit = N._emitente(admin)
-        cert = SimpleNamespace(cnpj=emit.cnpj, certificado_x509=x509.load_der_x509_certificate(assinador.certificado_der))
+        cert = SimpleNamespace(cnpj=emit.cnpj, certificado_x509=x509.load_der_x509_certificate(assinador.certificado_der),
+                               chave_privada=assinador._chave)
         monkeypatch.setattr(DFE, "carregar_certificado", lambda e: cert)
         monkeypatch.setattr(S, "ambiente_configurado", lambda e: 2)
         # Usa a sequência verdadeira do banco DESCARTÁVEL da suíte. O
@@ -193,6 +195,26 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
                            algoritmo=matriz.pacote_vigente("nfe", emissao).algoritmo_assinatura)
         with pytest.raises(ValueError, match="montagem fiscal congelada"):
             guardar(etree.tostring(alternativa, encoding="UTF-8", xml_declaration=True))
+        # A entrada real privada prepara a montagem e assina com a chave
+        # efêmera da fixture; o wrapper externo não aceita um savepoint.
+        with pytest.raises(RuntimeError, match="conexão independente"):
+            A.preparar_assinado(env.conn, empresa=env.company_id, autor=admin.user_id,
+                                 canal=ctx.canal, referencia=ref)
+        def falha(*a, **kw):
+            raise ValueError("falha sintetica de assinatura")
+        with monkeypatch.context() as m:
+            m.setattr(A, "_assinar_montagem", falha)
+            with pytest.raises(ValueError, match="falha sintetica"):
+                A._preparar_assinado(admin, ctx.canal, ref)
+        assert not env.conn.execute("SELECT 1 FROM estoque_brinde_intencao_emissao WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
+        preparado = A._preparar_assinado(admin, ctx.canal, ref)
+        assert preparado == {"uso_id": str(uso["id"]), "ambiente": 2,
+                             "xml_sha256": hashlib.sha256(bruto).hexdigest(),
+                             "estado": "xml_preparado", "permite_consumir": False}
+        with monkeypatch.context() as m:
+            m.setattr(A, "_assinar_montagem", falha)
+            assert A._preparar_assinado(admin, ctx.canal, ref) == preparado
         dados = guardar(bruto)
         assert dados["chave"] == chave and dados["xml_sha256"] == hashlib.sha256(bruto).hexdigest()
         assert guardar(bruto) == dados

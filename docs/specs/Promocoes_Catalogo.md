@@ -655,3 +655,31 @@ identidade independente (chave privada protegida do worker, verificação por
 chave pública confiável e compromisso com essa execução) e armazenamento
 separado do laboratório. Uma linha de execução por si só, ou dados fornecidos
 pelo usuário/SQL, jamais comprovam a origem do retorno.
+
+### Contrato de atestado independente do retorno (não operacional)
+
+Entrada 0023 guarda candidatos a atestado em tabela imutável separada do
+laboratório. Vincula a execução, tentativa, empresa e reserva, operação,
+data da execução e hashes do XML, requisição, destino e certificado; limita
+status, corpo e hash e exige chave pública identificada por SHA-256 e
+assinatura Ed25519 de 64 bytes. SQL não verifica a assinatura, nem autoriza
+o consumo. O candidato jamais é considerado confiável só por estar no banco.
+
+O verificador privado usa exclusivamente a chave pública fixada na
+configuração de implantação `MOODUO_BRINDE_ATESTADO_CHAVE_PUBLICA` (32 bytes
+em hex minúsculo); não recebe chave do candidato nem de tela/banco.
+Sem configuração válida, bloqueia. A assinatura cobre domínio binário
+exclusivo v1, JSON canônico UTF-8 ASCII, timestamps UTC com microssegundos,
+identidades, hashes, operação, ambiente 2, origem, status, estado, hash
+do corpo e fingerprint da chave. Verifica todos os compromissos contra a
+execução e o corpo original e recusa outra chave, tentativa ou horário.
+Mesmo atestado válido não é protocolo de autorização nem permite consumo.
+
+A chave privada do futuro worker deve ficar fora do processo web/ERP,
+separada de qualquer caminho de fixture e nunca em código ou logs. Não
+existe signer genérico, writer real, rota ou worker neste recorte. O futuro
+orquestrador deve reler o claim fiscal validado, usar mTLS com destino
+confiável e chamada única; uma assinatura do worker prova sua declaração
+de captura, não a validade fiscal do retorno. Rotação/recuperação de chave
+e fonte autenticada do worker requerem validação independente. Testes
+usam exclusivamente chaves efêmeras, bytes fictícios e banco descartável.

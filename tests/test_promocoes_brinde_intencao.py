@@ -122,6 +122,9 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_assinatura as A
     from mooduo.addons.mooduo_entrada import promocoes_brinde_captura as CP
     from mooduo.addons.mooduo_entrada import promocoes_brinde_execucao as EX
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_atestado as AT
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
     from mooduo.addons.mooduo_entrada import promocoes_brindes as P
     from mooduo.addons.mooduo_catalogo import promocoes_uso as U
     from mooduo.addons.mooduo_core.documentos import so_digitos
@@ -282,6 +285,45 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
                 CP.guardar_captura_sintetica(admin, captura)
             assert env.conn.execute("UPDATE estoque_brinde_execucao SET id=%s WHERE id=%s",
                                     (uuid4(), exe["execucao_id"])).rowcount == 0
+            # Candidato persistido não é confiável só por estar na tabela.
+            # A chave efêmera pertence exclusivamente a este laboratório.
+            x = U._rows(admin, "SELECT * FROM estoque_brinde_execucao WHERE id=%s", (exe["execucao_id"],))[0]
+            key = Ed25519PrivateKey.generate()
+            public = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+            monkeypatch.setenv(AT._ENV_CHAVE, public.hex())
+            rec = {k: x[k] for k in (*AT._IDS[1:], *AT._HASHES, "operacao")}
+            rec.update(execucao_id=x["id"], execucao_criada_em=x["criado_em"], recebido_em=clock.now(),
+                       origem="worker_mtls_v1", chave_atestado_sha256=hashlib.sha256(public).hexdigest(),
+                       status_http=503, estado_transporte="resposta", resposta=corpo,
+                       resposta_sha256=hashlib.sha256(corpo).hexdigest(), autor_id=admin.user_id)
+            rec["assinatura"] = key.sign(AT._payload(rec))
+            campos = tuple(rec)
+            query = ("INSERT INTO estoque_brinde_retorno_atestado(" + ",".join(campos) + ") VALUES(" +
+                     ",".join(["%s"]*len(campos)) + ")")
+            with pytest.raises(CheckViolation, match="diverge da execução"), env.conn.transaction():
+                errado = {**rec, "destino_sha256": "0"*64}
+                env.conn.execute(query, tuple(errado.values()))
+            with pytest.raises(RuntimeError, match="descartar candidato"), env.conn.transaction():
+                falso = {**rec, "assinatura": b"x"*64}
+                env.conn.execute(query, tuple(falso.values()))
+                gravado = U._rows(admin, "SELECT * FROM estoque_brinde_retorno_atestado WHERE execucao_id=%s",
+                                   (x["id"],))[0]
+                with pytest.raises(ValueError, match="Assinatura"):
+                    AT.verificar_atestado(x, gravado, agora=clock.now())
+                raise RuntimeError("descartar candidato")
+            env.conn.execute(query, tuple(rec.values()))
+            gravado = U._rows(admin, "SELECT * FROM estoque_brinde_retorno_atestado WHERE execucao_id=%s",
+                               (x["id"],))[0]
+            atestado = AT.verificar_atestado(x, gravado, agora=clock.now())
+            assert atestado["atestado_worker_verificado"] and not atestado["permite_consumir"]
+            with pytest.raises(UniqueViolation), env.conn.transaction():
+                env.conn.execute(query, tuple(rec.values()))
+            assert env.conn.execute("UPDATE estoque_brinde_retorno_atestado SET assinatura=%s "
+                                    "WHERE execucao_id=%s", (b"x"*64, x["id"])).rowcount == 0
+            env.apply_db_context()
+            assert not env.conn.execute("SELECT resposta FROM estoque_brinde_retorno_atestado WHERE execucao_id=%s",
+                                        (x["id"],)).fetchone()
+            admin.apply_db_context()
             env.conn.execute("INSERT INTO estoque_brinde_intencao_evento(company_id,uso_id,acao,autor_id) "
                              "VALUES(%s,%s,'retorno_desconhecido',%s)", (env.company_id, uso["id"], admin.user_id))
             c = T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")

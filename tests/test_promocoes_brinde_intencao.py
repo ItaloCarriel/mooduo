@@ -123,8 +123,11 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_captura as CP
     from mooduo.addons.mooduo_entrada import promocoes_brinde_execucao as EX
     from mooduo.addons.mooduo_entrada import promocoes_brinde_atestado as AT
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_worker as W
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.serialization import pkcs12
+    from mooduo.addons.mooduo_dfe.sefaz.certificado import Certificado
     from mooduo.addons.mooduo_entrada import promocoes_brindes as P
     from mooduo.addons.mooduo_catalogo import promocoes_uso as U
     from mooduo.addons.mooduo_core.documentos import so_digitos
@@ -150,6 +153,11 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         emit = N._emitente(admin)
         cert = SimpleNamespace(cnpj=emit.cnpj, certificado_x509=x509.load_der_x509_certificate(assinador.certificado_der),
                                chave_privada=assinador._chave)
+        # Contexto TLS criado pelo mesmo carregador A1, exclusivamente com
+        # certificado efêmero local. Não há conexão ou handshake.
+        pfx = pkcs12.serialize_key_and_certificates(b"fixture", cert.chave_privada, cert.certificado_x509,
+                                                  None, serialization.BestAvailableEncryption(b"fixture-pass"))
+        cert.contexto_ssl = Certificado("", "fixture-pass", bruto=pfx).contexto_ssl
         monkeypatch.setattr(DFE, "carregar_certificado", lambda e: cert)
         monkeypatch.setattr(S, "ambiente_configurado", lambda e: 2)
         # Usa a sequência verdadeira do banco DESCARTÁVEL da suíte. O
@@ -274,11 +282,12 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         with pytest.raises(ValueError, match="não pertence"):
             EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=uuid4())
         with pytest.raises(RuntimeError, match="rollback do laboratório"), env.conn.transaction():
-            exe = EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])
-            assert exe["estado"] == "execucao_comprometida"
-            assert not exe["evidencia_autenticada"] and not exe["permite_consumir"]
-            assert env.conn.execute("SELECT certificado_sha256 FROM estoque_brinde_execucao WHERE id=%s",
-                                    (exe["execucao_id"],)).fetchone()[0] == dados["certificado_sha256"]
+            preparado, envelope, url, acao, tls = W._preparar(admin, ctx.canal, ref, claim["tentativa_id"])
+            exe = {"execucao_id": str(preparado["id"])}
+            assert hashlib.sha256(envelope).hexdigest() == claim["requisicao_sha256"]
+            assert hashlib.sha256(url.encode()).hexdigest() == claim["destino_sha256"]
+            assert acao and preparado["certificado_sha256"] == dados["certificado_sha256"]
+            W._conferir_tls(tls)
             with pytest.raises(ValueError, match="já comprometida"):
                 EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])
             with pytest.raises(CheckViolation, match="Laboratório incompatível"), env.conn.transaction():
@@ -311,7 +320,8 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
                 with pytest.raises(ValueError, match="Assinatura"):
                     AT.verificar_atestado(x, gravado, agora=clock.now())
                 raise RuntimeError("descartar candidato")
-            env.conn.execute(query, tuple(rec.values()))
+            persistido = W._guardar(admin, rec)
+            assert persistido["atestado_worker_verificado"] and not persistido["permite_consumir"]
             gravado = U._rows(admin, "SELECT * FROM estoque_brinde_retorno_atestado WHERE execucao_id=%s",
                                (x["id"],))[0]
             atestado = AT.verificar_atestado(x, gravado, agora=clock.now())
@@ -324,8 +334,9 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
             assert not env.conn.execute("SELECT resposta FROM estoque_brinde_retorno_atestado WHERE execucao_id=%s",
                                         (x["id"],)).fetchone()
             admin.apply_db_context()
-            env.conn.execute("INSERT INTO estoque_brinde_intencao_evento(company_id,uso_id,acao,autor_id) "
-                             "VALUES(%s,%s,'retorno_desconhecido',%s)", (env.company_id, uso["id"], admin.user_id))
+            assert env.conn.execute("SELECT 1 FROM estoque_brinde_intencao_evento WHERE company_id=%s "
+                                    "AND uso_id=%s AND acao='retorno_desconhecido'",
+                                    (env.company_id, uso["id"])).fetchone()
             c = T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
             ex_consulta = EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=c["tentativa_id"])
             assert ex_consulta["operacao"] == "consulta" and ex_consulta["execucao_id"] != exe["execucao_id"]

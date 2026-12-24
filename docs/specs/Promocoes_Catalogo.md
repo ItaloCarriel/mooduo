@@ -683,3 +683,32 @@ confiável e chamada única; uma assinatura do worker prova sua declaração
 de captura, não a validade fiscal do retorno. Rotação/recuperação de chave
 e fonte autenticada do worker requerem validação independente. Testes
 usam exclusivamente chaves efêmeras, bytes fictícios e banco descartável.
+
+### Worker privado de transporte (bloqueado, sem execução externa)
+
+O serviço `promocoes_brinde_worker.executar` é interno e não é montado em
+rota, CLI, agenda ou canal. Só poderá atuar em homologação (2), com
+`MOODUO_BRINDE_WORKER_HOMOLOGACAO=1`, chave Ed25519 privada RAW de 32 bytes
+montada por arquivo exclusivo do processo independente, modo 0400/0600
+e proprietário correto, sem symlink, e fingerprint correspondente à
+chave pública fixada. Nenhuma configuração real foi criada. O segredo
+não deve estar montado ou acessível no processo web/ERP.
+
+Revalida o uso, cenário fiscal, identidade dos bytes, certificado do
+cofre e requisição/destino pelo roteamento verificado; compromete execução
+única em transação de topo, antes de uma chamada mTLS. A conexão dedicada
+mantém locks de sessão de cota e cenário fiscal até concluir persistência,
+inclusive entre commits. O snapshot é conferido antes do primeiro commit;
+mudanças de configuração que não usam essas travas exigem governança
+operacional. TLS usa o contexto A1 e cadeia fiscal existente, autenticação
+do servidor e hostname obrigatórios, mínimo TLS 1.2. Sem proxy, redirect,
+retentativa, sessão ou corpo injetado pelo chamador. Captura o status e
+bytes originais dentro do limite, inclusive erros; timeout ou falha não
+geram protocolo. A captura é assinada dentro do próprio worker,
+validada pela chave pública e persistida em nova transação durável,
+junto à marca de retorno ainda não conciliado. Falha após a cerca
+não libera nova execução, numeração, reserva física ou cota.
+Nenhum retorno é autorização fiscal. Testes de transporte são somente
+MockTransport sem assinatura real, testes de storage usam chave efêmera,
+e falha antes de commit impede até a tentativa de comunicação.
+Ainda falta ensaio mTLS/isolamento da implantação e adoção fiscal independente.

@@ -210,3 +210,39 @@ def test_reserva_revalida_prova_fiscal_destino_e_revogacao_sem_liberar(make_env)
         assert U._buscar(env, env.company_id, ctx.canal, ref)["estado"] == "reservado"
         assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",
                                 (uso["id"],)).fetchone()[0] == 1
+
+
+def test_previa_nfe_so_reserva_atual_sem_efeitos_comerciais(make_env):
+    from mooduo.addons.mooduo_entrada.promocoes_brinde_nfe import previa_homologacao
+
+    with make_env("A") as env:
+        ponto, presente, _, itens, ctx, plano, prova = _preparar_admissao(env)
+        _estoque(env, ponto, presente)
+        # Apenas dados da fixture: CNPJ criado pelo seed, endereço e IE
+        # sintéticos. A prévia não recebe parâmetros de numeração real.
+        env.conn.execute("UPDATE core_company SET inscricao_estadual='00000000000000',"
+                         "logradouro='Rua Teste',numero='1',bairro='Teste',cep='76800000' "
+                         "WHERE id=%s", (env.company_id,))
+        doc, _ = prova
+        ref = uuid4().hex
+        uso = _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
+
+        def contagens():
+            return [env.conn.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in (
+                "catalogo_promocao_uso", "catalogo_promocao_brinde", "estoque_promocao_brinde",
+                "estoque_movimento", "fiscal_emitido", "fin_movimento", "fin_parcela", "fin_parcela_baixa")]
+
+        antes = contagens()
+        nf, chave = previa_homologacao(env, ctx.canal, ref, documento=doc)
+        ns = {"n": "http://www.portalfiscal.inf.br/nfe"}
+        assert len(chave) == 44 and nf.findtext(".//n:tpAmb", namespaces=ns) == "2"
+        assert nf.findtext(".//n:tPag", namespaces=ns) == "90"
+        assert nf.findtext(".//n:vNF", namespaces=ns) == "8.20"
+        assert nf.findtext(".//n:vPag", namespaces=ns) == "0.00"
+        assert contagens() == antes
+        assert U._buscar(env, env.company_id, ctx.canal, ref)["estado"] == "reservado"
+        env.conn.execute("UPDATE core_parceiro SET numero='2' WHERE id=%s", (doc["parceiro"],))
+        with pytest.raises(ValueError, match="Prova fiscal"):
+            previa_homologacao(env, ctx.canal, ref, documento=doc)
+        assert contagens() == antes
+        assert U._buscar(env, env.company_id, ctx.canal, ref)["id"] == uso["id"]

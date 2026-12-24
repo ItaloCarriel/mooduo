@@ -44,7 +44,7 @@ def _plano(brindes):
     return sorted(linhas, key=lambda b: (b["regra"], b["item"]))
 
 
-def _destino_fiscal(env, documento):
+def _dados_destino_fiscal(env, documento):
     """Identidade do destinatário autorizada pelo adaptador, não pelo navegador.
 
     A reserva conserva ID, cenário e hash do cadastro fiscal, sem duplicar
@@ -88,7 +88,11 @@ def _destino_fiscal(env, documento):
     r["cpf_cnpj"], r["inscricao_estadual"], r["estado"], r["municipio_ibge"] = doc, ie, uf, municipio
     identidade = hashlib.sha256(json.dumps(r, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     return {"parceiro": str(parceiro), "uf": uf, "municipio": municipio,
-            "ind_ie": ind_ie, "ind_final": final, "identidade": identidade}
+            "ind_ie": ind_ie, "ind_final": final, "identidade": identidade}, r
+
+
+def _destino_fiscal(env, documento):
+    return _dados_destino_fiscal(env, documento)[0]
 
 
 def _fiscal_do_plano(env, plano, ponto, documento):

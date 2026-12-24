@@ -382,3 +382,35 @@ Nada disso libera a campanha de brinde nos canais ou autoriza a emissão
 da NF-e. Ainda faltam o XML específico sem pagamento, conciliação fiscal e
 física, integração real dos canais e regras de cancelamento. Não usar
 este serviço para cobrar ou gerar documento autorizado.
+
+### Brinde: prévia privada NF-e 55 sem pagamento (infraestrutura)
+
+A função interna `previa_homologacao` lê a reserva física e fiscal atual
+sob as mesmas travas, reconsulta os cadastros e revalida a aprovação e
+identidade do destinatário. Não aceita emitente ou destinatário arbitrários,
+número, série, data de emissão, ambiente ou tributos informados pelo
+navegador. Usa apenas o cenário e dados aprovados de cada intenção;
+não copia qualquer tributação, valor unitário ou desconto da venda.
+
+A montagem utiliza o builder existente: NF-e modelo 55, tpAmb 2,
+numeração fictícia fixa, finalidade normal de saída, natureza e CFOP
+aprovados, tPag 90 e vPag 0, sem fatura ou cobrança. A base unitária
+expressamente aprovada é multiplicada pela quantidade e arredondada
+a centavos por linha (ROUND_HALF_UP), aplicando as alíquotas explícitas.
+O valor fiscal positivo do brinde não representa preço cobrado ao cliente.
+Naturezas distintas, divergência de contexto, valores fora do limite,
+aprovação expirada/revogada, ou IPI informado bloqueiam. O IPI fica fora
+deste recorte porque o builder comum ainda omite o grupo se o valor for
+zero e não inclui o IPI no vNF; não descartar tributo nem presumir
+não incidência. A prévia é XML não assinado, sem valor fiscal, não aloca
+numeração, não persiste documento e não movimenta estoque.
+
+Testes sintéticos cobrem Simples e regime normal, ICMS/PIS/COFINS/RTC,
+arredondamento e soma por linha. Somente no teste, uma cópia é assinada
+com certificado efêmero e validada no XSD oficial versionado no repositório.
+A validação é estrutural, não prova autorização SEFAZ, cobertura tributária
+ou conformidade legal. A integração de banco verifica que alterar o
+destinatário bloqueia e que a prévia não altera ledger, estoque, fiscal
+ou financeiro. Falta ainda revisar IPI/totalizadores e o fluxo real de
+autorização, conciliação física e fiscal, reversões e canais. Nenhuma
+campanha de brinde pode ser ofertada ou emitida a partir desta etapa.

@@ -796,3 +796,32 @@ de produção é uma etapa distinta. Até lá a proteção de 0012 permanece
 exatamente como está, nenhum candidato autoriza entrada fiscal e nenhuma
 reserva física é consumida. Não há credenciais, mudanças de papéis ou
 banco de produção nesta etapa.
+
+### Cota offline preparada (ainda sem entrega ao caixa)
+
+Catálogo 0032 e `mooduo_pos_retail.promocoes_offline.preparar` acrescentam
+a preparação de uma cesta exata a partir de venda em andamento, caixa e
+sessão da empresa ativa, sem cliente, cupom, desconto legado ou brinde e
+somente com forma dinheiro ativa. O adaptador usa os itens e os preços
+do servidor (não valores fornecidos pelo navegador), sem alterar a venda,
+gerar cobrança ou movimentar estoque. A reserva usa o ledger e a mesma
+trava transacional das campanhas conectadas; o identificador offline é
+separado das referências normais. Uma cesta com UUID distinto não pode
+reservar novamente a mesma venda. O prazo é limitado a 30 minutos e ao
+primeiro encerramento entre as regras aplicadas, sem fallback de preço.
+Retry idêntico devolve a mesma reserva, e divergências são recusadas.
+Cota vencida continua comprometida: o servidor não sabe se houve
+pagamento desconectado. Transições normais, edição de consumo e exclusão
+são bloqueadas por serviço e triggers, preservando histórico e cota.
+Essa proteção não resolve a propriedade do ERP sobre objetos PostgreSQL
+descrita acima.
+
+Não foi criada rota de emissão de voucher nem alteração do navegador.
+O resultado interno sempre informa `permite_cobrar_offline=False`.
+Antes de oferta efetiva, falta emissão assinada **após commit**, identidade
+e registro durável por terminal, proteção de replay em abas/dispositivos,
+verificação local de vigência com relógio confiável, resgate transacional
+da cesta exata e conciliação financeira/estoque/fiscal na sincronização.
+Não liberar cota apenas pelo vencimento nem reaplicar promoções de
+cadastro alterado depois de o cliente pagar. Cestas variáveis, outros
+meios e cotas distribuídas exigirão política própria de admissão.

@@ -165,6 +165,8 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
     depois de liberar a anterior. Um preço alterado exige nova aceitação.
     """
     _identificar(referencia)
+    if ctx.canal == "pdv" and referencia.startswith("offline:"):
+        raise ValueError("Reserva offline exige preparação própria.")
     cid = _lock(env, ctx.canal)
     if ctx.empresa != str(cid):
         raise AccessError("Contexto de promoção de outra empresa.")
@@ -224,6 +226,8 @@ def transicionar(env, canal, referencia, destino, *, total_confirmado=None):
     chamar este método. Não altera preços nem cria estorno financeiro.
     """
     _identificar(referencia)
+    if canal == "pdv" and referencia.startswith("offline:"):
+        raise ValueError("Reserva offline exige conciliação própria.")
     cid = _lock(env, canal)
     uso = _buscar(env, cid, canal, referencia)
     if not uso:

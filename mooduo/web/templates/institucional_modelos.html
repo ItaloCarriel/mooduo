@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Modelos · Site da Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site da Mooduo', '/institucional/dados'), ('Modelos', None)]) }}</div>
+  <div class="o-cp-right"><a class="o-btn o-btn-secondary" href="/institucional/paginas">Ver páginas</a></div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-sheet">
+    <p class="o-muted">Um modelo é o ponto de partida: cria as páginas com um conteúdo inicial, que você edita depois. Páginas que já existem não são trocadas.</p>
+    {% for m in modelos %}
+    <section class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">{{ m.rotulo }}</div>
+        <p class="o-muted">{{ m.descricao }}</p>
+        <ul>
+          {% for p in m.paginas %}<li>{{ p.nome }} <code>{{ p.caminho }}</code>{% if p.ja_tem %} <span class="o-muted">(já existe)</span>{% endif %}</li>{% endfor %}
+        </ul>
+        <form method="post" action="/institucional/modelos/{{ m.codigo }}/aplicar"
+              data-confirm="Cria as páginas que ainda não existem. As que já existem não mudam."
+              data-confirm-title="Usar este modelo?" data-confirm-ok="Usar modelo">
+          <button class="o-btn o-btn-primary" type="submit">Usar este modelo</button>
+        </form>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

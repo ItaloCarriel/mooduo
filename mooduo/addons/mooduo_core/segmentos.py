@@ -65,6 +65,11 @@ OPCIONAIS: dict[str, dict] = {
                          "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
                                       "da ordem de serviço continuam valendo com o chat desligado.",
                          "dados": ["msg_canal"], "so_a_mao": True},
+    # CRM da Mooduo (base central): leads do site e do teste grátis. Nenhum ramo liga e ``so_a_mao`` o deixa desligado
+    # em toda empresa até o administrador ligar em Apps (na base interna); cliente nenhum vê o app.
+    "mooduo_crm": {"rotulo": "CRM da Mooduo",
+                   "descricao": "Leads do site, do teste grátis e de indicação, com o consentimento registrado.",
+                   "dados": ["crm_lead"], "so_a_mao": True},
     "mooduo_mcp": {"rotulo": "Conexões MCP",
                    "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
                    "so_a_mao": True},
@@ -73,6 +78,15 @@ OPCIONAIS: dict[str, dict] = {
                   "descricao": "Catálogo de modelos 3D que o cliente personaliza (texto, cores e formas) e baixa em "
                                "STL, OBJ ou 3MF.",
                   "dados": ["m3d_projeto"]},
+    # Planos (base central): catálogo de planos da própria Mooduo. Nenhum ramo liga e ``so_a_mao`` o deixa desligado
+    # em toda empresa até o administrador ligar em Apps (na base interna); cliente nenhum vê o app.
+    "mooduo_planos": {"rotulo": "Planos da Mooduo",
+                      "descricao": "Catálogo versionado dos planos vendidos pela Mooduo (base central).",
+                      "dados": ["pln_plano"], "so_a_mao": True},
+    # Site da Mooduo (base central): dados públicos, ramos, documentos legais e publicações. Cliente nenhum vê o app.
+    "mooduo_institucional": {"rotulo": "Site da Mooduo",
+                             "descricao": "Dados públicos, ramos, documentos legais e as publicações do site (base central).",
+                             "dados": ["inst_dados", "inst_ramo", "inst_documento", "inst_publicacao"], "so_a_mao": True},
 }
 
 # Ramos de atividade: código, rótulo, módulos opcionais que o ramo liga, ramo do app Serviços (servicos.tipo_padrao).

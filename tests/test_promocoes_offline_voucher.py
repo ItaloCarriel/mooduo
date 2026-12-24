@@ -130,6 +130,7 @@ def test_emissao_so_apos_commit_e_retry_duravel(make_env, monkeypatch, tmp_path)
     from mooduo.orm import AccessError, Environment
     from tests.test_pdv_fluxo import _estoque, _loja, _venda_com_itens
     from tests.test_promocoes_uso import _cenario
+    from tests.test_promocoes_offline import _dinheiro_padrao
 
     if not hasattr(os, "O_NOFOLLOW"):
         pytest.skip("Emissor isolado requer arquivo POSIX.")
@@ -141,8 +142,7 @@ def test_emissao_so_apos_commit_e_retry_duravel(make_env, monkeypatch, tmp_path)
         caixa, _, ponto = _loja(env)
         _estoque(env, produto, ponto, 10)
         venda = _venda_com_itens(env, caixa, (produto, D(2)))
-        forma = env["pgto.forma"].create({"nome": "Dinheiro voucher " + uuid4().hex,
-                                         "tipo": "dinheiro", "ativo": True})
+        forma = _dinheiro_padrao(env)
         admin = env.conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
         cid, vid = env.company_id, venda.id
         r = P.preparar(env, vid, uuid_local=local, forma_id=forma.id, total_esperado=90)
@@ -155,17 +155,88 @@ def test_emissao_so_apos_commit_e_retry_duravel(make_env, monkeypatch, tmp_path)
         candidato = E.emitir(c, empresa=cid, autor=admin, uuid_local=local)
         assert candidato["uso_id"] == r["uso_id"] and not candidato["permite_cobrar_offline"]
         assert E.emitir(c, empresa=cid, autor=admin, uuid_local=local) == candidato
+        from mooduo.addons.mooduo_pos_retail import promocoes_offline_reconciliacao as R
+
+        payload = bytes.fromhex(candidato["payload"])
+        assinatura = bytes.fromhex(candidato["assinatura"])
+        doc = json.loads(payload)
+        alegacao = dict(empresa=cid, autor=admin, uuid_local=local, payload=payload,
+                        assinatura=assinatura, terminal_declarado=uuid4(),
+                        ocorrido_em_declarado=doc["fim"], total_centavos=doc["liquido_centavos"])
+        monkeypatch.delenv("MOODUO_PROMO_OFFLINE_TRIAGEM", raising=False)
+        with pytest.raises(RuntimeError, match="desabilitada"):
+            R.registrar(c, **alegacao)
+        monkeypatch.setenv("MOODUO_PROMO_OFFLINE_TRIAGEM", "1")
+        with pytest.raises(AccessError):
+            R.registrar(c, **{**alegacao, "autor": uuid4()})
+        with pytest.raises(ValueError, match="não encontrada"):
+            R.registrar(c, **{**alegacao, "uuid_local": uuid4()})
+        for cambio in ({"payload": payload + b"x"}, {"assinatura": bytes(64)}, {"total_centavos": "1"}):
+            with pytest.raises(ValueError):
+                R.registrar(c, **{**alegacao, **cambio})
+        from concurrent.futures import ThreadPoolExecutor
+
+        def receber(_):
+            with db.connect() as independente:
+                return R.registrar(independente, **alegacao)
+
+        with ThreadPoolExecutor(2) as pool:
+            recebidos = list(pool.map(receber, (1, 2)))
+        assert recebidos[0] == recebidos[1]
+        recibo = recebidos[0]
+        assert recibo["estado"] == "pendente"
+        assert not any(recibo[k] for k in ("dentro_vigencia_declarada", "tempo_comprovado",
+                       "terminal_comprovado", "pagamento_comprovado", "permite_cobrar_offline"))
+        assert R.registrar(c, **alegacao) == recibo
+        with pytest.raises(ValueError, match="anterior divergente"):
+            R.registrar(c, **{**alegacao, "terminal_declarado": uuid4()})
     with db.connect() as c, c.transaction(force_rollback=True):
         e = Environment(c, user_id=admin, company_id=cid, company_ids=[cid])
         e.apply_db_context()
         assert c.execute("SELECT count(*) FROM catalogo_promocao_offline_voucher WHERE uso_id=%s",
                          (r["uso_id"],)).fetchone()[0] == 1
         assert c.execute("SELECT count(*) FROM pos_pagamento WHERE venda_id=%s", (vid,)).fetchone()[0] == 0
+        assert c.execute("SELECT estado,count(*) FROM catalogo_promocao_offline_reconciliacao "
+                         "WHERE uso_id=%s GROUP BY estado", (r["uso_id"],)).fetchone() == ("pendente", 1)
+        assert c.execute("SELECT estado FROM catalogo_promocao_uso WHERE id=%s",
+                         (r["uso_id"],)).fetchone()[0] == "reservado"
+        with pytest.raises(CheckViolation), c.transaction():
+            c.execute("UPDATE catalogo_promocao_offline_reconciliacao SET terminal_declarado=%s "
+                      "WHERE uso_id=%s", (uuid4(), r["uso_id"]))
+        with pytest.raises(CheckViolation), c.transaction():
+            c.execute("DELETE FROM catalogo_promocao_offline_reconciliacao WHERE uso_id=%s", (r["uso_id"],))
         with pytest.raises(CheckViolation), c.transaction():
             c.execute("DELETE FROM catalogo_promocao_offline_voucher WHERE uso_id=%s", (r["uso_id"],))
     with make_env("B") as env:
         assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_offline_voucher WHERE uso_id=%s",
                                 (r["uso_id"],)).fetchone()[0] == 0
+        assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_offline_reconciliacao WHERE uso_id=%s",
+                                (r["uso_id"],)).fetchone()[0] == 0
+
+
+def test_triagem_valida_candidato_sem_reprecificar_nem_confiar_horario(monkeypatch, tmp_path):
+    from mooduo.addons.mooduo_pos_retail import promocoes_offline_reconciliacao as R
+
+    chave, pub, _ = _chave(monkeypatch, tmp_path)
+    uso, ledger, agora = _uso()
+    fp = hashlib.sha256(pub).hexdigest()
+    payload = V._payload(uso, ledger, fp, agora)
+    assinatura = chave.sign(V.DOMINIO + payload)
+    fim = V._hora(json.loads(payload)["fim"])
+    voucher = (uso["impressao"], fp, payload, hashlib.sha256(payload).hexdigest(), assinatura, agora, fim)
+    # Prova do candidato emitido, não data ou efetivação da venda.
+    doc = R._conferir(uso, ledger, voucher, payload, assinatura, 9000)
+    assert doc["permite_cobrar_offline"] is False
+    for dados, sig, total in ((payload + b"x", assinatura, 9000), (payload, bytes(64), 9000),
+                              (payload, assinatura, 8999)):
+        with pytest.raises(ValueError):
+            R._conferir(uso, ledger, voucher, dados, sig, total)
+    for v in (0, "00", "-1", "1.00", "1"*17):
+        with pytest.raises(ValueError, match="centavos"):
+            R._campos(payload, assinatura, str(uuid4()), O._instante(fim), v)
+    for instante in ("2026-12-24T12:00:00", "2026-12-24T12:00:00.000000-04:00"):
+        with pytest.raises(ValueError, match="Vigência"):
+            R._campos(payload, assinatura, str(uuid4()), instante, "9000")
 
 
 def test_registro_indexeddb_duas_abas_e_reabertura(monkeypatch, tmp_path):

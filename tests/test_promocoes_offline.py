@@ -12,10 +12,22 @@ from mooduo.addons.mooduo_catalogo import promocoes_offline as O, promocoes_uso 
 from tests.test_promocoes_uso import _cenario, _pedido
 
 
-def _dados(env):
+def _dinheiro_padrao(env):
+    # Fixtures com commit não devem deixar formas extras na empresa A da suíte.
+    from mooduo.addons.mooduo_settings import pagamento as PG
+    from mooduo.orm import Filter
+
+    PG.garantir_padroes(env)
+    forma = env["pgto.forma"].search(Filter.and_(
+        Filter.eq("company_id", env.company_id), Filter.eq("nome", "Dinheiro")), limit=1)
+    assert forma and forma.tipo == "dinheiro" and forma.ativo
+    return forma
+
+
+def _dados(env, *, persistente=False):
     regra, prod = _cenario(env)
     itens, ctx = _pedido(env, prod)
-    forma = env["pgto.forma"].create({"nome": "Dinheiro offline " + uuid4().hex,
+    forma = _dinheiro_padrao(env) if persistente else env["pgto.forma"].create({"nome": "Dinheiro offline " + uuid4().hex,
                                      "tipo": "dinheiro", "ativo": True})
     ctx = replace(ctx, formas_pagamento=frozenset({str(forma.id)}))
     return regra, itens, ctx, dict(caixa_id=uuid4(), sessao_id=uuid4(), venda_id=uuid4(),
@@ -98,7 +110,7 @@ def test_online_e_offline_disputam_mesma_cota(make_env):
     from mooduo.orm import Environment
 
     with make_env("A", rollback=False) as env:
-        _, itens, ctx, dados = _dados(env)
+        _, itens, ctx, dados = _dados(env, persistente=True)
         cid = env.company_id
 
     def reservar(modo):

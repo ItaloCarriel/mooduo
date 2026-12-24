@@ -887,3 +887,21 @@ registro e tentativa, a conexão aborta após add, persistência relaxed é
 recusada e reabertura do perfil preserva o estado. A origem é interceptada
 pelo teste; nenhum endpoint real é acessado. Sem o executável de teste
 configurado, esse teste específico é pulado, não substituído por mock.
+
+### Triagem de alegação de venda desconectada
+Catálogo 0034 vincula uma alegação imutável e pendente ao candidato
+comprometido (empresa/uso, uuid_local e venda únicos por empresa). Função
+interna, sem rota e desabilitada por padrão. Usa conexão própria com
+commit síncrono, administrador ativo vinculado, mesma trava de cota, releitura
+do candidato e recomposição integral do snapshot/ledger no instante da
+emissão assinada, não no momento atual nem no horário declarado pelo
+terminal. Assim uma alegação tardia pode ser registrada para conferência
+sem recalcular preço, desde que os bytes e valor em centavos coincidam.
+A hora de recebimento é atribuída pelo PostgreSQL; hora e terminal
+declarados permanecem **não comprovados**, inclusive dentro da vigência.
+Retry idêntico retorna o mesmo recibo; divergência é recusada sem
+sobrescrever a anterior. RLS e guard reforçam vínculo e imutabilidade,
+não verificam a assinatura no SQL nem corrigem propriedade dos objetos.
+Sem prova independente de tempo, terminal e venda, não há pagamento,
+lançamento fiscal, movimentação de estoque, consumo/liberação de cota
+ou alteração da fila antiga. Não expor como autorização.

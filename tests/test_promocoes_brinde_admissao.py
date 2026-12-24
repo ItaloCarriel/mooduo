@@ -246,3 +246,31 @@ def test_previa_nfe_so_reserva_atual_sem_efeitos_comerciais(make_env):
             previa_homologacao(env, ctx.canal, ref, documento=doc)
         assert contagens() == antes
         assert U._buscar(env, env.company_id, ctx.canal, ref)["id"] == uso["id"]
+
+
+def test_conciliacao_sem_origem_exclusiva_ou_sem_historico_nao_consumir(make_env):
+    from mooduo.addons.mooduo_entrada.promocoes_brinde_conciliacao import conferir_candidato
+
+    with make_env("A") as env:
+        ponto, presente, _, itens, ctx, plano, prova = _preparar_admissao(env)
+        _estoque(env, ponto, presente)
+        doc, _ = prova
+        ref = uuid4().hex
+        uso = _admitir(env, ref, itens, ctx, plano, ponto, prova=prova)
+        with pytest.raises(ValueError, match="Nenhum documento fiscal exclusivo"):
+            conferir_candidato(env, ctx.canal, ref, documento=doc)
+        # Registro INCOMPLETO intencional, sem XML e sem tentativa, apenas
+        # no banco descartável. Não inventar protocolo/autorização.
+        chave = str(uuid4().int % (10**44)).zfill(44)
+        env.conn.execute("INSERT INTO fiscal_emitido(id,company_id,documento,chave,modelo,ambiente,"
+                         "origem_modelo,origem_id) VALUES (%s,%s,'nfe',%s,55,2,%s,%s)",
+                         (uuid4(), env.company_id, chave, "venda.pedido", uso["id"]))
+        with pytest.raises(ValueError, match="Nenhum documento fiscal exclusivo"):
+            conferir_candidato(env, ctx.canal, ref, documento=doc)
+        env.conn.execute("UPDATE fiscal_emitido SET origem_modelo='catalogo.promocao.brinde' "
+                         "WHERE company_id=%s AND chave=%s", (env.company_id, chave))
+        with pytest.raises(ValueError, match="Sem histórico de comunicação"):
+            conferir_candidato(env, ctx.canal, ref, documento=doc)
+        assert U._buscar(env, env.company_id, ctx.canal, ref)["estado"] == "reservado"
+        assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",
+                                (uso["id"],)).fetchone()[0] == 1

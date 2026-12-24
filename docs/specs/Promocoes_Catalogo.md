@@ -414,3 +414,34 @@ destinatário bloqueia e que a prévia não altera ledger, estoque, fiscal
 ou financeiro. Falta ainda revisar IPI/totalizadores e o fluxo real de
 autorização, conciliação física e fiscal, reversões e canais. Nenhuma
 campanha de brinde pode ser ofertada ou emitida a partir desta etapa.
+
+### Brinde: diagnóstico de candidato fiscal (não consome reserva)
+
+A infraestrutura interna de conciliação consulta exclusivamente
+`fiscal_emitido` por empresa e origem reservada `catalogo.promocao.brinde`
++ ID do uso, sem aceitar XML, chave ou protocolo informados pelo usuário.
+Origem ausente/ambígua, cadastro alterado, ausência de tentativa de
+comunicação ou evento de cancelamento bloqueiam. A leitura volta a validar
+a reserva e exige o documento fiscal no ambiente configurado, modelo 55,
+emissão normal, situação autorizada, cStat, protocolo e chave coerentes.
+
+O diagnóstico confere o procNFe e a cópia local assinada, o XSD oficial
+versionado registrado (vigente no recebimento), digest do protocolo,
+integridade de assinatura, chave calculada e data/numeração; recusa a
+numeração fictícia da prévia. Compara todos os grupos e itens da remessa
+com o recorte aprovado, inclusive tPag 90 sem cobrança, e exige vínculo
+explícito no infCpl: SHA-256 do ID da utilização, empresa, fingerprint e
+snapshot imutável. Não presume equivalência entre a NF-e de venda e de
+brinde. O retorno contém apenas IDs, hashes e estado diagnóstico;
+`permite_consumir` é sempre falso.
+
+**Não é autorização da SEFAZ.** A integridade da assinatura usando o
+certificado embutido não comprova identidade ICP-Brasil, e o histórico
+local não comprova sozinho que o autorizador respondeu. Falta a intenção
+de emissão imutável (origem, chave, ambiente, hash dos bytes assinados,
+identidade do certificado), o fluxo protegido de emissão/consulta e
+registro confiável da resposta original. Não usar esta conferência para
+liberar estoque, confirmar/estornar cota ou adotar registro externo.
+Testes usam somente certificados efêmeros e protocolos sintéticos,
+sem SOAP, sem transmissão, incluindo casos de corrupção de digest,
+assinatura, origem, vínculo, pagamento, destino, itens e cancelamento.

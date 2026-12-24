@@ -76,6 +76,7 @@ def test_adaptador_pdv_nao_altera_venda_nem_recebe_pagamento(make_env):
 
     with make_env("A") as env:
         _, prod = _cenario(env)
+        prod = env["core.produto"].browse(prod)
         caixa, _, ponto = _loja(env)
         _estoque(env, prod, ponto, 10)
         venda = _venda_com_itens(env, caixa, (prod, D("2")))

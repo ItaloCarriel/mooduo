@@ -825,3 +825,37 @@ da cesta exata e conciliação financeira/estoque/fiscal na sincronização.
 Não liberar cota apenas pelo vencimento nem reaplicar promoções de
 cadastro alterado depois de o cliente pagar. Cestas variáveis, outros
 meios e cotas distribuídas exigirão política própria de admissão.
+
+### Candidato offline assinado após commit
+
+Catálogo 0033 armazena somente um candidato de voucher por uso, imutável,
+associado à reserva, administrador, fingerprint, bytes canônicos, hash,
+assinatura Ed25519 e prazo. RLS exige administrador vinculado e autoria na
+inserção. O guard confere identidade/estado/hora/hash da reserva; não é
+verificação criptográfica no banco. O emissor privado do PDV usa conexão
+independente autocommit ociosa, transação de topo com commit síncrono,
+vínculo ativo, releitura da venda, sessão, forma e campanha, e trava da cota.
+Uma reserva não comprometida antes da conexão não pode ser lida nem
+assinada. Recompõe impressão (inclui o custo, sem publicá-lo) e confere
+cada desconto com o ledger e os totais exatos, assina bytes limitados no
+domínio exclusivo v1 e só retorna o candidato depois de COMMIT. Retry
+verifica a assinatura existente e todos os compromissos, inclusive autor
+e chave, sem substituir bytes. A expiração não libera cota.
+
+Chave distinta do fiscal, ambiente desabilitado por padrão, segredo RAW
+de 32 bytes em arquivo exclusivo do processo futuro (POSIX, 0400/0600,
+sem symlink), chave pública fixa na implantação. Nenhuma credencial real
+ou processo foi ativado. Verificador JS isolado, não carregado pelo PDV,
+reaplica WebCrypto Ed25519 na mesma sequência de bytes, chave/identidade,
+cesta e totais esperados, data/hora UTC no instante de referência informado;
+não trata relógio local como evidência. Testes usam chaves efêmeras e
+interoperabilidade Python/Node, sem cobrança nem documentos fiscais.
+O candidato sempre tem `permite_cobrar_offline=False`.
+
+A integração de verdade precisa de uma fonte de tempo independente e
+confiável enquanto desconectado, registro local durável e consumo único
+por terminal (replay/cópias/abas), vínculo de dispositivo, conciliação
+sem reprecificar e guarda de aplicação independente. A separação de
+propriedade de banco segue pré-requisito: o ERP proprietário não pode
+ser tratado como fronteira de segurança. Não existe rota publicando o
+voucher; nenhum candidato autoriza receber pagamento ou movimentar estoque.

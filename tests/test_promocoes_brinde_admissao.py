@@ -267,9 +267,11 @@ def test_conciliacao_sem_origem_exclusiva_ou_sem_historico_nao_consumir(make_env
                          (uuid4(), env.company_id, chave, "venda.pedido", uso["id"]))
         with pytest.raises(ValueError, match="Nenhum documento fiscal exclusivo"):
             conferir_candidato(env, ctx.canal, ref, documento=doc)
-        env.conn.execute("UPDATE fiscal_emitido SET origem_modelo='catalogo.promocao.brinde' "
-                         "WHERE company_id=%s AND chave=%s", (env.company_id, chave))
-        with pytest.raises(ValueError, match="Sem histórico de comunicação"):
+        with pytest.raises(CheckViolation, match="Emissão de brinde ainda indisponível"):
+            with env.conn.transaction():
+                env.conn.execute("UPDATE fiscal_emitido SET origem_modelo='catalogo.promocao.brinde' "
+                                 "WHERE company_id=%s AND chave=%s", (env.company_id, chave))
+        with pytest.raises(ValueError, match="Nenhum documento fiscal exclusivo"):
             conferir_candidato(env, ctx.canal, ref, documento=doc)
         assert U._buscar(env, env.company_id, ctx.canal, ref)["estado"] == "reservado"
         assert env.conn.execute("SELECT count(*) FROM estoque_promocao_brinde WHERE uso_id=%s",

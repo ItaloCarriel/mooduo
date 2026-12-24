@@ -580,3 +580,30 @@ Mesmo quando o protocolo sintético é coerente, a origem é invariavelmente
 `permite_consumir=false`. Não grava no banco, nem adota protocolo como
 autorização. O worker real e a captura autenticada, única e durável do
 transporte mTLS ainda precisam de implementação e validação separadas.
+
+### Brinde: numeração reservada na sequência NF-e comum
+
+A migração Fiscal 0012 instala uma reserva imutável por empresa e uso,
+única por série/número, inclusive entre ambientes, seguindo o mesmo
+critério da sequência existente. Não força a instalação de Catálogo ou
+Entrada. A reserva exige os módulos e o uso com estoque reservado, e o
+serviço privado revalida o cenário fiscal, depósito, certificado,
+emitente e administrador vinculado. Somente homologação. O próximo
+número segue o maior entre documentos existentes e reservas; não escolhe
+lacunas, não aceita número da interface e não cria documento fiscal.
+Repetição idêntica retém a mesma numeração.
+
+A mesma trava transacional do emissor padrão protege alocação, escrita
+NF-e por número explícito e a guarda de inutilização. Disputa retorna
+erro antes da transmissão. Nenhum documento fiscal comum pode ocupar
+número reservado, nem adotar origem de brinde sem fluxo próprio. O XML
+preparado deve corresponder à numeração já reservada, ao uso e ao snapshot.
+A reserva e o hold não podem ser liberados por uma falha ou revogação;
+a futura conciliação precisa comprovar o destino da numeração. A regra
+pressupõe a sequência local existente por empresa, não resolve números
+utilizados fora desta instalação ou múltiplos bancos para o mesmo CNPJ.
+
+Não há chamada por tela, canal ou worker, e a operação não emite,
+inutiliza, gera XML ou movimenta estoque. A futura orquestração deve
+gerar e assinar a remessa vinculada e confirmar o registro durável antes
+da rede; testes usam apenas banco descartável e certificado efêmero.

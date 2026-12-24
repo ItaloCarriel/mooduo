@@ -403,6 +403,11 @@ def exigir_numero_inutilizavel(env, documento: str, serie: int, numero: int, *, 
     cl. 11ª §2º II) ou documento em ``contingencia``, ``autorizada``, ``denegada``, ``cancelada`` ou
     ``retorno_desconhecido``. ``nao_consta_id`` é a normal sem retorno (tpEmis 1) que a consulta acabou de confirmar
     que não consta na SEFAZ: só ela passa. O prazo (dia 10 do mês seguinte) fica com quem chama."""
+    if documento == "nfe":
+        env.conn.execute("SELECT fiscal_brinde_travar_serie(%s,%s)", (env.company_id, int(serie)))
+        if env.conn.execute("SELECT 1 FROM fiscal_brinde_numero WHERE company_id=%s AND serie=%s AND numero=%s",
+                            (env.company_id, int(serie), int(numero))).fetchone():
+            raise ErroFiscal("Número NF-e reservado para brinde; exige conciliação própria.")
     docs = env["fiscal.emitido"].search(Filter.and_(
         Filter.eq("documento", documento), Filter.eq("serie", int(serie)), Filter.eq("numero", int(numero))), limit=20)
     for d in docs:

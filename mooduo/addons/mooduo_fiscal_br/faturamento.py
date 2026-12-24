@@ -149,6 +149,11 @@ def proximo_numero(env, documento: str, serie: int) -> int:
     row = env.conn.execute("SELECT COALESCE(MAX(numero), 0) FROM fiscal_emitido WHERE company_id=%s AND documento=%s "
                            "AND serie=%s", (env.company_id, documento, serie)).fetchone()
     proximo = int(row[0]) + 1
+    if documento == "nfe":
+        reservado = env.conn.execute(
+            "SELECT COALESCE(MAX(numero),0) FROM fiscal_brinde_numero WHERE company_id=%s AND serie=%s",
+            (env.company_id, serie)).fetchone()[0]
+        proximo = max(proximo, int(reservado) + 1)
     inicial = _SERIE_DO_PDV["numero_inicial"]
     if documento == "nfce" and inicial is not None:         # o caixa dono da série pode ter começado em outro número
         proximo = max(proximo, inicial(env, serie))

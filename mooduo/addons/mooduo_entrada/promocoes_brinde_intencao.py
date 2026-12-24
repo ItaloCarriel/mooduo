@@ -146,6 +146,15 @@ def persistir_preparacao(env, canal, referencia, *, documento, xml_assinado: byt
             dados = identidade(uso, xml_assinado, certificado_der=cert_der, ambiente=ambiente,
                                emitente=emitente, destinatario=dest, destino=destino,
                                agora=agora.astimezone(clock.fuso(env)))
+            # A preparação somente pode assinar a identidade numérica já
+            # reservada na sequência comum, nunca um número escolhido pelo cliente.
+            if not env.conn.execute(
+                "SELECT 1 FROM fiscal_brinde_numero WHERE company_id=%s AND uso_id=%s AND serie=%s "
+                "AND numero=%s AND ambiente=%s AND snapshot_sha256=%s AND emitente_cnpj=%s",
+                (env.company_id, uso["id"], dados["serie"], dados["numero"], ambiente,
+                 dados["snapshot_sha256"], dados["emitente_cnpj"])
+            ).fetchone():
+                raise ValueError("XML não corresponde à reserva de numeração fiscal.")
             cols = tuple(dados)
             anterior = U._rows(env, "SELECT " + ",".join("i." + k for k in cols) +
                                 ",x.xml_assinado FROM estoque_brinde_intencao_emissao i "

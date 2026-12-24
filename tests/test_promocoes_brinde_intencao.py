@@ -119,7 +119,9 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_dfe import servico as DFE
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
     from mooduo.addons.mooduo_entrada import promocoes_brinde_tentativa as T
-    from mooduo.addons.mooduo_fiscal_br import servico as S
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_numero as Q
+    from mooduo.addons.mooduo_fiscal_br import faturamento as FT, servico as S
+    from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.erros import ErroFiscal
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import assinatura, matriz
 
     with make_env("A") as env:
@@ -139,14 +141,35 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         cert = SimpleNamespace(cnpj=emit.cnpj, certificado_x509=x509.load_der_x509_certificate(assinador.certificado_der))
         monkeypatch.setattr(DFE, "carregar_certificado", lambda e: cert)
         monkeypatch.setattr(S, "ambiente_configurado", lambda e: 2)
+        # Usa a sequência verdadeira do banco DESCARTÁVEL da suíte. O
+        # operador ordinário vê o número ocupado sem poder reservá-lo.
+        proximo = FT.proximo_numero(admin, "nfe", 1)
+        reservado = Q.reservar_numero(admin, ctx.canal, ref, documento=doc)
+        assert reservado["numero"] == proximo and not reservado["permite_consumir"]
+        assert Q.reservar_numero(admin, ctx.canal, ref, documento=doc) == reservado
+        assert FT.proximo_numero(admin, "nfe", 1) == proximo + 1
+        with pytest.raises(CheckViolation, match="reservado"):
+            with env.conn.transaction():
+                env.conn.execute("INSERT INTO fiscal_emitido(id,company_id,documento,chave,ambiente,serie,numero) "
+                                 "VALUES(%s,%s,'nfe',%s,1,1,%s)",
+                                 (uuid4(), env.company_id, uuid4().hex, proximo))
+        with pytest.raises(ErroFiscal, match="reservado"):
+            S.exigir_numero_inutilizavel(admin, "nfe", 1, proximo)
+        assert env.conn.execute("DELETE FROM fiscal_brinde_numero WHERE company_id=%s AND uso_id=%s",
+                                (env.company_id, uso["id"])).rowcount == 0
+        env.apply_db_context()
+        assert FT.proximo_numero(env, "nfe", 1) == proximo + 1
+        with pytest.raises(AccessError):
+            Q.reservar_numero(env, ctx.canal, ref, documento=doc)
+        admin.apply_db_context()
         raiz, _ = N.previa_homologacao(admin, ctx.canal, ref, documento=doc)
         inf = C._um(raiz, "infNFe")
         ide = C._um(inf, "ide")
         from datetime import datetime
         emissao = datetime.fromisoformat(C._texto(ide, "dhEmi"))
-        chave = B.chave_acesso(emit.endereco.uf, emissao, emit.cnpj, 55, 1, 177, 1, 87654321)
+        chave = B.chave_acesso(emit.endereco.uf, emissao, emit.cnpj, 55, 1, proximo, 1, 87654321)
         inf.set("Id", "NFe" + chave)
-        for k, v in (("serie", "1"), ("nNF", "177"), ("cNF", "87654321"), ("cDV", chave[-1])):
+        for k, v in (("serie", "1"), ("nNF", str(proximo)), ("cNF", "87654321"), ("cDV", chave[-1])):
             C._um(ide, k).text = v
         C._um(C._um(inf, "infAdic"), "infCpl").text = C._informacao(uso)
         assinatura.assinar(raiz, id_referencia="NFe" + chave, assinador=assinador,

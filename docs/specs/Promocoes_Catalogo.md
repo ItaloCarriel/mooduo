@@ -761,3 +761,38 @@ e de privilégio mínimo e verificação criptográfica de novo; o papel
 normal do ERP não pode adquirir tal autorização via contexto da sessão.
 Nenhuma credencial ou infraestrutura real foi ativada. A preparação
 não altera cota, estoque ou documento fiscal.
+
+#### Bloqueio de adoção definitivo: identidade e propriedade no PostgreSQL
+
+A revisão de `mooduo/db.py` identificou um pré-requisito de implantação:
+`bootstrap` cria o banco com o papel normal da aplicação como proprietário,
+e `repair_ownership` transfere tabelas/visões/sequências de outros donos
+para esse mesmo papel em cada migração. Um proprietário consegue substituir
+a função/trigger de proteção ou desabilitar triggers de sua tabela. Portanto
+acrescentar apenas um papel de escritor e verificar `session_user` no
+trigger existente não estabelece uma fronteira de proteção contra esse papel
+normal. Tampouco basta FORCE ROW LEVEL SECURITY para impedir DDL do dono.
+
+A futura adoção exige separar o papel migrador/proprietário do papel de
+execução do ERP, sem associação que permita SET ROLE, sem CREATE no
+esquema protegido, sem privilégios de alterar funções, triggers ou tabelas
+protegidas; a rotina de reparação não pode devolver esses objetos ao
+ERP. Preservar os privilégios DML estritamente necessários para os fluxos
+normais, incluindo as permissões de leitura/locks indispensáveis ao
+escritor; revisar funções SECURITY DEFINER e search_path. O escritor
+dedicado deve revalidar o par atestado e candidato byte a byte sob as
+travas da reserva, possuir apenas os privilégios de inserção/consulta
+necessários, e não ser dono nem superusuário. A execução normal não pode
+forjar o vínculo de adoção, mudar uma adoção nem executar DDL sobre seus
+objetos.
+
+Antes de habilitar qualquer adoção, a separação deve ser exercitada em
+banco descartável com ambas as identidades reais de conexão, verificando
+SQL direto, SET ROLE, ALTER TABLE DISABLE TRIGGER, DROP/CREATE OR REPLACE
+FUNCTION, acesso entre empresas, repetição, rollback e concorrência. Também
+é necessário testar bootstrap/migração/reinício sem restituir propriedade
+ao papel comum e verificar faturamento ordinário e Estúdio; a implantação
+de produção é uma etapa distinta. Até lá a proteção de 0012 permanece
+exatamente como está, nenhum candidato autoriza entrada fiscal e nenhuma
+reserva física é consumida. Não há credenciais, mudanças de papéis ou
+banco de produção nesta etapa.

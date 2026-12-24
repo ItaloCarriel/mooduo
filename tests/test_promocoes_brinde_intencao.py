@@ -377,7 +377,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
             from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as NF
             from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import NS_SOAP12
 
-            xa, _, _, _ = W._preparar(admin, ctx.canal, ref, claim["tentativa_id"])
+            xa, _, _, _, _ = W._preparar(admin, ctx.canal, ref, claim["tentativa_id"])
             dt = xa["criado_em"].astimezone(clock.fuso(admin)).replace(microsecond=0)
             prot = etree.Element(C.NFE+"protNFe", nsmap={None: NF.NS}, versao="4.00")
             ip = etree.SubElement(prot, C.NFE+"infProt")
@@ -409,7 +409,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
                 W._guardar(admin,a)
             resposta(xa)
             cc = T._preparar_claim(admin,ctx.canal,ref,operacao="consulta")
-            xc, _, _, _ = W._preparar(admin,ctx.canal,ref,cc["tentativa_id"])
+            xc, _, _, _, _ = W._preparar(admin,ctx.canal,ref,cc["tentativa_id"])
             resposta(xc)
             dados = AD._montar_candidato(*V._ler_contexto(admin,ctx.canal,ref))
             campos = tuple(dados)

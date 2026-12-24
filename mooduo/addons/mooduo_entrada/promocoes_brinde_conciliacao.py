@@ -140,6 +140,19 @@ def _conferir(uso, registro, *, ambiente, emitente, destinatario, destino, agora
             raise ValueError("Assinatura da NF-e não está íntegra.")
     except ErroFiscal as exc:
         raise ValueError("Falha na validação local do XML autorizado.") from exc
+    _conferir_conteudo(uso, inf, ide, chave, ambiente=ambiente, emitente=emitente,
+                       destinatario=destinatario, destino=destino, emissao=emissao)
+    return {
+        "estado": "coerente_localmente", "ambiente": ambiente,
+        "emitido_id": str(registro["id"]), "uso_id": str(uso["id"]),
+        "vinculo": _vinculo(uso),
+        "sha256_xml": hashlib.sha256(registro["xml_autorizado"].encode("utf-8")).hexdigest(),
+        "permite_consumir": False,
+    }
+
+
+def _conferir_conteudo(uso, inf, ide, chave, *, ambiente, emitente, destinatario, destino, emissao):
+    """Compara o conteúdo da remessa antes ou depois da comunicação."""
     # O mesmo recorte aprovado do builder é usado para comparar, nunca
     # para emitir. Nenhum XML de homologação é promovido à produção.
     linhas = uso["snapshot"]["brindes"]
@@ -166,14 +179,6 @@ def _conferir(uso, registro, *, ambiente, emitente, destinatario, destino, agora
         raise ValueError("Cabeçalho da NF-e diverge da operação fiscal aprovada.")
     if _texto(ide, "cDV") != chave[-1]:
         raise ValueError("Dígito verificador da NF-e divergente.")
-    return {
-        "estado": "coerente_localmente", "ambiente": ambiente,
-        "emitido_id": str(registro["id"]), "uso_id": str(uso["id"]),
-        "vinculo": _vinculo(uso),
-        "sha256_xml": hashlib.sha256(registro["xml_autorizado"].encode("utf-8")).hexdigest(),
-        "permite_consumir": False,
-    }
-
 
 def conferir_candidato(env, canal, referencia, *, documento):
     """Lê exclusivamente o documento fiscal localizado pela origem da reserva.

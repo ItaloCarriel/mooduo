@@ -445,3 +445,43 @@ liberar estoque, confirmar/estornar cota ou adotar registro externo.
 Testes usam somente certificados efêmeros e protocolos sintéticos,
 sem SOAP, sem transmissão, incluindo casos de corrupção de digest,
 assinatura, origem, vínculo, pagamento, destino, itens e cancelamento.
+
+### Brinde: identidade da intenção anterior à transmissão (infraestrutura)
+
+A intenção não é uma NF-e autorizada e não reserva nova numeração. A
+função pura `promocoes_brinde_intencao.identidade` recebe somente os bytes
+da NF-e já preparada e assinada, o certificado esperado (DER público)
+do futuro contexto protegido do emissor, o contexto fiscal e a utilização
+reservada. Recusa prévias, modelo/ambiente diferentes, datas incoerentes,
+chave calculada divergente, certificado diferente, assinatura inválida,
+algoritmo incompatível com o pacote vigente e conteúdo distinto da remessa
+aprovada. O mesmo comparador de grupos é usado no diagnóstico posterior;
+a preparação não inventa protocolo ou resposta externa. A identidade
+congela a chave, série, número, ambiente, CNPJ emitente, depósito,
+versão XSD, hash do snapshot comercial e hashes SHA-256 dos bytes exatos
+assinados e do certificado esperado. Alterar até a serialização dos bytes
+produz outro hash; não há substituição silenciosa.
+
+A migração Entrada 0018 armazena apenas metadados e uma trilha de intenção
+append-only, isolada por empresa, com autor administrador identificado.
+Exige utilização reservada, mesmo emitente, todas as linhas com hold do
+mesmo depósito, identidade da chave coerente e exclusividade por uso,
+chave e numeração/ambiente. Não depende da tabela fiscal opcional. Os
+estados/eventos de preparação são deliberadamente limitados a
+`envio_iniciado` e `retorno_desconhecido`; não permitem concluir uma
+autorização, iniciar outra tentativa, consumir ou liberar estoque/cota.
+Registro de envio iniciado representa a intenção de iniciar comunicação,
+não a comprovação da entrega de uma mensagem ao autorizador.
+
+**Ainda sem writer operacional, rota, assinatura real ou transmissão.**
+Os futuros serviços deverão carregar o certificado pelo contexto fiscal
+validado, verificar ICP-Brasil, escolher a numeração pelo emissor real,
+revalidar a reserva e persistir intenção e bytes assinados duravelmente
+antes de qualquer rede; depois de estado desconhecido não gerar outra
+chave automaticamente. A evidência de autorização deve ser capturada
+pelo transporte confiável do emissor, ligada à mesma intenção e resposta
+original, não por JSON/XML enviado pelo usuário nem por registro local
+forjado. Será necessária conciliação por chave, regras de nova tentativa,
+revogação e integração transacional com estoque. Até esse fluxo existir,
+o diagnóstico anterior mantém `permite_consumir=false` e o brinde
+permanece indisponível nos canais.

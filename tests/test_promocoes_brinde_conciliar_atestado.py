@@ -153,3 +153,32 @@ def test_protocolo_anterior_ao_compromisso(par):
     r = _conferir(par)
     assert r["estado"] == "protocolos_divergentes"
     assert not r["permite_consumir"]
+
+
+def test_preparar_proc_exato_nunca_adota(par):
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_adocao as D
+
+    dados = D._montar_candidato(*par[:5])
+    assert dados == D._montar_candidato(*par[:5])
+    assert dados["proc_sha256"] == hashlib.sha256(dados["xml_proc"]).hexdigest()
+    proc = C._xml(dados["xml_proc"], "nfeProc")
+    assert C._arvore(C._um(proc, "NFe")) == C._arvore(C._xml(par[1], "NFe"))
+    assert len(dados["protocolo"]) == 15 and dados["cstat"] == 100
+    assert dados["xml_sha256"] == hashlib.sha256(par[1]).hexdigest()
+    assert par[0]["estado"] == "reservado"
+
+
+def test_adocao_nao_aceita_par_inconclusivo(par):
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_adocao as D
+
+    _alterar(par, "consulta", status_http=503)
+    with pytest.raises(ValueError, match="inconclusivo"):
+        D._montar_candidato(*par[:5])
+
+
+def test_adocao_nao_aceita_assinatura_adulterada(par):
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_adocao as D
+
+    par[3]["consulta"][2]["assinatura"] = b"x"*64
+    with pytest.raises(ValueError, match="Assinatura"):
+        D._montar_candidato(*par[:5])

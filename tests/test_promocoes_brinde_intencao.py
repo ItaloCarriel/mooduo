@@ -125,6 +125,7 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
     from mooduo.addons.mooduo_entrada import promocoes_brinde_atestado as AT
     from mooduo.addons.mooduo_entrada import promocoes_brinde_worker as W
     from mooduo.addons.mooduo_entrada import promocoes_brinde_conciliar_atestado as V
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_adocao as AD
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.serialization import pkcs12
@@ -363,10 +364,79 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
             assert conciliado["atestado_duplo_verificado"]
             assert conciliado["estado"] == "retornos_requerem_revisao"
             assert not conciliado["evidencia_autorizacao"] and not conciliado["permite_consumir"]
+            with pytest.raises(ValueError, match="inconclusivo"):
+                AD._preparar(admin, ctx.canal, ref)
 
             raise RuntimeError("rollback do laboratório")
         assert not env.conn.execute("SELECT id FROM estoque_brinde_execucao WHERE tentativa_id=%s",
                                     (claim["tentativa_id"],)).fetchone()
+        # Segundo cenário no mesmo banco descartável: dois retornos SOAP
+        # fictícios assinados apenas por chave efêmera, jamais transmitidos.
+        with pytest.raises(RuntimeError, match="rollback adoção fictícia"), env.conn.transaction():
+            from copy import deepcopy
+            from mooduo.addons.mooduo_fiscal_br.emissor.nfe import transmitter as NF
+            from mooduo.addons.mooduo_fiscal_br.emissor.nucleo.transporte import NS_SOAP12
+
+            xa, _, _, _ = W._preparar(admin, ctx.canal, ref, claim["tentativa_id"])
+            dt = xa["criado_em"].astimezone(clock.fuso(admin)).replace(microsecond=0)
+            prot = etree.Element(C.NFE+"protNFe", nsmap={None: NF.NS}, versao="4.00")
+            ip = etree.SubElement(prot, C.NFE+"infProt")
+            digest = C._xml(bruto, "NFe").findtext(f"{C.DS}Signature/{C.DS}SignedInfo/{C.DS}Reference/{C.DS}DigestValue")
+            for k,v in (("tpAmb","2"),("verAplic","FIXTURE"),("chNFe",chave),("dhRecbto",dt.isoformat()),
+                        ("nProt","111260000000001"),("digVal",digest),("cStat","100"),("xMotivo","SINTETICO SEM VALOR FISCAL")):
+                etree.SubElement(ip,C.NFE+k).text=v
+
+            def resposta(x):
+                op = x["operacao"]
+                soap = "{"+NS_SOAP12+"}"
+                raiz = etree.Element(soap+"Envelope")
+                wrap = etree.SubElement(etree.SubElement(raiz,soap+"Body"),"{"+NF.WSDL+NF.SERVICOS[op]+"}nfeResultMsg")
+                ret = etree.SubElement(wrap,C.NFE+("retEnviNFe" if op=="autorizacao" else "retConsSitNFe"),
+                                       nsmap={None:NF.NS},versao="4.00")
+                for k,v in (("tpAmb","2"),("verAplic","FIXTURE"),("cStat","104" if op=="autorizacao" else "100"),
+                            ("xMotivo","SINTETICO SEM VALOR FISCAL"),("cUF",chave[:2]),("dhRecbto",dt.isoformat())):
+                    etree.SubElement(ret,C.NFE+k).text=v
+                if op=="consulta":
+                    etree.SubElement(ret,C.NFE+"chNFe").text=chave
+                ret.append(deepcopy(prot))
+                body = etree.tostring(raiz)
+                a = {k:x[k] for k in (*AT._IDS[1:],*AT._HASHES,"operacao")}
+                a.update(execucao_id=x["id"],execucao_criada_em=x["criado_em"],recebido_em=clock.now(),
+                         origem="worker_mtls_v1",chave_atestado_sha256=hashlib.sha256(public).hexdigest(),
+                         status_http=200,estado_transporte="resposta",resposta=body,
+                         resposta_sha256=hashlib.sha256(body).hexdigest())
+                a["assinatura"]=key.sign(AT._payload(a))
+                W._guardar(admin,a)
+            resposta(xa)
+            cc = T._preparar_claim(admin,ctx.canal,ref,operacao="consulta")
+            xc, _, _, _ = W._preparar(admin,ctx.canal,ref,cc["tentativa_id"])
+            resposta(xc)
+            dados = AD._montar_candidato(*V._ler_contexto(admin,ctx.canal,ref))
+            campos = tuple(dados)
+            sql = ("INSERT INTO estoque_brinde_adocao_preparada("+",".join(campos)+",autor_id) VALUES("+
+                   ",".join(["%s"]*(len(campos)+1))+")")
+            with pytest.raises(CheckViolation,match="sem par"), env.conn.transaction():
+                falso={**dados,"resposta_consulta_sha256":"f"*64}
+                env.conn.execute(sql,(*falso.values(),admin.user_id))
+            res = AD._preparar(admin,ctx.canal,ref)
+            assert res == AD._preparar(admin,ctx.canal,ref)
+            assert res["estado"]=="adocao_preparada_nao_aplicada" and not res["permite_consumir"]
+            assert env.conn.execute("SELECT proc_sha256 FROM estoque_brinde_adocao_preparada WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()[0]==res["proc_sha256"]
+            assert env.conn.execute("UPDATE estoque_brinde_adocao_preparada SET cstat=150 WHERE uso_id=%s",
+                                    (uso["id"],)).rowcount==0
+            env.apply_db_context()
+            assert not env.conn.execute("SELECT 1 FROM estoque_brinde_adocao_preparada WHERE uso_id=%s",
+                                        (uso["id"],)).fetchone()
+            admin.apply_db_context()
+            assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0]==antes
+            with pytest.raises(CheckViolation, match="indisponível"), env.conn.transaction():
+                env.conn.execute("INSERT INTO fiscal_emitido(id,company_id,documento,chave,ambiente,serie,numero,origem_modelo,origem_id) "
+                                 "VALUES(%s,%s,'nfe',%s,2,1,%s,%s,%s)",
+                                 (uuid4(),env.company_id,chave,proximo,C._ORIGEM,uso["id"]))
+            raise RuntimeError("rollback adoção fictícia")
+        assert not env.conn.execute("SELECT 1 FROM estoque_brinde_adocao_preparada WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
         resultado = CP.guardar_captura_sintetica(admin, captura)
         with pytest.raises(ValueError, match="laboratório"):
             EX._reservar_execucao(admin, ctx.canal, ref, tentativa_id=claim["tentativa_id"])

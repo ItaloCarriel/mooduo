@@ -65,7 +65,7 @@ def _conferir_par(uso, xml, intencao, registros, contexto):
             "execucao_autorizacao_id": str(xa["id"]), "execucao_consulta_id": str(xc["id"])}
 
 
-def _conciliar(env, canal, referencia):
+def _ler_contexto(env, canal, referencia):
     """Relê tudo do banco sob trava de uso; somente administrador vinculado."""
     uso = T._uso(env, canal, referencia)
     cid, uid = env.company_id, uso["id"]
@@ -94,7 +94,11 @@ def _conciliar(env, canal, referencia):
         if len(tentativas) != 1 or len(execucoes) != 1 or op in registros:
             raise ValueError("Captura atestada não vinculada exclusivamente à reserva.")
         registros[op] = tentativas[0], execucoes[0], candidato
-    return _conferir_par(uso, xml, intencao, registros, contexto)
+    return uso, xml, intencao, registros, contexto
+
+
+def _conciliar(env, canal, referencia):
+    return _conferir_par(*_ler_contexto(env, canal, referencia))
 
 
 def conciliar(conn, *, empresa, autor, canal, referencia):

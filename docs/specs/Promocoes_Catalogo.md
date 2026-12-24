@@ -736,3 +736,28 @@ protocolo literal ou endereço; sempre sem autorização de consumo. Ainda
 não grava documento fiscal nem conciliação definitiva, não consome
 estoque e não libera a cota. Testes usam chaves efêmeras e SOAP fictício;
 o ambiente real continua bloqueado.
+
+### Preparação durável do XML processado para adoção
+
+Entrada 0024 e `promocoes_brinde_adocao.preparar` congelam o candidato
+somente após repetir integralmente a conferência das duas capturas.
+Montam o nfeProc a partir dos bytes assinados imutáveis e do protocolo
+original da autorização, confirmando seu hash C14N após reencapsular.
+A rotina local de conferência reaplica o XSD do pacote congelado,
+assinatura, digest, chave, protocolo, número, cenário e conteúdo da
+reserva. Guarda bytes e hashes, IDs dos dois atestados, fingerprint
+da chave fixa, protocolo, cStat, horário e versão. RLS restrita ao
+administrador vinculado e trigger verificam identidade, ordem temporal,
+hash do proc e das duas capturas, ambiente 2, reserva ativa, exclusão
+do laboratório e imutabilidade. Retry precisa corresponder integralmente
+às fontes, que são revalidadas; não substitui XML nem hashes.
+
+A tabela não é prova de autorização por si só: PostgreSQL confere
+vínculos, não assinatura Ed25519. O emissor comum permanece impedido
+de ocupar a numeração de brinde; uma inserção SQL nessa tabela jamais
+autoriza inserção em fiscal_emitido ou movimentação física. A adoção
+definitiva exigirá um escritor independente, papel de banco exclusivo
+e de privilégio mínimo e verificação criptográfica de novo; o papel
+normal do ERP não pode adquirir tal autorização via contexto da sessão.
+Nenhuma credencial ou infraestrutura real foi ativada. A preparação
+não altera cota, estoque ou documento fiscal.

@@ -118,6 +118,7 @@ def test_intencao_uma_por_uso_eventos_sem_autorizacao(make_env):
 def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatch, assinador):
     from mooduo.addons.mooduo_dfe import servico as DFE
     from mooduo.addons.mooduo_entrada import promocoes_brinde_nfe as N
+    from mooduo.addons.mooduo_entrada import promocoes_brinde_tentativa as T
     from mooduo.addons.mooduo_fiscal_br import servico as S
     from mooduo.addons.mooduo_fiscal_br.emissor.nucleo import assinatura, matriz
 
@@ -171,7 +172,37 @@ def test_persistencia_privada_sem_comunicacao_e_retry_exato(make_env, monkeypatc
         assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0] == antes
         assert env.conn.execute("SELECT count(*) FROM estoque_brinde_intencao_evento WHERE uso_id=%s",
                                 (uso["id"],)).fetchone()[0] == 0
+        # Exercita o núcleo transacional com rollback no banco de testes.
+        # O wrapper durável recusa este savepoint: nunca retorna claim de rede
+        # antes do COMMIT de topo. Não chama o autorizador.
+        cert.cnpj = emit.cnpj
+        with pytest.raises(RuntimeError, match="conexão independente"):
+            T.preparar_claim(env.conn, empresa=env.company_id, autor=admin.user_id,
+                             canal=ctx.canal, referencia=ref, operacao="autorizacao")
+        with pytest.raises(ValueError, match="resultado desconhecido"):
+            T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
+        claim = T._preparar_claim(admin, ctx.canal, ref, operacao="autorizacao")
+        assert claim["estado"] == "intencao_registrada" and claim["permite_consumir"] is False
+        assert claim["xml_sha256"] == dados["xml_sha256"]
+        with pytest.raises(ValueError, match="já iniciado"):
+            T._preparar_claim(admin, ctx.canal, ref, operacao="autorizacao")
+        # Simula a marca de incerteza, jamais um retorno externo.
+        env.conn.execute("INSERT INTO estoque_brinde_intencao_evento(company_id,uso_id,acao,autor_id) "
+                         "VALUES(%s,%s,'retorno_desconhecido',%s)", (env.company_id, uso["id"], admin.user_id))
+        consulta = T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
+        assert consulta["xml_sha256"] == claim["xml_sha256"]
+        assert consulta["requisicao_sha256"] != claim["requisicao_sha256"]
+        assert consulta["permite_consumir"] is False
+        with pytest.raises(ValueError, match="já preparada"):
+            T._preparar_claim(admin, ctx.canal, ref, operacao="consulta")
+        assert env.conn.execute("SELECT count(*) FROM estoque_brinde_tentativa WHERE uso_id=%s",
+                                (uso["id"],)).fetchone()[0] == 2
+        assert env.conn.execute("SELECT estado FROM catalogo_promocao_uso WHERE id=%s",
+                                (uso["id"],)).fetchone()[0] == "reservado"
+        assert env.conn.execute("SELECT count(*) FROM fiscal_emitido").fetchone()[0] == antes
         env.apply_db_context()
+        assert not env.conn.execute("SELECT id FROM estoque_brinde_tentativa WHERE uso_id=%s",
+                                    (uso["id"],)).fetchone()
         assert not env.conn.execute("SELECT xml_assinado FROM estoque_brinde_xml_preparado WHERE uso_id=%s",
                                     (uso["id"],)).fetchone()
         with pytest.raises(AccessError):

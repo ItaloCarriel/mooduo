@@ -521,3 +521,38 @@ Ausência de comprovação independente da cadeia ICP-Brasil/autorizador e
 retorno desconhecido mantêm a reserva intacta, sem tentar outra chave.
 Testes usam unicamente certificado efêmero, cadastros e XML de fixture
 sem valor fiscal; não contatam SEFAZ.
+
+### Brinde: intenção durável de tentativa e consulta
+
+A migração Entrada 0020 cria uma trilha imutável de tentativa por utilização
+e operação (uma autorização e, após resultado desconhecido, uma consulta).
+Cada linha referencia o XML preparado, hash e evento obrigatório da
+intenção e conserva o hash do envelope SOAP exato a preparar, hash do
+destino resolvido pelo roteamento oficial existente, autorizador, pacote
+XSD, lote e autor. O envelope não é publicado, não é enviado nem aceita
+destino externo informado pelo usuário. Roteamento não verificado, mudança
+de pacote ou divergência do XML bloqueiam. A consulta usa a mesma chave,
+não remonta a nota nem abre nova tentativa de autorização.
+
+O serviço privado exige conexão autocommit ociosa, revalida a associação
+explícita do administrador ativo à empresa e usa transação de topo com
+`synchronous_commit=on`. Reconsulta a utilização e recupera o XML do
+armazenamento protegido, revalida a aprovação, certificado, cadastro e
+identidade com o serviço de preparação. O evento de início e os metadados
+de tentativa ficam na mesma transação. Só retorna o identificador e os
+hashes depois do COMMIT; não retorna XML, credenciais, URL, recibo ou
+autorização. Concorrência, falha de commit e uso em savepoint bloqueiam.
+A marca de incerteza exige claim anterior exclusivo, sem aceitar protocolo,
+resposta externa ou chave arbitrária. Uma tentativa já registrada não pode
+criar novo envio; a consulta também é única nesta etapa.
+
+Não existe worker, operação de rede nem permissão de consumo. A futura
+integração deve reconstruir e comparar o envelope, destino e contexto,
+revalidar o certificado e usar transporte mTLS confiável com política
+de **uma única chamada** (não a retentativa padrão do ClienteSoap), guardar
+resposta bruta com a identidade da tentativa e tratar falhas/rejeições
+sem presumir autorização. Mesmo um claim confirmado no banco, resultado
+desconhecido ou consulta registrada não comprova envio ou autorização.
+Após queda, nunca reenviar automaticamente ou gerar nova chave. Regras
+para nova consulta sob supervisão, prova autenticada e conciliação física
+continuam pendentes. Testes não chamam nenhum autorizador.

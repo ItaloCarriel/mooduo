@@ -797,6 +797,24 @@ exatamente como está, nenhum candidato autoriza entrada fiscal e nenhuma
 reserva física é consumida. Não há credenciais, mudanças de papéis ou
 banco de produção nesta etapa.
 
+**Laboratório de privilégio (sem implantação).** O teste
+`tests/test_promocoes_papeis_lab.py` cria um banco e três papéis de login
+aleatórios, exclusivos e descartáveis, aplica a migração Fiscal 0012
+inalterada sobre dependências mínimas sintéticas e fecha/remove apenas os
+recursos que criou. O ERP recebe leitura da reserva e INSERT fiscal
+ordinário; o escritor do laboratório pode reservar número, mas não
+lançar documento. O teste exige conexão com identidade real (session_user
+e current_user), recusa SET ROLE ao dono, DDL, alteração de funções,
+desabilitação de triggers, TRUNCATE e objetos temporários/sombreados;
+verifica imutabilidade, reserva de número, emissão ordinária e rejeição
+do brinde no emissor comum. A consulta da reparação legada confirma que
+ela selecionaria a tabela para devolver a posse ao ERP, sem executá-la.
+O teste também distingue RLS sob contexto declarado de autenticação
+efetiva da empresa: GUCs continuam controláveis pelo runtime e não
+autenticam identidade. Não há escritor de adoção, migração de papéis
+ou autorização de consumo. Validação em PostgreSQL real via CI é
+obrigatória; resultado sintético/SQL incorporado não equivale a isso.
+
 ### Cota offline preparada (ainda sem entrega ao caixa)
 
 Catálogo 0032 e `mooduo_pos_retail.promocoes_offline.preparar` acrescentam

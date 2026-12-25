@@ -1,7 +1,11 @@
-from datetime import datetime, timezone, timedelta
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-from contextlib import contextmanager
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from mooduo.addons.mooduo_pos_retail import promocoes_terminal_lab as T
+
 
 @contextmanager
 def rejects():
@@ -10,9 +14,6 @@ def rejects():
     except ValueError:
         return
     raise AssertionError('Esperava ValueError')
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
-from mooduo.addons.mooduo_pos_retail import promocoes_terminal_lab as T
 
 
 def make_lab(tmp_path):

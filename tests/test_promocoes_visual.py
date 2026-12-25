@@ -1,9 +1,13 @@
 """Aceite visual das rotas nativas, com Postgres de teste e Chromium real.
 
 Executar somente no laboratório explícito; todos os cadastros e usos são
-fictícios, não há rede, cobrança, emissão fiscal ou alteração de produção.
+fictícios; HTTP real só em loopback, sem cobrança, emissão fiscal ou alteração de produção.
 """
 import os
+import socket
+import threading
+import time
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal as D
 from pathlib import Path
@@ -19,10 +23,33 @@ from mooduo.seed import ADMIN_PASSWORD
 from tests.test_promocoes_cadastro import criar
 
 
+@contextmanager
+def servidor_local(app):
+    """HTTP real em loopback: redirects e cookies do Chromium, sem simular transporte."""
+    import uvicorn
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        porta = sock.getsockname()[1]
+        server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=porta,
+                                               access_log=False, lifespan="on"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            limite = time.monotonic() + 30
+            while not server.started and thread.is_alive() and time.monotonic() < limite:
+                time.sleep(0.05)
+            assert server.started, "Servidor local de prévia não iniciou."
+            yield f"http://127.0.0.1:{porta}"
+        finally:
+            server.should_exit = True
+            thread.join(timeout=20)
+            assert not thread.is_alive(), "Servidor de prévia não encerrou."
+
+
 @pytest.mark.skipif(not os.environ.get("MOODUO_PROMO_VISUAL_DIR"),
                     reason="Prévia real somente em laboratório visual explícito")
 def test_previa_nativa_promocoes(make_env):
-    from fastapi.testclient import TestClient
     from playwright.sync_api import sync_playwright
     from mooduo.web.app import app
 
@@ -51,61 +78,76 @@ def test_previa_nativa_promocoes(make_env):
         transicionar(env,"vendas",ref,"confirmado",total_confirmado=90)
         draft_id = draft.id
 
-    with TestClient(app,base_url="http://testserver") as client, sync_playwright() as pw:
-        assert client.post("/login",data={"login":"admin","senha":ADMIN_PASSWORD}).status_code==200
-        assert client.post("/empresa",data={"company_id":str(empresa),"next":"/catalogo/promocoes"},
-                           follow_redirects=False).status_code==303
-        # Consome o aviso da troca de empresa antes da prévia.
-        assert client.get("/catalogo/promocoes").status_code==200
+    with servidor_local(app) as base, sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True,args=["--disable-background-networking","--disable-dev-shm-usage"])
         failures = []
         page_errors = []
+        liberar_posts = []
+        origem = urlsplit(base).netloc
+
         def serve(route):
             req = route.request
             u = urlsplit(req.url)
-            if (u.scheme,u.netloc)!=("http","testserver"):
+            if (u.scheme,u.netloc)!=("http",origem):
                 route.abort()
                 return
-            target = u.path + ("?"+u.query if u.query else "")
-            resp = client.request(req.method,target,headers=req.all_headers(),
-                                  content=req.post_data_buffer or b"",follow_redirects=False)
-            if resp.status_code>=500:
-                failures.append((u.path,resp.status_code))
-            route.fulfill(status=resp.status_code,headers=dict(resp.headers),body=resp.content)
+            if req.method=="POST" and u.path.endswith("/liberar"):
+                liberar_posts.append(u.path)
+            route.continue_()
 
         def abrir(w,h):
-            ctx=browser.new_context(viewport={"width":w,"height":h},device_scale_factor=1)
-            # Sessão real criada pelo login sintético acima; não guardar cookie
-            # em artefato, URL, log ou captura.
-            ctx.add_cookies([{"name":k,"value":v,"url":"http://testserver"}
-                             for k,v in client.cookies.items() if k!="o_cel"])
+            ctx=browser.new_context(viewport={"width":w,"height":h},device_scale_factor=1,service_workers="block",locale="pt-BR",timezone_id="America/Manaus")
             ctx.route("**/*",serve)
             page=ctx.new_page()
             page.on("pageerror",lambda e:page_errors.append(str(e)))
+            page.on("response", lambda r: failures.append((urlsplit(r.url).path,r.status)) if r.status>=500 else None)
+            page.goto(base+"/login")
+            page.locator("input[name=login]").fill("admin")
+            page.locator("input[name=senha]").fill(ADMIN_PASSWORD)
+            page.get_by_role("button",name="Entrar",exact=True).click()
+            page.locator(".o-company > summary").wait_for()
+            page.locator(".o-company > summary").click()
+            seletor = f'button[name=company_id][value="{empresa}"]'
+            if page.locator(seletor).get_attribute("aria-checked")!="true":
+                page.locator(seletor).click()
+                page.locator(".o-company-name").filter(has_text="Empresa A").wait_for()
+            else:
+                page.locator(".o-company > summary").click()
             return ctx,page
 
         def captura(page,nome):
             page.screenshot(path=str(pasta/(nome+".png")),animations="disabled",full_page=False)
 
         ctx,page=abrir(1440,900)
-        page.goto("http://testserver/catalogo/promocoes?view=list")
+        page.goto(base+"/catalogo/promocoes?view=list")
         page.locator("table.o-list").wait_for()
         assert page.get_by_text("Oferta de verão",exact=True).is_visible()
         assert page.locator(".o-searchview").is_visible()
         captura(page,"01-list-desktop")
-        page.goto("http://testserver/catalogo/promocoes?view=kanban")
+        page.goto(base+"/catalogo/promocoes?view=kanban")
         page.locator(".o-kanban").wait_for()
         captura(page,"02-kanban-desktop")
-        page.goto("http://testserver/catalogo/promocoes/"+str(draft_id))
+        page.goto(base+"/catalogo/promocoes/"+str(draft_id))
         page.locator("#record-form").wait_for()
         captura(page,"03-form-desktop")
         page.get_by_role("tab",name="Condições").click()
         captura(page,"04-condicoes-desktop")
         # Executa ação nativa e mostra a advertência real, não HTML simulado.
+        # Antes da ação, confirmar que a campanha alvo ainda é rascunho e
+        # o conflito selecionado pertence à mesma empresa/produto.
+        with make_env("A") as env:
+            from mooduo.addons.mooduo_catalogo.promocoes_models import conflitos_potenciais
+            alvo = env["catalogo.promocao"].browse(draft_id)
+            assert alvo.estado == "rascunho"
+            assert any(row[1]=="Oferta de verão" for row in conflitos_potenciais(env, alvo))
         page.get_by_role("button",name="Agendar").click()
         page.locator(".toast-warning",has_text="Possível sobreposição").wait_for(timeout=15000)
+        assert "Oferta de verão" in page.locator(".toast-warning").inner_text()
+        assert len(liberar_posts)==1, liberar_posts
         captura(page,"05-alerta-sobreposicao")
-        page.goto("http://testserver/catalogo/promocoes/painel")
+        with make_env("A") as env:
+            assert env["catalogo.promocao"].browse(draft_id).estado=="liberada"
+        page.goto(base+"/catalogo/promocoes/painel")
         page.locator(".pm-cards").wait_for()
         assert page.get_by_text("Receita dos pedidos",exact=True).is_visible()
         captura(page,"06-painel-desktop")
@@ -117,17 +159,16 @@ def test_previa_nativa_promocoes(make_env):
 
         # Nova sessão de navegador estreita SEM o_cel pré-configurado:
         # o JS real deve marcar a largura e abrir Kanban automaticamente.
-        client.cookies.delete("o_cel")
         ctx,page=abrir(390,844)
-        page.goto("http://testserver/catalogo/promocoes?view=list")
+        page.goto(base+"/catalogo/promocoes?view=list")
         page.locator(".o-kanban").wait_for(timeout=15000)
         assert not page.get_by_label("Ver como lista").count()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         captura(page,"08-kanban-mobile")
-        page.goto("http://testserver/catalogo/promocoes/"+str(draft_id))
+        page.goto(base+"/catalogo/promocoes/"+str(draft_id))
         page.locator("#record-form").wait_for()
         captura(page,"09-form-mobile")
-        page.goto("http://testserver/catalogo/promocoes/painel")
+        page.goto(base+"/catalogo/promocoes/painel")
         page.locator(".pm-cards").wait_for()
         assert not page.get_by_label("Ver como lista").count()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")

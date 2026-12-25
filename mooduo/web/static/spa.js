@@ -221,7 +221,12 @@
     var falhar = function () {
       if (!envio) carregarNormal(url);
       else if (respondeu) carregarNormal(location.href);   // a tela nova chegou mas não montou: recarrega, sem repetir o POST
-      else envio.fallback();
+      else {
+        // Fetch pode falhar depois de o servidor gravar (queda da conexão,
+        // redirect, resposta perdida). Repetir o POST não é seguro.
+        window.alert("Não foi possível confirmar o resultado. A tela será recarregada; confira antes de repetir a operação.");
+        carregarNormal(location.href);
+      }
     };
     fetch(url, init).then(function (r) {
       if (envio) respondeu = true;

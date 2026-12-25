@@ -262,6 +262,41 @@ def regras_da_campanha(env, promocao):
     return [_regra(r._records[0], campanha, row) for r in linhas]
 
 
+def conflitos_potenciais(env, promocao):
+    """Campanhas liberadas com possível vigência/canal/alvo simultâneos.
+
+    Aviso conservador: não considera saldo, condições comerciais ou futuras
+    mudanças de categoria. Não promete que um conflito ocorrerá, nem altera
+    o preço. A empresa ativa é a fronteira também para produtos compartilhados.
+    """
+    _exigir_admin(env)
+    _empresa_ativa(env, promocao.company_id)
+    return env.conn.execute("""
+        SELECT p.id,p.nome,p.prioridade,p.acumulavel
+        FROM catalogo_promocao p JOIN catalogo_promocao alvo
+          ON alvo.company_id=p.company_id
+        WHERE alvo.company_id=%s AND alvo.id=%s AND p.id<>alvo.id
+          AND p.estado='liberada' AND p.fim>%s
+          AND p.inicio<alvo.fim AND alvo.inicio<p.fim
+          AND ((p.canal_pdv AND alvo.canal_pdv) OR
+               (p.canal_vendas AND alvo.canal_vendas) OR
+               (p.canal_ecommerce AND alvo.canal_ecommerce))
+          AND EXISTS (
+            SELECT 1 FROM catalogo_promocao_regra a
+            JOIN catalogo_promocao_regra b ON b.company_id=a.company_id
+            LEFT JOIN core_produto pa ON pa.id=a.produto_id
+              AND (pa.company_id=a.company_id OR pa.company_id IS NULL)
+            LEFT JOIN core_produto pb ON pb.id=b.produto_id
+              AND (pb.company_id=b.company_id OR pb.company_id IS NULL)
+            WHERE a.company_id=alvo.company_id AND a.promocao_id=alvo.id
+              AND b.promocao_id=p.id
+              AND (a.produto_id=b.produto_id OR a.categoria_id=b.categoria_id
+                   OR a.categoria_id=pb.categoria_id OR b.categoria_id=pa.categoria_id)
+          )
+        ORDER BY p.prioridade DESC,p.id LIMIT 4
+        """, (env.company_id, promocao.id, clock.now())).fetchall()
+
+
 def dominio_situacao(estado, agora=None):
     agora = agora or clock.now()
     liberada = Filter.eq("estado", "liberada")

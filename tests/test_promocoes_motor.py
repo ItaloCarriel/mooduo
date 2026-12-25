@@ -98,3 +98,47 @@ def test_precedencia_oferta_legada_nao_acumula_campanha():
     assert simular([item], [R], CTX).liquido == D(90)
     assert simular([item], [R], replace(CTX, agora=C.fim)).liquido == D(100)
     assert preco_legado(D(0), cadastro, AGORA.date()) == (D(0), False)
+
+def test_acumulo_nao_revoga_preco_minimo_de_campanha_anterior():
+    # Alto desconto 5% sobre R$20, piso R$18. Baixo desconto 10%
+    # teria preço R$17,10 e deve ser integralmente recusado.
+    alta = replace(R, campanha=replace(C, prioridade=20, acumulavel=True),
+                   valor=D("5"), preco_minimo=D("18"))
+    baixa = replace(R, id="r2", campanha=replace(C, id="b", prioridade=10, acumulavel=True),
+                    valor=D("10"))
+    r = simular([I], [baixa, alta], CTX)
+    assert r.liquido == D("57")
+    assert [b.regra for b in r.descontos] == ["r"]
+    assert r.alertas == ("r2:i:preco_minimo",)
+    # Benefício que chega exatamente ao piso continua permitido.
+    baixa = replace(baixa, tipo="preco", valor=D("18"))
+    permitido = simular([I], [baixa, alta], CTX)
+    assert permitido.liquido == D("54")
+    assert [b.regra for b in permitido.descontos] == ["r", "r2"]
+    assert not permitido.alertas
+
+
+def test_acumulo_preserva_margem_anterior_e_nao_consume_cota_recusada():
+    alta = replace(R, campanha=replace(C, prioridade=20, acumulavel=True),
+                   valor=D("5"), margem_minima=D("40"))
+    baixa = replace(R, id="r2", campanha=replace(C, id="b", prioridade=10, acumulavel=True),
+                    valor=D("20"), limite_itens=D("3"))
+    # Custo R$10 => piso R$16,666...; R$15,20 viola a margem.
+    # A segunda linha, de outro custo e não alcançada pela alta, pode usar
+    # toda a cota da campanha baixa.
+    outra = replace(I, id="outra", produto="p", custo_unitario=D("5"))
+    r = simular([I, outra], [alta, baixa], CTX, saldo_limites={"r2": D("3")})
+    assert r.totais_itens == {"i": D("57"), "outra": D("45.60")}
+    assert r.alertas == ("r2:i:preco_minimo",)
+    assert [(b.item, b.quantidade) for b in r.descontos if b.regra == "r2"] == [("outra", D("3"))]
+
+
+def test_piso_de_campanha_nao_aplicada_nao_contamina_outra():
+    alta = replace(R, campanha=replace(C, prioridade=20, acumulavel=True),
+                   valor=D("50"), preco_minimo=D("19"))
+    baixa = replace(R, id="r2", campanha=replace(C, id="b", prioridade=10, acumulavel=True),
+                    valor=D("20"))
+    r = simular([I], [alta, baixa], CTX)
+    assert r.liquido == D("48")
+    assert [b.regra for b in r.descontos] == ["r2"]
+    assert r.alertas == ("r:i:preco_minimo",)

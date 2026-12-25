@@ -47,11 +47,18 @@ def test_ciclo_vigencia_e_regra(make_env):
 
 
 def test_mult_empresa_e_estado_direto(make_env):
+    from mooduo.addons.mooduo_catalogo.promocoes_models import conflitos_potenciais
+
     with make_env("A", rollback=False) as env:
         p, r, prod = criar(env)
         pa, ra, produto = p.id, r.id, prod.id
         with pytest.raises(ValueError, match="liberadas"):
             p.write({"estado": "liberada"})
+    with make_env("B", allowed="AB") as env:
+        campanha_a = env[M].browse(pa)
+        assert campanha_a
+        with pytest.raises(AccessError, match="empresa ativa"):
+            conflitos_potenciais(env, campanha_a)
     with make_env("B") as env:
         assert not env[M].browse(pa)
         assert not env[R].browse(ra)
@@ -88,3 +95,40 @@ def test_formas_nao_aceitam_empresa_diferente_ou_inativa(make_env):
         assert p.browse(p.id).forma_ids == [ativa.id]
         p.write({"forma_ids": []})
         assert not p.browse(p.id).forma_ids
+
+
+def test_aviso_de_sobreposicao_respeita_empresa_canal_periodo_e_alvo(make_env):
+    from mooduo.addons.mooduo_catalogo.promocoes_models import conflitos_potenciais
+
+    with make_env("A") as env:
+        alvo, _, prod = criar(env, canal_vendas=False, canal_ecommerce=False)
+        categoria = env["catalogo.categoria"].create({"nome": "Categoria sobreposição teste"})
+        prod.write({"categoria_id": categoria.id})
+        def outra(nome, **campos):
+            p = env[M].create({"nome": nome, "inicio": alvo.inicio,
+                               "fim": alvo.fim, "tipo": "percentual", "valor": D(10), **campos})
+            return p
+
+        mesma = outra("Mesmo produto")
+        env[R].create({"promocao_id": mesma.id, "produto_id": prod.id})
+        mesma.transicionar("liberada")
+        indireta = outra("Categoria em comum")
+        env[R].create({"promocao_id": indireta.id, "categoria_id": categoria.id})
+        indireta.transicionar("liberada")
+        canal = outra("Outro canal", canal_pdv=False, canal_vendas=True)
+        env[R].create({"promocao_id": canal.id, "produto_id": prod.id})
+        canal.transicionar("liberada")
+        futura = outra("Vigência subsequente")
+        futura.write({"inicio": alvo.fim, "fim": alvo.fim+timedelta(days=1)})
+        env[R].create({"promocao_id": futura.id, "produto_id": prod.id})
+        futura.transicionar("liberada")
+        rascunho = outra("Rascunho")
+        env[R].create({"promocao_id": rascunho.id, "produto_id": prod.id})
+        _, _, outro_prod = criar(env)
+        distinta = outra("Outro produto")
+        env[R].create({"promocao_id": distinta.id, "produto_id": outro_prod.id})
+        distinta.transicionar("liberada")
+        alvo.transicionar("liberada")
+        assert {c[0] for c in conflitos_potenciais(env, alvo)} == {mesma.id, indireta.id}
+        mesma.transicionar("pausada")
+        assert [c[0] for c in conflitos_potenciais(env, alvo)] == [indireta.id]

@@ -218,3 +218,37 @@ def test_cupom_do_catalogo_e_separado_do_cupom_de_entregas(make_env):
         assert ped.browse(ped.id).estado == "rascunho"
         ped.write({"cupom_promocao": "NATAL10", "cupom_desconto_valor": D(20)})
         assert P.cotar(env, ped) is None  # cupom de Entregas não acumula
+
+
+def test_piso_cumulativo_preservado_na_cotacao_reserva_e_fatura(make_env):
+    from datetime import timedelta
+
+    with make_env("A") as env:
+        alta, regra, produto = criar(env, valor=D(5), prioridade=20, acumulavel=True)
+        regra.write({"preco_minimo": D(45)})
+        baixa = env["catalogo.promocao"].create({
+            "nome": "Campanha cumulativa teste", "inicio": clock.now()-timedelta(minutes=1),
+            "fim": clock.now()+timedelta(days=1), "tipo": "percentual",
+            "valor": D(10), "prioridade": 10, "acumulavel": True,
+        })
+        r_baixa = env["catalogo.promocao_regra"].create({
+            "promocao_id": baixa.id, "produto_id": produto.id, "limite_itens": D(2),
+        })
+        alta.transicionar("liberada")
+        baixa.transicionar("liberada")
+        ped = _pedido(env, produto)
+        q = P.cotar(env, ped)
+        assert q["total"] == D(95)
+        item = P._itens(env, ped)[0]
+        assert q["resultado"].alertas == (f"{r_baixa.id}:{item.id}:preco_minimo",)
+        ped = F.confirmar_venda(env, ped, promocao_token=q["token"])
+        assert ped.total == D(95)
+        fat = F.faturar_venda(env, ped)
+        assert fat.valor_total == D(95)
+        F.lancar(env, fat)
+        uso = env.conn.execute("SELECT id,estado,liquido,snapshot FROM catalogo_promocao_uso WHERE referencia=%s",
+                               (str(ped.id),)).fetchone()
+        assert uso[1:3] == ("confirmado", D(95))
+        assert [b["regra"] for b in uso[3]["descontos"]] == [str(regra.id)]
+        assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_consumo WHERE regra_id=%s AND uso_id=%s",
+                                (r_baixa.id, uso[0])).fetchone()[0] == 0

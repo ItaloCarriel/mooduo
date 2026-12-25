@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_catalogo import promocoes_relatorios as relat
-from ..addons.mooduo_catalogo.promocoes_models import SITUACOES, dominio_situacao
+from ..addons.mooduo_catalogo.promocoes_models import SITUACOES, conflitos_potenciais, dominio_situacao
 from ..orm import Filter
 from .records import CONFIG
 
@@ -55,16 +55,28 @@ def transicionar(request: Request, rid: UUID, acao: str):
         raise HTTPException(404)
     try:
         with env_of(ctx) as env:
+            # Serializa liberações via esta tela, para tornar o aviso visível
+            # também se dois gestores agendarem simultaneamente.
+            if destino == "liberada":
+                env.conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s,0))",
+                                 (f"catalogo.promocao.liberacao:{env.company_id}",))
             rec = env[MODELO].browse(rid)
             if not rec or rec.company_id != env.company_id:
                 raise HTTPException(404)
             rec.transicionar(destino)
+            conflitos = conflitos_potenciais(env, rec) if destino == "liberada" else []
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", friendly_error(exc))
     else:
-        toast(request, "success", "Situação atualizada.")
+        if conflitos:
+            nomes = ", ".join(str(c[1])[:100] for c in conflitos[:3])
+            mais = " e outras" if len(conflitos) > 3 else ""
+            toast(request, "warning", "Situação atualizada. Possível sobreposição com "
+                  f"{nomes}{mais}. Confira prioridades e acumulação; o preço mínimo e a margem continuam protegidos.")
+        else:
+            toast(request, "success", "Situação atualizada.")
     return RedirectResponse(f"{BASE}/{rid}", status_code=303)
 
 

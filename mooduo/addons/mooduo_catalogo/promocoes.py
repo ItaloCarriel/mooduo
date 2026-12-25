@@ -223,6 +223,9 @@ def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
     saldos = dict(saldo_limites or {})
     beneficios, brindes, alertas = [], [], []
     aplicadas: dict[str, list[Campanha]] = {i.id: [] for i in itens}
+    # Uma campanha acumulável não pode revogar o piso acordado por uma
+    # campanha anterior. Guarda o maior piso unitário efetivamente aplicado.
+    pisos_aplicados = {i.id: ZERO for i in itens}
     # Para evitar um produto ter a regra de categoria e de produto somadas,
     # a específica precede a genérica na mesma prioridade.
     ordenadas = sorted(regras, key=lambda r: (-r.campanha.prioridade, r.campanha.id, not bool(r.produto), r.id))
@@ -260,11 +263,14 @@ def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
                         alertas.append(f"{r.id}:{i.id}:custo_ausente")
                         continue
                     piso = max(piso, decimal(i.custo_unitario) / (1 - decimal(r.margem_minima) / CEM))
-                # Margem é avaliada sobre todas as unidades da linha após a promoção.
+                # Margem e preço mínimo são avaliados sobre TODAS as unidades
+                # da linha e preservados também após descontos cumulativos.
+                piso = max(piso, pisos_aplicados[i.id])
                 if novo <= ZERO or novo < piso * decimal(i.quantidade):
                     alertas.append(f"{r.id}:{i.id}:preco_minimo")
                     continue
                 totais[i.id] = novo
+                pisos_aplicados[i.id] = piso
                 beneficios.append(Beneficio(c.id, r.id, i.id, qtd, desconto))
             aplicadas[i.id].append(c)
             if r.limite_itens is not None:

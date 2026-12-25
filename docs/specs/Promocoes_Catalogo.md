@@ -1068,3 +1068,19 @@ a identidade do operador, não atesta o artefato ou esquema físico
 integral nem a compatibilidade completa do ERP com segregação.
 Validação real exige CI PostgreSQL, incluindo disputa entre logins
 independentes e tentativa de gravação por papel comum.
+
+
+### Pisos cumulativos e alerta de sobreposição
+
+O motor conserva em cada linha o maior piso unitário de campanhas cuja
+redução foi efetivamente aplicada, inclusive margem mínima calculada sobre
+custo histórico disponível. Uma campanha posterior acumulável não pode
+reduzir abaixo desse piso; é recusada integralmente e não consome sua
+cota. Campanha recusada não impõe piso às seguintes. A igualdade ao piso
+continua válida. A cotação e a reserva utilizam o mesmo motor.
+Ao liberar pela ficha, o aviso nativo informa potenciais sobreposições
+de campanhas liberadas com período, canal e produto/categoria atuais
+em comum. A leitura é limitada à empresa ativa; o aviso é conservador,
+não garante que condições e cotas sejam simultaneamente atendidas.
+A lógica de prioridade permanece inalterada. A matriz de aceite está em
+[`Promocoes_Aceite.md`](Promocoes_Aceite.md).

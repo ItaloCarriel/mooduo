@@ -292,3 +292,87 @@ def test_bootstrap_migracao_e_reparo_real_com_executor_nao_proprietario(lab_inst
         with db.connect(cfg_dono) as owner:
             owner.execute(sql.SQL("REVOKE INSERT ON fiscal_brinde_numero FROM {}").format(sql.Identifier(erp)))
         verificar_executor_brinde(c, proprietario=dono, executor=erp)
+
+
+def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):
+    """Ensaio real de leitura independente; nenhum executor DDL novo."""
+    from mooduo.addons.mooduo_studio import models as studio
+    from mooduo.ddl_estado import _SEQUENCIAS, _TABELAS, capturar_contexto
+    from mooduo.ddl_intencao import IntencaoErro, revisar
+    from mooduo.modules.installer import install_all
+    from types import SimpleNamespace
+
+    cfg_dono, cfg_erp = lab_instalacao
+    dono, erp = cfg_dono.db_user, cfg_erp.db_user
+    db.bootstrap(cfg_dono)
+    empresa, grupo, ator, instancia = (uuid4() for _ in range(4))
+    op = "studio.adicionar_campo"
+    args = dict(banco=cfg_dono.db_name, dono=dono, erp=erp, instancia=instancia,
+                ator=ator, release="a" * 64, addons_path=cfg_dono.addons_path,
+                operacoes=frozenset({op}), nativos_permitidos=frozenset())
+    p = {"id": str(uuid4()), "operacao": op, "expira_em": 1200,
+         "parametros": {"modulo": "mooduo_x_revisao", "modelo": "x_lab_revisao",
+                        "campo": "x_cor", "tipo": "char", "rotulo": "Cor"}}
+    with db.connect(cfg_dono) as owner, db.connect(cfg_erp) as runtime:
+        owner.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
+        install_all(owner, cfg_dono.addons_path)
+        owner.execute("INSERT INTO core_company_group(id,nome) VALUES (%s,'Grupo sintético')", (grupo,))
+        owner.execute("""INSERT INTO core_company(id,group_id,cnpj,razao_social,segmento,uf,municipio_ibge,regime_tributario)
+            VALUES (%s,%s,'00000000000000','Empresa sintética','varejo','RO','1100205','simples')""", (empresa, grupo))
+        owner.execute("""INSERT INTO core_user(id,login,nome,password_hash,company_id,is_admin,is_developer)
+            VALUES (%s,'lab-revisao','Operador sintético','não é credencial',%s,true,true)""", (ator, empresa))
+        owner.execute("INSERT INTO core_user_company(user_id,company_id) VALUES (%s,%s)", (ator, empresa))
+        owner.execute("INSERT INTO studio_module(name,display_name) VALUES ('mooduo_x_revisao','Revisão')")
+        owner.execute("""INSERT INTO mooduo_module_state(name,version,state,runtime)
+            VALUES ('mooduo_x_revisao','1','installed','both')""")
+        owner.execute("""INSERT INTO studio_model(model,module,label,scope)
+            VALUES ('x_lab_revisao','mooduo_x_revisao','Laboratório','empresa')""")
+        # Código nativo do Studio cria tabela real de fixture, nunca SQL do pedido.
+        with owner.transaction():
+            studio._create_table(SimpleNamespace(conn=owner), {
+                "model": "x_lab_revisao", "module": "mooduo_x_revisao", "scope": "empresa",
+            })
+        owner.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(erp)))
+        owner.execute(sql.SQL("GRANT SELECT ON studio_module,studio_model,studio_field TO {}").format(
+            sql.Identifier(erp)))
+        inicial = capturar_contexto(owner, **args)
+        assert inicial == capturar_contexto(owner, **args)
+        assert inicial.studio_instalados == frozenset({"mooduo_x_revisao"})
+        assert ("mooduo_x_revisao", "x_lab_revisao") in inicial.studio_modelos
+        assert ("x_lab_revisao", "x_name") in inicial.campos_existentes
+        plano = revisar(p, inicial, agora=1000)
+        assert b'"executavel":false' in plano.canonico
+        assert runtime.execute("SELECT count(*) FROM studio_model").fetchone() == (1,)
+        # Mesmo conhecendo ou declarando um UUID técnico, o login comum não vira fonte.
+        runtime.execute("SELECT set_config('mooduo.user_id',%s,false)", (str(ator),))
+        with pytest.raises(IntencaoErro, match="Conexão de revisão"):
+            capturar_contexto(runtime, **args)
+        for t in sorted(_TABELAS):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                runtime.execute(sql.SQL("DELETE FROM public.{} WHERE false").format(sql.Identifier(t)))
+        for s in sorted(_SEQUENCIAS):
+            with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                runtime.execute("SELECT nextval(%s::regclass)", (s,))
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            runtime.execute("UPDATE core_user SET is_developer=true WHERE id=%s", (ator,))
+        # Grant restrito a coluna é igualmente incompatível, embora DML de tabela inteira não tenha sido dado.
+        owner.execute(sql.SQL("GRANT UPDATE(label) ON studio_field TO {}").format(sql.Identifier(erp)))
+        with pytest.raises(IntencaoErro, match="não estão protegidos"):
+            capturar_contexto(owner, **args)
+        owner.execute(sql.SQL("REVOKE UPDATE(label) ON studio_field FROM {}").format(sql.Identifier(erp)))
+        assert capturar_contexto(owner, **args) == inicial
+        # Metadados legítimos do dono mudam a revisão; nenhuma execução assinada é introduzida.
+        owner.execute("UPDATE studio_model SET label='Nome alterado' WHERE model='x_lab_revisao'")
+        assert capturar_contexto(owner, **args).hash_estado != inicial.hash_estado
+        owner.execute("UPDATE studio_model SET label='Laboratório' WHERE model='x_lab_revisao'")
+        assert capturar_contexto(owner, **args) == inicial
+        owner.execute("UPDATE core_user SET is_developer=false WHERE id=%s", (ator,))
+        with pytest.raises(IntencaoErro, match="administrador desenvolvedor ativo"):
+            capturar_contexto(owner, **args)
+        owner.execute("UPDATE core_user SET is_developer=true WHERE id=%s", (ator,))
+        # Inventário fechado não aceita nova tabela de metadados não prevista.
+        owner.execute("CREATE TABLE studio_lab_metadado_novo(id int)")
+        with pytest.raises(IntencaoErro, match="Inventário"):
+            capturar_contexto(owner, **args)
+        owner.execute("DROP TABLE studio_lab_metadado_novo")
+        assert capturar_contexto(owner, **args) == inicial

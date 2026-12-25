@@ -990,3 +990,33 @@ sozinha não consome nonce. Este módulo não oferece execução, fila, rota ou
 chave privada. `executavel=false` é invariável. Não muda rotas, ACLs,
 credenciais, schema, Studio, instalação ou fluxo fiscal atuais. Testes
 sintéticos cobrem o contrato e substituição de contexto/chave/estado/ordem.
+
+### Fonte de metadados DDL (laboratório)
+
+`ddl_estado.capturar_contexto` prepara o snapshot apenas em conexão nova
+do proprietário da instalação, autocommit ocioso, sem pool comum.
+Transação REPEATABLE READ READ ONLY, caminho canônico e identidade DB
+verificados; recusa papel comum com associação, DDL/TEMP ou flags
+privilegiadas. Inventário fechado de 15 tabelas Studio, três tabelas
+da instalação, usuário/vínculos e duas sequências; cada objeto deve ser do
+dono e sem DML efetivo do ERP, inclusive grants por coluna/uso de sequência.
+Novos metadados exigem revisão explícita do inventário. O ator externo
+deve estar ativo e ser administrador desenvolvedor no DB protegido;
+isso não autentica a sessão do ator. Sem ler senhas ou tokens, o hash
+cobre metadados Studio (exceto conteúdo de auditoria), estado de instalação,
+flags e vínculos do ator, campos físicos dos modelos registrados e a
+ordem nativa de instalação solicitada. O histórico SQL entra somente
+como digest, nunca como instrução. Não retorna as linhas de metadados.
+
+Teste em instalação descartável por dois logins reais: cria ator e
+modelo por código nativo de fixture, verifica igualdade da leitura e
+mudança de hash por metadado alterado, recusa sessão comum inclusive com
+GUC declarada, DELETE de todos os metadados, sequência e alteração de
+permissão, recusa grant indevido por coluna e objeto não previsto.
+Nenhum grant/schema novo de produção. A política integral do ERP ainda
+precisa ser desenhada: como modificar usuários/cron por canais separados,
+autenticar operador independentemente, atestar código/manifests imutáveis
+e schema físico e proteger os demais dados/ACLs. O snapshot é só uma
+leitura consistente e não trava a futura execução; não é autorização
+nem serialização de alterações. O digest de release continua declarado
+pelo operador. Ainda não existe executor, recibo de consumo ou API.

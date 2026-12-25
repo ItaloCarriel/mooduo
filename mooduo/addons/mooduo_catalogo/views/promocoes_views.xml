@@ -38,7 +38,7 @@
           </page>
           <page name="faixas" string="Faixas progressivas" invisible="estado != 'rascunho'" showif="tipo=faixas">
             <group name="modo_desconto" string="Modo de cálculo"><field name="modo_faixas"/></group>
-            <div class="text-muted">Todas as unidades: aplica o maior percentual atingido à linha inteira. Excedentes: cada percentual vale só para a quantidade acima do limite, até a próxima faixa. A quantidade mínima da faixa não recebe desconto no modo excedentes.</div>
+            <div class="text-muted">Por linha elegível: todas as unidades recebem o maior percentual atingido; no modo excedentes, cada percentual vale somente acima de seu próprio limite, até o limite seguinte. Informe os percentuais nas linhas; o valor único do benefício não se aplica a este tipo.</div>
             <field name="faixa_ids" readonly="estado != 'rascunho'">
               <list editable="bottom"><field name="quantidade"/><field name="percentual"/></list>
             </field>

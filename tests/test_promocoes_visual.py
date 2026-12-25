@@ -159,7 +159,7 @@ def test_previa_nativa_promocoes(make_env):
         captura(page,"07-historico-desktop")
         # Entrada usada pelo operador: novo registro, escolha do tipo, aba
         # dinâmica, inclusão em grade, persistência, edição e reabertura.
-        nome_novo = "Faixas progressivas - " + uuid4().hex[:8]
+        nome_novo = "Faixas teste " + uuid4().hex[:4]
         page.goto(base+"/catalogo/promocoes/novo")
         page.locator("#record-form").wait_for()
         page.locator("input[name=nome]").fill(nome_novo)
@@ -237,6 +237,9 @@ def test_previa_nativa_promocoes(make_env):
         page.goto(base+"/catalogo/promocoes/"+str(fid))
         page.locator("#record-form").wait_for()
         page.get_by_role("tab",name="Faixas progressivas").click()
+        page.locator('[data-grid="faixa_ids"]').scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert page.get_by_text("A partir de (quantidade)",exact=True).is_visible()
         captura(page,"14-faixas-mobile")
         ctx.close()
         browser.close()

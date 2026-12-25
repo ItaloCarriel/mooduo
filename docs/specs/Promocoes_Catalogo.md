@@ -951,3 +951,42 @@ não verificam a assinatura no SQL nem corrigem propriedade dos objetos.
 Sem prova independente de tempo, terminal e venda, não há pagamento,
 lançamento fiscal, movimentação de estoque, consumo/liberação de cota
 ou alteração da fila antiga. Não expor como autorização.
+
+### Fronteira planejada de DDL (sem execução)
+
+O Studio atual chama `create_model`, `add_field`, `install_module` e
+`_ddl` na mesma transação do ERP; remoção e reinstalação também podem
+ler SQL/metadados históricos. Apps e a instalação por empresa chamam
+`instalar_modulo`, que resolve `a_instalar` e executa migrações em arquivo;
+`install_all` é uma operação mais abrangente de implantação. Nenhuma delas
+pode receber a credencial de dono na conexão comum. `is_developer`
+aceita contexto de sistema e consulta uma tabela da sessão: não serve como
+autenticador independente do canal DDL. DDL é global à instalação, mesmo
+quando a tabela resultante tenha RLS por empresa.
+
+O contrato experimental `mooduo/ddl_intencao.py` gera apenas uma revisão
+canônica inerte. A primeira lista de operações é criar modelo próprio
+(escopo empresa), adicionar campo escalar ao modelo do mesmo módulo,
+e instalar módulo nativo previamente permitido com todas as dependências
+na ordem apurada. Recusa SQL, nomes fora do namespace, alteração de núcleo,
+expressões, relacionamentos, defaults, índices, importação e remoção.
+A política de revisão é fornecida por um operador independente, não pelos
+dados enviados pelo ERP; incorpora instalação/ator, identidade do artefato,
+hash de estado protegido, ordem completa, UUID e validade curta. Uma
+assinatura Ed25519 do operador sobre bytes canônicos e domínio separado só
+serve para conferir a revisão exata, reavaliada contra estado atual. Não
+assume que o objeto ContextoRevisao ou uma GUC autentique a origem.
+
+Próxima etapa do canal: construir a fonte independente desses valores
+(inclusive inventário real, perfil e `a_instalar`, digest do código
+imutável, ACLs, ator e sessão administrativos), proteger tabelas de
+metadados Studio/instalação contra DML do ERP, separar conexão do dono
+do processo comum e verificar novamente sob trava. Um executor terá que
+consumir o UUID uma única vez em transação com resultado e auditoria
+duráveis protegidos, inclusive disputa/retry, e construir somente DDL
+de código confiável; nunca chamar `_down` sobre strings do banco nem
+executar código/ligações de metadados não confiáveis. A prova de assinatura
+sozinha não consome nonce. Este módulo não oferece execução, fila, rota ou
+chave privada. `executavel=false` é invariável. Não muda rotas, ACLs,
+credenciais, schema, Studio, instalação ou fluxo fiscal atuais. Testes
+sintéticos cobrem o contrato e substituição de contexto/chave/estado/ordem.

@@ -292,6 +292,14 @@ def test_bootstrap_migracao_e_reparo_real_com_executor_nao_proprietario(lab_inst
         with db.connect(cfg_dono) as owner:
             owner.execute(sql.SQL("REVOKE INSERT ON fiscal_brinde_numero FROM {}").format(sql.Identifier(erp)))
         verificar_executor_brinde(c, proprietario=dono, executor=erp)
+        # A concessão por coluna não aparece em has_table_privilege.
+        with db.connect(cfg_dono) as owner:
+            owner.execute(sql.SQL("GRANT INSERT(numero) ON fiscal_brinde_numero TO {}").format(sql.Identifier(erp)))
+        with pytest.raises(PapeisErro, match="não pode gravar"):
+            verificar_executor_brinde(c, proprietario=dono, executor=erp)
+        with db.connect(cfg_dono) as owner:
+            owner.execute(sql.SQL("REVOKE INSERT(numero) ON fiscal_brinde_numero FROM {}").format(sql.Identifier(erp)))
+        verificar_executor_brinde(c, proprietario=dono, executor=erp)
 
 
 def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):

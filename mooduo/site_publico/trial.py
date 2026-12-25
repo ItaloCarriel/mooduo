@@ -7,11 +7,11 @@ import json
 import os
 import pathlib
 import re
-import secrets
 import stat
 import time
 from html import escape
 from urllib.parse import parse_qs
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import APIRouter, Request
@@ -38,7 +38,6 @@ RAMOS = {
 UF = frozenset("AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split())
 EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 HASH = re.compile(r"[0-9a-f]{64}")
-OPAQUE = re.compile(r"[A-Za-z0-9_-]{16,100}")
 COOKIE = "__Host-mooduo-trial"
 MAX_BODY = 8192
 ASSETS = pathlib.Path(__file__).resolve().parent / "estatico"
@@ -100,9 +99,15 @@ def _csrf(token, nonce, revisoes):
     return instante + "." + _assinatura(token, nonce, instante, revisoes)
 
 
+def _nonce_valido(nonce):
+    if not isinstance(nonce, str) or not re.fullmatch(r"[0-9a-f]{32}", nonce):
+        return False
+    return UUID(nonce).version == 4
+
+
 def _validar_csrf(request, token, revisoes, enviado):
     nonce = request.cookies.get(COOKIE, "")
-    if request.headers.get("origin") != ORIGIN or not OPAQUE.fullmatch(nonce):
+    if request.headers.get("origin") != ORIGIN or not _nonce_valido(nonce):
         return False
     try:
         instante, assinatura = enviado.split(".", 1)
@@ -203,8 +208,8 @@ def encaminhar(payload, token):
                     if len(dados) > 2048:
                         return False
                 valor = json.loads(dados)
-        return (isinstance(valor, dict) and isinstance(valor.get("request_id"), str)
-                and bool(OPAQUE.fullmatch(valor["request_id"])))
+        return (isinstance(valor, dict) and valor.get("accepted") is True
+                and isinstance(valor.get("request_id"), str) and bool(HASH.fullmatch(valor["request_id"])))
     except (httpx.HTTPError, ValueError, TypeError):
         return False
 
@@ -287,8 +292,8 @@ def teste(request: Request):
         return _aviso("Teste grátis em preparação", "Ainda não é possível criar um ambiente. Fale com a Mooduo para conhecer o sistema.", 503)
     token, permitidos = cfg
     nonce = request.cookies.get(COOKIE, "")
-    if not OPAQUE.fullmatch(nonce):
-        nonce = secrets.token_urlsafe(24)
+    if not _nonce_valido(nonce):
+        nonce = uuid4().hex
     resposta = _pagina(_formulario(_csrf(token, nonce, revisoes), permitidos))
     resposta.set_cookie(COOKIE, nonce, secure=True, httponly=True, samesite="strict", max_age=1800, path="/")
     return resposta

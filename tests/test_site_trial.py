@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
@@ -64,7 +65,8 @@ def test_formulario_e_contrato(web):
     assert payload["owner"] == {"nome": "Cliente Fictício", "email": "cliente@example.invalid"}
     assert payload["modules"] == ["mooduo_service"]
     assert payload["consent_revision"] == REV
-    assert trial.OPAQUE.fullmatch(payload["idempotency_key"])
+    assert UUID(payload["idempotency_key"]).version == 4
+    assert UUID(payload["idempotency_key"]).hex == payload["idempotency_key"]
 
 
 @pytest.mark.parametrize("campo,valor", [
@@ -108,3 +110,13 @@ def test_lookup_filtra_dados_do_provedor(web, monkeypatch):
                  headers={"Origin": trial.ORIGIN})
     assert r.status_code == 200
     assert set(r.json()) == {"razao_social", "nome_fantasia", "municipio", "uf"}
+
+
+def test_nonce_antigo_forcado_nao_gera_solicitacao_invalida(web):
+    cli, chamadas = web
+    cli.cookies.set(trial.COOKIE, "n" * 32, domain="mooduo.com.br", path="/")
+    f = campos(cli)
+    r = cli.post("/teste", data=f, headers={"Origin": trial.ORIGIN})
+    assert r.status_code == 202
+    assert len(chamadas) == 1
+    assert UUID(chamadas[0][0]["idempotency_key"]).version == 4

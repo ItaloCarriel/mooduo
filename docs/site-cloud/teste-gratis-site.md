@@ -36,7 +36,7 @@ POST interno HTTPS, JSON:
   "modules":["mooduo_service"],
   "owner":{"nome":"Pessoa fictícia","email":"cliente@example.invalid"},
   "consent_revision":{"privacy":"sha256 64 hex","terms":"sha256 64 hex"},
-  "idempotency_key":"nonce-aleatorio-da-sessao"
+  "idempotency_key":"d5a20299-ec28-4fdc-a7ed-26a8a78d6dfa"
 }
 ```
 
@@ -67,3 +67,12 @@ automaticamente após validação, não exposto ou enumerável na solicitação.
 Validação manual do visual 1440/390 e integração real em homologação
 ainda obrigatórias antes de publicar. Não foi feito deploy, envio ou
 provisionamento.
+
+A sessão usa UUID v4 aleatório em 32 caracteres hexadecimais (formato
+compacto aceito pelo Cloud), e rejeita cookies legados incompatíveis. A
+resposta Cloud deve conter `accepted: true` e `request_id` em 64 hex,
+sem credencial. Ensaio cruzado local com os dois projetos, banco SQLite
+de teste, transporte simulado sem rede e verificador sintético: POST do
+wizard aceita no núcleo Cloud, reserva exclusiva do e-mail, confirmação
+de uso único, reserva/ativação fictícia, bloqueio ao vencer 72 horas.
+Não é validação de SMTP, gateway ou provisionamento Docker real.

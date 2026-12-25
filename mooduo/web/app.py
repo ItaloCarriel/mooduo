@@ -2658,3 +2658,9 @@ async def _site_por_host(request: Request, call_next):
             request.scope["path"] = novo
             request.scope["raw_path"] = novo.encode()
     return await call_next(request)
+
+
+# Deve permanecer externo às sessões e ao despacho de rotas.
+from .trial_guard import instalar_trial_guard  # noqa: E402
+
+instalar_trial_guard(app)

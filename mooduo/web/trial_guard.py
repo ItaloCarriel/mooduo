@@ -15,6 +15,8 @@ from pathlib import Path
 
 from starlette.responses import PlainTextResponse
 
+from .trial_policy import MODULOS_TRIAL, parse_modulos, permitido
+
 
 DURACAO = 72 * 3600
 ARQUIVO = Path("/run/mooduo-trial/activation.json")
@@ -56,9 +58,12 @@ def prazo_valido(d, slug, agora):
 
 
 class TrialGuard:
-    def __init__(self, app, *, slug, ler=ler_ativacao, agora=time.time):
+    def __init__(self, app, *, slug, modulos=frozenset(), ler=ler_ativacao, agora=time.time):
         if not isinstance(slug, str) or not SLUG.fullmatch(slug):
             raise RuntimeError("Identidade da avaliação inválida.")
+        if not isinstance(modulos, frozenset) or not modulos <= MODULOS_TRIAL:
+            raise RuntimeError("Módulos de avaliação inválidos.")
+        self.modulos = modulos
         self.app, self.slug, self.ler, self.agora = app, slug, ler, agora
 
     def _permitir(self):
@@ -87,21 +92,22 @@ class TrialGuard:
             await PlainTextResponse("Ambiente de avaliação indisponível. Entre em contato com a Mooduo.",
                                     status_code=403, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return
-        # Não há instalação/alteração de módulos, APIs de integração ou
-        # credenciais externas pelo visitante. Outras restrições dependem
-        # do provisionamento isolado e do perfil de usuário sem privilégios.
-        path = scope.get("path", "")
-        api_interativa = (path in {"/api/relacao", "/api/cidades", "/api/produtos"}
-                          or any(path == p or path.startswith(p + "/") for p in
-                                 ("/api/pdv/produtos", "/api/pdv/clientes")))
-        bloqueada = any(path == p or path.startswith(p + "/") for p in
-                        ("/modulos", "/integracoes", "/mcp", "/oauth", "/.well-known",
-                         "/webhooks", "/configuracoes"))
-        if bloqueada or ((path == "/api" or path.startswith("/api/")) and not api_interativa):
+        if not permitido(scope, self.modulos):
             await PlainTextResponse("Esta função não está disponível na avaliação.",
                                     status_code=403, headers={"Cache-Control": "no-store"})(scope, receive, send)
             return
-        await self.app(scope, receive, send)
+
+        async def enviar(message):
+            # Uma rota nativa pode responder com cache privado; não deixar
+            # um navegador reutilizar uma resposta de avaliação após vencer.
+            if message["type"] == "http.response.start":
+                message = dict(message)
+                message["headers"] = [(k, v) for k, v in message.get("headers", [])
+                                      if k.lower() != b"cache-control"]
+                message["headers"].append((b"cache-control", b"no-store"))
+            await send(message)
+
+        await self.app(scope, receive, enviar)
 
 
 def instalar_trial_guard(app, env=None):
@@ -117,4 +123,8 @@ def instalar_trial_guard(app, env=None):
             or env.get("MOODUO_SCHEDULER_INTERVAL_SECONDS") != "0"
             or env.get("MOODUO_EMAIL_ENVIO_REAL") != "0"):
         raise RuntimeError("Configuração de avaliação insegura; ERP não iniciado.")
-    app.add_middleware(TrialGuard, slug=slug)
+    try:
+        modulos = parse_modulos(env.get("MOODUO_CLOUD_TRIAL_MODULES"))
+    except ValueError as exc:
+        raise RuntimeError("Módulos de avaliação obrigatórios; ERP não iniciado.") from exc
+    app.add_middleware(TrialGuard, slug=slug, modulos=modulos)

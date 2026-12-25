@@ -150,6 +150,7 @@ def test_previa_nativa_promocoes(make_env):
         page.goto(base+"/catalogo/promocoes/painel")
         page.locator(".pm-cards").wait_for()
         assert page.get_by_text("Receita dos pedidos",exact=True).is_visible()
+        assert page.locator(".pm-card",has_text="Unidades beneficiadas").locator("strong").inner_text()=="2"
         captura(page,"06-painel-desktop")
         page.locator(".pm-card",has_text="Receita dos pedidos").click()
         page.locator("table.o-list").wait_for()
@@ -172,6 +173,7 @@ def test_previa_nativa_promocoes(make_env):
         page.locator(".pm-cards").wait_for()
         assert not page.get_by_label("Ver como lista").count()
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert page.locator(".pm-card",has_text="Unidades beneficiadas").locator("strong").inner_text()=="2"
         captura(page,"10-painel-mobile")
         ctx.close()
         browser.close()

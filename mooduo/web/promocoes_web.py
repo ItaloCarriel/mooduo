@@ -134,7 +134,7 @@ def painel(request: Request, estado: str = "", canal: str = "", de: str = "", at
         cards.extend([
             {"titulo": "Pedidos com promoção", "valor": r["pedidos"], "href": alvo, "tom": "info",
              "sub": f'Período anterior: {ant["pedidos"]}'},
-            {"titulo": "Unidades beneficiadas", "valor": r["quantidade"], "href": alvo, "tom": "info"},
+            {"titulo": "Unidades beneficiadas", "valor": relat.quantidade_ptbr(r["quantidade"]), "href": alvo, "tom": "info"},
             {"titulo": "Receita dos pedidos", "valor": r["receita"], "formato": "brl", "href": alvo, "tom": "bom"},
             {"titulo": "Descontos concedidos", "valor": r["desconto"], "formato": "brl", "href": alvo, "tom": "alerta"},
             {"titulo": "Margem com custo registrado", "valor": r["margem"] if r["margem"] is not None else "—",

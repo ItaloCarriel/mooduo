@@ -61,3 +61,16 @@ Lista, Kanban, Form, abas, aviso de sobreposição acionado pela ficha,
 painel, drill-down e Kanban automático em 390px, sem tráfego externo.
 O resultado visual precisa ser conferido efetivamente; não é dado como
 aprovado pela simples existência do teste. Não liberar até a confirmação.
+
+### Evidência visual em 25/12
+
+O head `4ee8cc9` passou o CI integral 51749368416 e o laboratório Chromium
+51749368437: dez capturas sintéticas com login e HTTP reais, PostgreSQL de
+teste, aviso de sobreposição com exatamente um POST e situação persistida,
+drill-down e Kanban automático em 390 px sem rolagem horizontal. A inspeção
+das capturas detectou uma ambiguidade: o valor Decimal 2.000 era exibido
+literalmente como '2.000' em português, parecendo duas mil unidades. A
+correção localiza apenas esse indicador, preservando frações e sem alterar
+o leiaute, os cálculos ou o banco. O próximo CI deve comprovar a correção,
+incluindo asserções no painel desktop e móvel. Não equivale à aprovação
+visual do usuário nem resolução dos bloqueios operacionais acima.

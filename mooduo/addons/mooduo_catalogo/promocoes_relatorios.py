@@ -1,5 +1,6 @@
 """Consultas do histórico promocional; o documento continua sendo a fonte da venda."""
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal
 from uuid import UUID
 
 from mooduo import clock
@@ -135,6 +136,14 @@ def _devolucoes_vendas(env, m, dom):
                coalesce(sum(qtd*custo) FILTER (WHERE custo_completo),0)
           FROM devolvidos
         """, args).fetchone()
+
+def quantidade_ptbr(q: Decimal) -> str:
+    # Numérico do PostgreSQL pode carregar escala 3: 2.000 não significa
+    # duas mil unidades. Preserve frações sem conversão para float.
+    inteiro, _, fracao = format(q, ",f").partition(".")
+    fracao = fracao.rstrip("0")
+    return inteiro.replace(",", ".") + ("," + fracao if fracao else "")
+
 
 def resumo(env, de, ate, estado="", canal=""):
     m = env[MODELO]

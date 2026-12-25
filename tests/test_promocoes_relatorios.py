@@ -15,6 +15,16 @@ from mooduo.seed import ADMIN_PASSWORD
 from tests.test_promocoes_cadastro import criar
 
 
+@pytest.mark.parametrize(("quantidade", "esperado"), [
+    ("2.000", "2"), ("0.000", "0"), ("1234.500", "1.234,5"),
+    ("0.001", "0,001"), ("123456789.123456", "123.456.789,123456"),
+])
+def test_quantidade_painel_em_ptbr_sem_perder_precisao(quantidade, esperado):
+    from mooduo.addons.mooduo_catalogo.promocoes_relatorios import quantidade_ptbr
+
+    assert quantidade_ptbr(D(quantidade)) == esperado
+
+
 def test_resumo_de_confirmados_e_drilldown(make_env):
     with make_env("A") as env:
         p, _, prod = criar(env)

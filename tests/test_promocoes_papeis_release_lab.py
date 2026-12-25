@@ -14,7 +14,7 @@ import pytest
 
 from mooduo.addons.mooduo_studio import models as studio
 from mooduo.config import settings
-from mooduo.db_papeis import verificar_executor_brinde
+from mooduo.db_papeis import PapeisErro, verificar_executor_brinde
 from mooduo.modules.installer import install_all
 from tests._banco_teste import e_banco_de_teste, papeis_protegidos
 
@@ -68,6 +68,17 @@ def test_release_quatro_papeis_instalacao_e_rollback():
                 m.execute(sql.SQL("GRANT SELECT ON studio_migration TO {}").format(sql.Identifier(runtime)))
                 assert m.execute("SELECT pg_get_userbyid(relowner) FROM pg_class "
                                  "WHERE oid='fiscal_brinde_numero'::regclass").fetchone() == (dono,)
+                verificar_executor_brinde(e, proprietario=dono, executor=runtime)
+                # Mesmo NOINHERIT, associação indireta via migrador permite SET ROLE;
+                # o preflight não pode aceitá-la. Revoga antes de qualquer DML.
+                admin.execute(sql.SQL("GRANT {} TO {}").format(sql.Identifier(migrador), sql.Identifier(runtime)))
+                try:
+                    assert e.execute("SELECT pg_has_role(current_user,%s,'MEMBER')", (dono,)).fetchone() == (True,)
+                    with pytest.raises(PapeisErro, match="incompatíveis"):
+                        verificar_executor_brinde(e, proprietario=dono, executor=runtime)
+                finally:
+                    admin.execute(sql.SQL("REVOKE {} FROM {}").format(sql.Identifier(migrador),
+                                                                    sql.Identifier(runtime)))
                 verificar_executor_brinde(e, proprietario=dono, executor=runtime)
                 assert f.execute("SELECT has_table_privilege(current_user,'fiscal_brinde_numero','INSERT'),"
                                  "has_table_privilege(current_user,'fiscal_emitido','INSERT')").fetchone() == (

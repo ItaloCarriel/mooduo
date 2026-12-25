@@ -276,8 +276,10 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
     with make_env("A", rollback=False) as env:
         u = _usuario(env, "lab.disputa." + tag)
         prod = env["core.produto"].create({"sku": "LAB-D-" + tag, "nome": "Produto fictício", "preco_base": 20})
-        caixa = env["fin.caixa"].create({"codigo": "LAB-D-" + tag, "nome": "Caixa fictício"})
-        vendas = [env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id}) for _ in range(3)]
+        # Um rascunho por terminal é uma restrição nativa do PDV.
+        caixas = [env["fin.caixa"].create({"codigo": f"LAB-D-{tag}-{n}", "nome": "Caixa fictício"})
+                  for n in range(3)]
+        vendas = [env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id}) for caixa in caixas]
         uid, pid, cid = u.id, prod.id, env.company_id
         a, b, c = [v.id for v in vendas]
         item = env["pos.venda_item"].create({"venda_id": c, "produto_id": pid,
@@ -356,6 +358,7 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
             # Todos os registros são sintéticos e ficam inativos ao fim do ensaio.
             for vid in (a, b, c):
                 env["pos.venda"].browse([vid]).write({"estado": "descartada"})
-            env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
+            for caixa in caixas:
+                env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
             env["core.user"].browse([uid]).write({"ativo": False})
             env["core.produto"].browse([pid]).archive()

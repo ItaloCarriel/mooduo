@@ -358,10 +358,22 @@ def publicar(env, *, diretorio: pathlib.Path, url_base: str, criado_por: str | N
         if erros:
             raise InstErro("Não publicado. Falta: " + " ".join(erros))
         dados_site = carregar(env)
+        # CTA só em publicação explicitamente habilitada depois da validação da integração.
+        dados_site.dados["trial_cta"] = (
+            os.environ.get("MOODUO_SITE_TRIAL_PUBLIC_CTA") == "1"
+            and {"privacidade", "termos"} <= dados_site.documentos.keys()
+        )
         conteudo = paginas.renderizar(dados_site, url_base=url_base)
         conteudo.update(arquivos_estaticos)
         # o servidor do site anota o texto vigente do aceite em cada envio do formulário
-        conteudo["aceite.json"] = json.dumps({"versao_texto": dados_site.aceite}, ensure_ascii=False)
+        aceite_publicado = {"versao_texto": dados_site.aceite}
+        # Revisões imutáveis dos dois documentos, separadas do texto de contato.
+        if {"privacidade", "termos"} <= dados_site.documentos.keys():
+            aceite_publicado["trial_consent"] = {
+                "privacy": hashlib.sha256(dados_site.documentos["privacidade"]["texto"].encode("utf-8")).hexdigest(),
+                "terms": hashlib.sha256(dados_site.documentos["termos"]["texto"].encode("utf-8")).hexdigest(),
+            }
+        conteudo["aceite.json"] = json.dumps(aceite_publicado, ensure_ascii=False)
         numero = _linha(env, "SELECT COALESCE(MAX(numero), 0) + 1 FROM inst_publicacao WHERE company_id = %s",
                         (env.company_id,))[0]
         pasta = pathlib.Path(diretorio) / str(numero)

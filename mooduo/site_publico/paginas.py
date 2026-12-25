@@ -524,7 +524,9 @@ _SIMBOLO_MARCA = ('<svg class="marca-simbolo" viewBox="0 0 54 28" aria-hidden="t
 
 
 def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: str, css_base: str) -> str:
-    demo = '<a class="botao" href="/contato">Ver a demonstração</a>'
+    demo = ('<a class="botao" href="/teste">Testar grátis por 3 dias</a>'
+            if dados.dados.get("trial_cta") is True else
+            '<a class="botao" href="/contato">Ver a demonstração</a>')
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
     menu = _menu(dados, atual)
     return (

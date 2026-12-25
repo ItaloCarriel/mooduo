@@ -564,7 +564,7 @@ def _garantir_grupos_de_acesso(conn) -> None:
         from ..addons.mooduo_settings.acesso_padrao import garantir
 
         garantir(conn, [(a["key"], a["name"]) for a in apps_for(installed_modules(conn), conn)
-                        if a["key"] not in ("sincronizacao", "configuracoes")])
+                        if a.get("ready") and a["key"] not in ("sincronizacao", "configuracoes")])
     except Exception:  # noqa: BLE001 — nunca impede o sistema de subir
         import logging
 

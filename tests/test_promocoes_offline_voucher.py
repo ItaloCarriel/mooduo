@@ -140,6 +140,10 @@ def test_emissao_so_apos_commit_e_retry_duravel(make_env, monkeypatch, tmp_path)
         _, produto_id = _cenario(env)
         produto = env["core.produto"].browse(produto_id)
         caixa, _, ponto = _loja(env)
+        # Este caso comita dados para outra conexão. O caixa tem depósito
+        # explícito; não deixar um segundo depósito padrão para outras suites.
+        ponto.write({"padrao": False})
+        assert caixa.ponto_estoque_id == ponto.id
         _estoque(env, produto, ponto, 10)
         venda = _venda_com_itens(env, caixa, (produto, D(2)))
         forma = _dinheiro_padrao(env)

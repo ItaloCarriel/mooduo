@@ -40,3 +40,24 @@ O novo head deve repetir os testes.
 O pacote não é integralmente aceito nem pode ser publicado parcialmente.
 Nenhuma operação externa, cobrança, documento fiscal real, configuração
 de papéis produtivos, deploy ou alteração de dados reais foi feita.
+
+### Revisão da rodada seguinte: isolamento e prévia real
+
+No CI 51733912049, todos os novos testes de promoções passaram; o único erro
+foi o saldo da OS em Oficina. O teste de emissão de voucher offline
+`test_emissao_so_apos_commit_e_retry_duravel` comitava um depósito Loja
+marcado padrão por `_loja`, no mesmo shard. O seletor de depósito ativo
+padrão da OS ordena por nome: Loja precede Oficina. A fixture do voucher
+agora mantém o ponto explícito do caixa, sem marcá-lo como padrão; a
+fixture da OS isola o padrão Oficina dentro do rollback e confirma o
+seletor real antes de faturar. Sem mudança na lógica de estoque ou nos
+asserts de baixa/estorno.
+
+A suíte visual `tests/test_promocoes_visual.py` roda em laboratório
+dedicado com PostgreSQL, login nativo sintético e Chromium. O workflow
+`Prévia Promoções` é restrito à branch deste PR e publica apenas capturas
+PNG fictícias por sete dias, sem credenciais ou dados produtivos. Verifica
+Lista, Kanban, Form, abas, aviso de sobreposição acionado pela ficha,
+painel, drill-down e Kanban automático em 390px, sem tráfego externo.
+O resultado visual precisa ser conferido efetivamente; não é dado como
+aprovado pela simples existência do teste. Não liberar até a confirmação.

@@ -16,7 +16,7 @@ CENT = Decimal("0.01")
 ZERO = Decimal("0")
 CEM = Decimal("100")
 CANAIS = frozenset({"pdv", "vendas", "ecommerce", "marketplace"})
-TIPOS = frozenset({"percentual", "valor", "preco", "progressivo", "brinde"})
+TIPOS = frozenset({"percentual", "valor", "preco", "progressivo", "faixas", "brinde"})
 ESTADOS = frozenset({"rascunho", "liberada", "pausada", "encerrada", "cancelada"})
 
 
@@ -79,7 +79,7 @@ class Campanha:
 class Regra:
     id: str
     campanha: Campanha
-    tipo: Literal["percentual", "valor", "preco", "progressivo", "brinde"]
+    tipo: Literal["percentual", "valor", "preco", "progressivo", "faixas", "brinde"]
     produto: str = ""
     categoria: str = ""
     quantidade_minima: Decimal = Decimal("1")
@@ -91,6 +91,8 @@ class Regra:
     preco_minimo: Decimal = CENT
     margem_minima: Decimal = ZERO
     limite_itens: Decimal | None = None
+    modo_faixas: str = "todas"
+    faixas: tuple[tuple[Decimal, Decimal], ...] = ()
 
     def __post_init__(self):
         if not self.id or self.tipo not in TIPOS or bool(self.produto) == bool(self.categoria):
@@ -108,6 +110,15 @@ class Regra:
             raise ValueError("Preço ou desconto em reais deve ser positivo.")
         if self.tipo == "progressivo" and not 0 < self.pague < self.leve:
             raise ValueError("Informe Leve N, Pague M, com 0 < M < N.")
+        if self.tipo == "faixas":
+            if self.modo_faixas not in {"todas", "excedentes"} or not 1 <= len(self.faixas) <= 50:
+                raise ValueError("Informe o modo e de 1 a 50 faixas de desconto.")
+            anterior = pct_anterior = ZERO
+            for minimo, percentual in self.faixas:
+                minimo, percentual = decimal(minimo), decimal(percentual)
+                if minimo <= anterior or not pct_anterior < percentual < CEM:
+                    raise ValueError("Faixas exigem quantidades e percentuais estritamente crescentes.")
+                anterior, pct_anterior = minimo, percentual
         if self.tipo == "brinde" and (not self.produto_brinde or decimal(self.quantidade_brinde) <= ZERO):
             raise ValueError("Informe o produto e a quantidade do brinde.")
 
@@ -206,6 +217,22 @@ def _desconto(regra: Regra, unitario: Decimal, qtd: Decimal) -> Decimal:
     return ZERO
 
 
+def _faixas(regra: Regra, unitario: Decimal, qtd: Decimal) -> tuple[Decimal, Decimal]:
+    """Retorna unidades beneficiadas e desconto. No excedente, o mínimo
+    é fronteira exclusiva: em 5 exatas nenhuma unidade ultrapassou 5."""
+    niveis = [(decimal(q), decimal(p)) for q, p in regra.faixas]
+    if regra.modo_faixas == "todas":
+        elegiveis = [p for q, p in niveis if qtd >= q]
+        return (qtd, dinheiro(qtd * unitario * elegiveis[-1] / CEM)) if elegiveis else (ZERO, ZERO)
+    beneficiadas = desconto = ZERO
+    for pos, (minimo, percentual) in enumerate(niveis):
+        teto = niveis[pos + 1][0] if pos + 1 < len(niveis) else qtd
+        unidades = max(ZERO, min(qtd, teto) - minimo)
+        beneficiadas += unidades
+        desconto += unidades * unitario * percentual / CEM
+    return beneficiadas, dinheiro(desconto)
+
+
 def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
             *, saldo_limites: dict[str, Decimal] | None = None) -> Resultado:
     """Preço final por item; conflito resolvido por prioridade, especificidade e ID.
@@ -244,7 +271,7 @@ def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
             anteriores = aplicadas[i.id]
             if any(x.id == c.id or not (x.acumulavel and c.acumulavel) for x in anteriores):
                 continue
-            if r.limite_itens is not None:
+            if r.limite_itens is not None and r.tipo != "faixas":
                 qtd = min(qtd, decimal(r.limite_itens), max(ZERO, decimal(saldos.get(r.id, ZERO))))
             if qtd < decimal(r.quantidade_minima):
                 continue
@@ -253,7 +280,15 @@ def simular(itens: list[Item], regras: list[Regra], ctx: Contexto,
                 brindes.append(Brinde(c.id, r.id, i.id, r.produto_brinde, decimal(r.quantidade_brinde), qtd))
             else:
                 unitario = totais[i.id] / decimal(i.quantidade)
-                desconto = _desconto(r, unitario, qtd)
+                if r.tipo == "faixas":
+                    qtd, desconto = _faixas(r, unitario, qtd)
+                    # Não promover parcialmente uma faixa: cota insuficiente
+                    # rejeita o benefício integral, sem alterar a próxima regra.
+                    if r.limite_itens is not None and qtd > min(
+                            decimal(r.limite_itens), max(ZERO, decimal(saldos.get(r.id, ZERO)))):
+                        continue
+                else:
+                    desconto = _desconto(r, unitario, qtd)
                 if desconto <= ZERO:
                     continue
                 novo = dinheiro(totais[i.id] - desconto)

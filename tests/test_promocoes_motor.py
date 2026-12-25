@@ -142,3 +142,40 @@ def test_piso_de_campanha_nao_aplicada_nao_contamina_outra():
     assert r.liquido == D("48")
     assert [b.regra for b in r.descontos] == ["r2"]
     assert r.alertas == ("r:i:preco_minimo",)
+
+
+@pytest.mark.parametrize("q,todas,excedentes,beneficiadas", [
+    ("4.999", "99.98", "99.98", "0"), ("5", "90", "100", "0"),
+    ("5.5", "99", "109", "0.5"), ("10", "160", "190", "5"),
+    ("12", "192", "222", "7"), ("20", "320", "350", "15"),
+])
+def test_faixas_limites_e_fractionais(q, todas, excedentes, beneficiadas):
+    r = replace(R, tipo="faixas", faixas=((D(5), D(10)), (D(10), D(20))))
+    i = replace(I, quantidade=D(q))
+    assert simular([i], [r], CTX).liquido == D(todas)
+    res = simular([i], [replace(r, modo_faixas="excedentes")], CTX)
+    assert res.liquido == D(excedentes)
+    assert sum(b.quantidade for b in res.descontos) == D(beneficiadas)
+
+
+def test_faixas_cota_integral_piso_e_conflito():
+    i = replace(I, quantidade=D(12))
+    r = replace(R, tipo="faixas", faixas=((D(5), D(10)), (D(10), D(20))),
+                limite_itens=D(7), modo_faixas="excedentes")
+    assert simular([i], [r], CTX, saldo_limites={"r": D(6)}).liquido == D(240)
+    res = simular([i, replace(i, id="i2")], [r], CTX, saldo_limites={"r": D(7)})
+    assert res.liquido == D(462)
+    assert len(res.descontos)==1 and res.descontos[0].quantidade==D(7)
+    baixo = replace(R, id="outra", campanha=replace(C,id="b",prioridade=1))
+    r = replace(r, preco_minimo=D(19))
+    res = simular([i], [r, baixo], CTX, saldo_limites={"r": D(7)})
+    assert res.liquido == D(216) and res.descontos[0].regra=="outra"
+    todas = replace(r, modo_faixas="todas", preco_minimo=D(1))
+    assert simular([i], [todas], CTX, saldo_limites={"r": D(7)}).liquido == D(240)
+
+
+@pytest.mark.parametrize("faixas", [(), ((D(5),D(10)),(D(5),D(20))),
+    ((D(5),D(20)),(D(10),D(10))), ((D(0),D(10)),), ((D(5),D(100)),)])
+def test_faixas_invalidas(faixas):
+    with pytest.raises(ValueError, match="[Ff]aixas"):
+        replace(R, tipo="faixas", faixas=faixas)

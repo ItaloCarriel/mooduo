@@ -10,7 +10,7 @@ from mooduo.orm import AccessError, Filter, Model, fields
 from .promocoes import Campanha, Regra, decimal
 
 TIPOS = [("percentual", "Desconto percentual"), ("valor", "Desconto em reais"),
-         ("preco", "Preço fixo"), ("progressivo", "Leve mais, pague menos"), ("brinde", "Brinde")]
+         ("preco", "Preço fixo"), ("progressivo", "Leve mais, pague menos"), ("faixas", "Desconto por faixas"), ("brinde", "Brinde")]
 ESTADOS = [("rascunho", "Rascunho"), ("liberada", "Liberada"), ("pausada", "Pausada"),
            ("encerrada", "Encerrada"), ("cancelada", "Cancelada")]
 SITUACOES = [("rascunho", "Rascunho"), ("agendada", "Agendada"), ("ativa", "Ativa"),
@@ -67,11 +67,13 @@ def _validar_beneficio(row):
         raise ValueError("Informe um percentual maior que 0 e menor que 100.")
     if tipo in {"preco", "valor"} and valor <= 0:
         raise ValueError("Informe um valor positivo.")
+    if row.get("modo_faixas", "todas") not in {"todas", "excedentes"}:
+        raise ValueError("Modo das faixas inválido.")
     if tipo == "progressivo" and not 0 < pague < leve:
         raise ValueError("Informe Leve N, Pague M, com 0 < M < N.")
 
 
-def _regra(row, campanha, beneficio):
+def _regra(row, campanha, beneficio, faixas=()):
     return Regra(str(row["id"]), campanha, beneficio["tipo"],
                  produto=str(row["produto_id"]) if row.get("produto_id") else "",
                  categoria=str(row["categoria_id"]) if row.get("categoria_id") else "",
@@ -82,7 +84,8 @@ def _regra(row, campanha, beneficio):
                  margem_minima=_numero(row.get("margem_minima")),
                  limite_itens=_numero(row["limite_itens"]) if row.get("limite_itens") is not None else None,
                  produto_brinde=str(row["produto_brinde_id"]) if row.get("produto_brinde_id") else "",
-                 quantidade_brinde=_numero(row.get("quantidade_brinde")))
+                 quantidade_brinde=_numero(row.get("quantidade_brinde")),
+                 modo_faixas=beneficio.get("modo_faixas", "todas"), faixas=faixas)
 
 
 class _Empresa(Model):
@@ -102,6 +105,10 @@ class Promocao(_Empresa):
     valor = fields.Numeric("Valor do benefício", digits=(16, 2), default=Decimal("0"))
     leve = fields.Integer("Leve", default=0)
     pague = fields.Integer("Pague", default=0)
+    modo_faixas = fields.Selection([("todas", "Todas as unidades"),
+                                    ("excedentes", "Somente unidades excedentes")],
+                                   "Aplicar desconto em", required=True, default="todas")
+    faixa_ids = fields.One2many("catalogo.promocao_faixa", "promocao_id", "Faixas", editable=True)
     canal_pdv = fields.Boolean("PDV", default=True)
     canal_vendas = fields.Boolean("Pedidos de venda", default=True)
     canal_ecommerce = fields.Boolean("E-commerce", default=True)
@@ -250,6 +257,56 @@ class PromocaoRegra(_Empresa):
         return super().unlink()
 
 
+class PromocaoFaixa(_Empresa):
+    _name = "catalogo.promocao_faixa"
+    _description = "Faixa de desconto"
+    _embedded = True
+    _order = "quantidade"
+    _rec_name = "quantidade"
+    promocao_id = fields.Many2one("catalogo.promocao", "Campanha", required=True, check_company=True)
+    quantidade = fields.Numeric("A partir de (quantidade)", digits=(16, 3), required=True)
+    percentual = fields.Numeric("Desconto (%)", digits=(9, 4), required=True)
+
+    def _validar(self, cid, row=None):
+        _exigir_admin(self.env)
+        _travar(self.env, cid)
+        rec = self.env["catalogo.promocao"].browse(cid)
+        if not rec or rec.estado != "rascunho":
+            raise ValueError("Somente campanhas em rascunho podem ser alteradas.")
+        _empresa_ativa(self.env, rec.company_id)
+        if row is not None:
+            if rec.tipo != "faixas":
+                raise ValueError("Selecione Desconto por faixas.")
+            if _numero(row.get("quantidade")) <= 0 or not 0 < _numero(row.get("percentual")) < 100:
+                raise ValueError("Informe quantidade positiva e percentual entre 0 e 100.")
+
+    def create_batch(self, rows):
+        for row in rows:
+            _empresa_ativa(self.env, row.get("company_id", self.env.company_id))
+            self._validar(row.get("promocao_id"), row)
+        return super().create_batch(rows)
+
+    def write(self, vals):
+        for rec in self:
+            if "promocao_id" in vals and str(vals["promocao_id"]) != str(rec.promocao_id):
+                raise AccessError("Não é permitido transferir uma faixa a outra campanha.")
+            _empresa_ativa(self.env, vals.get("company_id", rec.company_id))
+            self._validar(rec.promocao_id, {**rec._records[0], **vals})
+        return super().write(vals)
+
+    def unlink(self):
+        for rec in self:
+            self._validar(rec.promocao_id)
+        return super().unlink()
+
+
+def faixas_da_campanha(env, cid, promocao_id):
+    return tuple(env.conn.execute(
+        "SELECT quantidade,percentual FROM catalogo_promocao_faixa "
+        "WHERE company_id=%s AND promocao_id=%s ORDER BY quantidade LIMIT 51",
+        (cid, promocao_id)).fetchall())
+
+
 def regras_da_campanha(env, promocao):
     """Lê apenas linhas da campanha e empresa ativa, para simulação e integração."""
     _empresa_ativa(env, promocao.company_id)
@@ -259,7 +316,8 @@ def regras_da_campanha(env, promocao):
         Filter.eq("company_id", env.company_id), Filter.eq("promocao_id", promocao.id)), limit=1001)
     if len(linhas) > 1000:
         raise ValueError("Limite de regras por campanha excedido.")
-    return [_regra(r._records[0], campanha, row) for r in linhas]
+    faixas = faixas_da_campanha(env, promocao.company_id, promocao.id) if row["tipo"] == "faixas" else ()
+    return [_regra(r._records[0], campanha, row, faixas) for r in linhas]
 
 
 def conflitos_potenciais(env, promocao):

@@ -21,7 +21,7 @@ from mooduo import clock
 from mooduo.orm import AccessError
 
 from .promocoes import Contexto, Item, decimal, dinheiro, simular
-from .promocoes_models import _campanha, _regra
+from .promocoes_models import _campanha, _regra, faixas_da_campanha
 
 CANAIS = frozenset({"pdv", "vendas", "ecommerce"})
 
@@ -106,7 +106,8 @@ def _regras_e_saldos(env, ctx, cid, *, bloquear=True, planejar_brindes=False):
                        "AND promocao_id=%s ORDER BY id", (cid, c["id"]))
         if len(linhas) > 1000:
             raise ValueError("Limite de regras por campanha excedido.")
-        regras.extend(_regra(r, campanha, c) for r in linhas)
+        faixas = faixas_da_campanha(env, cid, c["id"]) if c["tipo"] == "faixas" else ()
+        regras.extend(_regra(r, campanha, c, faixas) for r in linhas)
         nomes[campanha.id] = campanha.nome
     consumo = _rows(env, "SELECT c.regra_id, sum(c.quantidade) AS quantidade FROM ("
                     "SELECT company_id,uso_id,regra_id,quantidade FROM catalogo_promocao_consumo "

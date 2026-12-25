@@ -132,3 +132,52 @@ def test_aviso_de_sobreposicao_respeita_empresa_canal_periodo_e_alvo(make_env):
         assert {c[0] for c in conflitos_potenciais(env, alvo)} == {mesma.id, indireta.id}
         mesma.transicionar("pausada")
         assert [c[0] for c in conflitos_potenciais(env, alvo)] == [indireta.id]
+
+
+@pytest.mark.parametrize("modo,total,qtd", [("todas", D(480), D(12)), ("excedentes", D(555), D(7))])
+def test_faixas_cadastro_reserva_imutavel(make_env, modo, total, qtd):
+    from mooduo.addons.mooduo_catalogo.promocoes import Contexto, Item
+    from mooduo.addons.mooduo_catalogo.promocoes_uso import reservar, prever, transicionar
+
+    with make_env("A") as env:
+        campanha, regra, produto = criar(env, tipo="faixas", modo_faixas=modo, valor=D(0))
+        F = env["catalogo.promocao_faixa"]
+        with pytest.raises(ValueError, match="faixas"):
+            campanha.transicionar("liberada")
+        campanha.write({"faixa_ids": [{
+            "quantidade":D(5),"percentual":D(10),
+        }, {"quantidade":D(10),"percentual":D(20)}]})
+        faixa = next(iter(F.search(Filter.eq("promocao_id", campanha.id))))
+        regra.write({"limite_itens":qtd})
+        campanha.transicionar("liberada")
+        with pytest.raises(ValueError, match="rascunho"):
+            faixa.write({"percentual":D(15)})
+        with pytest.raises(ValueError, match="rascunho"):
+            faixa.unlink()
+        itens = [Item("1", str(produto.id), "", D(12), D(50))]
+        ctx = Contexto(str(env.company_id), "pdv", clock.now())
+        assert prever(env,itens,ctx).liquido==total
+        ref=uuid4().hex
+        uso=reservar(env,ref,itens,ctx,total_esperado=total)
+        assert D(uso["snapshot"]["descontos"][0]["quantidade"])==qtd
+        assert reservar(env,ref,itens,ctx,total_esperado=total)["id"]==uso["id"]
+        assert prever(env,itens,ctx).liquido==D(600)
+        transicionar(env,"pdv",ref,"liberado")
+        assert prever(env,itens,ctx).liquido==total
+
+
+def test_faixas_empresa_ativa_e_percentual_crescente(make_env):
+    from mooduo.addons.mooduo_catalogo.promocoes_models import faixas_da_campanha
+
+    with make_env("A", rollback=False) as env:
+        campanha, _, _ = criar(env, tipo="faixas", valor=D(0))
+        campanha.write({"faixa_ids":[{"quantidade":D(5),"percentual":D(20)},
+                                    {"quantidade":D(10),"percentual":D(10)}]})
+        with pytest.raises(ValueError, match="crescentes"):
+            campanha.transicionar("liberada")
+        cid, pid = env.company_id, campanha.id
+    with make_env("B", allowed="AB") as env:
+        assert not faixas_da_campanha(env, env.company_id, pid)
+        with pytest.raises(AccessError, match="empresa ativa"):
+            env["catalogo.promocao_faixa"].create({"promocao_id":pid,"company_id":cid,
+                                                     "quantidade":D(15),"percentual":D(30)})

@@ -98,3 +98,25 @@ com autorização específica de validação em laboratório isolado, não publi
 
 As duas linhas de laboratório são reunidas no draft para repetir CI integral.
 Não há ativação fiscal, emissão, pagamento, merge à main ou deploy.
+
+### Desconto percentual por faixas de quantidade (laboratório)
+
+Tipo novo, separado de Leve N/Pague M. Faixas configuradas em linhas da
+campanha, de 1 a 50, quantidades e percentuais estritamente crescentes.
+A quantidade é a da linha elegível, não o total de produtos distintos do
+carrinho; o mínimo do pedido continua sendo condição independente. Não se
+presume faixas por valor. A quantidade mínima da regra continua aplicável.
+
+Exemplo: a partir de 5 unidades, 10%; a partir de 10, 20%; preço unitário
+R$20, 12 unidades. **Todas**: 20% sobre 12 (R$48; total R$192).
+**Excedentes**: as primeiras 5 sem desconto; de >5 a 10, 5 unidades a 10%;
+acima de 10, 2 a 20% (R$18; total R$222). Em 5 exatas, excedente = zero.
+Quantidade fracionária segue os mesmos limites. Arredonda uma única vez,
+em centavos, a soma da linha; sem empilhar as faixas sobre a mesma unidade.
+
+Cota mede unidades beneficiadas (12 ou 7 no exemplo); cota insuficiente
+nega o benefício deste item por inteiro, sem truncar a faixa, mantendo
+outros descontos elegíveis. O motor mantém os pisos e margens históricos da
+linha, precedência e idempotência de reserva. Campanhas liberadas não
+admitem edição de modo, níveis ou exclusão. Rejeição ou falta de faixa
+não altera preço-base. Sem operação real ou publicação.

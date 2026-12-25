@@ -7,9 +7,10 @@
         <group name="main">
           <group name="beneficio" string="Benefício">
             <field name="tipo" readonly="estado != 'rascunho'"/>
-            <field name="valor" invisible="tipo in ['progressivo','brinde']" readonly="estado != 'rascunho'"/>
+            <field name="valor" invisible="tipo in ['progressivo','faixas','brinde']" readonly="estado != 'rascunho'"/>
             <field name="leve" invisible="tipo != 'progressivo'" readonly="estado != 'rascunho'"/>
             <field name="pague" invisible="tipo != 'progressivo'" readonly="estado != 'rascunho'"/>
+            <field name="modo_faixas" invisible="tipo != 'faixas'" readonly="estado != 'rascunho'"/>
             <field name="prioridade" readonly="estado != 'rascunho'"/>
             <field name="acumulavel" readonly="estado != 'rascunho'"/>
           </group>
@@ -34,6 +35,12 @@
                 <field name="produto_brinde_id"/>
                 <field name="quantidade_brinde"/>
               </list>
+            </field>
+          </page>
+          <page name="faixas" string="Faixas progressivas" invisible="tipo != 'faixas'">
+            <div class="text-muted">Todas as unidades: aplica o maior percentual atingido à linha inteira. Excedentes: cada percentual vale só para a quantidade acima do limite, até a próxima faixa. A quantidade mínima da faixa não recebe desconto no modo excedentes.</div>
+            <field name="faixa_ids" readonly="estado != 'rascunho'">
+              <list editable="bottom"><field name="quantidade"/><field name="percentual"/></list>
             </field>
           </page>
           <page name="condicoes" string="Condições">

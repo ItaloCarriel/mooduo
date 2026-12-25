@@ -88,7 +88,15 @@ def test_receber_lanca_fatura_com_receita_de_peca_e_de_servico(make_env):
         cli = _cliente(env, documento="12345678909")
         peca = _produto(env, "OS-ESTOQUE", valor_compra=D("4"))
         mao = _produto(env, "OS-MAO", mao_de_obra=True)
-        ponto = env["estoque.ponto"].create({"nome": "Oficina", "padrao": True})
+        # A OS usa o primeiro depósito padrão ativo por nome. Outros testes
+        # web persistem pontos; nesta transação a Oficina deve ser o único
+        # padrão, sem alterar os depósitos depois do rollback.
+        pontos = env["estoque.ponto"]
+        anteriores = pontos.search(Filter.eq("padrao", True))
+        if anteriores:
+            anteriores.write({"padrao": False})
+        ponto = pontos.create({"nome": "Oficina", "padrao": True})
+        assert S._ponto_existente(env).id == ponto.id
         ordem = _os(env, cli, desconto_peca=D("10"), item_ids=[
             ("create", {"produto_id": peca.id, "tipo": "peca", "quantidade": D("2"), "preco_unitario": D("10")}),
             ("create", {"produto_id": mao.id, "tipo": "servico", "quantidade": D("1"), "preco_unitario": D("30")}),

@@ -83,6 +83,14 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
             (id,company_id,site_id,chave,numero,nome,email,itens,subtotal,frete,entrega,pagamento)
             VALUES (%s,%s,%s,%s,'WEB-MP-TESTE','Cliente fictício','teste@example.invalid','[]',25,2.50,'Motoboy','Mercado Pago')""",
             (pedido,cid,site.id,uuid.uuid4()))
+        from mooduo import clock
+        from mooduo.addons.mooduo_catalogo.promocoes import Contexto, Item
+        from mooduo.addons.mooduo_catalogo.promocoes_uso import reservar
+        from tests.test_promocoes_cadastro import criar
+        campanha, _, produto = criar(env, tipo="valor", valor=Decimal(5))
+        campanha.transicionar("liberada")
+        reservar(env, str(pedido), [Item("1", str(produto.id), "", Decimal(1), Decimal(30))],
+                 Contexto(str(cid), "ecommerce", clock.now()), total_esperado=25)
         assert [x["id"] for x in M.opcoes(env,Decimal("27.50"))] == [M.PIX]
         with pytest.raises(M.ErroMercadoPago):
             M.reservar(env,pedido,Decimal("27.50"),M.CARTAO)
@@ -110,6 +118,8 @@ def test_checkout_mercado_pago_isola_empresa_e_confere_pagamento(make_env,monkey
         assert M.confirmar_um(env)
         assert M.para_pedido(env,pedido)["estado"] == "pago"
         assert env.conn.execute("SELECT estado FROM ecommerce_pedido WHERE id=%s",(pedido,)).fetchone()[0]=="pago"
+        assert env.conn.execute("SELECT estado,liquido FROM catalogo_promocao_uso WHERE referencia=%s",
+                                (str(pedido),)).fetchone() == ("confirmado", Decimal(25))
         assert not M.confirmar_um(env)
         assert M.tentar_baixa(env,pedido) is None  # não há diário nem pedido de venda
         diario = env["fin.diario"].create({"company_id":env.company_id,"codigo":"MP-TESTE","nome":"Diário teste MP","tipo":"banco"})
@@ -152,3 +162,144 @@ def test_verificacao_nao_trata_retorno_ou_valor_diferente_como_pagamento():
                         ("external_reference","outro"),("live_mode",False),("id",2),
                         ("payment_type_id","debit_card"),("transaction_amount_refunded","0.01")):
         assert not M._valida_pagamento({**data,campo:valor},ch,"1")
+
+
+def test_reembolso_exige_pagamento_original_e_valor_exato():
+    ref = uuid.uuid4()
+    ch = {"id":ref,"vendedor":"7","centavos":1000,"metodo":"cartao","pago_em":True,"pagamento_id":"1"}
+    data = {"id":1,"external_reference":str(ref),"collector_id":7,"live_mode":True,"currency_id":"BRL",
+            "transaction_amount":"10.00","payment_type_id":"credit_card","status":"refunded",
+            "transaction_amount_refunded":"10.00"}
+    assert M._reembolso_verificado(data,ch,"1") == 1000
+    assert M._reembolso_verificado({**data,"status":"approved","status_detail":"partially_refunded",
+                                    "transaction_amount_refunded":"2.50"},ch,"1") == 250
+    for campo, valor in (("id",2),("collector_id",8),("external_reference","outro"),
+                         ("live_mode",False),("currency_id","USD"),("transaction_amount","10.01"),
+                         ("payment_type_id","debit_card"),("status","charged_back"),
+                         ("transaction_amount_refunded","9.99"),("transaction_amount_refunded","10.01"),
+                         ("transaction_amount_refunded","NaN"),("transaction_amount_refunded","0.001")):
+        assert M._reembolso_verificado({**data,campo:valor},ch,"1") == 0
+    assert not M._reembolso_verificado(data,{**ch,"pagamento_id":"2"},"1")
+    assert not M._reembolso_verificado(data,{**ch,"pago_em":None},"1")
+
+
+@pytest.mark.parametrize("vinculado", [None, "rascunho", "confirmado", "entregue", "baixada"])
+def test_reembolso_promocional_comprovado_no_worker(make_env, monkeypatch, vinculado):
+    from mooduo import clock
+    from mooduo.addons.mooduo_catalogo.promocoes import Contexto, Item
+    from mooduo.addons.mooduo_catalogo.promocoes_uso import reservar
+    from mooduo.addons.mooduo_ecommerce import servico as S
+    from mooduo.addons.mooduo_fatura import servico as F
+    from mooduo.orm import Filter
+    from psycopg.types.json import Jsonb
+    from tests.test_ecommerce_vinculo_comercial import como_admin
+    from tests.test_promocoes_cadastro import criar
+
+    resposta = {"status":"approved","status_detail":"accredited","live_mode":True,"currency_id":"BRL",
+                "collector_id":7777,"transaction_amount":"27.50","payment_method_id":"pix",
+                "payment_type_id":"bank_transfer","id":12345}
+
+    class Fake:
+        def __init__(self, acesso):
+            assert acesso == TOKEN
+
+        def vendedor(self):
+            return "7777"
+
+        def meios(self):
+            return MEIOS
+
+        def consultar(self, pid):
+            assert pid == "12345"
+            return resposta.copy()
+
+    monkeypatch.setattr(M,"ClienteMP",Fake)
+    monkeypatch.setattr(M.settings,"scheduler_interval_seconds",30)
+    with make_env("A") as env:
+        cid = env.company_id
+        site = site_da_empresa(env) or criar_site(env)
+        M.configurar(env,ativo=True,pix=True,cartao=False,origem="https://app.exemplo.com.br",
+                     acesso=TOKEN,assinatura=SECRETO)
+        pedido = uuid.uuid4()
+        env.conn.execute("""INSERT INTO ecommerce_pedido
+            (id,company_id,site_id,chave,numero,nome,email,itens,subtotal,frete,entrega,pagamento)
+            VALUES (%s,%s,%s,%s,%s,'Cliente fictício','teste@example.invalid','[]',25,2.50,'Retirada','Mercado Pago')""",
+            (pedido,cid,site.id,uuid.uuid4(),"WEB-MP-"+pedido.hex[:12]))
+        campanha, _, produto = criar(env,tipo="valor",valor=Decimal(5))
+        campanha.transicionar("liberada")
+        reservar(env,str(pedido),[Item("1",str(produto.id),"",Decimal(1),Decimal(30))],
+                 Contexto(str(cid),"ecommerce",clock.now()),total_esperado=25)
+        M.reservar(env,pedido,Decimal("27.50"),M.PIX)
+        ch = M.para_pedido(env,pedido)["id"]
+        resposta["external_reference"] = str(ch)
+        # Simula somente o checkout já aberto para executar o worker, sem HTTP real.
+        env.conn.execute("UPDATE ecommerce_mp_checkout SET estado='aberto' WHERE id=%s",(ch,))
+        def evento():
+            req = uuid.uuid4().hex
+            assert M.avisar(env,ch,_assinar("12345",req),req,"12345")
+            assert M.confirmar_um(env)
+        evento()
+        if vinculado:
+            S.publicar_produto(env, site, produto.id, ativo=True, categoria=None, descricao="Sintético")
+            env.conn.execute("UPDATE ecommerce_pedido SET itens=%s WHERE id=%s",
+                             (Jsonb([{"id":str(produto.id),"nome":"Sintético","quantidade":1,"preco":"25","total":"25"}]),pedido))
+            venda = env["venda.pedido"].browse(S.encaminhar(env,site,pedido))
+            if vinculado in ("confirmado","entregue"):
+                venda = F.confirmar_venda(env,venda)
+                fat = F.faturar_venda(env,venda)
+                if vinculado == "entregue":
+                    car = env["ped.carrinho"].search(Filter.eq("venda_id",venda.id),limit=1)
+                    F.concluir_carrinho(env,car)
+                    F.cancelar(env,fat)
+            elif vinculado == "baixada":
+                env.conn.execute("UPDATE ecommerce_mp_checkout SET financeiro='baixada',baixa_ids='[]'::jsonb WHERE id=%s",(ch,))
+        def estado_uso():
+            return env.conn.execute("SELECT estado FROM catalogo_promocao_uso WHERE referencia=%s",
+                                    (str(pedido),)).fetchone()[0]
+        assert estado_uso() == "confirmado"
+        resposta.update(status="approved",status_detail="partially_refunded",transaction_amount_refunded="2.50")
+        evento()
+        assert M.para_pedido(env,pedido)["reembolsado_centavos"] == 250
+        assert estado_uso() == "confirmado"
+        assert M.tentar_baixa(env,pedido) is None
+        if not vinculado:
+            with pytest.raises(S.LojaErro,match="reembolsado"):
+                S.encaminhar(env,site,pedido)
+        # Um valor integral incorreto e um evento antigo de aprovação não liberam cota.
+        resposta.update(status="refunded",transaction_amount_refunded="27.49")
+        evento()
+        assert M.para_pedido(env,pedido)["reembolsado_centavos"] == 250
+        resposta.update(status="approved",status_detail="accredited",transaction_amount_refunded="0")
+        evento()
+        assert estado_uso() == "confirmado" and M.para_pedido(env,pedido)["estado"] == "divergencia"
+        resposta.update(status="refunded",transaction_amount_refunded="27.50")
+        evento()
+        evento()
+        assert M.para_pedido(env,pedido)["reembolsado_centavos"] == 2750
+        bloqueado = vinculado in ("confirmado","entregue","baixada")
+        assert estado_uso() == ("confirmado" if bloqueado else "estornado")
+        assert S.ficha(env,site,pedido)["estado"] == ("pago" if bloqueado else "cancelado")
+        assert M.tentar_baixa(env,pedido) is None
+        if vinculado:
+            assert env["venda.pedido"].browse(venda.id).estado == (venda.estado if bloqueado else "cancelado")
+        if vinculado == "confirmado":
+            with pytest.raises(S.LojaErro,match="administrador"):
+                S.conciliar_reembolso(env,site,pedido)
+            admin = como_admin(env)
+            with pytest.raises(S.LojaErro,match="Cancele primeiro a fatura"):
+                S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "confirmado"
+            F.cancelar(admin,admin["fin.movimento"].browse(fat.id))
+            with pytest.raises(F.FaturaErro,match="reembolso"):
+                F.faturar_venda(admin,admin["venda.pedido"].browse(venda.id))
+            S.conciliar_reembolso(admin,site,pedido)
+            S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "estornado"
+            assert S.ficha(admin,site,pedido)["estado"] == "cancelado"
+            assert admin["venda.pedido"].browse(venda.id).estado == "cancelado"
+            assert admin["ped.carrinho"].search(Filter.eq("venda_id",venda.id),limit=1).estado == "cancelado"
+        elif bloqueado:
+            admin = como_admin(env)
+            with pytest.raises(S.LojaErro,match="entrega registrada" if vinculado == "entregue" else "sem baixa"):
+                S.conciliar_reembolso(admin,site,pedido)
+            assert estado_uso() == "confirmado"

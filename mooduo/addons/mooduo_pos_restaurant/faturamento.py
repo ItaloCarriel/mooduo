@@ -66,7 +66,7 @@ def faturar_comanda(env, comanda_id):
                 "parceiro_id": cliente.id, "data": _hoje(env), "ref": comanda.nome,
                 "item_ids": [("create", ln) for ln in linhas],
             })
-            pedido = confirmar_venda(env, pedido)
+            pedido = confirmar_venda(env, pedido, preco_congelado=True)
             mov = faturar_venda(env, pedido)
             mov.write({"narracao": nota, "origem": comanda.nome, "ref": comanda.nome})
             mov = lancar(env, mov)

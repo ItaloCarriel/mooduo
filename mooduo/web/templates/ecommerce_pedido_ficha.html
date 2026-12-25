@@ -10,8 +10,13 @@
   <div class="o-form-renderer o-form-wide">
     <div class="o-form-statusbar"><div class="o-statusbar-buttons">
       {% if item.venda_id %}<a class="o-btn o-btn-secondary" href="/vendas/{{ item.venda_id }}">Abrir pedido em Vendas</a>
-      {% elif item.estado != "cancelado" %}
+      {% elif item.estado != "cancelado" and not (checkout and checkout.reembolsado_centavos) %}
       <form action="{{ base }}/{{ item.id }}/encaminhar" method="post">{{ csrf_campo() }}<button class="o-btn o-btn-primary">Criar rascunho em Vendas</button></form>
+      {% endif %}
+      {% if conciliar %}
+      <form action="{{ base }}/{{ item.id }}/conciliar-reembolso" method="post">{{ csrf_campo() }}
+        <button class="o-btn o-btn-secondary">Conciliar reembolso</button>
+      </form>
       {% endif %}
       {% if not checkout and item.estado in ("pendente","recebido") %}
       <form action="{{ base }}/{{ item.id }}/situacao" method="post">{{ csrf_campo() }}
@@ -39,9 +44,10 @@
     </table>
     <p class="ec-form-totais">Subtotal {{ item.subtotal|brl }} · Entrega {{ item.frete|brl }} · <strong>Total {{ (item.subtotal + item.frete)|brl }}</strong></p>
     {% if checkout %}<p>Pagamento online: {{ checkout.provedor }}.
-      {% if checkout.pago_em %}<strong>Confirmado pelo provedor.</strong>{% elif checkout.estado in ('incerto','divergencia','expirado') %}<strong>Conferir no provedor.</strong>{% else %}Aguardando pagamento.{% endif %}
-      {% if checkout.financeiro == 'baixada' %} Recebimento registrado na fatura.{% elif checkout.financeiro == 'divergencia' %} Divergência no diário ou no saldo: confira a fatura.{% elif checkout.pago_em %} Conciliação financeira pendente.{% endif %}</p>{% endif %}
-    <p class="o-muted">A situação da loja não emite fatura nem cancela um pedido de Vendas. Nenhum link é gerado nesta ficha administrativa.</p>
+      {% if checkout.reembolsado_centavos %}<strong>Reembolso {{ 'integral' if checkout.reembolsado_centavos == checkout.centavos else 'parcial' }} confirmado pelo provedor.</strong> Verifique a situação do pedido e do financeiro.
+      {% elif checkout.estado in ('incerto','divergencia','expirado') %}<strong>Conferir no provedor.</strong>{% elif checkout.pago_em %}<strong>Confirmado pelo provedor.</strong>{% else %}Aguardando pagamento.{% endif %}
+      {% if checkout.financeiro == 'baixada' %} Recebimento registrado na fatura.{% elif checkout.financeiro == 'divergencia' %} Divergência no diário ou no saldo: confira a fatura.{% elif checkout.pago_em and item.estado != 'cancelado' %} Conciliação financeira pendente.{% endif %}</p>{% endif %}
+    <p class="o-muted">A situação da loja não emite fatura nem solicita reembolso ao provedor. O cancelamento promocional exige conferir a venda vinculada.</p>
   </div></div>
   <aside class="o-chatter" aria-label="Histórico do pedido">
     <div class="o-chatter-head">{{ ui.icon('history') }}<h2>Histórico</h2></div>

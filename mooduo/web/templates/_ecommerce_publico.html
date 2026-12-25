@@ -67,7 +67,8 @@
     {% if loja.itens %}<div class="shop-jornada"><div class="shop-jornada__conteudo">{% endif %}
     {% for i in loja.itens %}
     <article class="shop-line">
-      <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade</div>
+      <div><strong>{{ i.nome }}</strong><br>{{ moeda(i.preco_base) }} por unidade
+        {% if i.get("desconto_promocao") %}<br><small>Desconto: {{ moeda(i.desconto_promocao) }}</small>{% endif %}</div>
       <form class="shop-inline shop-form" method="post" action="{{ loja.url }}/acao">
         <input type="hidden" name="loja_token" value="{{ loja.token }}"><input type="hidden" name="produto" value="{{ i.id }}">
         <label for="q-{{ i.id }}">Quantidade<input id="q-{{ i.id }}" type="number" min="1" max="999" value="{{ i.quantidade }}" name="quantidade" required></label>
@@ -78,7 +79,11 @@
     </article>
     {% endfor %}
     {% if loja.itens %}
-
+    <form class="shop-form shop-inline" method="post" action="{{ loja.url }}/acao">
+      {{ acao("aplicar_cupom") }}
+      <label for="cupom-promocao">Cupom de desconto<input id="cupom-promocao" name="cupom" maxlength="80" value="{{ loja.get('cupom_promocao', '') }}" placeholder="Ex.: NATAL10"></label>
+      <button class="site-botao site-botao-2" type="submit">Aplicar</button>
+    </form>
     {% if not loja.visitante_habilitado %}
     <form class="shop-form shop-filtros" method="get" action="{{ loja.url }}/carrinho">
       <label>CEP para calcular a entrega<input name="cep" value="{{ loja.cep }}" inputmode="numeric" autocomplete="postal-code" maxlength="9" pattern="[0-9]{5}-?[0-9]{3}"></label>
@@ -119,11 +124,13 @@
       {% endif %}
       <fieldset><legend>Entrega</legend>
       {% for d in loja.entregas %}
-      <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" data-shop-frete="{{ moeda(d.valor) }}" data-shop-total="{{ moeda(d.total) }}" required {% if loop.first %}checked{% endif %}>
+      <label class="shop-radio"><input type="radio" name="entrega" value="{{ d.id }}" data-shop-frete="{{ moeda(d.valor) }}" data-shop-total="{{ moeda(d.total) }}" required {% if (loja.entrega_selecionada and loja.entrega_selecionada.id == d.id) or (not loja.entrega_selecionada and loop.first) %}checked{% endif %}>
         {{ d.nome }} · {{ moeda(d.valor) }} · Total {{ moeda(d.total) }}{% if d.minutos %} · Aproximadamente {{ d.minutos }} min{% endif %}</label>
       <input type="hidden" name="frete_{{ d.id }}" value="{{ d.valor }}">
       {% endfor %}</fieldset>
-      <label>Forma de pagamento<select name="pagamento" required>{% for p in loja.pagamentos %}<option value="{{ p.id }}">{{ p.nome }}</option>{% endfor %}</select></label>
+      <label>Forma de pagamento<select name="pagamento" required data-shop-forma-cotada="{{ loja.pagamento_cotado or '' }}">{% for p in loja.pagamentos %}<option value="{{ p.id }}"{% if p.id == loja.pagamento_cotado %} selected{% endif %}{% if p.requer_cotacao %} data-shop-requer-cotacao="1"{% endif %}>{{ p.nome }}</option>{% endfor %}</select></label>
+      {% if loja.cotar_pagamento %}<button class="site-botao site-botao-2" type="submit" name="acao" value="cotar_pagamento" formnovalidate>Conferir preço para esta forma</button>
+      <p role="status" data-shop-cotacao-aviso>{% if loja.pagamento_cotado %}Valores calculados para a forma selecionada.{% else %}Confira o preço para a forma escolhida.{% endif %}</p>{% endif %}
       {% if loja.cliente %}
       <p>Pedido em nome de <strong>{{ loja.cliente.nome }}</strong>{% if loja.cliente.email %} ({{ loja.cliente.email }}){% endif %}.</p>
       {% endif %}
@@ -138,16 +145,17 @@
       {% else %}
       <p>Seus dados ficam com a loja para processar este pedido. Se escolher pagamento online, o provedor abre uma página própria e confirma o pagamento à loja. Nunca informe dados de cartão no Mooduo.</p>
       {% endif %}
-      <button type="submit" class="site-botao">Enviar pedido</button>
+      <button type="submit" class="site-botao" data-shop-enviar-pedido>Enviar pedido</button>
     </form>
     {% endif %}
     </div>
     <aside class="shop-jornada__resumo" aria-labelledby="shop-resumo">
       <h2 id="shop-resumo">Resumo do pedido</h2>
       <dl>
+        {% if loja.get("desconto_promocao") %}<div><dt>Desconto incluído</dt><dd>{{ moeda(loja.desconto_promocao) }}</dd></div>{% endif %}
         <div><dt>Subtotal</dt><dd>{{ moeda(loja.subtotal) }}</dd></div>
-        <div><dt>Entrega</dt><dd><span data-shop-frete-valor>{{ moeda(loja.entregas[0].valor) if loja.entregas else 'A calcular' }}</span></dd></div>
-        <div><dt><strong>Total</strong></dt><dd><strong data-shop-total-valor aria-live="polite" aria-atomic="true">{{ moeda(loja.entregas[0].total) if loja.entregas else 'A confirmar' }}</strong></dd></div>
+        <div><dt>Entrega</dt><dd><span data-shop-frete-valor>{{ moeda((loja.entrega_selecionada or loja.entregas[0]).valor) if loja.entregas else 'A calcular' }}</span></dd></div>
+        <div><dt><strong>Total</strong></dt><dd><strong data-shop-total-valor aria-live="polite" aria-atomic="true">{{ moeda((loja.entrega_selecionada or loja.entregas[0]).total) if loja.entregas else 'A confirmar' }}</strong></dd></div>
       </dl>
       {% if (loja.cliente or loja.visitante_habilitado) and loja.entregas and loja.pagamentos and not loja.indisponivel %}
       <a class="site-botao site-botao-2" href="#checkout">Revisar e finalizar</a>
@@ -183,6 +191,11 @@
       <p role="status"><strong>Pagamento informado pela loja.</strong> A loja recebeu o pedido {{ loja.numero }}.</p>
     {% elif not c %}
       <p role="status">Seu pedido <strong>{{ loja.numero }}</strong> foi recebido pela loja. Nenhum pagamento foi feito nesta página.</p>
+    {% elif c.reembolsado_centavos %}
+      {% if c.reembolsado_centavos == c.centavos %}<p role="status"><strong>Reembolso integral confirmado pelo provedor.</strong> Consulte a loja sobre o pedido {{ loja.numero }}.</p>
+      {% else %}<p role="status"><strong>Reembolso parcial confirmado pelo provedor.</strong> Consulte a loja sobre o pedido {{ loja.numero }}.</p>{% endif %}
+    {% elif c.estado == 'divergencia' %}
+      <p role="status">O pagamento do pedido <strong>{{ loja.numero }}</strong> está em conferência. Não pague novamente; procure a loja se precisar de ajuda.</p>
     {% elif c.pago_em %}
       <p role="status"><strong>Pagamento confirmado.</strong> A loja recebeu o pedido {{ loja.numero }}.</p>
     {% elif c.url %}

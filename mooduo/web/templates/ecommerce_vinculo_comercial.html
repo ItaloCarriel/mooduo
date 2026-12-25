@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Vínculo comercial | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Vínculos comerciais', caminho), (registro.nome, None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-renderer o-form-wide">
+    <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+      <button class="o-btn o-btn-primary" form="ec-vinculo-form" type="submit">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ caminho }}">Voltar</a>
+    </div></div>
+    <div class="o-form-sheet">
+      <h1 class="o-title">{{ registro.nome }}</h1>
+      <div class="o-group">
+        <div class="o-field"><label>E-mail da conta</label><div class="o-field-widget">{{ registro.email or '—' }}</div></div>
+        <div class="o-field"><label>Situação</label><div class="o-field-widget"><span class="o-badge {{ 'o-badge-ok' if registro.ativo else 'o-badge-muted' }}">{{ 'Ativo' if registro.ativo else 'Inativo' }}</span></div></div>
+        <div class="o-field"><label>Grupo atual</label><div class="o-field-widget">{{ registro.grupo or '—' }}</div></div>
+      </div>
+      <h3>Cliente ERP</h3>
+      <form method="get" action="{{ caminho }}/{{ registro.id }}" class="o-group">
+        <div class="o-field"><label for="ec-busca">Pesquisar cadastro</label><div class="o-field-widget">
+          <input id="ec-busca" name="busca" value="{{ busca }}" placeholder="Ex.: nome ou código do cliente" maxlength="120">
+          <button type="submit" class="o-btn o-btn-secondary">Pesquisar</button>
+        </div></div>
+      </form>
+      {% if registro.parceiro_id and not registro.parceiro %}<div class="o-alert o-alert-info">O cadastro vinculado está indisponível. Escolha outro ou retire o vínculo.</div>{% endif %}
+      <form id="ec-vinculo-form" class="o-group" method="post" data-loading data-dirty-track action="{{ caminho }}/{{ registro.id }}">
+        {{ csrf_campo() }}
+        <div class="o-field"><label for="ec-parceiro">Vínculo comercial</label><div class="o-field-widget">
+          <select id="ec-parceiro" name="parceiro_id">
+            <option value="">Sem vínculo</option>
+            {% for opcao in candidatos %}
+              <option value="{{ opcao.id }}"{% if opcao.id == registro.parceiro_id %} selected{% endif %}>{{ opcao.codigo }} — {{ opcao.nome }}{% if opcao.grupo %} · {{ opcao.grupo }}{% endif %}</option>
+            {% endfor %}
+          </select>
+        </div></div>
+        <div class="o-field"><label>Finalidade</label><div class="o-field-widget">Aplicar as condições comerciais do grupo do cliente, sem conceder acesso ao ERP.</div></div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {verificarCandidato} from "../mooduo/web/static/pdv_promocao_voucher.mjs";
+const {chave,envelope,esperado,agora} = JSON.parse(readFileSync(0,"utf8"));
+const v = (e=envelope,c=chave,r=esperado,t=agora) => verificarCandidato(webcrypto,c,e,r,t);
+assert.equal((await v()).permite_cobrar_offline,false);
+await assert.rejects(v({...envelope,payload:envelope.payload.slice(0,-2)+"00"}),/Assinatura/);
+await assert.rejects(v({...envelope,assinatura:"00".repeat(64)}),/Assinatura/);
+await assert.rejects(v(envelope,chave,{...esperado,caixa:esperado.sessao}),/Identidade/);
+await assert.rejects(v(envelope,chave,{...esperado,linhas:[{...esperado.linhas[0],quantidade:"3"}]}),/Item/);
+await assert.rejects(v(envelope,chave,esperado,esperado.fim),/vigência/);
+await assert.rejects(v(envelope,chave,esperado,"2026-12-24T11:59:59.999999+00:00"),/vigência/);
+console.log("Voucher offline Python/JS: assinatura, identidade, cesta e prazo conferidos; cobrança bloqueada.");

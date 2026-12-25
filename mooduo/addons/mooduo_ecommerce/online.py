@@ -116,7 +116,8 @@ def _centavos(total):
 def opcoes(env, total):
     cfg = _selecionada(env) if 100 <= _centavos(total) <= 999999999 else None
     if cfg:
-        return [{"id":OPCAO,"nome":ROTULO if cfg["pix"] else "InfinitePay · Cartão","tipo":"infinitepay"}]
+        return [{"id":OPCAO,"nome":ROTULO if cfg["pix"] else "InfinitePay · Cartão","tipo":"infinitepay",
+                 "componentes": ("cartao_credito", "pix") if cfg["pix"] else ("cartao_credito",)}]
     return []
 
 
@@ -257,6 +258,8 @@ def confirmar_um(env):
                     nsu=%s,slug=%s,pago_em=now(),metodo=%s,pago_centavos=%s
                     WHERE company_id=%s AND id=%s""",
                     (e["nsu"],e["slug"],data["capture_method"],data["paid_amount"],env.company_id,ch["id"]))
+                from . import promocoes
+                promocoes.finalizar(env, ch["pedido_id"], "confirmado")
                 env.conn.execute("""UPDATE ecommerce_pedido SET estado='pago'
                     WHERE company_id=%s AND id=%s""",(env.company_id,ch["pedido_id"]))
         except UniqueViolation:

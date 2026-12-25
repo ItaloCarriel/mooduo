@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from ..addons.mooduo_pos_retail import models as _varejo  # noqa: F401  registra o ponto de estoque no caixa
 from ..addons.mooduo_pos_base import identidade as T
 from ..addons.mooduo_pos_retail import servico as S
+from ..addons.mooduo_pos_retail import promocoes as P
 from ..addons.mooduo_pos_base import terminal as _T
 from ..orm import Filter
 from . import pdv_terminal as _terminal
@@ -419,6 +420,15 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         "impressoras": _T.impressoras_do_caixa(env, c.id),
     }
     dados["bloqueio_pagamento"] = S.motivo_bloqueio_pagamento(env, venda, dados["totais"]) if dados["totais"] else ""
+    dados["promocoes_ativas"] = P.campanhas_ativas(env)
+    if dados["totais"] and not dados["bloqueio_pagamento"]:
+        cotacao = P.cotar(env, venda)
+        if cotacao:
+            dados["totais"] = cotacao["totais"]
+            for i in dados["itens"]:
+                liquido = cotacao["resultado"].totais_itens[i["id"]]
+                i["desconto"] = (i["subtotal"] + i["desconto"]) - liquido
+                i["subtotal"] = liquido
     dados["caixa"]["numero"], dados["caixa"]["serie"] = c.numero, c.serie_nfce
     from .pdv_nfce_web import emite_sozinha
 
@@ -559,6 +569,34 @@ def descartar(request: Request, caixa_id: str):
     return _acao(request, fn, "Venda descartada.", f"/pdv/caixa/{caixa_id}")
 
 
+@router.post("/pdv/caixa/{caixa_id}/promocoes")
+async def cotar_promocoes(request: Request, caixa_id: str):
+    form = await request.form()
+    env_of, erro, load_context, _, _ = _web()
+    ctx = load_context(request)
+    try:
+        formas = form.getlist("forma")
+        if len(formas) > 4:
+            raise ValueError("Informe no máximo quatro formas.")
+        cupom = (form.get("cupom") or "").strip()
+        if len(cupom) > 80 or any(ord(c) < 32 for c in cupom):
+            raise ValueError("Cupom inválido.")
+        with env_of(ctx) as env:
+            caixa = env["fin.caixa"].browse(_uuid(caixa_id))
+            if not caixa or caixa.company_id != env.company_id:
+                raise ValueError("Caixa inválido nesta loja.")
+            venda = env["pos.venda"].search(Filter.and_(Filter.eq("caixa_id", caixa.id),
+                                                       Filter.eq("estado", "rascunho")), limit=1)
+            if not venda or str(venda.id) != form.get("venda_id"):
+                raise ValueError("A venda mudou. Confira o cupom novamente.")
+            cotacao = P.cotar(env, venda, formas=[_uuid(f) for f in formas], cupom=cupom)
+            t = cotacao["totais"] if cotacao else S.totais(env, venda.id)
+            return JSONResponse({"ok": True, "total": str(t["total_liquido"]),
+                                 "desconto": str(t["desconto"])}, headers={"Cache-Control": "no-store"})
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse({"ok": False, "aviso": erro(exc)}, status_code=422)
+
+
 @router.post("/pdv/caixa/{caixa_id}/finalizar")
 async def finalizar(request: Request, caixa_id: str):
     form = await request.form()
@@ -585,7 +623,10 @@ async def finalizar(request: Request, caixa_id: str):
         venda_informada = (form.get("venda_id") or "").strip()
         if venda_informada and venda.id != _uuid(venda_informada):
             raise ValueError("A venda mudou. Confira o cupom anterior antes de cobrar novamente.")
-        return S.finalizar(env, venda.id, pagamentos, vencimento=None)
+        cupom = (form.get("cupom") or "").strip()
+        if len(cupom) > 80 or any(ord(c) < 32 for c in cupom):
+            raise ValueError("Cupom inválido.")
+        return S.finalizar(env, venda.id, pagamentos, vencimento=None, cupom=cupom)
 
     def ok(r):
         return f"Venda {r['numero']} finalizada. Total {_brl(r['total'])}" + (

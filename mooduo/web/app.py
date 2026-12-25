@@ -862,7 +862,7 @@ def render(request: Request, name: str, ctx: dict | None, **kw):
 # (Configurações › Grupos de acesso). As telas continuam abrindo pelo endereço para quem tem permissão.
 MENUS_SO_ADMIN_APP = frozenset({
     "/clientes/paises", "/clientes/estados", "/clientes/cidades", "/clientes/classes-fiscais",
-    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto",
+    "/catalogo/ncm", "/catalogo/cest", "/catalogo/grupos-tributacao", "/catalogo/tipos-produto", "/catalogo/promocoes",
     "/entrada/tabelas/cfops", "/entrada/tabelas/cfop",
 })
 # A parte contábil do Financeiro: só para o grupo Financeiro › Contabilidade (e o administrador). Endereço completo,
@@ -1389,7 +1389,7 @@ APPS: list[dict] = [
                                  ("Simular frete", "/entregas/simular"), ("Minha conta", "/entregas/minha-conta")])]},
     {"key": "catalogo", "name": "Catálogo", "href": "/produtos", "module": "mooduo_core",
      "prefixes": ("/produtos", "/catalogo"), "menus": [
-         ("Produtos", "/produtos"), ("Cadastrar vários", "/produtos/lote"),
+         ("Produtos", "/produtos"), ("Promoções", "/catalogo/promocoes"), ("Cadastrar vários", "/produtos/lote"),
          ("Tabelas", [("Categorias", "/catalogo/categorias"), ("Tipos de produto", "/catalogo/tipos-produto"),
                       ("NCM", "/catalogo/ncm"), ("CEST", "/catalogo/cest"),
                       ("Grupos de tributação", "/catalogo/grupos-tributacao"), ("Fabricantes", "/catalogo/fabricantes"),
@@ -2336,6 +2336,7 @@ def api_modulos(request: Request):
 # Telas genéricas (Produtos, Clientes, modelos do Studio) e o Studio
 # ---------------------------------------------------------------------------
 from .records import router as _records_router  # noqa: E402
+from .promocoes_web import router as _promocoes_router  # noqa: E402
 from .studio_web import router as _studio_router  # noqa: E402
 from .pdv_api import router as _pdv_router  # noqa: E402
 from .tecnico_web import router as _tecnico_router  # noqa: E402
@@ -2371,6 +2372,7 @@ app.include_router(_2fa_router)
 app.include_router(_google_router)
 app.include_router(_grupos_router)
 app.include_router(_records_router)
+app.include_router(_promocoes_router)
 from .painel_modulos import router as _paineis_router  # noqa: E402
 
 app.include_router(_paineis_router)

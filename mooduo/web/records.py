@@ -157,6 +157,14 @@ CONFIG.update({
     "catalogo.categoria": {**_aux("/catalogo/categorias", "Categorias", "categoria", "categorias", "Cadastrar categoria", female=True,
                                   empty_text="A categoria agrupa os produtos no catálogo e no cardápio do restaurante, e pode ter foto."),
                            "default_view": "kanban"},
+    "catalogo.promocao": {**_aux("/catalogo/promocoes", "Promoções", "promoção", "promoções",
+                                   "Cadastrar promoção", female=True,
+                                   empty_text="Crie uma campanha e configure suas regras de preço."),
+                            "admin_only": True, "no_archive": True, "select": True, "kanban_no_celular": True},
+    "catalogo.promocao_uso": {**_aux("/catalogo/promocoes/utilizacoes", "Utilizações de promoções", "utilização",
+                                       "utilizações", "", female=True, empty_text="Nenhuma utilização neste recorte."),
+                                "admin_only": True, "no_archive": True, "no_new": True, "no_io": True,
+                                "somente_leitura": True, "active_field": None, "kanban_no_celular": True},
     "catalogo.marca": _aux("/catalogo/marcas", "Marcas", "marca", "marcas", "Cadastrar marca", female=True),
     "etiqueta.gerencial": _aux("/cadastros/etiquetas", "Etiquetas gerenciais", "etiqueta", "etiquetas",
                                "Cadastrar etiqueta", female=True),
@@ -1881,6 +1889,18 @@ def _grupos_da_empresa(request, env):
     return parse_domain([{"ou": [["uf", "vazio", None], ["uf", "=", "$uf_empresa"]]},
          {"ou": [["regime", "vazio", None], ["regime", "=", "$regime_grupo"]]}], env)
 
+
+def _promocoes_da_empresa(request, env):
+    from ..addons.mooduo_catalogo.promocoes_models import dominio_situacao
+
+    estados = [x.removeprefix("prom_") for x in request.query_params.getlist("f") if x.startswith("prom_")]
+    dominio = Filter.or_(*(dominio_situacao(x) for x in estados)) if estados else Filter.TRUE
+    return Filter.and_(Filter.eq("company_id", env.company_id), dominio)
+
+
+CONFIG["catalogo.promocao"]["extra_domain"] = _promocoes_da_empresa
+_routes("catalogo.promocao", "/catalogo/promocoes")
+_routes("catalogo.promocao_uso", "/catalogo/promocoes/utilizacoes")
 
 CONFIG["fiscal.grupo_tributacao"]["extra_domain"] = _grupos_da_empresa
 

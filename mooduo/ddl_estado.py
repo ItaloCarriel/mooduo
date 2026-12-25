@@ -109,32 +109,42 @@ def capturar_contexto(conn, *, banco: str, dono: str, erp: str,
     """
     if not conn.autocommit or conn.info.transaction_status != TransactionStatus.IDLE:
         raise IntencaoErro("Revisão exige conexão independente e ociosa.")
+    with conn.transaction():
+        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        conn.execute("SET LOCAL TIME ZONE 'UTC'")
+        return _capturar_na_transacao(conn, banco=banco, dono=dono, erp=erp,
+                                       instancia=instancia, ator=ator, release=release, addons_path=addons_path,
+                                       operacoes=operacoes, nativos_permitidos=nativos_permitidos, alvos=alvos)
+
+
+def _capturar_na_transacao(conn, *, banco: str, dono: str, erp: str,
+                            instancia: UUID, ator: UUID, release: str, addons_path: Path,
+                            operacoes: frozenset[str], nativos_permitidos: frozenset[str],
+                            alvos: tuple[str, ...] = ()) -> ContextoRevisao:
+    """Leitura da mesma fonte dentro da transação controlada pelo chamador."""
     if not isinstance(ator, UUID) or not ator.int or not isinstance(instancia, UUID) or not instancia.int:
         raise IntencaoErro("Identidade externa inválida.")
     if len(set(alvos)) != len(alvos) or not set(alvos) <= nativos_permitidos:
         raise IntencaoErro("Alvos fora da política administrativa.")
-    with conn.transaction():
-        conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-        conn.execute("SET LOCAL TIME ZONE 'UTC'")
-        _verificar_sessao(conn, banco=banco, dono=dono, erp=erp)
-        _inventario(conn, dono=dono, erp=erp)
-        papeis = conn.execute("""SELECT ativo,is_admin,is_developer,company_id::text
-            FROM public.core_user WHERE id=%s""", (ator,)).fetchone()
-        if not papeis or tuple(papeis[:3]) != (True, True, True):
-            raise IntencaoErro("Ator não é administrador desenvolvedor ativo.")
-        modulos = frozenset(r[0] for r in conn.execute("""SELECT s.name FROM public.studio_module s
-            JOIN public.mooduo_module_state m ON m.name=s.name WHERE m.state='installed'"""))
-        modelos = frozenset(conn.execute("SELECT module,model FROM public.studio_model").fetchall())
-        campos = frozenset(conn.execute("SELECT model,name FROM public.studio_field").fetchall())
-        # Campos físicos não registrados também impedem o plano de adição.
-        campos |= frozenset(conn.execute("""SELECT c.relname,a.attname FROM pg_class c
-            JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
-            WHERE n.nspname='public' AND c.relname IN (SELECT model FROM public.studio_model)
-              AND a.attnum>0 AND NOT a.attisdropped""").fetchall())
-        planos = tuple((mod, tuple(a_instalar(conn, addons_path, mod))) for mod in alvos)
-        estado = _hash_metadados(conn, ator, papeis)
-        # Vincula resolução física dos nomes técnicos, não atesta schema integral.
-        estado = sha256(json.dumps([estado, sorted(modelos), sorted(campos), planos],
-                                    separators=(",", ":")).encode("ascii")).hexdigest()
+    _verificar_sessao(conn, banco=banco, dono=dono, erp=erp)
+    _inventario(conn, dono=dono, erp=erp)
+    papeis = conn.execute("""SELECT ativo,is_admin,is_developer,company_id::text
+        FROM public.core_user WHERE id=%s""", (ator,)).fetchone()
+    if not papeis or tuple(papeis[:3]) != (True, True, True):
+        raise IntencaoErro("Ator não é administrador desenvolvedor ativo.")
+    modulos = frozenset(r[0] for r in conn.execute("""SELECT s.name FROM public.studio_module s
+        JOIN public.mooduo_module_state m ON m.name=s.name WHERE m.state='installed'"""))
+    modelos = frozenset(conn.execute("SELECT module,model FROM public.studio_model").fetchall())
+    campos = frozenset(conn.execute("SELECT model,name FROM public.studio_field").fetchall())
+    # Campos físicos não registrados também impedem o plano de adição.
+    campos |= frozenset(conn.execute("""SELECT c.relname,a.attname FROM pg_class c
+        JOIN pg_namespace n ON n.oid=c.relnamespace JOIN pg_attribute a ON a.attrelid=c.oid
+        WHERE n.nspname='public' AND c.relname IN (SELECT model FROM public.studio_model)
+          AND a.attnum>0 AND NOT a.attisdropped""").fetchall())
+    planos = tuple((mod, tuple(a_instalar(conn, addons_path, mod))) for mod in alvos)
+    estado = _hash_metadados(conn, ator, papeis)
+    # Vincula resolução física dos nomes técnicos, não atesta schema integral.
+    estado = sha256(json.dumps([estado, sorted(modelos), sorted(campos), planos],
+                                separators=(",", ":")).encode("ascii")).hexdigest()
     return ContextoRevisao(instancia, ator, release, estado, operacoes, modulos,
                            modelos, campos, nativos_permitidos, planos)

@@ -402,3 +402,77 @@ def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):
             capturar_contexto(owner, **args)
         owner.execute("DROP TABLE studio_lab_metadado_novo")
         assert capturar_contexto(owner, **args) == inicial
+        # Recebimento inerte com nonce exclusivo, sem nenhuma ação no modelo.
+        _comprovar_recibo_ddl_lab(owner, runtime, cfg_dono, args, p)
+
+
+def _comprovar_recibo_ddl_lab(owner, runtime, cfg_dono, args, pedido):
+    from concurrent.futures import ThreadPoolExecutor
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from mooduo.ddl_estado import capturar_contexto
+    from mooduo.ddl_intencao import IntencaoErro, revisar
+    from mooduo.ddl_recibo_lab import criar_recibos_lab, registrar_recibo_lab
+
+    trio = {k: args[k] for k in ("banco", "dono", "erp")}
+    criar_recibos_lab(owner, **trio)
+    agora = owner.execute("SELECT floor(extract(epoch from clock_timestamp()))::bigint").fetchone()[0]
+    pronto = {**pedido, "id": str(uuid4()), "expira_em": agora + 180}
+    contexto = capturar_contexto(owner, **args)
+    chave = Ed25519PrivateKey.generate()
+
+    def parametros(p):
+        plano = revisar(p, contexto, agora=agora)
+        return dict(plano_aprovado=plano.canonico, assinatura=chave.sign(plano.mensagem_assinatura),
+                    chave_operador=chave.public_key())
+
+    assinatura = parametros(pronto)
+
+    def admitir(_):
+        with db.connect(cfg_dono) as c:
+            return registrar_recibo_lab(c, pronto, **args, **assinatura)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        recibos = list(executor.map(admitir, range(2)))
+    assert {r.estado for r in recibos} == {"registrado", "ja_registrado"}
+    assert len({r.digest for r in recibos}) == 1
+    assert not any(r.executavel for r in recibos)
+    assert owner.execute("SELECT count(*) FROM public.ddl_revisao_recibo_lab").fetchone() == (1,)
+    assert owner.execute("SELECT count(*) FROM pg_attribute WHERE attrelid='x_lab_revisao'::regclass "
+                         "AND attname='x_cor' AND NOT attisdropped").fetchone() == (0,)
+    divergente = {**pronto, "parametros": {**pronto["parametros"], "rotulo": "Outra cor"}}
+    with pytest.raises(IntencaoErro, match="já utilizado"):
+        registrar_recibo_lab(owner, divergente, **args, **parametros(divergente))
+    novo = {**pronto, "id": str(uuid4())}
+    prova = parametros(novo)
+    with pytest.raises(IntencaoErro, match="assinatura|Assinatura"):
+        registrar_recibo_lab(owner, novo, **args, **{**prova, "assinatura": b"x"*64})
+    owner.execute("UPDATE studio_model SET label='Mudança após revisão' WHERE model='x_lab_revisao'")
+    with pytest.raises(IntencaoErro, match="plano atual"):
+        registrar_recibo_lab(owner, novo, **args, **prova)
+    owner.execute("UPDATE studio_model SET label='Laboratório' WHERE model='x_lab_revisao'")
+    assert capturar_contexto(owner, **args) == contexto
+    with pytest.raises(IntencaoErro, match="Conexão de revisão"):
+        registrar_recibo_lab(runtime, novo, **args, **prova)
+    for cmd in (
+            "SELECT * FROM public.ddl_revisao_recibo_lab",
+            "DELETE FROM public.ddl_revisao_recibo_lab",
+            "TRUNCATE public.ddl_revisao_recibo_lab",
+            "INSERT INTO public.ddl_revisao_recibo_lab(nonce) VALUES (gen_random_uuid())"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            runtime.execute(cmd)
+    owner.execute(sql.SQL("GRANT UPDATE(digest) ON public.ddl_revisao_recibo_lab TO {}"
+                          ).format(sql.Identifier(args["erp"])))
+    with pytest.raises(IntencaoErro, match="não estão protegidos"):
+        registrar_recibo_lab(owner, novo, **args, **prova)
+    owner.execute(sql.SQL("REVOKE UPDATE(digest) ON public.ddl_revisao_recibo_lab FROM {}"
+                          ).format(sql.Identifier(args["erp"])))
+    # Uma mutação concorrente não pode ser ignorada por snapshot antigo:
+    # transação reserva locks antes da leitura e falha dentro do prazo.
+    with db.connect(cfg_dono) as mutante:
+        with mutante.transaction(force_rollback=True):
+            mutante.execute("UPDATE studio_model SET label='Mudança concorrente' WHERE model='x_lab_revisao'")
+            with pytest.raises(psycopg.errors.LockNotAvailable):
+                registrar_recibo_lab(owner, novo, **args, **prova)
+    assert owner.execute("SELECT count(*) FROM public.ddl_revisao_recibo_lab").fetchone() == (1,)
+    assert registrar_recibo_lab(owner, novo, **args, **prova).estado == "registrado"
+    assert owner.execute("SELECT count(*) FROM public.ddl_revisao_recibo_lab").fetchone() == (2,)

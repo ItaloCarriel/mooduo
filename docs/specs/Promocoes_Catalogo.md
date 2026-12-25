@@ -1019,7 +1019,7 @@ autenticar operador independentemente, atestar código/manifests imutáveis
 e schema físico e proteger os demais dados/ACLs. O snapshot é só uma
 leitura consistente e não trava a futura execução; não é autorização
 nem serialização de alterações. O digest de release continua declarado
-pelo operador. Ainda não existe executor, recibo de consumo ou API.
+pelo operador. Ainda não existe executor, recibo operacional de consumo ou API.
 
 O ensaio de revisão não reutiliza o login da instalação. A migração
 Entrada 0013 cria a tabela temporária `_cfop_padrao` com ON COMMIT DROP:
@@ -1047,3 +1047,24 @@ reservar cota. Não criar botão, endpoint externo, desconto retroativo,
 estoque ou cobrança com base em evento de plataforma sem contrato de
 preços e homologação da integração. O teste
 `test_promocoes_canais.py` exige essa rejeição explícita.
+
+### Recibo de revisão DDL no laboratório (sem execução)
+
+O contrato de revisão assinada e a leitura de metadados agora têm um
+ensaio de consumo único. Somente nomes descartáveis
+`mooduo_test_papeis_<16 hex>` com logins correspondentes podem criar
+`ddl_revisao_recibo_lab`, fora de qualquer migration, rota, pool,
+bootstrap ou configuração produtiva. O login comum não tem DML, leitura,
+grant de coluna ou ownership de recibos. A função verifica identidade
+do login do dono, catálogo/ACL e estrutura da tabela, trava recibos e
+inventário de metadados em ordem fixa, reconstrói a revisão na mesma
+transação, usa relógio do banco e verifica assinatura antes de inserir
+o digest. Repetição idêntica retorna `ja_registrado`; nonce com outro
+plano, assinatura divergente, estado alterado, lock conflitante ou
+sessão comum não introduzem um recibo. O recibo é **inexecutável**;
+não cria campo, modelo ou módulo, não modifica guarda fiscal e não
+autoriza a adoção do documento de brinde. O laboratório não autentica
+a identidade do operador, não atesta o artefato ou esquema físico
+integral nem a compatibilidade completa do ERP com segregação.
+Validação real exige CI PostgreSQL, incluindo disputa entre logins
+independentes e tentativa de gravação por papel comum.

@@ -244,6 +244,12 @@ class Venda(_Sincronizado):
                     if vals == {"estado": "descartada"}:
                         continue
                     raise ValueError("Uma venda descartada não pode ser alterada ou reaberta.")
+                # Encerrar a venda não pode ser desfeito por uma escrita ORM
+                # para contornar as travas de edição dos itens. O cancelamento
+                # nativo de uma venda paga continua no seu fluxo próprio.
+                if anterior in ("paga", "cancelada") and novo != anterior:
+                    if not (anterior == "paga" and novo == "cancelada"):
+                        raise ValueError("Uma venda encerrada não pode ser reaberta.")
                 if novo == "descartada" and anterior != novo:
                     if anterior not in ("rascunho", "suspensa"):
                         raise ValueError("Só dá para descartar venda em andamento ou suspensa.")

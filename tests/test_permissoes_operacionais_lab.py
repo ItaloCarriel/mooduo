@@ -258,3 +258,104 @@ def test_lab_releitura_concorrente_em_duas_conexoes(make_env, monkeypatch):
             env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
             env["core.user"].browse([uid]).write({"ativo": False})
             env["core.produto"].browse([prod.id]).archive()
+
+
+def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
+    """Dois clientes PG disputam o mesmo pai; lock_timeout prova contenção real.
+
+    O estado paga é uma fixture de transição, não uma finalização financeira.
+    Nenhuma cobrança, emissão fiscal ou movimentação é feita.
+    """
+    from uuid import uuid4
+
+    from mooduo import db
+    from mooduo.addons.mooduo_pos_retail import servico
+    from mooduo.config import settings
+
+    tag = uuid4().hex[:10]
+    with make_env("A", rollback=False) as env:
+        u = _usuario(env, "lab.disputa." + tag)
+        prod = env["core.produto"].create({"sku": "LAB-D-" + tag, "nome": "Produto fictício", "preco_base": 20})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-D-" + tag, "nome": "Caixa fictício"})
+        vendas = [env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id}) for _ in range(3)]
+        uid, pid, cid = u.id, prod.id, env.company_id
+        a, b, c = [v.id for v in vendas]
+        item = env["pos.venda_item"].create({"venda_id": c, "produto_id": pid,
+                                             "descricao": prod.nome, "quantidade": 2, "preco_unitario": 20})
+        iid = item.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    segunda = db.connect(settings)
+    try:
+        def contexto_segunda():
+            e = Environment(segunda, user_id=uid, company_id=cid, company_ids=[cid])
+            e.apply_db_context()
+            segunda.execute("SET LOCAL lock_timeout='500ms'")
+            return e
+
+        def incluir(e, vid):
+            return e["pos.venda_item"].create({"venda_id": vid, "produto_id": pid,
+                                                "descricao": "Produto fictício", "quantidade": 1,
+                                                "preco_unitario": 20})
+
+        # A inclusão ganha: a segunda conexão não pode ler "vazia" e descartar.
+        with make_env("A", rollback=False) as env:
+            e = _como(env, env["core.user"].browse([uid]))
+            incluir(e, a)
+            with pytest.raises(psycopg.errors.LockNotAvailable), segunda.transaction():
+                s = contexto_segunda()
+                s["pos.venda"].browse([a]).write({"estado": "descartada"}, somente_vazia=True)
+        with segunda.transaction():
+            s = contexto_segunda()
+            with pytest.raises(ValueError, match="Suspenda ou descarte"):
+                s["pos.venda"].browse([a]).write({"estado": "descartada"}, somente_vazia=True)
+            assert s["pos.venda"].browse([a]).estado == "rascunho"
+            assert s["pos.venda_item"].search_count(Filter.eq("venda_id", a)) == 1
+
+        # O descarte vazio ganha: nenhuma inclusão tardia pode reabrir a venda.
+        with make_env("A", rollback=False) as env:
+            e = _como(env, env["core.user"].browse([uid]))
+            e["pos.venda"].browse([b]).write({"estado": "descartada"}, somente_vazia=True)
+            with pytest.raises(psycopg.errors.LockNotAvailable), segunda.transaction():
+                incluir(contexto_segunda(), b)
+        with segunda.transaction():
+            s = contexto_segunda()
+            with pytest.raises(ValueError, match="em andamento"):
+                incluir(s, b)
+            with pytest.raises(ValueError, match="em andamento"):
+                servico.finalizar(s, b, [])
+            assert not s["pos.venda_item"].search_count(Filter.eq("venda_id", b))
+
+        # Estado terminal sintético, sem executar pagamentos ou efeitos fiscais.
+        with make_env("A", rollback=False) as env:
+            e = _como(env, env["core.user"].browse([uid]))
+            e["pos.venda"].browse([c]).write({"estado": "paga"})
+            with pytest.raises(psycopg.errors.LockNotAvailable), segunda.transaction():
+                contexto_segunda()["pos.venda_item"].browse([iid]).write({"quantidade": 3})
+        with segunda.transaction():
+            s = contexto_segunda()
+            with pytest.raises(AccessError, match="em andamento"):
+                s["pos.venda_item"].browse([iid]).write({"quantidade": 3})
+            with pytest.raises(AccessError, match="em andamento"):
+                s["pos.venda_item"].browse([iid]).unlink()
+            with pytest.raises(ValueError, match="em andamento"):
+                servico.finalizar(s, c, [])
+            assert s["pos.venda_item"].browse([iid]).quantidade == Decimal("2")
+            with pytest.raises(ValueError, match="reaberta"):
+                s["pos.venda"].browse([c]).write({"estado": "rascunho"})
+            with pytest.raises(ValueError, match="reaberta"):
+                s["pos.venda"].browse([c]).write({"estado": "suspensa"})
+            assert s["pos.venda"].browse([c]).estado == "paga"
+            for vid in (a, b, c):
+                assert not s["pos.pagamento"].search_count(Filter.eq("venda_id", vid))
+            assert segunda.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
+                                   (iid,)).fetchone()[0] == 0
+    finally:
+        segunda.close()
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+        with make_env("A", rollback=False) as env:
+            # Todos os registros são sintéticos e ficam inativos ao fim do ensaio.
+            for vid in (a, b, c):
+                env["pos.venda"].browse([vid]).write({"estado": "descartada"})
+            env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
+            env["core.user"].browse([uid]).write({"ativo": False})
+            env["core.produto"].browse([pid]).archive()

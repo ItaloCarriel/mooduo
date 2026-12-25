@@ -18,6 +18,8 @@ from html import escape
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
+from mooduo.site_publico.trial import router as trial_router
+
 RAIZ = pathlib.Path(os.environ.get("MOODUO_SITE_SNAPSHOT_DIR", "/app/data/site"))
 # Pasta com permissão de escrita (separada do snapshot, que é só leitura): cada envio do formulário vira um JSON aqui.
 ENTRADA = pathlib.Path(os.environ.get("MOODUO_SITE_ENTRADA_DIR", "/app/data/entrada"))
@@ -45,6 +47,9 @@ CSP = ("default-src 'self'; style-src 'self'; img-src 'self' data:; form-action 
        "frame-ancestors 'none'; base-uri 'none'")
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+# Rotas explícitas antes do catch-all de snapshots.
+app.include_router(trial_router)
 
 
 def pasta_atual() -> pathlib.Path | None:

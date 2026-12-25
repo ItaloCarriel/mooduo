@@ -1,0 +1,36 @@
+/* Teste grátis: página própria, usa o tema e as fontes nativas do site. */
+.trial-area { padding-top: 48px; padding-bottom: 48px; }
+.trial-layout { display: grid; grid-template-columns: minmax(210px, 300px) minmax(0, 1fr); gap: 44px; max-width: 1120px; margin: auto; }
+.trial-side { align-self: start; position: sticky; top: 24px; }
+.trial-side h1 { font-size: clamp(1.6rem, 2.8vw, 2.2rem); }
+.trial-side ol { padding-left: 24px; }
+.trial-wizard { min-width: 0; padding: 24px; border: 1px solid #d5dfda; border-radius: 8px; background: #fff; }
+.trial-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; padding: 0; gap: 12px; margin: 0 0 28px; }
+.trial-steps li { border-bottom: 3px solid #d5dfda; padding: 8px 0; color: #42534d; font-weight: 600; }
+.trial-steps li[aria-current="step"] { color: #0b6b57; border-color: #0b6b57; }
+.trial-wizard fieldset { margin: 0 0 20px; border: 0; padding: 0; min-width: 0; }
+.trial-wizard legend { font-weight: 700; font-family: "Sora", sans-serif; font-size: 1.35rem; margin-bottom: 20px; }
+.trial-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.trial-wizard input:not([type=checkbox]):not([type=hidden]), .trial-wizard select { width: 100%; min-height: 44px; border: 1px solid #aabbb3; border-radius: 6px; padding: 9px 12px; background: #fff; font: inherit; }
+.trial-wizard input:focus, .trial-wizard select:focus, .trial-wizard button:focus-visible { outline: 2px solid #0b6b57; outline-offset: 2px; }
+.trial-wizard .trial-secondary { border: 1px solid #9eafa6; background: #fff; color: #23433a; border-radius: 6px; padding: 10px 16px; font: inherit; cursor: pointer; align-self: start; justify-self: start; }
+.trial-apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.trial-app { display: flex; align-items: start; gap: 8px; padding: 14px; border: 1px solid #d5dfda; border-radius: 8px; cursor: pointer; overflow-wrap: anywhere; }
+.trial-app:has(input:checked) { border-color: #0b6b57; background: #edf7f3; }
+.trial-app small { display: block; margin-top: 4px; font-weight: 400; }
+.trial-wizard input[type=checkbox] { accent-color: #0b6b57; flex: 0 0 auto; margin: 4px 0 0; }
+.trial-accept { display: flex; align-items: flex-start; gap: 10px; }
+.trial-actions { display: flex; gap: 12px; align-items: center; justify-content: flex-end; margin-top: 20px; }
+.trial-wizard [hidden], .trial-actions [hidden] { display: none !important; }
+.trial-wizard button:disabled { opacity: .65; cursor: not-allowed; }
+.trial-msg { max-width: 640px; margin: 32px auto; text-align: center; padding: 24px; }
+#trial-error { color: #9c201c; }
+@media (max-width: 680px) {
+ .trial-area { padding-top: 12px; padding-bottom: 90px; }
+ .trial-layout { display: block; }
+ .trial-side { display: none; }
+ .trial-wizard { border: 0; padding: 12px 0; }
+ .trial-steps { font-size: .85rem; gap: 8px; }
+ .trial-actions { position: sticky; bottom: 0; background: #fff; padding: 12px 4px; box-shadow: 0 -1px 0 #d5dfda; }
+ .trial-apps { grid-template-columns: minmax(0, 1fr); }
+}

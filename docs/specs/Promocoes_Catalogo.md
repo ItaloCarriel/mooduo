@@ -1020,3 +1020,27 @@ e schema físico e proteger os demais dados/ACLs. O snapshot é só uma
 leitura consistente e não trava a futura execução; não é autorização
 nem serialização de alterações. O digest de release continua declarado
 pelo operador. Ainda não existe executor, recibo de consumo ou API.
+
+O ensaio de revisão não reutiliza o login da instalação. A migração
+Entrada 0013 cria a tabela temporária `_cfop_padrao` com ON COMMIT DROP:
+o objeto é removido, mas o namespace temporário da sessão instaladora
+pode sobreviver até o fechamento da conexão. O laboratório verifica
+essa condição no PostgreSQL real, exige rejeição da sessão instaladora
+e abre nova conexão de login para a revisão. Mantém o caminho de
+resolução canônico estrito, sem limpar ou aceitar esquemas extras.
+
+### Canal de marketplace na versão atual
+
+Auditoria do repositório: apenas PDV, Vendas e E-commerce possuem
+adaptador operacional de promoções. O módulo 99Food
+(`mooduo_food99`) tem cliente de API para consulta/estado de pedidos
+e webhook que guarda eventos em quarentena, sem ingestão de vendas
+nem integração de campanhas/preços. Entrega 99 é transporte, não
+marketplace de preço. Não há adaptador de campanhas de marketplace
+publicável no código atual. A simulação pura conhece o identificador
+`marketplace` como possibilidade futura; a persistência operacional
+recusa esse canal antes de consultar a conexão, calcular preço ou
+reservar cota. Não criar botão, endpoint externo, desconto retroativo,
+estoque ou cobrança com base em evento de plataforma sem contrato de
+preços e homologação da integração. O teste
+`test_promocoes_canais.py` exige essa rejeição explícita.

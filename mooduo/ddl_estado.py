@@ -44,10 +44,12 @@ def _verificar_sessao(conn, *, banco: str, dono: str, erp: str) -> None:
         rolcreaterole,rolcreatedb,rolreplication
         FROM pg_database JOIN pg_roles ON rolname=current_user
         WHERE datname=current_database()""").fetchone()
-    if (not sessao or tuple(sessao[:4]) != (banco, dono, dono, dono)
-            or list(sessao[4]) != ["pg_catalog", "public"] or sessao[5] != "origin"
-            or any(sessao[6:])):
-        raise IntencaoErro("Conexão de revisão incompatível.")
+    if not sessao or tuple(sessao[:4]) != (banco, dono, dono, dono):
+        raise IntencaoErro("Conexão de revisão incompatível: identidade do banco ou do login.")
+    if list(sessao[4]) != ["pg_catalog", "public"]:
+        raise IntencaoErro("Conexão de revisão incompatível: resolução de esquemas.")
+    if sessao[5] != "origin" or any(sessao[6:]):
+        raise IntencaoErro("Conexão de revisão incompatível: modo ou privilégios.")
     runtime = conn.execute("""SELECT rolcanlogin,rolsuper,rolbypassrls,rolcreaterole,
         rolcreatedb,rolreplication,
         EXISTS(SELECT 1 FROM pg_auth_members WHERE member=pg_roles.oid),

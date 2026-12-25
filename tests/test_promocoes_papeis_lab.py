@@ -313,7 +313,7 @@ def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):
     p = {"id": str(uuid4()), "operacao": op, "expira_em": 1200,
          "parametros": {"modulo": "mooduo_x_revisao", "modelo": "x_lab_revisao",
                         "campo": "x_cor", "tipo": "char", "rotulo": "Cor"}}
-    with db.connect(cfg_dono) as owner, db.connect(cfg_erp) as runtime:
+    with db.connect(cfg_dono) as owner:
         owner.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
         install_all(owner, cfg_dono.addons_path)
         owner.execute("INSERT INTO core_company_group(id,nome) VALUES (%s,'Grupo sintético')", (grupo,))
@@ -335,6 +335,25 @@ def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):
         owner.execute(sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(erp)))
         owner.execute(sql.SQL("GRANT SELECT ON studio_module,studio_model,studio_field TO {}").format(
             sql.Identifier(erp)))
+        # Entrada 0013 usa CREATE TEMP TABLE ... ON COMMIT DROP. A tabela
+        # some, mas o namespace temporário da sessão instaladora permanece.
+        # Não reutilizar esta conexão para revisão, nem relaxar search_path.
+        assert owner.execute("SELECT pg_my_temp_schema() <> 0").fetchone() == (True,)
+        with pytest.raises(IntencaoErro, match="Conexão de revisão"):
+            capturar_contexto(owner, **args)
+
+    # A revisão usa logins novos, independentes do processo instalador.
+    with db.connect(cfg_dono) as owner, db.connect(cfg_erp) as runtime:
+        identidade = owner.execute("""SELECT current_database()::text,session_user::text,
+            current_user::text,pg_get_userbyid(datdba)::text,current_schemas(true)::text[],
+            current_setting('session_replication_role'),pg_my_temp_schema()=0
+            FROM pg_database WHERE datname=current_database()""").fetchone()
+        assert identidade[0] == cfg_dono.db_name
+        assert tuple(identidade[1:4]) == (dono, dono, dono)
+        assert identidade[4] == ["pg_catalog", "public"]
+        assert identidade[5:] == ("origin", True)
+        assert owner.execute("""SELECT rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication
+            FROM pg_roles WHERE rolname=current_user""").fetchone() == (False,) * 5
         inicial = capturar_contexto(owner, **args)
         assert inicial == capturar_contexto(owner, **args)
         assert inicial.studio_instalados == frozenset({"mooduo_x_revisao"})

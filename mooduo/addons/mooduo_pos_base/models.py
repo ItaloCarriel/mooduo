@@ -258,6 +258,13 @@ class VendaItem(_Empresa):
     desconto = fields.Monetary("Desconto aplicado", default=0)
     subtotal = fields.Monetary("Subtotal", default=0)
 
+    def unlink(self):
+        from mooduo.orm.operacoes import exigir_no_lab
+
+        for item in self:
+            exigir_no_lab(self.env, "pdv.retirar_item", empresa=item.company_id)
+        return super().unlink()
+
 
 class Pagamento(_Empresa):
     """Uma fatia do recebimento. Crediário guarda o título em movimento_id e a parcela em aberto."""
@@ -455,6 +462,10 @@ def _item_hook(model, vals, rec):
         raise ValueError("Preencha a descrição do item.")
     vals["descricao"] = descricao
     qtd = _qtd(m.get("quantidade"))
+    if rec and "quantidade" in vals and qtd < _qtd(cur.get("quantidade")):
+        from mooduo.orm.operacoes import exigir_no_lab
+
+        exigir_no_lab(model.env, "pdv.reduzir_quantidade", empresa=cur.get("company_id"))
     if qtd <= 0:
         raise ValueError("A quantidade precisa ser maior que zero.")
     vals["quantidade"] = qtd

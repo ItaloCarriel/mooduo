@@ -1,0 +1,25 @@
+"""Contrato do catálogo e filtragem de módulos, sem habilitar a política."""
+from mooduo.orm.catalogo_operacoes import (
+    CONECTADAS_NO_LAB, OPERACOES, POR_CODIGO, disponiveis,
+)
+
+
+def test_catalogo_identificadores_distintos_e_ajuda():
+    assert len(OPERACOES) == len(POR_CODIGO) == 126
+    assert all(op.modulo.startswith("mooduo_") and op.rotulo and op.ajuda for op in OPERACOES)
+    assert CONECTADAS_NO_LAB <= set(POR_CODIGO)
+
+
+def test_so_modulo_instalado_e_ativo():
+    ops = disponiveis({"mooduo_pos_retail", "mooduo_catalogo", "mooduo_ponto"},
+                      {"mooduo_ponto"})
+    assert {op.modulo for op in ops} == {"mooduo_pos_retail", "mooduo_catalogo"}
+    assert "catalogo.ver_custo" in {op.codigo for op in ops}
+    assert "pdv.retirar_item" in {op.codigo for op in ops}
+    assert not disponiveis(set())
+    assert not disponiveis({"mooduo_pos_retail"}, {"mooduo_pos_retail"})
+
+
+def test_catalogo_nao_confunde_previsto_com_implementado():
+    ops = disponiveis({"mooduo_pos_retail", "mooduo_catalogo"}, conectadas=True)
+    assert {op.codigo for op in ops} == CONECTADAS_NO_LAB

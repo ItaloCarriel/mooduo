@@ -257,7 +257,7 @@ def _formulario(csrf, permitidos):
         + '<button type="button" class="trial-secondary" id="consultar">Consultar CNPJ</button>'
         '<p id="consulta-status" role="status">Confira os dados ou preencha manualmente.</p>'
         + _campo("razao_social", "Razão social") + _campo("nome_fantasia", "Nome fantasia", opcional=True)
-        + _campo("municipio", "Município") + f'<label for="uf">UF *</label><select name="uf" id="uf" required>'
+        + _campo("municipio", "Município") + '<label for="uf">UF *</label><select name="uf" id="uf" required>'
         '<option value="">Selecione</option>' + ufs + '</select></div></fieldset>'
         '<fieldset data-step="2"><legend>Qual é o seu ramo?</legend>'
         f'<label for="ramo">Ramo *</label><select id="ramo" name="ramo" required><option value="">Selecione</option>{ramos}</select>'

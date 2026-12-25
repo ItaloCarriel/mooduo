@@ -36,13 +36,13 @@
     function conversa(c) {
       var li = document.createElement("li"), a = document.createElement("a");
       a.className = "o-chat-recente" + (c.nao_lidas ? " tem-nao-lidas" : "");
-      a.href = (c.externo === "whatsapp" ? "/chat/whatsapp/" : "/chat/") + encodeURIComponent(c.id);
+      a.href = (c.externo === "whatsapp" ? "/chat/whatsapp/" : (c.externo === "site" ? "/chat/site/" : "/chat/")) + encodeURIComponent(c.id);
       a.setAttribute("data-spa", "off");
-      if (c.externo !== "whatsapp") a.setAttribute("data-chat-janela", c.id);   // conversa interna: abre a janela
+      if (!c.externo) a.setAttribute("data-chat-janela", c.id);   // conversa interna: abre a janela
       var avatar = texto("span", "o-chat-recente-avatar", c.externo === "whatsapp" ? "W" : (c.tipo === "canal" ? "#" : c.nome.charAt(0).toLocaleUpperCase()));
       avatar.setAttribute("aria-hidden", "true");
       var dados = texto("span", "o-chat-recente-dados", "");
-      dados.append(texto("strong", "o-chat-recente-nome", c.externo === "whatsapp" ? c.nome + " · WhatsApp" : c.nome),
+      dados.append(texto("strong", "o-chat-recente-nome", c.externo === "whatsapp" ? c.nome + " · WhatsApp" : (c.externo === "site" ? c.nome + " · Site" : c.nome)),
         texto("small", "o-chat-recente-previa", c.previa || (c.tipo === "canal" ? "Canal" : "Conversa individual")));
       var fim = texto("span", "o-chat-recente-fim", "");
       if (c.quando) {

@@ -1,0 +1,25 @@
+name: mooduo_institucional
+display_name: "Site da Mooduo"
+version: "0.3.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Base central"
+summary: "Site público da Mooduo (base central): dados públicos, tema, páginas com blocos e modelos, documentos legais e as publicações do snapshot que o site serve. O site não tem login e só lê o snapshot publicado."
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_planos, mooduo_crm]
+auto_install: false
+on_demand: true           # só na base central (perfil mooduo_interno): não entra nas bases dos clientes
+models:
+  - inst.dados
+  - inst.ramo
+  - inst.documento
+  - inst.publicacao
+  - inst.pagina
+multi_company:
+  transactional_models: [inst.dados, inst.ramo, inst.documento, inst.publicacao, inst.pagina]
+  company_field: company_id
+sync:
+  contract_version: 1
+  publish: []

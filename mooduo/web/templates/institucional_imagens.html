@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Imagens do site · Site da Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site da Mooduo', '/institucional/dados'), ('Imagens do site', None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ erro }}</div>{% endif %}
+  <div class="o-form-sheet">
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Enviar imagem</div>
+        <p class="o-muted">PNG, JPEG ou WebP, até {{ maximo_mb }} MB. Até {{ limite }} imagens por empresa. As imagens entram no site quando você publica.</p>
+        <form method="post" action="/institucional/imagens" enctype="multipart/form-data">
+          <div class="o-field">
+            <label for="arquivo">Arquivo</label>
+            <div class="o-field-widget"><input id="arquivo" name="arquivo" type="file" accept="image/png,image/jpeg,image/webp" required></div>
+          </div>
+          <div class="o-field">
+            <label for="nome">Nome (para a sua lista)</label>
+            <div class="o-field-widget"><input id="nome" name="nome" maxlength="120" placeholder="Ex.: Tela do DRE"></div>
+          </div>
+          <button class="o-btn o-btn-primary" type="submit">Enviar imagem</button>
+        </form>
+      </div>
+    </div>
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Imagens enviadas ({{ imagens|length }})</div>
+        {% if imagens %}
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:16px">
+          {% for i in imagens %}
+          <figure style="margin:0">
+            <img src="/institucional/imagens/{{ i.id }}/arquivo" alt="{{ i.nome }}" style="width:100%;height:auto;border:1px solid #ddd;border-radius:8px" loading="lazy">
+            <figcaption class="o-muted">{{ i.nome }}</figcaption>
+          </figure>
+          {% endfor %}
+        </div>
+        {% else %}
+        {{ vz.vazio("Nenhuma imagem enviada ainda.", "Use o formulário acima para enviar a primeira imagem.", compacto=True) }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

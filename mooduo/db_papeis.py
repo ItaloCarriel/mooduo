@@ -43,6 +43,8 @@ def verificar_executor_brinde(conn, *, proprietario: str, executor: str) -> None
     if conn.execute("""SELECT has_table_privilege(current_user,'public.fiscal_brinde_numero','INSERT')
         OR has_table_privilege(current_user,'public.fiscal_brinde_numero','UPDATE')
         OR has_table_privilege(current_user,'public.fiscal_brinde_numero','DELETE')
+        OR has_any_column_privilege(current_user,'public.fiscal_brinde_numero','INSERT,UPDATE,REFERENCES')
+        OR has_table_privilege(current_user,'public.fiscal_brinde_numero','REFERENCES,TRIGGER')
         """).fetchone() != (False,):
         raise PapeisErro("Executor comum não pode gravar reservas fiscais.")
     guardas = conn.execute("""SELECT c.relname,t.tgname,t.tgenabled::text,p.proname,

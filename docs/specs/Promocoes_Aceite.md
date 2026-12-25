@@ -74,3 +74,27 @@ correção localiza apenas esse indicador, preservando frações e sem alterar
 o leiaute, os cálculos ou o banco. O próximo CI deve comprovar a correção,
 incluindo asserções no painel desktop e móvel. Não equivale à aprovação
 visual do usuário nem resolução dos bloqueios operacionais acima.
+
+### Aceite visual e laboratórios isolados em 25/12
+
+O head 8e1d3f2 passou o CI integral 51756897372 e a prévia 51756897301.
+As dez capturas reais foram apresentadas e o visual aprovado pelo proprietário,
+com autorização específica de validação em laboratório isolado, não publicação.
+
+- [Infraestrutura fiscal de brindes](Promocoes_Infra_Release_Lab.md):
+  PR #428, head 0205905, CI 51790879166 integral verde (6.905 testes,
+  5 ignorados, 13 subtestes). PostgreSQL descartável demonstrou quatro
+  papéis independentes, instalação, proteção de grants por coluna e
+  associação indireta, histórico e reversão física do Studio. A adoção
+  segue bloqueada até release transversal e verificação de identidade.
+- [Terminal offline](Promocoes_Terminal_Lab.md): head 7764241, cinco
+  testes reais em SQLite descartável e lint aprovados, incluindo
+  concorrência entre conexões, persistência/reinício, replay e assinaturas
+  adulteradas. Serviço, relógio físico, proteção contra clonagem,
+  armazenamento de chaves, transporte local, PostgreSQL e pagamento ainda
+  não foram validados. Recibo permanece sem autorização de cobrança.
+- Marketplace contratado e regras de faixas/CRM continuam pendentes;
+  não presumir integração nem modificar a produção.
+
+As duas linhas de laboratório são reunidas no draft para repetir CI integral.
+Não há ativação fiscal, emissão, pagamento, merge à main ou deploy.

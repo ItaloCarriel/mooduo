@@ -15,6 +15,7 @@ from pathlib import Path
 
 from starlette.responses import PlainTextResponse
 
+from .cookie_seguro import _com_secure
 from .trial_policy import MODULOS_TRIAL, parse_modulos, permitido
 
 
@@ -102,8 +103,11 @@ class TrialGuard:
             # um navegador reutilizar uma resposta de avaliação após vencer.
             if message["type"] == "http.response.start":
                 message = dict(message)
-                message["headers"] = [(k, v) for k, v in message.get("headers", [])
-                                      if k.lower() != b"cache-control"]
+                # A avaliação só aceita HTTPS. Mesmo que o middleware interno
+                # esteja configurado para diagnóstico local (cookie nunca Secure),
+                # não deixar o navegador enviar sessão/CSRF por HTTP.
+                message["headers"] = [(k, _com_secure(v) if k.lower() == b"set-cookie" else v)
+                                      for k, v in message.get("headers", []) if k.lower() != b"cache-control"]
                 message["headers"].append((b"cache-control", b"no-store"))
             await send(message)
 

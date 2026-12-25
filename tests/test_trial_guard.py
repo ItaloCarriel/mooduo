@@ -158,3 +158,37 @@ def test_modulos_config_exatos_sem_repeticao():
     for valor in (None,"","mooduo_mcp","mooduo_3d,mooduo_3d"," mooduo_3d","mooduo_3d,"):
         with pytest.raises(ValueError):
             parse_modulos(valor)
+
+
+def test_cookie_secure_trial_independente_do_modo_local(monkeypatch):
+    from starlette.middleware.sessions import SessionMiddleware
+    from mooduo.web.cookie_seguro import CookieSeguroMiddleware
+    from fastapi.responses import PlainTextResponse
+    from fastapi import Request
+
+    monkeypatch.setenv("MOODUO_COOKIE_SECURE", "nunca")
+    app = FastAPI()
+
+    @app.get("/produtos")
+    def produtos(request: Request):
+        request.session["uid"] = "sintetico"
+        resposta = PlainTextResponse("ok")
+        resposta.set_cookie("mooduo_csrf", "sintetico")
+        resposta.set_cookie("outro", "1")
+        return resposta
+
+    app.add_middleware(SessionMiddleware, secret_key="somente-laboratorio")
+    app.add_middleware(CookieSeguroMiddleware)
+    app.add_middleware(TrialGuard, slug=SLUG, modulos=frozenset({"mooduo_pos_retail"}),
+                       ler=lambda: {"slug": SLUG, "inicio": INICIO, "expira": EXPIRA},
+                       agora=lambda: INICIO)
+    with TestClient(app, base_url="https://" + HOST) as c:
+        r = c.get("/produtos")
+        assert r.status_code == 200
+        cookies = r.headers.get_list("set-cookie")
+        sessao = next(x for x in cookies if x.startswith("session="))
+        csrf = next(x for x in cookies if x.startswith("mooduo_csrf="))
+        outro = next(x for x in cookies if x.startswith("outro="))
+        assert "; secure" in sessao.lower() and "; httponly" in sessao.lower()
+        assert "; secure" in csrf.lower() and "; secure" not in outro.lower()
+        assert r.headers["cache-control"] == "no-store"

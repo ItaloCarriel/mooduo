@@ -372,16 +372,16 @@ def retomar(env, venda_id):
         # a tela do caixa abre um rascunho vazio sozinha: ele não pode bloquear a retomada
         if env["pos.venda_item"].search_count(Filter.eq("venda_id", ja.id)):
             raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
-        ja.write({"estado": "descartada"})
+        ja.write({"estado": "descartada"}, somente_vazia=True)
     venda.write({"estado": "rascunho"})
     return env["pos.venda"].browse([venda.id])
 
 
-def descartar(env, venda_id):
+def descartar(env, venda_id, *, motivo=None):
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.estado not in ("rascunho", "suspensa"):
         raise ValueError("Só dá para descartar venda em andamento ou suspensa. Venda paga se cancela.")
-    venda.write({"estado": "descartada"})
+    venda.write({"estado": "descartada"}, motivo=motivo)
     return env["pos.venda"].browse([venda.id])
 
 

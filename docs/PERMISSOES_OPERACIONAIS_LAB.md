@@ -55,3 +55,18 @@ com duas conexões independentes, sincronização/offline, descarte e
 operações SQL externas continuam pendentes. Não há interface de
 consulta, e a tabela não integra o catálogo de modelos/exports.
 Nenhuma alteração na política legada na ausência do opt-in.
+
+## Descarte explícito e retenção (terceiro recorte)
+
+No laboratório, venda com itens só pode ser descartada pelo direito
+`pdv.descartar`. A venda/itens permanecem registrados e o snapshot
+`pos_auditoria_descarte` guarda estado, número de linhas e subtotal,
+operador, empresa, motivo se informado e horário. O estado descartado
+não pode voltar a rascunho nem receber novos itens. A inclusão usa a
+mesma trava da venda que o descarte e a alteração de quantidade.
+A retomada automática exige que o rascunho continue vazio sob essa
+trava, inclusive se o operador puder descartar vendas manualmente.
+O teste adicional usa duas conexões independentes com leitura antiga
+para tentar reduzir sem direito. Não processa cobrança nem documento fiscal.
+A disputa com finalização e o bloqueio de todas as entradas offline/SQL
+ainda precisam de prova separada. Nada disso ativa a política em produção.

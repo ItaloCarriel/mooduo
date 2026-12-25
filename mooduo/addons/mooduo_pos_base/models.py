@@ -226,6 +226,42 @@ class Venda(_Sincronizado):
     item_ids = fields.One2many("pos.venda_item", "venda_id", "Itens", editable=True)
     pagamento_ids = fields.One2many("pos.pagamento", "venda_id", "Pagamentos", editable=True)
 
+    def write(self, vals, *, motivo=None, somente_vazia=False):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
+
+        if not self or not modo_lab(self.env.conn):
+            return super().write(vals)
+        from .auditoria_item import registrar_descarte, resumo_descarte, travar_venda
+
+        with self.env.conn.transaction():
+            for rec in sorted(self, key=lambda r: str(r.id)):
+                anterior = travar_venda(self.env, rec.id)
+                atual = self.browse([rec.id])
+                if not atual:
+                    raise ValueError("Venda inacessível.")
+                novo = vals.get("estado", anterior)
+                if anterior == "descartada":
+                    if vals == {"estado": "descartada"}:
+                        continue
+                    raise ValueError("Uma venda descartada não pode ser alterada ou reaberta.")
+                if novo == "descartada" and anterior != novo:
+                    if anterior not in ("rascunho", "suspensa"):
+                        raise ValueError("Só dá para descartar venda em andamento ou suspensa.")
+                    if set(vals) != {"estado"}:
+                        raise ValueError("Descarte a venda em uma operação separada.")
+                    resumo = resumo_descarte(self.env, rec.id)
+                    if resumo[0] and somente_vazia:
+                        raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+                    if resumo[0]:
+                        exigir_no_lab(self.env, "pdv.descartar", empresa=atual.company_id)
+                    super(Venda, atual).write(vals)
+                    if resumo[0]:
+                        registrar_descarte(self.env, rec.id, anterior, resumo, motivo)
+                else:
+                    super(Venda, atual).write(vals)
+            object.__setattr__(self, "_records", self.browse(self.ids)._records)
+        return self
+
     @computed("numero", "estado")
     def _compute_display_name(self):
         for r in self:
@@ -257,6 +293,25 @@ class VendaItem(_Empresa):
     desconto_valor = fields.Monetary("Desconto (R$)", default=0)
     desconto = fields.Monetary("Desconto aplicado", default=0)
     subtotal = fields.Monetary("Subtotal", default=0)
+
+    def create_batch(self, rows):
+        from mooduo.orm.operacoes import modo_lab
+
+        if not rows or not modo_lab(self.env.conn):
+            return super().create_batch(rows)
+        from .auditoria_item import travar_venda
+
+        # A inclusão e o descarte usam a mesma trava; um rascunho que deixou
+        # de estar vazio não pode ser descartado sem passar pela permissão.
+        with self.env.conn.transaction():
+            for venda_id in sorted({str(r.get("venda_id")) for r in rows}):
+                if venda_id == "None":
+                    raise ValueError("Escolha a venda.")
+                if travar_venda(self.env, venda_id) != "rascunho":
+                    raise ValueError("Somente vendas em andamento podem receber itens.")
+            if any(str(r.get("company_id") or self.env.company_id) != str(self.env.company_id) for r in rows):
+                raise ValueError("Item de outra empresa.")
+            return super().create_batch(rows)
 
     def write(self, vals, *, motivo=None):
         from mooduo.orm.operacoes import exigir_no_lab, modo_lab

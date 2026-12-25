@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 import psycopg
 
-from mooduo.orm import AccessError, Environment
+from mooduo.orm import AccessError, Environment, Filter
 from mooduo.orm import operacoes as O
 
 
@@ -37,7 +37,7 @@ def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, companie
                                              "descricao": prod.nome, "quantidade": 3, "preco_unitario": 20})
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         grants = O.grupos_do_lab(env.conn)
-        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade"}
+        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar"}
         assert O.grupos_do_lab(env.conn) == grants
         e = _como(env, u)
         assert not O.permitido(e, "pdv.retirar_item") and not O.permitido(e, "pdv.reduzir_quantidade")
@@ -135,3 +135,126 @@ def test_lab_nao_habilita_banco_normal(monkeypatch):
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     with pytest.raises(AccessError, match="banco de teste"):
         O.modo_lab(ConexaoFicticia())
+
+
+def test_lab_descarte_preserva_itens_exige_grupo_e_exclui_vazio(make_env, monkeypatch):
+    from mooduo.addons.mooduo_pos_retail import servico
+
+    with make_env("A") as env:
+        env.conn.execute(
+            """INSERT INTO core_company_module (company_id, module, ativo) VALUES (%s, 'mooduo_pos_retail', true)
+               ON CONFLICT (company_id, module) DO UPDATE SET ativo=true""", (env.company_id,))
+        u = _usuario(env, "lab.descartar")
+        prod = env["core.produto"].create({"sku": "LAB-DESC", "nome": "Item fictício", "preco_base": 20})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-DESC", "nome": "Caixa fictício"})
+        venda = env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id})
+        item = env["pos.venda_item"].create({"venda_id": venda.id, "produto_id": prod.id,
+                                             "descricao": prod.nome, "quantidade": 2, "preco_unitario": 20})
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        grants = O.grupos_do_lab(env.conn)
+        e = _como(env, u)
+        with pytest.raises(AccessError, match="descartar venda"):
+            servico.descartar(e, venda.id)
+        with pytest.raises(AccessError, match="descartar venda"):
+            e["pos.venda"].browse([venda.id]).write({"estado": "descartada"})
+        assert e["pos.venda"].browse([venda.id]).estado == "rascunho"
+        # Vazio automático ao retomar não exige a permissão de descartar produtos.
+        e["pos.venda"].browse([venda.id]).write({"estado": "suspensa"})
+        vazio = e["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id})
+        servico.retomar(e, venda.id)
+        assert e["pos.venda"].browse([vazio.id]).estado == "descartada"
+        assert e["pos.venda"].browse([venda.id]).estado == "rascunho"
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_descarte WHERE venda_id=%s",
+                                (vazio.id,)).fetchone()[0] == 0
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.descartar"]))
+        with pytest.raises(ValueError, match="Suspenda ou descarte"):
+            e["pos.venda"].browse([venda.id]).write({"estado": "descartada"}, somente_vazia=True)
+        with pytest.raises(ValueError, match="motivo"):
+            servico.descartar(e, venda.id, motivo="x")
+        assert e["pos.venda"].browse([venda.id]).estado == "rascunho"
+        servico.descartar(e, venda.id, motivo="Cliente desistiu")
+        assert e["pos.venda"].browse([venda.id]).estado == "descartada"
+        assert e["pos.venda_item"].browse([item.id]).quantidade == Decimal("2")
+        assert env.conn.execute(
+            """SELECT usuario_id, estado_anterior, linhas, subtotal_itens, motivo FROM pos_auditoria_descarte
+               WHERE venda_id=%s""", (venda.id,)
+        ).fetchone() == (u.id, "rascunho", 1, Decimal("40"), "Cliente desistiu")
+        assert not e["pos.pagamento"].search_count(Filter.eq(
+            "venda_id", venda.id))
+        with pytest.raises(ValueError, match="reaberta"):
+            e["pos.venda"].browse([venda.id]).write({"estado": "rascunho"})
+        with pytest.raises(ValueError, match="em andamento"):
+            e["pos.venda_item"].create({"venda_id": venda.id, "produto_id": prod.id, "descricao": prod.nome,
+                                        "quantidade": 1, "preco_unitario": 20})
+
+
+def test_lab_releitura_concorrente_em_duas_conexoes(make_env, monkeypatch):
+    """A segunda conexão lê 3 antes do commit de 5; tentar 4 deve ser redução."""
+    import threading
+    from uuid import uuid4
+
+    from mooduo import db
+    from mooduo.config import settings
+
+    tag = uuid4().hex[:10]
+    with make_env("A", rollback=False) as env:
+        u = _usuario(env, "lab.conc." + tag)
+        prod = env["core.produto"].create({"sku": "LAB-C-" + tag, "nome": "Item concorrente", "preco_base": 20})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-C-" + tag, "nome": "Caixa fictício"})
+        venda = env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id})
+        item = env["pos.venda_item"].create({"venda_id": venda.id, "produto_id": prod.id,
+                                             "descricao": prod.nome, "quantidade": 3, "preco_unitario": 20})
+        uid, iid, cid = u.id, item.id, env.company_id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    leu = threading.Event()
+    prosseguir = threading.Event()
+    resultado = []
+
+    def worker():
+        c = db.connect(settings)
+        try:
+            with c.transaction():
+                e = Environment(c, user_id=uid, company_id=cid, company_ids=[cid])
+                e.apply_db_context()
+                c.execute("SET LOCAL lock_timeout='10s'")
+                antigo = e["pos.venda_item"].browse([iid])
+                assert antigo.quantidade == Decimal("3")
+                leu.set()
+                assert prosseguir.wait(10)
+                try:
+                    antigo.write({"quantidade": 4})
+                except AccessError as exc:
+                    resultado.append(exc)
+                else:
+                    resultado.append("aceitou")
+        except Exception as exc:
+            resultado.append(exc)
+        finally:
+            c.close()
+
+    thread = threading.Thread(target=worker, daemon=True)
+    thread.start()
+    try:
+        assert leu.wait(10), resultado
+        with make_env("A", rollback=False) as env:
+            e = _como(env, env["core.user"].browse([uid]))
+            e["pos.venda_item"].browse([iid]).write({"quantidade": 5})
+            prosseguir.set()
+        thread.join(15)
+        assert not thread.is_alive()
+        assert len(resultado) == 1 and isinstance(resultado[0], AccessError), resultado
+        assert "reduzir quantidade" in str(resultado[0])
+        with make_env("A") as env:
+            assert env["pos.venda_item"].browse([iid]).quantidade == Decimal("5")
+            assert env.conn.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
+                                    (iid,)).fetchone()[0] == 0
+    finally:
+        prosseguir.set()
+        thread.join(15)
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+        with make_env("A", rollback=False) as env:
+            env["pos.venda"].browse([venda.id]).write({"estado": "descartada"})
+            env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
+            env["core.user"].browse([uid]).write({"ativo": False})
+            env["core.produto"].browse([prod.id]).archive()

@@ -116,3 +116,32 @@ def test_cancelamento_promocional_so_libera_devolucao_local(make_env, monkeypatc
         assert resumo(env, hoje, hoje, canal="pdv")["receita"] == antes
         # Repetição sem estorno adicional; venda já encerrada.
         assert not P.estornar(env, v)
+
+
+def test_cliente_cadastrado_nao_confunde_consumidor_final_ou_documento_avulso(make_env):
+    with make_env("A") as env:
+        caixa, _, _ = _loja(env)
+        venda = S.venda_do_caixa(env, caixa.id)
+        prod = _produto(env, "Promoção identificação", preco="100")
+        campanha(env, prod, exige_cliente_identificado=True)
+        S.incluir_item(env, venda.id, prod.id, 1)
+        assert P.cotar(env, venda)["totais"]["total_liquido"] == D(100)
+        venda = S.definir_cliente(env, venda.id, documento="00000000191")
+        assert P.cotar(env, venda)["totais"]["total_liquido"] == D(100)
+        generico = S.consumidor_padrao(env, venda)
+        venda = S.definir_cliente(env, venda.id, generico.id)
+        assert P.cotar(env, venda)["totais"]["total_liquido"] == D(100)
+        cli = env["core.parceiro"].create({"nome": "Cliente identificado sintético", "eh_cliente": True})
+        venda = S.definir_cliente(env, venda.id, cli.id)
+        assert P.cotar(env, venda)["totais"]["total_liquido"] == D(90)
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        cli.write({"ativo": False})
+        with pytest.raises(ValueError, match="Faltam"):
+            S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": D(90)}])
+        assert env["pos.pagamento"].search_count(Filter.eq("venda_id", venda.id)) == 0
+        assert env["pos.venda"].browse(venda.id).estado == "rascunho"
+        cli.write({"ativo": True})
+        S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": D(90)}])
+        hist = env.conn.execute("SELECT estado,snapshot FROM catalogo_promocao_uso WHERE referencia=%s",
+                                (str(venda.id),)).fetchone()
+        assert hist[0] == "confirmado" and hist[1]["cliente_id"] == str(cli.id)

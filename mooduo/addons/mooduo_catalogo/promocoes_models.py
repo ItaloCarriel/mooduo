@@ -56,7 +56,8 @@ def _campanha(row):
                     valor_minimo_pedido=_numero(row.get("valor_minimo_pedido")),
                     grupos_clientes=frozenset({str(row["grupo_cliente_id"])}) if row.get("grupo_cliente_id") else frozenset(),
                     formas_pagamento=frozenset(str(f) for f in row.get("forma_ids", ()) or ()),
-                    cupom=row.get("cupom") or "")
+                    cupom=row.get("cupom") or "",
+                    exige_cliente_identificado=bool(row.get("exige_cliente_identificado", False)))
 
 
 def _validar_beneficio(row):
@@ -115,6 +116,8 @@ class Promocao(_Empresa):
     prioridade = fields.Integer("Prioridade", default=10)
     acumulavel = fields.Boolean("Acumulável", default=False)
     valor_minimo_pedido = fields.Monetary("Valor mínimo do pedido", default=Decimal("0"))
+    exige_cliente_identificado = fields.Boolean("Exigir cliente identificado", default=False,
+        help="Cliente ativo cadastrado na empresa; na loja online, conta autenticada vinculada ao cadastro ERP. Consumidor final genérico não participa.")
     grupo_cliente_id = fields.Many2one("clientes.grupo", "Grupo de clientes", check_company=True)
     forma_pagamento_id = fields.Many2one("pgto.forma", "Forma de pagamento", check_company=True)
     forma_ids = fields.Many2many("pgto.forma", "catalogo_promocao_forma", "Formas de pagamento",

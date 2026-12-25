@@ -58,6 +58,7 @@
               </group>
               <group name="pedido" string="Pedido">
                 <field name="valor_minimo_pedido" readonly="estado != 'rascunho'"/>
+                <field name="exige_cliente_identificado" readonly="estado != 'rascunho'"/>
                 <field name="grupo_cliente_id" readonly="estado != 'rascunho'"/>
                 <field name="forma_ids" widget="many2many_tags" readonly="estado != 'rascunho'"/>
               </group>

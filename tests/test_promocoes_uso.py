@@ -192,3 +192,43 @@ def test_intencao_brinde_cota_elegivel_separada_do_desconto(make_env):
         assert saldos[str(regra.id)] == D("5")
         assert env.conn.execute("SELECT custo_unitario FROM catalogo_promocao_brinde WHERE uso_id=%s",
                                 (uso["id"],)).fetchone()[0] == D("3.5")
+
+
+def test_identidade_mudou_antes_de_reservar_e_nao_reaproveita_snapshot(make_env):
+    from dataclasses import replace
+    from mooduo.addons.mooduo_catalogo import promocoes_uso as uso
+    from tests.test_promocoes_cadastro import criar
+
+    with make_env("A") as env:
+        campanha, _, prod = criar(env, exige_cliente_identificado=True)
+        campanha.transicionar("liberada")
+        cli = env["core.parceiro"].create({"nome": "Cliente sintético A", "eh_cliente": True})
+        outro = env["core.parceiro"].create({"nome": "Cliente sintético B", "eh_cliente": True})
+        itens = [Item("1", str(prod.id), "", D(2), D(50), D(20))]
+        ctx = Contexto(str(env.company_id), "pdv", clock.now(), cliente_id=str(cli.id))
+        assert uso.prever(env, itens, ctx).liquido == D(90)
+        cli.write({"ativo": False})
+        with pytest.raises(ValueError, match="cadastro do cliente mudou"):
+            uso.reservar(env, "cliente-mudou", itens, ctx, total_esperado=D(90))
+        assert uso._buscar(env, env.company_id, "pdv", "cliente-mudou") is None
+        cli.write({"ativo": True})
+        r = uso.reservar(env, "cliente-mudou", itens, ctx, total_esperado=D(90))
+        assert r["snapshot"]["cliente_id"] == str(cli.id)
+        with pytest.raises(ValueError, match="outros dados"):
+            uso.reservar(env, "cliente-mudou", itens, replace(ctx, cliente_id=str(outro.id)), total_esperado=D(90))
+
+
+def test_cliente_identificado_rejeita_outra_empresa_e_marcador_zero(make_env, companies):
+    from mooduo.addons.mooduo_catalogo.promocoes_identidade import cliente_identificado
+
+    from types import SimpleNamespace
+    from mooduo.addons.mooduo_pos_retail.servico import consumidor_padrao
+
+    with make_env("A", allowed="AB") as env:
+        p = env["core.parceiro"].create({"nome": "Cliente sintético válido", "eh_cliente": True})
+        g = consumidor_padrao(env, SimpleNamespace(company_id=env.company_id))
+        g.write({"nome": "Cadastro genérico sintético"})
+        assert cliente_identificado(env, p.id) == str(p.id)
+        assert not cliente_identificado(env, g.id)
+        outra = env.with_company(companies["B"])
+        assert not cliente_identificado(outra, p.id)

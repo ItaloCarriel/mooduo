@@ -11,14 +11,17 @@ from mooduo import clock
 from ..mooduo_catalogo import promocoes_uso as uso
 from ..mooduo_catalogo.promocoes import Contexto, Item, dinheiro
 from ..mooduo_catalogo.promocoes_precos import preco_legado
+from ..mooduo_catalogo.promocoes_identidade import cliente_identificado
 
 PRECISAO = Decimal("0.000001")
 
 
 def contexto(env, cupom="", *, identidade=None):
-    grupo = (identidade or {}).get("grupo_cliente_id")
+    dados = identidade or {}  # produzidos pelo vínculo comercial autenticado, não pelo browser
+    grupo = dados.get("grupo_cliente_id")
+    cliente_id = cliente_identificado(env, dados.get("parceiro_id")) if dados.get("cliente_loja_id") else ""
     return Contexto(str(env.company_id), "ecommerce", clock.now(), cupom=cupom,
-                    grupos_clientes=frozenset({grupo}) if grupo else frozenset(),
+                    grupos_clientes=frozenset({grupo}) if grupo else frozenset(), cliente_id=cliente_id,
                     formas_pagamento=frozenset((identidade or {}).get("formas_pagamento", ())))
 
 

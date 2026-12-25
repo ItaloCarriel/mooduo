@@ -21,6 +21,7 @@ from mooduo import clock
 from mooduo.orm import AccessError
 
 from .promocoes import Contexto, Item, decimal, dinheiro, simular
+from .promocoes_identidade import cliente_identificado
 from .promocoes_models import _campanha, _regra, faixas_da_campanha
 
 CANAIS = frozenset({"pdv", "vendas", "ecommerce"})
@@ -77,6 +78,8 @@ def _impressao(itens, ctx, total):
     dados = {"linhas": _linhas(itens), "empresa": ctx.empresa, "canal": ctx.canal,
              "grupos": sorted(ctx.grupos_clientes), "formas": sorted(ctx.formas_pagamento),
              "cupom": ctx.cupom.strip().casefold(), "total": _numero(total)}
+    if ctx.cliente_id:
+        dados["cliente_id"] = ctx.cliente_id
     return hashlib.sha256(json.dumps(dados, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -133,7 +136,8 @@ def prever(env, itens: list[Item], ctx: Contexto):
     cid = _empresa(env, ctx.canal)
     if ctx.empresa != str(cid):
         raise AccessError("Contexto de promoção de outra empresa.")
-    resultado, _ = _calcular(env, itens, replace(ctx, agora=clock.now()), cid, bloquear=False)
+    ctx = replace(ctx, agora=clock.now(), cliente_id=cliente_identificado(env, ctx.cliente_id))
+    resultado, _ = _calcular(env, itens, ctx, cid, bloquear=False)
     return resultado
 
 
@@ -142,7 +146,7 @@ def prever_independentes(env, itens: list[Item], ctx: Contexto):
     cid = _empresa(env, ctx.canal)
     if ctx.empresa != str(cid):
         raise AccessError("Contexto de promoção de outra empresa.")
-    ctx = replace(ctx, agora=clock.now())
+    ctx = replace(ctx, agora=clock.now(), cliente_id=cliente_identificado(env, ctx.cliente_id))
     regras, saldos, _ = _regras_e_saldos(env, ctx, cid, bloquear=False)
     return [simular([item], regras, ctx, saldo_limites=saldos) for item in itens]
 
@@ -182,6 +186,8 @@ def reservar(env, referencia: str, itens: list[Item], ctx: Contexto, *, total_es
         if anterior["estado"] not in ("reservado", "confirmado"):
             raise ValueError("Operação encerrada; inicie uma nova tentativa.")
         return anterior
+    if ctx.cliente_id and cliente_identificado(env, ctx.cliente_id, bloquear=True) != ctx.cliente_id:
+        raise ValueError("O cadastro do cliente mudou. Revise o pedido antes de cobrar.")
     # Hora da primeira aceitação é do servidor, nunca fornecida pelo navegador.
     ctx = replace(ctx, agora=clock.now())
     resultado, nomes = _calcular(env, itens, ctx, cid)
@@ -203,6 +209,8 @@ def _gravar(env, cid, referencia, itens, ctx, resultado, nomes, fingerprint, doc
         "descontos": [asdict(b) for b in resultado.descontos],
         "campanhas": nomes, "alertas": resultado.alertas,
     }, default=str, ensure_ascii=False))
+    if ctx.cliente_id:
+        snapshot["cliente_id"] = ctx.cliente_id
     if documento is not None:
         snapshot["documento"] = documento
     if brindes is not None:

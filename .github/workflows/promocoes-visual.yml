@@ -15,7 +15,7 @@ concurrency:
 jobs:
   visual:
     # Não rodar em forks nem em outros ramos: este é um ensaio do PR autorizado.
-    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'agente/dot/catalogo-promocoes-20261222' || github.head_ref == 'agente/dot/promo-faixas-20261225')
+    if: github.event.pull_request.head.repo.full_name == github.repository && (github.head_ref == 'agente/dot/catalogo-promocoes-20261222' || github.head_ref == 'agente/dot/promo-faixas-20261225' || github.head_ref == 'agente/dot/promocoes-cliente-identificado-20261225')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:

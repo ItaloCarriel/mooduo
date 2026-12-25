@@ -252,3 +252,25 @@ def test_piso_cumulativo_preservado_na_cotacao_reserva_e_fatura(make_env):
         assert [b["regra"] for b in uso[3]["descontos"]] == [str(regra.id)]
         assert env.conn.execute("SELECT count(*) FROM catalogo_promocao_consumo WHERE regra_id=%s AND uso_id=%s",
                                 (r_baixa.id, uso[0])).fetchone()[0] == 0
+
+
+def test_cliente_identificado_cotacao_identidade_nao_apenas_total(make_env):
+    with make_env("A") as env:
+        campanha, _, produto = criar(env, exige_cliente_identificado=True)
+        campanha.transicionar("liberada")
+        ped = _pedido(env, produto)
+        cotacao = P.cotar(env, ped)
+        assert cotacao["total"] == D(90)
+        outro = _cliente(env)
+        ped.write({"parceiro_id": outro.id})
+        nova = P.cotar(env, ped)
+        assert nova["total"] == cotacao["total"] and nova["token"] != cotacao["token"]
+        with pytest.raises(F.FaturaErro, match="confirme"):
+            F.confirmar_venda(env, ped, promocao_token=cotacao["token"])
+        ped = F.confirmar_venda(env, ped, promocao_token=nova["token"])
+        assert ped.total == D(90)
+        assert P._historico(env, "vendas", ped.id)[2]["cliente_id"] == str(outro.id)
+        generico = env["core.parceiro"].create({"nome": "Consumidor final", "eh_cliente": True})
+        ped = _pedido(env, produto)
+        ped.write({"parceiro_id": generico.id})
+        assert P.cotar(env, ped) is None

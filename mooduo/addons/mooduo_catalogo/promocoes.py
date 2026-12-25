@@ -55,6 +55,7 @@ class Campanha:
     grupos_clientes: frozenset[str] = frozenset()
     formas_pagamento: frozenset[str] = frozenset()
     cupom: str = ""
+    exige_cliente_identificado: bool = False
 
     def __post_init__(self):
         if not self.id or not self.empresa or not self.nome.strip():
@@ -154,6 +155,7 @@ class Contexto:
     grupos_clientes: frozenset[str] = frozenset()
     formas_pagamento: frozenset[str] = frozenset()
     cupom: str = ""
+    cliente_id: str = ""  # ID comercial interno validado pelo adaptador, nunca CPF/e-mail
 
     def __post_init__(self):
         _data(self.agora)
@@ -198,6 +200,7 @@ def _elegivel(c: Campanha, ctx: Contexto, bruto: Decimal):
     return (
         c.empresa == ctx.empresa and c.situacao(ctx.agora) == "ativa"
         and ctx.canal in c.canais and bruto >= decimal(c.valor_minimo_pedido)
+        and (not c.exige_cliente_identificado or bool(ctx.cliente_id))
         and (not c.grupos_clientes or bool(c.grupos_clientes & ctx.grupos_clientes))
         # Pagamento misto só qualifica se todas as formas estiverem elegíveis.
         and (not c.formas_pagamento or bool(ctx.formas_pagamento) and ctx.formas_pagamento <= c.formas_pagamento)

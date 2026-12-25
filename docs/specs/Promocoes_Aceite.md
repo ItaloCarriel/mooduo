@@ -120,3 +120,20 @@ outros descontos elegíveis. O motor mantém os pisos e margens históricos da
 linha, precedência e idempotência de reserva. Campanhas liberadas não
 admitem edição de modo, níveis ou exclusão. Rejeição ou falta de faixa
 não altera preço-base. Sem operação real ou publicação.
+
+
+### Condição de cliente identificado
+
+Na aba Condições, a campanha pode exigir um **cliente cadastrado e ativo
+na empresa**. No PDV, documento avulso e consumidor final genérico (inclusive
+CPF zero) não qualificam; em vendas internas, o cadastro real do pedido
+qualifica; no e-commerce, exige conta autenticada com vínculo administrativo
+explícito a esse cadastro. E-mail igual, cadastro inativo/fornecedor exclusivo,
+cliente de outra empresa e conta visitante nunca habilitam a condição. Não
+é necessário coletar CPF/CNPJ adicional nem inferir a identidade pelo e-mail.
+O contexto e a impressão da cotação vinculam apenas o ID interno e a reserva
+reconfere o cadastro ativo sob trava; a decisão fica no snapshot, sem emitir
+novo documento ou alterar preços-base. Campanhas sem a opção preservam as
+condições existentes. Offline permanece sem identidade atestada, portanto
+não aplica a condição. Não representa ainda CRM comportamental/fidelidade
+por compras, categorias preferidas ou inatividade.

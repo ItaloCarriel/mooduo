@@ -179,3 +179,13 @@ def test_faixas_cota_integral_piso_e_conflito():
 def test_faixas_invalidas(faixas):
     with pytest.raises(ValueError, match="[Ff]aixas"):
         replace(R, tipo="faixas", faixas=faixas)
+
+
+def test_cliente_identificado_e_condicoes_cumulativas():
+    campanha = replace(C, exige_cliente_identificado=True, grupos_clientes=frozenset({"fieis"}))
+    r = replace(R, campanha=campanha)
+    assert simular([I], [r], replace(CTX, grupos_clientes=frozenset({"fieis"}))).liquido == I.bruto
+    assert simular([I], [r], replace(CTX, cliente_id="cliente")).liquido == I.bruto
+    assert simular([I], [r], replace(CTX, cliente_id="cliente", grupos_clientes=frozenset({"fieis"}))).liquido < I.bruto
+    # A regra não muda descontos de campanhas que não exigem identificação.
+    assert simular([I], [R], CTX).liquido < I.bruto

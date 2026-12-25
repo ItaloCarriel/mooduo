@@ -12,6 +12,7 @@ from mooduo.orm import Filter
 from ..mooduo_catalogo import promocoes_uso as uso
 from ..mooduo_catalogo.promocoes import Contexto, Item, dinheiro
 from ..mooduo_catalogo.promocoes_precos import preco_legado
+from ..mooduo_catalogo.promocoes_identidade import cliente_identificado
 
 
 def instalado(env):
@@ -107,6 +108,7 @@ def cotar(env, pedido):
     formas = {str(forma.id)} if forma and forma.ativo and forma.company_id == env.company_id else set()
     ctx = Contexto(str(env.company_id), "vendas", clock.now(),
                    grupos_clientes=frozenset({str(grupo)}) if grupo else frozenset(),
+                   cliente_id=cliente_identificado(env, pedido.parceiro_id),
                    formas_pagamento=frozenset(formas), cupom=pedido.cupom_promocao or "")
     resultado = uso.prever(env, entrada, ctx)
     bruto = sum((dinheiro(i.quantidade*i.preco_unitario) for i in linhas), D(0))

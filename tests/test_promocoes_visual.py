@@ -215,6 +215,24 @@ def test_previa_nativa_promocoes(make_env):
         page.goto(base+"/catalogo/promocoes/"+str(fid))
         page.get_by_role("tab",name="Faixas progressivas").click()
         assert page.locator("select[name=modo_faixas]").input_value()=="excedentes"
+        page.get_by_role("tab",name="Condições").click()
+        campo=page.locator('input[name="exige_cliente_identificado"]')
+        assert not campo.is_checked()
+        page.locator('label.o-switch').filter(has=campo).click()
+        assert campo.is_checked()
+        page.get_by_role("button",name="Salvar",exact=True).click()
+        limite=time.monotonic()+15
+        while True:
+            with make_env("A") as env:
+                gravado=env["catalogo.promocao"].browse(fid).exige_cliente_identificado
+            if gravado:
+                break
+            assert time.monotonic()<limite
+            page.wait_for_timeout(100)
+        page.goto(base+"/catalogo/promocoes/"+str(fid))
+        page.get_by_role("tab",name="Condições").click()
+        assert page.locator('input[name="exige_cliente_identificado"]').is_checked()
+        captura(page,"15-cliente-identificado-desktop")
         ctx.close()
 
         # Nova sessão de navegador estreita SEM o_cel pré-configurado:
@@ -241,6 +259,12 @@ def test_previa_nativa_promocoes(make_env):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert page.get_by_text("A partir de (quantidade)",exact=True).is_visible()
         captura(page,"14-faixas-mobile")
+        page.get_by_role("tab",name="Condições").click()
+        campo=page.locator('input[name="exige_cliente_identificado"]')
+        assert campo.is_checked()
+        page.locator('label.o-switch').filter(has=campo).scroll_into_view_if_needed()
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        captura(page,"16-cliente-identificado-mobile")
         ctx.close()
         browser.close()
         assert not failures, failures

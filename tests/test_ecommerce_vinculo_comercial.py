@@ -143,3 +143,23 @@ def test_telas_vinculos_nativas_admin(make_env):
             env["clientes.grupo"].browse(gid).archive()
             if criado:
                 remover_site(env)
+
+
+def test_campanha_identificado_exige_vinculo_ativo_e_nao_generico(make_env):
+    with make_env("A") as env:
+        site = site_da_empresa(env) or criar_site(env)
+        token, cid, parceiro, _grupo = conta_e_parceiro(env, site)
+        campanha, _, produto = criar(env, exige_cliente_identificado=True)
+        campanha.transicionar("liberada")
+        S.publicar_produto(env, site, produto.id, ativo=True, categoria=None, descricao="")
+        quantidades = {produto.id: 1}
+        assert S.carrinho(env, site, quantidades, cliente_token=token)[1] == D(50)
+        admin = como_admin(env)
+        generico = env["core.parceiro"].create({"nome": "Consumidor final", "eh_cliente": True})
+        V.vincular(admin, site, cid, generico.id)
+        assert S.carrinho(env, site, quantidades, cliente_token=token)[1] == D(50)
+        V.vincular(admin, site, cid, parceiro.id)
+        assert S.carrinho(env, site, quantidades, cliente_token=token)[1] == D(45)
+        assert S.carrinho(env, site, quantidades)[1] == D(50)
+        parceiro.write({"ativo": False})
+        assert S.carrinho(env, site, quantidades, cliente_token=token)[1] == D(50)

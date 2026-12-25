@@ -464,11 +464,23 @@ def test_deve_aceitar_percentual_com_virgula_e_dias_inteiros_na_parcela(make_env
 
 def test_deve_criar_formas_e_condicoes_padrao_uma_vez_so_por_empresa(make_env):
     with make_env("A") as env:
+        # Outros testes web podem ter criado e confirmado formas personalizadas (ex.: "Pix").
+        # A garantia dos padrões é aditiva e não deve apagar nem renomear esses cadastros.
+        env["pgto.forma"].create({"nome": "Forma personalizada QA idempotência", "tipo": "outros"})
+        _condicao(env, "Condição personalizada QA idempotência", [(7, "100")])
+        def snapshot():
+            return ({f.nome: (f.id, f.tipo) for f in env["pgto.forma"].search(Filter.TRUE)},
+                    {c.nome: c.id for c in env["pgto.condicao"].search(Filter.TRUE)})
+        f_antes, c_antes = snapshot()
         PG.garantir_padroes(env)
-        nf, nc = env["pgto.forma"].search_count(Filter.TRUE), env["pgto.condicao"].search_count(Filter.TRUE)
-        assert nf == len(PG.FORMAS_PADRAO) and nc == len(PG.CONDICOES_PADRAO)
+        formas, condicoes = snapshot()
+        assert set(formas) == set(f_antes) | {n for n, _ in PG.FORMAS_PADRAO}
+        assert set(condicoes) == set(c_antes) | {n for n, _ in PG.CONDICOES_PADRAO}
+        assert all(formas[n] == v for n, v in f_antes.items())
+        assert all(condicoes[n] == v for n, v in c_antes.items())
+        assert all(formas[n][1] == t for n, t in PG.FORMAS_PADRAO if n not in f_antes)
         PG.garantir_padroes(env)
-        assert env["pgto.forma"].search_count(Filter.TRUE) == nf and env["pgto.condicao"].search_count(Filter.TRUE) == nc
+        assert snapshot() == (formas, condicoes)
         resumos = {c.nome: c.resumo for c in env["pgto.condicao"].search(Filter.TRUE)}
         assert resumos["À vista"] == "À vista" and resumos["30/60/90 dias"] == "30/60/90 dias"
         assert resumos["Entrada + 30 dias"] == "Entrada + 30 dias"

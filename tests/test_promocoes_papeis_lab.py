@@ -356,7 +356,14 @@ def test_snapshot_ddl_so_por_dono_e_metadados_protegidos(lab_instalacao):
             FROM pg_roles WHERE rolname=current_user""").fetchone() == (False,) * 5
         inicial = capturar_contexto(owner, **args)
         assert inicial == capturar_contexto(owner, **args)
-        assert inicial.studio_instalados == frozenset({"mooduo_x_revisao"})
+        # Instalação completa registra também o módulo Studio de CFOP,
+        # via mooduo_entrada/0004_cfop_tabela.sql, não apenas a fixture.
+        assert inicial.studio_instalados == frozenset({"mooduo_x_cfop", "mooduo_x_revisao"})
+        assert owner.execute("""SELECT m.state FROM public.mooduo_module_state m
+            JOIN public.studio_module s ON s.name=m.name
+            WHERE s.name='mooduo_x_cfop'""").fetchone() == ("installed",)
+        assert owner.execute("""SELECT count(*) FROM public.studio_action
+            WHERE module='mooduo_x_cfop' AND model='entrada.item' AND active""").fetchone() == (1,)
         assert ("mooduo_x_revisao", "x_lab_revisao") in inicial.studio_modelos
         assert ("x_lab_revisao", "x_name") in inicial.campos_existentes
         plano = revisar(p, inicial, agora=1000)

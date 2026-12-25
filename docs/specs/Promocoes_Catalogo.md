@@ -1028,6 +1028,9 @@ pode sobreviver até o fechamento da conexão. O laboratório verifica
 essa condição no PostgreSQL real, exige rejeição da sessão instaladora
 e abre nova conexão de login para a revisão. Mantém o caminho de
 resolução canônico estrito, sem limpar ou aceitar esquemas extras.
+A instalação integral inclui o módulo Studio `mooduo_x_cfop`, criado
+pela migração Entrada 0004; o snapshot deve capturá-lo ao lado do
+módulo sintético de revisão, sem filtrar os metadados nativos.
 
 ### Canal de marketplace na versão atual
 

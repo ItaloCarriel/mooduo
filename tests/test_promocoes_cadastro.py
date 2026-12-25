@@ -154,6 +154,8 @@ def test_faixas_cadastro_reserva_imutavel(make_env, modo, total, qtd):
             faixa.write({"percentual":D(15)})
         with pytest.raises(ValueError, match="rascunho"):
             faixa.unlink()
+        with pytest.raises(ValueError, match="liberadas"):
+            campanha.browse(campanha.id).write({"faixa_ids":[("delete",faixa.id)]})
         itens = [Item("1", str(produto.id), "", D(12), D(50))]
         ctx = Contexto(str(env.company_id), "pdv", clock.now())
         assert prever(env,itens,ctx).liquido==total

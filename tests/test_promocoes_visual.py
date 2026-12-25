@@ -77,12 +77,7 @@ def test_previa_nativa_promocoes(make_env):
                  Contexto(str(empresa),"vendas",hoje),total_esperado=90)
         transicionar(env,"vendas",ref,"confirmado",total_confirmado=90)
         draft_id = draft.id
-        faixa_ids = []
-        for modo in ("todas", "excedentes"):
-            faixa, _, _ = criar(env, nome="Desconto por quantidade", tipo="faixas", valor=D(0), modo_faixas=modo)
-            faixa.write({"faixa_ids":[{"quantidade":D(5),"percentual":D(10)},
-                                     {"quantidade":D(10),"percentual":D(20)}]})
-            faixa_ids.append((modo, faixa.id))
+
 
     with servidor_local(app) as base, sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True,args=["--disable-background-networking","--disable-dev-shm-usage"])
@@ -162,26 +157,64 @@ def test_previa_nativa_promocoes(make_env):
         page.locator("table.o-list").wait_for()
         assert page.get_by_text(ref,exact=True).is_visible()
         captura(page,"07-historico-desktop")
-        for modo, fid in faixa_ids:
-            page.goto(base+"/catalogo/promocoes/"+str(fid))
-            page.locator("#record-form").wait_for()
-            page.get_by_role("tab",name="Faixas progressivas").click()
-            assert page.locator("select[name=modo_faixas]").input_value()==modo
-            assert page.get_by_text("A partir de (quantidade)",exact=True).is_visible()
-            captura(page,"11-faixas-"+modo+"-desktop")
-            # O operador edita no formulário padrão, não via API simulada.
-            page.locator('[data-grid="faixa_ids"] input[data-col="percentual"]').first.fill("12")
-            page.get_by_role("button",name="Salvar",exact=True).click()
-            page.wait_for_function("document.querySelector('[data-grid=faixa_ids] input[data-col=percentual]')?.value.includes('12')")
-            from mooduo.addons.mooduo_catalogo.promocoes_models import faixas_da_campanha
-            limite = time.monotonic()+15
-            while True:
-                with make_env("A") as env:
-                    gravadas = faixas_da_campanha(env, empresa, fid)
-                if gravadas == ((D(5),D(12)),(D(10),D(20))):
-                    break
-                assert time.monotonic()<limite, gravadas
-                page.wait_for_timeout(100)
+        # Entrada usada pelo operador: novo registro, escolha do tipo, aba
+        # dinâmica, inclusão em grade, persistência, edição e reabertura.
+        nome_novo = "Faixas progressivas - " + uuid4().hex[:8]
+        page.goto(base+"/catalogo/promocoes/novo")
+        page.locator("#record-form").wait_for()
+        page.locator("input[name=nome]").fill(nome_novo)
+        page.locator("select[name=tipo]").select_option("faixas")
+        page.locator("input[name=inicio]").fill("2026-12-01T08:00")
+        page.locator("input[name=fim]").fill("2028-12-31T23:59")
+        page.get_by_role("tab",name="Faixas progressivas").click()
+        page.locator("select[name=modo_faixas]").select_option("todas")
+        grade=page.locator('[data-grid="faixa_ids"]')
+        for quantidade, percentual in (("5","10"),("10","20")):
+            grade.locator("[data-grid-add]").click()
+            grade.locator('input[name$=".quantidade"]').last.fill(quantidade)
+            grade.locator('input[name$=".percentual"]').last.fill(percentual)
+        captura(page,"11-faixas-novo-desktop")
+        page.get_by_role("button",name="Salvar",exact=True).click()
+        page.wait_for_url(lambda url: not urlsplit(url).path.endswith("/novo"), timeout=15000)
+        limite=time.monotonic()+15
+        from mooduo.orm import Filter
+        while True:
+            with make_env("A") as env:
+                criado = env["catalogo.promocao"].search(Filter.eq("nome",nome_novo))
+                fid = criado.id if criado else None
+                gravadas = list(criado.faixa_ids) if criado else []
+            if fid and len(gravadas)==2:
+                break
+            assert time.monotonic()<limite, (fid, gravadas)
+            page.wait_for_timeout(100)
+        page.goto(base+"/catalogo/promocoes/"+str(fid))
+        page.get_by_role("tab",name="Faixas progressivas").click()
+        assert page.locator("select[name=modo_faixas]").input_value()=="todas"
+        assert page.get_by_text("A partir de (quantidade)",exact=True).is_visible()
+        captura(page,"12-faixas-todas-desktop")
+        page.locator("select[name=modo_faixas]").select_option("excedentes")
+        grade=page.locator('[data-grid="faixa_ids"]')
+        grade.locator('input[name$=".percentual"]').first.fill("12")
+        page.get_by_role("button",name="Salvar",exact=True).click()
+        from mooduo.addons.mooduo_catalogo.promocoes_models import faixas_da_campanha
+        limite=time.monotonic()+15
+        while True:
+            with make_env("A") as env:
+                gravadas=faixas_da_campanha(env,empresa,fid)
+                modo_gravado=env["catalogo.promocao"].browse(fid).modo_faixas
+            if gravadas==((D(5),D(12)),(D(10),D(20))) and modo_gravado=="excedentes":
+                break
+            assert time.monotonic()<limite, (gravadas,modo_gravado)
+            page.wait_for_timeout(100)
+        page.goto(base+"/catalogo/promocoes/"+str(fid))
+        page.get_by_role("tab",name="Faixas progressivas").click()
+        assert page.locator("select[name=modo_faixas]").input_value()=="excedentes"
+        captura(page,"13-faixas-excedentes-desktop")
+        # Alterar e descartar não modifica o rascunho gravado.
+        page.locator("select[name=modo_faixas]").select_option("todas")
+        page.goto(base+"/catalogo/promocoes/"+str(fid))
+        page.get_by_role("tab",name="Faixas progressivas").click()
+        assert page.locator("select[name=modo_faixas]").input_value()=="excedentes"
         ctx.close()
 
         # Nova sessão de navegador estreita SEM o_cel pré-configurado:
@@ -201,10 +234,10 @@ def test_previa_nativa_promocoes(make_env):
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert page.locator(".pm-card",has_text="Unidades beneficiadas").locator("strong").inner_text()=="2"
         captura(page,"10-painel-mobile")
-        page.goto(base+"/catalogo/promocoes/"+str(faixa_ids[1][1]))
+        page.goto(base+"/catalogo/promocoes/"+str(fid))
         page.locator("#record-form").wait_for()
         page.get_by_role("tab",name="Faixas progressivas").click()
-        captura(page,"13-faixas-mobile")
+        captura(page,"14-faixas-mobile")
         ctx.close()
         browser.close()
         assert not failures, failures

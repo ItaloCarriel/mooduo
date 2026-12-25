@@ -258,12 +258,45 @@ class VendaItem(_Empresa):
     desconto = fields.Monetary("Desconto aplicado", default=0)
     subtotal = fields.Monetary("Subtotal", default=0)
 
-    def unlink(self):
-        from mooduo.orm.operacoes import exigir_no_lab
+    def write(self, vals, *, motivo=None):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
 
-        for item in self:
-            exigir_no_lab(self.env, "pdv.retirar_item", empresa=item.company_id)
-        return super().unlink()
+        if not self or not modo_lab(self.env.conn):
+            return super().write(vals)
+        from .auditoria_item import contexto, registrar
+
+        # Não deixar um lote parcialmente alterado se qualquer autorização ou log falhar.
+        ids = self.ids
+        with self.env.conn.transaction():
+            for item in sorted(self, key=lambda r: (str(r.venda_id), str(r.id))):
+                atual = contexto(item)
+                antes = dict(atual._records[0])
+                for campo in ("company_id", "venda_id", "produto_id"):
+                    if campo in vals and vals[campo] != antes[campo]:
+                        raise ValueError("Não é permitido transferir a identidade de um item.")
+                reducao = "quantidade" in vals and _qtd(vals["quantidade"]) < antes["quantidade"]
+                if reducao:
+                    exigir_no_lab(self.env, "pdv.reduzir_quantidade", empresa=atual.company_id)
+                super(VendaItem, atual).write(vals)
+                if atual.quantidade < antes["quantidade"]:
+                    registrar(self.env, "pdv.reduzir_quantidade", antes, atual, motivo=motivo)
+            object.__setattr__(self, "_records", self.browse(ids)._records)
+        return self
+
+    def unlink(self, *, motivo=None):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
+
+        if not self or not modo_lab(self.env.conn):
+            return super().unlink()
+        from .auditoria_item import contexto, registrar
+
+        with self.env.conn.transaction():
+            for item in sorted(self, key=lambda r: (str(r.venda_id), str(r.id))):
+                atual = contexto(item)
+                exigir_no_lab(self.env, "pdv.retirar_item", empresa=atual.company_id)
+                antes = dict(atual._records[0])
+                super(VendaItem, atual).unlink()
+                registrar(self.env, "pdv.retirar_item", antes, motivo=motivo)
 
 
 class Pagamento(_Empresa):

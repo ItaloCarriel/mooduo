@@ -35,3 +35,23 @@ por modelo e regras por registro, tela aprovada e grupos iniciais com
 migração e comparação de impacto. O catálogo enumera requisitos, não
 direitos funcionais já suportados. Nada deve alterar produção nesta
 etapa.
+
+## Rastreio de retirada e redução (segundo recorte)
+
+A camada ORM do laboratório trava a venda antes da linha e relê a
+quantidade antes de autorizar; um objeto antigo não pode transformar
+uma redução em falso aumento. A mutação e seu registro em
+`pos_auditoria_item` são executados no mesmo savepoint, inclusive para um
+lote. O histórico preserva os IDs da venda, item, produto, empresa e
+operador, valores antes/depois e horário do banco. A exclusão de item
+não elimina o histórico. RLS limita as empresas e gatilhos impedem
+UPDATE, DELETE e TRUNCATE de rotina. Não é prova contra administradores
+com capacidade de remover gatilhos ou modificar o banco.
+
+O motivo opcional pode ser recebido pelo serviço/ORM (3–255 caracteres);
+nenhum motivo humano é inventado quando não foi fornecido. A coleta
+obrigatória pelo checkout, autorização de supervisor, testes concorrentes
+com duas conexões independentes, sincronização/offline, descarte e
+operações SQL externas continuam pendentes. Não há interface de
+consulta, e a tabela não integra o catálogo de modelos/exports.
+Nenhuma alteração na política legada na ausência do opt-in.

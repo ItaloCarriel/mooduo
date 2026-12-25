@@ -2,6 +2,7 @@
 from decimal import Decimal
 
 import pytest
+import psycopg
 
 from mooduo.orm import AccessError, Environment
 from mooduo.orm import operacoes as O
@@ -21,7 +22,7 @@ def _como(env, user):
     return outro
 
 
-def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, monkeypatch):
+def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, companies, monkeypatch):
     with make_env("A") as env:
         env.conn.execute(
             """INSERT INTO core_company_module (company_id, module, ativo) VALUES (%s, 'mooduo_pos_retail', true)
@@ -51,12 +52,36 @@ def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, monkeypa
         env.conn.execute("INSERT INTO acesso_grupo_implica (grupo_id, implica_id) VALUES (%s,%s)",
                          (grupo_pai.id, grants["pdv.reduzir_quantidade"]))
         assert O.permitido(e, "pdv.reduzir_quantidade")
-        linha.write({"quantidade": 2})
+        linha.write({"quantidade": 2}, motivo="Ajuste solicitado pelo cliente")
         assert e["pos.venda_item"].browse([item.id]).quantidade == Decimal("2")
+        log = env.conn.execute(
+            """SELECT usuario_id, operacao, quantidade_anterior, quantidade_nova,
+                      subtotal_anterior, subtotal_novo, motivo
+               FROM pos_auditoria_item WHERE item_id=%s""", (item.id,)
+        ).fetchall()
+        assert log == [(u.id, "pdv.reduzir_quantidade", Decimal("3"), Decimal("2"),
+                        Decimal("60"), Decimal("40"), "Ajuste solicitado pelo cliente")]
+        # Uma tentativa inválida de registrar o motivo não deixa a mutação sobreviver.
+        with pytest.raises(ValueError, match="motivo"):
+            linha.write({"quantidade": 1}, motivo="x")
+        assert e["pos.venda_item"].browse([item.id]).quantidade == Decimal("2")
+        with env.conn.transaction(force_rollback=True):
+            linha.write({"quantidade": 1})
+            assert env.conn.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
+                                    (item.id,)).fetchone()[0] == 2
+        assert e["pos.venda_item"].browse([item.id]).quantidade == Decimal("2")
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
+                                (item.id,)).fetchone()[0] == 1
+        # O objeto pode estar desatualizado: o guard deve comparar o valor persistido.
+        desatualizado = e["pos.venda_item"].browse([item.id])
+        linha.write({"quantidade": 4})
         env.conn.execute("UPDATE acesso_grupo SET ativo=false WHERE id=%s", (grupo_pai.id,))
         assert not O.permitido(e, "pdv.reduzir_quantidade")
         with pytest.raises(AccessError):
             linha.write({"quantidade": 1})
+        with pytest.raises(AccessError, match="reduzir quantidade"):
+            desatualizado.write({"quantidade": 3})
+        assert e["pos.venda_item"].browse([item.id]).quantidade == Decimal("4")
         env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
                          (u.id, grants["pdv.retirar_item"]))
         assert O.permitido(e, "pdv.retirar_item")
@@ -69,8 +94,32 @@ def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, monkeypa
                          (env.company_id,))
         assert O.permitido(_como(env, admin), "pdv.retirar_item")
         e.apply_db_context()
-        e["pos.venda_item"].browse([item.id]).unlink()
+        from mooduo.addons.mooduo_pos_retail import servico
+        servico.tirar_item(e, item.id, motivo="Cliente retirou o item")
         assert not e["pos.venda_item"].browse([item.id])
+        log = env.conn.execute(
+            """SELECT usuario_id, operacao, quantidade_anterior, quantidade_nova,
+                      subtotal_anterior, subtotal_novo, motivo
+               FROM pos_auditoria_item WHERE item_id=%s ORDER BY criado_em""", (item.id,)
+        ).fetchall()
+        assert len(log) == 2
+        assert log[1] == (u.id, "pdv.retirar_item", Decimal("4"), Decimal("0"),
+                          Decimal("80"), Decimal("0"), "Cliente retirou o item")
+        with pytest.raises(psycopg.errors.RaiseException, match="somente para inclusão"):
+            with env.conn.transaction():
+                env.conn.execute("UPDATE pos_auditoria_item SET motivo='alterado' WHERE item_id=%s", (item.id,))
+        with pytest.raises(psycopg.errors.RaiseException, match="somente para inclusão"):
+            with env.conn.transaction():
+                env.conn.execute("DELETE FROM pos_auditoria_item WHERE item_id=%s", (item.id,))
+        with pytest.raises((psycopg.errors.RaiseException, psycopg.errors.InsufficientPrivilege)):
+            with env.conn.transaction():
+                env.conn.execute("TRUNCATE pos_auditoria_item")
+        outra = Environment(env.conn, user_id=u.id, company_id=companies["B"],
+                            company_ids=[companies["B"]])
+        outra.apply_db_context()
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
+                                (item.id,)).fetchone()[0] == 0
+        e.apply_db_context()
 
 
 def test_lab_nao_habilita_banco_normal(monkeypatch):

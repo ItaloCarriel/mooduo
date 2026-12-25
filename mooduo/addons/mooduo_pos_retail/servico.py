@@ -284,7 +284,7 @@ def _item_da_venda(env, item_id):
     return item
 
 
-def alterar_quantidade(env, item_id, quantidade):
+def alterar_quantidade(env, item_id, quantidade, *, motivo=None):
     item = _item_da_venda(env, item_id)
     qtd = Decimal(str(quantidade or 0))
     if item.pesado:
@@ -293,13 +293,13 @@ def alterar_quantidade(env, item_id, quantidade):
         raise ValueError("A quantidade precisa ser maior que zero.")
     venda = env["pos.venda"].browse([item.venda_id])
     _conferir_estoque(env, env["fin.caixa"].browse([venda.caixa_id]), env["core.produto"].browse([item.produto_id]), qtd)
-    item.write({"quantidade": qtd})
+    item.write({"quantidade": qtd}, motivo=motivo)
     return env["pos.venda_item"].browse([item.id])
 
 
-def tirar_item(env, item_id) -> None:
+def tirar_item(env, item_id, *, motivo=None) -> None:
     item = _item_da_venda(env, item_id)
-    item.unlink()
+    item.unlink(motivo=motivo)
 
 
 def desconto_item(env, item_id, tipo: str, percentual=0, valor=0):

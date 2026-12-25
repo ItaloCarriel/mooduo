@@ -226,7 +226,7 @@ def _pagina(corpo, status=200):
             '<rect x="32" y="4" width="20" height="20" rx="4.5" fill="none" stroke="currentColor" stroke-width="4"/>'
             '</svg><span>Mooduo</span></a><a href="/entrar">Já tem conta? Entrar</a></div></header>'
             f'<main class="contenedor trial-area">{corpo}</main></body></html>')
-    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store", "Referrer-Policy": "same-origin",
                                                             "X-Robots-Tag": "noindex, nofollow"})
 
 

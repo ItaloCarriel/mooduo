@@ -120,3 +120,98 @@ def test_nonce_antigo_forcado_nao_gera_solicitacao_invalida(web):
     assert r.status_code == 202
     assert len(chamadas) == 1
     assert UUID(chamadas[0][0]["idempotency_key"]).version == 4
+
+
+def test_referrer_policy_preserva_origin_sem_vazar_para_terceiro(web):
+    cli, chamadas = web
+    r = cli.get("/teste")
+    assert r.headers["referrer-policy"] == "same-origin"
+    f = campos(cli)
+    assert cli.post("/teste", data=f, headers={"Origin": "null"}).status_code == 403
+    assert chamadas == []
+
+
+def test_wizard_chromium_real_opt_in(monkeypatch, tmp_path):
+    """Navegador real, servidor e temas reais, origem/rede inteiramente sintéticas."""
+    import os
+    import shutil
+    from pathlib import Path
+    from urllib.parse import urlsplit
+
+    exe = os.environ.get("MOODUO_TEST_CHROMIUM")
+    if not exe:
+        pytest.skip("Configure executável Chromium exclusivo de teste.")
+    pw = pytest.importorskip("playwright.sync_api")
+    from mooduo.site_publico import app as site
+    from mooduo.site_publico.paginas import tema_css
+
+    raiz = tmp_path / "snapshot"
+    snap = raiz / "1"
+    snap.mkdir(parents=True)
+    (raiz / "atual").write_text("1")
+    assets = Path(trial.ASSETS)
+    shutil.copy(assets / "site.css", snap / "site.css")
+    shutil.copytree(assets / "fontes", snap / "fontes")
+    (snap / "tema.css").write_text(tema_css(None))
+    (snap / "termos.html").write_text("<h1>Termos fictícios</h1>")
+    (snap / "privacidade.html").write_text("<h1>Privacidade fictícia</h1>")
+    monkeypatch.setattr(site, "RAIZ", raiz)
+    monkeypatch.setattr(trial, "configuracao", lambda: (TOKEN, trial.MODULES))
+    monkeypatch.setattr(trial, "legal", lambda: REV.copy())
+    monkeypatch.setattr(trial, "consultar_cnpj", lambda _: {
+        "razao_social": "Empresa de demonstração", "nome_fantasia": "Teste Mooduo",
+        "municipio": "Porto Velho", "uf": "RO"})
+    chamadas = []
+    monkeypatch.setattr(trial, "encaminhar", lambda p, _: chamadas.append(p) or True)
+    post_origins = []
+    with pw.sync_playwright() as browser:
+        b = browser.chromium.launch(executable_path=exe, args=["--headless", "--disable-dev-shm-usage", "--no-sandbox"])
+        try:
+            for w, h in ((1440, 900), (390, 844)):
+                monkeypatch.setattr(trial, "_LIMITES", {})
+                cli = TestClient(site.app, base_url=trial.ORIGIN)
+                ctx = b.new_context(viewport={"width": w, "height": h})
+                page = ctx.new_page()
+                erros = []
+                page.on("pageerror", lambda e: erros.append(str(e)))
+
+                def route(r):
+                    q = r.request
+                    u = urlsplit(q.url)
+                    if u.scheme != "https" or u.netloc != "mooduo.com.br":
+                        return r.abort()
+                    headers = {k: v for k, v in q.all_headers().items()
+                               if k not in ("host", "content-length", "connection", "accept-encoding")}
+                    if q.method == "POST":
+                        post_origins.append(headers.get("origin"))
+                    res = cli.request(q.method, u.path + ("?" + u.query if u.query else ""),
+                                      headers=headers, content=q.post_data_buffer, follow_redirects=False)
+                    rh = {k: v for k, v in res.headers.items() if k not in ("content-length", "content-encoding")}
+                    return r.fulfill(status=res.status_code, headers=rh, body=res.content)
+
+                page.route("**/*", route)
+                page.goto(trial.ORIGIN + "/teste", wait_until="networkidle")
+                pw.expect(page.locator('fieldset[data-step="1"]')).to_be_visible()
+                pw.expect(page.locator('fieldset[data-step="2"]')).to_be_hidden()
+                page.locator("#cnpj").fill("11.222.333/0001-81")
+                page.locator("#consultar").click()
+                pw.expect(page.locator("#razao_social")).to_have_value("Empresa de demonstração")
+                page.locator("#trial-next").click()
+                pw.expect(page.locator('fieldset[data-step="2"]')).to_be_visible()
+                page.locator("#ramo").select_option("servicos")
+                page.locator('[name=modules][value=mooduo_service]').check()
+                page.locator("#trial-next").click()
+                pw.expect(page.locator('fieldset[data-step="3"]')).to_be_visible()
+                page.locator("#nome").fill("Cliente fictício")
+                page.locator("#email").fill("cliente@example.invalid")
+                page.locator("#telefone").fill("69999990000")
+                page.locator("[name=aceite]").check()
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+                page.locator("#trial-submit").click()
+                pw.expect(page.get_by_role("heading", name="Confira seu e-mail")).to_be_visible()
+                assert not erros
+                ctx.close()
+        finally:
+            b.close()
+    assert len(chamadas) == 2
+    assert post_origins == [trial.ORIGIN] * 4

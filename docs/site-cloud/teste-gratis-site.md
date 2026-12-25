@@ -76,3 +76,13 @@ de teste, transporte simulado sem rede e verificador sintético: POST do
 wizard aceita no núcleo Cloud, reserva exclusiva do e-mail, confirmação
 de uso único, reserva/ativação fictícia, bloqueio ao vencer 72 horas.
 Não é validação de SMTP, gateway ou provisionamento Docker real.
+
+Teste de navegador Chromium real opt-in:
+`MOODUO_TEST_CHROMIUM=/caminho/chromium pytest tests/test_site_trial.py -k chromium`.
+O teste abre 1440 e 390 px, chama lookup sintético, passa as três
+etapas e submete o formulário com JS real. Com `Referrer-Policy:
+no-referrer` a navegação POST do Chromium tinha Origin null e a
+proteção CSRF corretamente recusava. O ajuste para `same-origin`
+preserva Origin legítimo sem enviar referer a domínio externo; o
+backend continua recusando Origin null/externo. Sem conexão de rede
+real ou envio; assets/snapshot de tema são nativos.

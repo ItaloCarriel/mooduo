@@ -17,14 +17,14 @@
             <label for="redir-origem">Endereço antigo</label>
             <div class="o-field-widget">
               <input id="redir-origem" name="origem" class="mono" required maxlength="300" placeholder="/promocao-antiga" value="{{ redir.caminho_antigo if redir else '' }}" aria-describedby="redir-origem-ajuda">
-              <p id="redir-origem-ajuda" class="o-field-help">Caminho dentro do site, começando com /.</p>
+              <p id="redir-origem-ajuda" class="o-field-help" data-context-help>Caminho dentro do site, começando com /.</p>
             </div>
           </div>
           <div class="o-field">
             <label for="redir-destino">Endereço novo</label>
             <div class="o-field-widget">
               <input id="redir-destino" name="destino" class="mono" required maxlength="300" placeholder="/promocao ou https://…" value="{{ redir.caminho_novo if redir else '' }}" aria-describedby="redir-destino-ajuda">
-              <p id="redir-destino-ajuda" class="o-field-help">Um caminho do site (/contato) ou um endereço completo (https://…).</p>
+              <p id="redir-destino-ajuda" class="o-field-help" data-context-help>Um caminho do site (/contato) ou um endereço completo (https://…).</p>
             </div>
           </div>
           <div class="o-field">

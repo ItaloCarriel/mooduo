@@ -17,7 +17,7 @@
     <label for="arquivo-{{ campo }}">Nova imagem</label>
     <div class="o-field-widget">
       <input id="arquivo-{{ campo }}" type="file" name="arquivo" accept="image/png,image/jpeg,image/webp" aria-describedby="ajuda-{{ campo }}">
-      <p id="ajuda-{{ campo }}" class="o-field-help">{{ ajuda }}</p>
+      <p id="ajuda-{{ campo }}" class="o-field-help" data-context-help>{{ ajuda }}</p>
     </div>
   </div>
   <div class="o-form-buttons">
@@ -43,7 +43,7 @@
           <label for="nome-site">Nome</label>
           <div class="o-field-widget">
             <input id="nome-site" name="nome" value="{{ site.nome }}" required maxlength="120" aria-describedby="nome-site-ajuda">
-            <p id="nome-site-ajuda" class="o-field-help">Aparece na marca do cabeçalho e quando alguém compartilha o site.</p>
+            <p id="nome-site-ajuda" class="o-field-help" data-context-help>Aparece na marca do cabeçalho e quando alguém compartilha o site.</p>
           </div>
         </div>
         <div class="o-form-buttons"><button class="o-btn o-btn-primary" type="submit">Salvar nome</button></div>

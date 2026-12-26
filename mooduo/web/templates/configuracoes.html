@@ -86,7 +86,7 @@
             </div>
             <div class="o-setting-right">
               <div class="o-setting-label">Modo desenvolvedor</div>
-              <div class="o-setting-help">A baratinha fica no topo de todas as telas: dá para editar a lista, as ações e os filtros do que está aberto, e abrir o terminal. Fica salvo neste usuário e volta quando você entra de novo.</div>
+              <div class="o-setting-help" data-context-help>A baratinha fica no topo de todas as telas: dá para editar a lista, as ações e os filtros do que está aberto, e abrir o terminal. Fica salvo neste usuário e volta quando você entra de novo.</div>
             </div>
           </div>
         </div>
@@ -101,7 +101,7 @@
             <div class="o-setting-right">
               <div class="o-setting-label">{{ company.nome }}</div>
               <div class="o-setting-help">{{ company.razao_social }}<br><span class="mono">CNPJ {{ company.cnpj }}</span> · {{ company.segmento }} · {{ company.uf }}</div>
-              <div class="o-setting-help">Para configurar outra empresa, troque a empresa no topo da tela.</div>
+              <div class="o-setting-help" data-context-help>Para configurar outra empresa, troque a empresa no topo da tela.</div>
               {% if can_edit %}
               <div class="o-setting-control">
                 <a class="o-btn o-btn-link" href="/configuracoes/empresas/{{ ctx.company_id }}">{{ ui.icon('edit') }} Editar dados da empresa</a>
@@ -126,7 +126,17 @@
               <div class="o-setting-label">{{ d.label }}
                 <span class="o-scope" title="{{ 'Vale só para ' ~ ctx.active_company if d.scope == 'company' else 'Vale para todas as empresas deste balcão' }}">{{ ui.icon('building' if d.scope == 'company' else 'layers') }}{{ 'Esta empresa' if d.scope == 'company' else 'Todas as empresas' }}</span>
               </div>
-              {% if d.help %}<div class="o-setting-help">{{ d.help }}</div>{% endif %}
+              {% if d.help %}<div class="o-setting-help"{% if d.key in (
+                  'geral.fuso', 'geral.moeda', 'catalogo.unidade_padrao',
+                  'servicos.wa_phone_number_id', 'servicos.wa_waba_id',
+                  'servicos.wa_api_versao', 'servicos.smtp_remetente', 'servicos.prazo_padrao',
+                  'sync.intervalo', 'sync.lote', 'pdv.pedir_cpf', 'restaurante.dividir_conta',
+                  'restaurante.descanso_segundos', 'restaurante.pix_email',
+                  'entregas.peso_padrao_kg', 'entregas.comprimento_padrao_cm',
+                  'entregas.largura_padrao_cm', 'entregas.altura_padrao_cm',
+                  'uber.client_id', 'correios.servicos', 'food99.client_id',
+                  'financeiro.aceitar_pix'
+                ) %} data-context-help{% endif %}>{{ d.help }}</div>{% endif %}
               {% if chave_travada(d.key) %}<div class="o-setting-help"><span class="o-badge o-badge-muted" title="Definido na instalação (variável MOODUO_AMBIENTE_FISCAL). Não dá para mudar por aqui.">{{ ui.icon('alert') }} Ambiente travado pela instalação</span></div>{% endif %}
               {% if d.key in herdados %}<div class="o-setting-help"><span class="o-badge o-badge-muted o-inherited" title="Esta filial ainda não tem valor próprio: usa o da matriz. Mude e salve para ter um valor só desta empresa.">{{ ui.icon('layers') }} Herdado da matriz ({{ herdados[d.key] }})</span></div>{% endif %}
               {% if d.type != 'bool' %}<div class="o-setting-control">{{ control(d, values[d.key], enabled) }}</div>{% endif %}
@@ -168,7 +178,7 @@
           <div class="o-setting-box" data-search="minha conta segurança senha verificação duas etapas 2fa códigos recuperação">
             <div class="o-setting-right">
               <div class="o-setting-label">Minha segurança</div>
-              <div class="o-setting-help">Verificação em duas etapas e códigos de recuperação da sua conta.</div>
+              <div class="o-setting-help" data-context-help>Verificação em duas etapas e códigos de recuperação da sua conta.</div>
               <div class="o-setting-control"><a class="o-btn o-btn-secondary" href="/conta/seguranca">{{ ui.icon('shield') }} Abrir Minha segurança</a></div>
             </div>
           </div>

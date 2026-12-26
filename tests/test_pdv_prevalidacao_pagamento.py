@@ -64,7 +64,7 @@ def test_pix_com_item_zerado_e_nova_tentativa_sem_duplicacao(make_env):
     with make_env("A") as env:
         caixa, sessao, _ = _loja(env)
         venda = S.venda_do_caixa(env, caixa.id)
-        pix = _forma(env, "pix", "Pix")
+        pix = _forma(env, "pix", "PIX")
         sem_preco = _produto(env, "Sem preço", preco="0")
         valido = _produto(env, "Produto pago", preco="29.18")
         # Simula rascunho já aberto antes da correção, sem passar pelo novo guard.
@@ -97,7 +97,10 @@ def test_web_recusa_preco_zero_antes_de_abrir_pagamento(web_admin, cenario, make
     with make_env("A", rollback=False) as env:
         zero = _produto(env, "Produto sem preço", preco="0")
         pid = str(zero.id)
-        pix = str(_forma(env, "pix", "Pix").id)
+        # A fixture web faz commit na mesma base da suíte. Use o nome
+        # padrão do cadastro; não deixe uma segunda forma Pix/PIX para
+        # os testes de configuração e fechamento de caixa do mesmo shard.
+        pix = str(_forma(env, "pix", "PIX").id)
     r = web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": pid, "quantidade": "1"}, headers=cab).json()
     assert not r["ok"] and "sem valor de venda positivo" in r["aviso"]
     web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"}, headers=cab)

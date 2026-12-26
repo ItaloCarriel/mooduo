@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% import "_vazio.html" as vz %}
-{% block title %}{{ atual.nome if atual else ('Favoritas' if modo == 'favoritas' else 'Chat') }}{% endblock %}
+{% block title %}{{ site_atual.nome if site_atual else (atual.nome if atual else ('Favoritas' if modo == 'favoritas' else 'Chat')) }}{% endblock %}
 {# Tela do canal no padrão de mensageiro (WhatsApp): lista de conversas com avatar, prévia e horário;
    conversa em balões (minhas à direita, com visto ✓/✓✓), campo de digitar fixo embaixo.
    No celular, lista e conversa são telas separadas, com voltar. Paleta sóbria do Mooduo. #}
@@ -132,13 +132,14 @@
 </li>
 {%- endmacro %}
 {% block content %}
+<script defer src="/static/chat_site.js?v={{ version }}"></script>
 <link rel="stylesheet" href="/static/conversa.css?v={{ version }}">
 <link rel="stylesheet" href="/static/chat.css?v={{ version }}">
 {% set facetas = ([{'kind': 'field', 'label': 'Canal: ' ~ q, 'remove': url_with(request, q=None)}] if q else []) %}
-<div class="ch-tela{% if atual or modo == 'favoritas' %} ch-aberta{% endif %}">
+<div class="ch-tela{% if atual or site_atual or modo == 'favoritas' %} ch-aberta{% endif %}">
 <div class="o-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([('Chat', '/chat')] + ([(atual.nome, None)] if atual else ([('Favoritas', None)] if modo == 'favoritas' else []))) }}
+    {{ ui.breadcrumbs([('Chat', '/chat')] + ([(site_atual.nome, None)] if site_atual else [(atual.nome, None)] if atual else ([('Favoritas', None)] if modo == 'favoritas' else []))) }}
     {% if not portal %}<div class="o-form-buttons"><a class="o-btn o-btn-primary" href="/chat/novo">Novo canal</a></div>{% endif %}
   </div>
   {% if not portal %}<div class="o-cp-center">{{ ui.searchview(request.url.path, q, facetas, placeholder='Buscar conversa pelo nome…', custom_filters='<div class="o-search-col"><p class="o-muted">Busque o canal pelo nome.</p></div>'|safe) }}</div>{% endif %}
@@ -149,6 +150,22 @@
 
 <div class="o-content ch-grade">
   <nav class="ch-lista" aria-label="Conversas">
+    {% if site_caixa %}
+    <h2>Atendimento do site</h2>
+    <ul data-site-caixa data-busca="{{ q }}">
+      {% for s in conversas_site %}
+      <li><a class="ch-conversa" href="/chat/site/{{ s.id }}"{% if site_atual and s.id == site_atual.id %} aria-current="page"{% endif %}>
+        <span class="ch-avatar" aria-hidden="true">S</span>
+        <span class="ch-conversa-corpo">
+          <span class="ch-conversa-topo"><span class="ch-nome">{{ s.nome }}</span><span class="o-badge o-badge-info">Site</span></span>
+          <span class="ch-conversa-baixo"><span class="ch-previa">{{ s.previa }}</span>{{ selo_nao_lidas(s) }}</span>
+        </span>
+      </a></li>
+      {% else %}
+      <li class="ch-vazio">Nenhuma conversa do site.</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
     <h2>{{ 'Suas conversas' if portal else 'Mensagens diretas' }}</h2>
     <ul>
       {% for wa in whatsapp %}
@@ -253,7 +270,32 @@
   </nav>
 
   <section class="ch-conversa-tela" aria-label="Conversa">
-    {% if modo == 'favoritas' %}
+    {% if site_atual %}
+    <header class="ch-cab">
+      <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
+      <span class="ch-avatar" aria-hidden="true">S</span>
+      <div class="ch-cab-texto"><h1>{{ site_atual.nome }} <span class="o-badge o-badge-info">Site</span></h1>
+        <p>Atendimento pelo site institucional</p></div>
+    </header>
+    <div class="ch-rolagem">
+      <ol class="ch-fio" aria-label="Mensagens do site" aria-live="polite" data-site-fio="/chat/site/{{ site_atual.id }}/mensagens">
+        {% for m in site_atual.itens %}
+        <li data-site-id="{{ m.id }}" class="ch-msg {{ 'ch-meu' if m.lado == 'equipe' else 'ch-outro' }}"><div class="ch-balao"><div class="cv-corpo">{{ m.corpo }}</div></div></li>
+        {% endfor %}
+      </ol><div id="fim"></div>
+    </div>
+    {% if site_atual.aberta %}
+    <form class="ch-composer" method="post" action="/chat/site/{{ site_atual.id }}/mensagens" data-loading>
+      {{ csrf_campo() }}
+      <input type="hidden" name="chave" value="{{ site_chave }}">
+      <div class="ch-composer-linha">
+        <label class="o-label ch-so-leitor" for="resposta-site">Responder ao visitante</label>
+        <textarea id="resposta-site" name="corpo" placeholder="Digite sua resposta…" maxlength="1000" rows="2" required></textarea>
+        <button type="submit" class="ch-enviar" aria-label="Enviar resposta">{{ ui.icon('send') }}</button>
+      </div>
+    </form>
+    {% else %}<p class="o-muted">Esta conversa expirou para o visitante.</p>{% endif %}
+    {% elif modo == 'favoritas' %}
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
       <span class="ch-avatar ch-avatar-canal" aria-hidden="true">★</span>

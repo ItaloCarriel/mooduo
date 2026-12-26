@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Contatos recebidos · Site da Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site da Mooduo', '/institucional/dados'), ('Contatos recebidos', None)]) }}</div>
+</div>
+<div class="o-content o-form-view">
+  <div class="o-form-sheet">
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Formulário do site</div>
+        <p class="o-muted">Cada envio do formulário de contato fica guardado até ser importado. Importar cria um lead no CRM com o aceite da Política de privacidade registrado.</p>
+        <p>Aguardando importação: <strong>{{ pendentes }}</strong></p>
+        <form method="post" action="/institucional/entrada/importar">
+          <button class="o-btn o-btn-primary" type="submit"{% if not pendentes %} disabled{% endif %}>Importar para o CRM</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

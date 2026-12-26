@@ -1503,9 +1503,28 @@ APPS: list[dict] = [
      "menus": [("Contratos", "/locacao/contratos"), ("Disponibilidade", "/locacao/disponibilidade"),
                ("Bens locáveis", "/locacao/bens"),
                ("Cadastros", [("Tabela de preços", "/locacao/precos"), ("Modelos de contrato", "/locacao/modelos")])]},
+    # Planos (base central, sob demanda): catálogo versionado de planos da Mooduo. ``custom``: _ui.html não tem ícone
+    # de app para planos (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "planos", "name": "Planos", "href": "/planos", "module": "mooduo_planos", "prefixes": ("/planos",),
+     "custom": True, "icon": "layers", "color": "#0B6B57",
+     "menus": [("Planos", "/planos"), ("Versões", "/planos/versoes")]},
     # Personalizador 3D (sob demanda, D13): catálogo; editor, projetos e administração nas etapas seguintes.
     {"key": "personalizador_3d", "name": "Personalizador 3D", "href": "/3d", "module": "mooduo_3d", "prefixes": ("/3d",),
      "menus": [("Projetos", "/3d"), ("Catálogo de modelos", "/3d/modelos")]},
+    # CRM (base central, sob demanda): leads do site, do teste grátis e de indicação. ``custom``: _ui.html não tem ícone
+    # de app para o CRM (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "crm", "name": "CRM", "href": "/crm/leads", "module": "mooduo_crm", "prefixes": ("/crm",),
+     "custom": True, "icon": "users", "color": "#7A3E9D",
+     "menus": [("Leads", "/crm/leads")]},
+    # Site da Mooduo (base central, sob demanda): dados públicos, ramos, documentos legais e publicações. ``custom``: o
+    # ícone não está em _ui.html (autorização do Italo de 15/12/2026 para esta entrada e a de ROTAS_SOB_DEMANDA).
+    {"key": "institucional", "name": "Site da Mooduo", "href": "/institucional/dados", "module": "mooduo_institucional",
+     "prefixes": ("/institucional",), "custom": True, "icon": "building", "color": "#7A3E9D",
+     "menus": [("Dados públicos", "/institucional/dados"), ("Modelos", "/institucional/modelos"),
+               ("Páginas", "/institucional/paginas"), ("Tema", "/institucional/tema"),
+               ("Imagens", "/institucional/imagens"),
+               ("Ramos", "/institucional/ramos"), ("Documentos", "/institucional/documentos"),
+               ("Publicações", "/institucional/publicacoes"), ("Contatos recebidos", "/institucional/entrada")]},
     # Sincronização: sem ícone na grade; os itens entram no fim do grupo Operação de Configurações (``no_grupo``;
     # sem Operação à vista, ela nasce antes de Comunicação). A pílula do cabeçalho continua sendo a entrada do dia a dia.
     {"key": "sincronizacao", "name": "Sincronização", "href": "/sincronizacao", "module": "mooduo_sync",
@@ -2406,6 +2425,8 @@ app.include_router(_mcp_router)
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
+    "mooduo_crm": ["crm_web"],                              # base central: leads com consentimento (/crm/leads)
+    "mooduo_institucional": ["institucional_web"],          # base central: site da Mooduo (/institucional)
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],
@@ -2425,6 +2446,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_ponto": ["ponto_web", "ponto_cadastros_web"],   # tela de ponto (/ponto) e cadastros de jornada e vínculo
     "mooduo_mcp": ["mcp_web"],
     "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
+    "mooduo_planos": ["planos_web"],                        # base central: planos e versões (/planos)
     "mooduo_whatsapp": ["whatsapp_meta_web"],
 }
 _rotas_carregadas: set[str] = set()
@@ -2636,3 +2658,9 @@ async def _site_por_host(request: Request, call_next):
             request.scope["path"] = novo
             request.scope["raw_path"] = novo.encode()
     return await call_next(request)
+
+
+# Deve permanecer externo às sessões e ao despacho de rotas.
+from .trial_guard import instalar_trial_guard  # noqa: E402
+
+instalar_trial_guard(app)

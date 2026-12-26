@@ -99,7 +99,7 @@ def _acao(request: Request, volta, fn, ok, erro_volta: str | None = None, canal=
 
 # ------------------------------------------------------------------ tela principal
 def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arquivados: int = 0, *, modo: str = "",
-            busca: str = "", responder: str = ""):
+            busca: str = "", responder: str = "", site_id: str = ""):
     """``modo``: "" (a conversa), "fixadas", "anexos", "buscar" (dentro do canal) ou "favoritas" (sem canal)."""
     env_of, _fe, load_context, render, _toast = _web()
     CH = _ch()
@@ -163,7 +163,9 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
                       if not u["portal"] and u["id"] != env.user_id]
         from ..addons.mooduo_whatsapp import chat_ponte as WA
 
-        dados = dict(whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
+        site_atual = _site_conversa(env, site_id) if site_id else None
+        dados = dict(site_caixa=bool(_site_cfg(env)), site_atual=site_atual, site_chave=uuid.uuid4(),
+                     conversas_site=_site_recentes(env, q), whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
                      hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
@@ -211,7 +213,12 @@ def recentes(request: Request, tipo: str = "tudo", q: str = ""):
             if tipo != "canal":
                 from ..addons.mooduo_whatsapp import chat_ponte as WA
 
-                conversas = sorted(conversas + WA.recentes(env, ctx, q),
+                from datetime import UTC, datetime
+
+                site = [{**c, "tipo": "direto", "externo": "site",
+                         "quando": datetime.fromtimestamp(c["atualizada"], UTC).isoformat()}
+                        for c in _site_recentes(env, q)]
+                conversas = sorted(conversas + WA.recentes(env, ctx, q) + site,
                                    key=lambda item: item["quando"], reverse=True)[:40]
         except AccessError as exc:
             raise HTTPException(403) from exc
@@ -223,6 +230,96 @@ def recentes(request: Request, tipo: str = "tudo", q: str = ""):
 # Tudo em JSON e sem cache; as mesmas regras da tela: chat ligado, privado só para membro, escrever só membro.
 JANELA_QTD = 30
 _SEM_CACHE = {"Cache-Control": "private, no-store"}
+
+
+def _site_cfg(env):
+    """Somente o atendente configurado na empresa ativa; portal nunca acessa a fila."""
+    from ..site_publico import chat_store
+
+    cfg = chat_store.operador(env.company_id, env.user_id)
+    return cfg if cfg and not _ch().eh_portal(env) else None
+
+
+def _site_recentes(env, q=""):
+    import sqlite3
+
+    from ..site_publico import chat_store
+
+    try:
+        return chat_store.recentes(_site_cfg(env), q)
+    except (sqlite3.Error, OSError):
+        return []
+
+
+@router.get("/chat/site/caixa")
+def chat_site_caixa(request: Request, q: str = ""):
+    env_of, _fe, load_context, _render, _toast = _web()
+    with env_of(load_context(request)) as env:
+        _exigir_chat(env)
+        if not _site_cfg(env):
+            raise HTTPException(404)
+        return JSONResponse({"conversas": _site_recentes(env, q)}, headers=_SEM_CACHE)
+
+
+@router.get("/chat/site/{cid}")
+def chat_site_conversa(request: Request, cid: uuid.UUID):
+    return _pagina(request, site_id=str(cid))
+
+
+@router.get("/chat/site/{cid}/mensagens")
+def chat_site_mensagens(request: Request, cid: uuid.UUID):
+    env_of, _fe, load_context, _render, _toast = _web()
+    with env_of(load_context(request)) as env:
+        _exigir_chat(env)
+        dados = _site_conversa(env, str(cid))
+    return JSONResponse(dados, headers=_SEM_CACHE)
+
+
+def _site_conversa(env, cid):
+    import sqlite3
+
+    from ..site_publico import chat_store
+
+    cfg = _site_cfg(env)
+    if not cfg:
+        raise HTTPException(404)
+    try:
+        ficha = chat_store.operador_conversa(cfg, cid)
+    except (sqlite3.Error, OSError) as exc:
+        raise HTTPException(503, "Atendimento do site indisponível.") from exc
+    if not ficha:
+        raise HTTPException(404)
+    return ficha
+
+
+@router.post("/chat/site/{cid}/mensagens")
+async def chat_site_responder(request: Request, cid: uuid.UUID):
+    import sqlite3
+
+    from ..site_publico import chat_store
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    volta = f"/chat/site/{cid}"
+    with env_of(ctx) as env:
+        _exigir_chat(env)
+        cfg = _site_cfg(env)
+        if not cfg:
+            raise HTTPException(404)
+        chave = _uuid(form.get("chave"))
+        corpo = str(form.get("corpo") or "").strip()
+        if not chave or not 1 <= len(corpo) <= 1000 or "\x00" in corpo:
+            toast(request, "error", "Informe uma resposta de até 1.000 caracteres.")
+            return RedirectResponse(volta, 303)
+        try:
+            ok = chat_store.responder(cfg, str(cid), corpo, str(chave))
+        except (sqlite3.Error, OSError):
+            toast(request, "error", "Não foi possível enviar a resposta. Tente novamente.")
+            return RedirectResponse(volta, 303)
+        if not ok:
+            raise HTTPException(404)
+    return RedirectResponse(volta, 303)
 
 
 def _json_erro(friendly_error, exc, status: int = 400) -> JSONResponse:

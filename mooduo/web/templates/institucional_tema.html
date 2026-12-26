@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Tema · Site da Mooduo{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Site da Mooduo', '/institucional/dados'), ('Tema', None)]) }}</div>
+  <div class="o-cp-right">
+    {% if inicial %}<a class="o-btn o-btn-secondary" href="/institucional/paginas/{{ inicial.id }}/previa" target="_blank" rel="noopener">Ver a página inicial</a>{% endif %}
+    <button class="o-btn o-btn-primary" type="submit" form="tema-form">Salvar tema</button>
+  </div>
+</div>
+<div class="o-content o-form-view">
+  <form id="tema-form" method="post" action="/institucional/tema" class="o-form-sheet">
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Cores</div>
+        <p class="o-muted">Cor principal: botões e destaques. Cor de apoio: faixas claras. Fundo e texto: a base do site.</p>
+        <div class="o-field"><label for="cor_primaria">Cor principal</label>
+          <div class="o-field-widget"><input type="color" id="cor_primaria" name="cor_primaria" value="{{ tema.cor_primaria|lower }}"></div></div>
+        <div class="o-field"><label for="cor_secundaria">Cor de apoio</label>
+          <div class="o-field-widget"><input type="color" id="cor_secundaria" name="cor_secundaria" value="{{ tema.cor_secundaria|lower }}"></div></div>
+        <div class="o-field"><label for="cor_fundo">Fundo</label>
+          <div class="o-field-widget"><input type="color" id="cor_fundo" name="cor_fundo" value="{{ tema.cor_fundo|lower }}"></div></div>
+        <div class="o-field"><label for="cor_texto">Texto</label>
+          <div class="o-field-widget"><input type="color" id="cor_texto" name="cor_texto" value="{{ tema.cor_texto|lower }}"></div></div>
+      </div>
+    </div>
+    <div class="o-inner-group">
+      <div class="o-group">
+        <div class="o-group-title">Letra e cantos</div>
+        <div class="o-field"><label for="fonte">Fonte</label>
+          <div class="o-field-widget"><select id="fonte" name="fonte">
+            {% for f in fontes %}<option value="{{ f }}"{% if f == tema.fonte %} selected{% endif %}>{{ {'Mooduo': 'Mooduo (Sora e IBM Plex Sans)', 'Inter': 'Moderna (Inter)', 'Sistema': 'Do aparelho', 'Serifada': 'Serifada'}[f] }}</option>{% endfor %}
+          </select></div></div>
+        <div class="o-field"><label for="raio">Cantos</label>
+          <div class="o-field-widget"><select id="raio" name="raio">
+            {% for r in raios %}<option value="{{ r }}"{% if r == tema.raio %} selected{% endif %}>{{ {'0': 'Retos', '8px': 'Suaves', '12px': 'Arredondados', '16px': 'Bem arredondados'}[r] }}</option>{% endfor %}
+          </select></div></div>
+      </div>
+    </div>
+    <div class="o-inner-group"><p class="o-muted">Salve o tema antes de abrir a prévia: a prévia mostra o que está salvo. Publicar o site leva o tema ao ar.</p></div>
+  </form>
+</div>
+{% endblock %}

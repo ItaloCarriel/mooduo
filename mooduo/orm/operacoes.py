@@ -14,7 +14,7 @@ from mooduo.uuid7 import uuid7
 
 from .catalogo_operacoes import CONECTADAS_NO_LAB, POR_CODIGO, disponiveis
 from .env import AccessError
-from .politica_custo import VER_CUSTO, VER_MARGEM
+from .politica_custo import ALTERAR_CUSTO, VER_CUSTO, VER_MARGEM
 
 
 def modo_lab(conn) -> bool:
@@ -46,8 +46,8 @@ def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
 
 
 def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
-    """Liberações de leitura em teste, ainda fora das operações globais."""
-    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM}))
+    """Liberações econômicas parciais em teste, fora das operações globais."""
+    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:
@@ -89,6 +89,11 @@ def leitura_custo_seletor_no_lab(env) -> bool:
 def leitura_economica_parcial_no_lab(env, codigo) -> bool:
     """Leituras de laboratório em superfícies explicitamente conectadas."""
     return modo_lab(env.conn) and _permitido(env, codigo, frozenset({VER_CUSTO, VER_MARGEM}))
+
+
+def alterar_custo_parcial_no_lab(env) -> bool:
+    """Alteração explícita de produto, não implica leitura nem liberação global."""
+    return modo_lab(env.conn) and _permitido(env, ALTERAR_CUSTO, frozenset({ALTERAR_CUSTO}))
 
 
 def _permitido(env, codigo, codigos, *, empresa=None):

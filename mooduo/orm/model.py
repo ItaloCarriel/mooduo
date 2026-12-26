@@ -519,6 +519,16 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        if self._custo_consulta_no_lab():
+            from .custo_escrita_lab import validar_entrada
+
+            with self.env.conn.transaction():
+                for row in rows:
+                    validar_entrada(self, row)
+                return self._create_batch_vals(rows, custo_lab=True)
+        return self._create_batch_vals(rows)
+
+    def _create_batch_vals(self, rows, *, custo_lab=False):
         for r in rows:
             bad = [k for k in r if k in self._fields and self._fields[k].readonly and k != "id"
                    and not (k == "shared" and self._company_shareable)]
@@ -526,6 +536,11 @@ class Model:
                 raise ValueError(f"{self._name}: campos somente leitura {sorted(bad)}")
         if self._vals_hooks:
             rows = [self._run_vals_hooks(dict(r), None) for r in rows]
+        if custo_lab:
+            from .custo_escrita_lab import validar_resultado_cost_inputs
+
+            for row in rows:
+                validar_resultado_cost_inputs(self, row)
         m2m_names = {f.name for f in self._f_m2m} | {f.name for f in self._f_o2m}
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
@@ -570,6 +585,19 @@ class Model:
     def write(self, vals: dict) -> "Model":
         if not self._records:
             return self
+        if self._custo_consulta_no_lab():
+            from .custo_escrita_lab import travar_reler, validar_entrada
+
+            with self.env.conn.transaction():
+                self.env.acesso.exigir(self._name, "write")
+                validar_entrada(self, vals)
+                atual = travar_reler(self)
+                atual._write_vals(vals, custo_lab=True)
+                object.__setattr__(self, "_records", atual._records)
+                return self
+        return self._write_vals(vals)
+
+    def _write_vals(self, vals, *, custo_lab=False):
         vals = dict(vals)
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
@@ -584,10 +612,17 @@ class Model:
         if self._vals_hooks:
             if len(self._records) > 1:
                 for rec in self:
-                    rec.write(vals)
+                    if custo_lab:
+                        rec._write_vals(vals, custo_lab=True)
+                    else:
+                        rec.write(vals)
                 object.__setattr__(self, "_records", self.browse(self.ids)._records)
                 return self
             vals = self._run_vals_hooks(vals, self)
+        if custo_lab:
+            from .custo_escrita_lab import validar_resultado_cost_inputs
+
+            validar_resultado_cost_inputs(self, vals, self._records[0])
         refs = [k for k in vals if isinstance(self._fields.get(k), F.Many2one) and self._fields[k].check_company]
         if refs and "company_id" not in vals:
             for rec in self:  # a busca só escolhe registros que existem e que esta empresa enxerga

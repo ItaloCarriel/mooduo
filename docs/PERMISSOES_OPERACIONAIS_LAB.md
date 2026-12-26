@@ -173,3 +173,20 @@ existente, dados de cálculo preservados e consulta HTTP. Sem integração
 de atributos/descriptors, `_records` em templates, escrita explícita,
 agrupamento SQL especial, exportação, relatórios, MCP e demais canais.
 Não considerar essa fronteira suficiente para habilitar em produção.
+
+### Terceira fronteira: entrada explícita no ORM do produto
+
+O laboratório verifica cada campo enviado a `create_batch` e `write`
+antes dos hooks. O direito parcial de alterar custo não concede leitura;
+alterar margem exige também as duas leituras. A entrada não pode criar
+produtos globais nem mudar sua origem; a edição trava a seleção na
+empresa ativa e relê os registros antes da formação de preço. O lote
+usa savepoint, inclusive se algum registro ou hook falhar. O custo
+introduzido por hook também exige alteração autorizada, mas o cálculo
+nativo pode recalcular margem após mudança legítima de preço/custo.
+A API de criação em lote preserva a projeção de saída. Ensaios PG/HTTP
+com dois CNPJs, revogação, lote e cálculo precisam passar no CI desta
+revisão. Não cobre SQL privado, sincronização, grades externas, ações
+automáticas, toda a formação de preço nem operações de custo em outros
+modelos. Não é direito globalmente disponível, nem autorização de
+publicação. Não altera a interface ou o modo legado.

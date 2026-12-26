@@ -365,7 +365,13 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
         with make_env("A", rollback=False) as env:
             # Todos os registros são sintéticos e ficam inativos ao fim do ensaio.
             for vid in (a, b, c):
-                env["pos.venda"].browse([vid]).write({"estado": "descartada"})
+                registro = env["pos.venda"].browse([vid])
+                if registro.estado == "paga":
+                    # Respeita a imutabilidade nativa até na limpeza do
+                    # estado sintético; não invoca cancelamento financeiro.
+                    registro.write({"estado": "cancelada", "justificativa": "Limpeza do ensaio sintético"})
+                elif registro.estado in ("rascunho", "suspensa"):
+                    registro.write({"estado": "descartada"})
             env["fin.sessao_caixa"].browse([sid]).write({"estado": "fechada"})
             for caixa in caixas:
                 env["fin.caixa"].browse([caixa.id]).write({"ativo": False})

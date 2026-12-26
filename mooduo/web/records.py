@@ -1180,7 +1180,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             # Superfícies ainda não revisadas: não anunciar como protegidas.
             busca_ctx["busca_modelo"] = ""
             bound, dev, painel_url = [], None, None
-        resposta = render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=[] if custo_lab else (cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env)))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
+        resposta = render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=(cfg["report_options"] if "report_options" in cfg and not custo_lab else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env), env=env))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,

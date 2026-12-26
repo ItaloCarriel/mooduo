@@ -287,3 +287,33 @@ constitui liberação global de permissões nem mudança em produção.
 - O ensaio HTTP de PostgreSQL usa dois CNPJs fictícios, token real do teste,
   revogação dos grupos, histórico anterior ao opt-in e aprovação de alteração
   de nome. Não usa credenciais de produção nem executa publicação.
+
+### Relatórios nativos e painel comercial (recorte)
+
+- Lista/registro de produtos com tabela de custo, inventário valorizado e
+  relatório de compra por produto com custo cadastral exigem leitura de custo
+  antes da consulta e, novamente, origem persistida de cada produto antes do
+  cálculo nativo. Um conjunto misto não é convertido em um total incompleto
+  nem custo zero: a solicitação é recusada. Estoque mínimo sem valor continua
+  disponível. O cadastro resumido com localização/relações não revisadas fica
+  indisponível somente no laboratório.
+- A ficha de impressão do produto utiliza a arquitetura e a projeção por
+  registro da ficha protegida. HTML, PDF, acessos diretos e POSTs usam a
+  mesma autorização; seleção inválida, duplicada ou incompatível com o
+  recorte atual é recusada. Respostas dos relatórios e painéis não ficam
+  armazenadas no cache do navegador. Os menus nativos omitem as opções
+  indisponíveis; não há alteração de layout.
+- CMV/margem do painel executivo exigem as duas leituras cumulativas,
+  inclusive no drill-down direto. A amostra só agrega produtos da origem
+  ativa no laboratório; não inclui linhas compartilhadas de outra origem.
+  A evolução de custo unitário das compras exige leitura de custo e a
+  origem ativa; não retorna série nem simula zero quando indisponível.
+- Não certifica preços de compra transacionais, demais totais de compras,
+  faturas/linhas contábeis, estoque bruto, entrada XML, relatórios dinâmicos,
+  histórico Studio ou os demais módulos. Não alterar o cálculo original
+  de CMV/estoque nem ativar política parcial em produção.
+- Ensaio PostgreSQL/HTTP usa companhia de QA, estoque sintético sem
+  contabilização, produto de outro CNPJ compartilhado, HTML/PDF e
+  revogação. Outra prova usa grupos reais e fontes de CMV simuladas para
+  testar a exclusão da origem alheia; não substitui uma homologação
+  financeira de documentos reais.

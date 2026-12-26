@@ -28,9 +28,11 @@ def saldo(request: Request, q: str = "", f: str = ""):
     with env_of(ctx) as env:
         itens = E.listar(env, q=q, so_baixo=f == "baixo")
         n_baixos = E.contar_baixos(env)
-    from .relatorios_listas import opcoes_estoque
+        from .relatorios_listas import opcoes_estoque
 
-    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos, report_options=opcoes_estoque())
+        report_options = opcoes_estoque(env)
+
+    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos, report_options=report_options)
 
 
 @router.get("/estoque/movimentos", response_class=HTMLResponse)

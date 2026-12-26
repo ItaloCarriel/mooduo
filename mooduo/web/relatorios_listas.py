@@ -16,7 +16,9 @@ from decimal import Decimal
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
-from mooduo.orm import Filter
+from mooduo.orm import AccessError, Filter
+from mooduo.orm.operacoes import modo_lab, leitura_economica_parcial_no_lab
+from mooduo.orm.politica_custo import VER_CUSTO
 
 from ..addons.mooduo_settings.relatorio import artigo, css_pagina, layout_efetivo, ler_folha
 from .app import env_of, load_context
@@ -141,6 +143,23 @@ def _marcado(ids: list[str]) -> str:
     return "selecionados na lista" if ids else "todo o cadastro"
 
 
+def _exigir_custo(env):
+    if modo_lab(env.conn) and not leitura_economica_parcial_no_lab(env, VER_CUSTO):
+        raise AccessError("Este relatório contém custos. Solicite a permissão de consulta de custo.")
+
+
+def _linha_custo(env, produto):
+    """Cálculo nativo só depois de verificar origem persistida e leitura atual."""
+    if modo_lab(env.conn):
+        _exigir_custo(env)
+        if not produto:
+            raise AccessError("Produto indisponível para relatório de custo.")
+        row = produto.read()[0]
+        if row.get("company_id") != env.company_id or "valor_compra" not in row:
+            raise AccessError("Relatório de custo disponível apenas para produtos da empresa de origem ativa.")
+    return produto._records[0]
+
+
 # --------------------------------------------------------------------------- vendas e compras
 def _total_documento(env, item_model: str, pedido) -> Decimal:
     """Total do pedido: itens (quantidade × preço, com desconto do item) com o desconto do pedido."""
@@ -206,6 +225,7 @@ def _compra_produtos_precos(env, ids):
     """Itens comprados por produto, com os preços do cadastro: compra, custo, venda varejo e atacado."""
     from ..addons.mooduo_catalogo.campos import calc_custo
 
+    _exigir_custo(env)
     recs = _registros(env, "compra.pedido", ids)
     agreg: dict = {}
     for p in recs:
@@ -220,7 +240,7 @@ def _compra_produtos_precos(env, ids):
     linhas, total = [], ZERO
     for pid, (qtd, valor) in sorted(agreg.items(), key=lambda kv: -kv[1][1]):
         prod = env["core.produto"].browse([pid])
-        row = prod._records[0]
+        row = _linha_custo(env, prod)
         total += valor
         linhas.append([
             prod.sku or "", prod.nome or "", _qtd(qtd),
@@ -264,16 +284,19 @@ def _cat_precos(env, ids):
     from ..addons.mooduo_catalogo.campos import calc_custo
     from ..addons.mooduo_catalogo.models import preco_venda_atual
 
+    _exigir_custo(env)
     recs = _produtos(env, ids)
     linhas = []
     for p in recs:
-        row = p._records[0]
+        row = _linha_custo(env, p)
         linhas.append([p.sku or "", p.nome or "", (_campo(p, "uom") or "").upper(),
                        _brl(preco_venda_atual(row)), _brl(calc_custo(row))])
     return _tabela(["Código", "Produto", "UN", "Preço de venda", "Custo"], linhas, None, {3, 4}), len(recs)
 
 
 def _cat_cadastro(env, ids):
+    if modo_lab(env.conn):
+        raise AccessError("Relatório cadastral indisponível enquanto os campos relacionados são revisados no laboratório.")
     recs = _produtos(env, ids)
     linhas = []
     for p in recs:
@@ -298,13 +321,14 @@ def _minimo(env, ids):
 def _estoque_inventario(env, ids):
     from ..addons.mooduo_catalogo.campos import calc_custo
 
+    _exigir_custo(env)
     recs = _produtos(env, ids)
     linhas, total = [], ZERO
     for p in recs:
         saldo = _saldo(env, p.id)
         if saldo == ZERO:
             continue
-        custo = Decimal(str(calc_custo(p._records[0])))
+        custo = Decimal(str(calc_custo(_linha_custo(env, p))))
         valor = saldo * custo
         total += valor
         linhas.append([p.sku or "", p.nome or "", (_campo(p, "uom") or "").upper(), _qtd(saldo), _brl(custo), _brl(valor)])
@@ -448,14 +472,25 @@ def _rotulo(model: str, chave: str, rotulo: str, ramo: str) -> str:
     return ROTULOS_RAMO.get(ramo or "", {}).get((model, chave), rotulo)
 
 
-def opcoes_lista(model: str, ramo: str = "") -> list[tuple[str, str]]:
+def opcoes_lista(model: str, ramo: str = "", *, env=None) -> list[tuple[str, str]]:
     """(endereço, rótulo) dos relatórios do modelo, para o menu Imprimir da lista (com os termos do ramo da empresa)."""
     return [(f"/relatorios/lista/{model}/{chave}", _rotulo(model, chave, rotulo, ramo))
-            for chave, rotulo, _f in RELATORIOS.get(model, [])]
+            for chave, rotulo, _f in RELATORIOS.get(model, []) if _oferecer(env, model, chave)]
 
 
-def opcoes_estoque() -> list[tuple[str, str]]:
-    return [(f"/relatorios/estoque/{chave}", rotulo) for chave, rotulo, _f in ESTOQUE]
+def _oferecer(env, model, chave):
+    if env is None or not modo_lab(env.conn):
+        return True
+    if model == "core.produto":
+        if chave == "cadastro" or chave not in {"precos", "minimo"}:
+            return False
+    if (model, chave) in {("core.produto", "precos"), ("compra.pedido", "produtos"), ("estoque", "inventario")}:
+        return leitura_economica_parcial_no_lab(env, VER_CUSTO)
+    return True
+
+
+def opcoes_estoque(env=None) -> list[tuple[str, str]]:
+    return [(f"/relatorios/estoque/{chave}", rotulo) for chave, rotulo, _f in ESTOQUE if _oferecer(env, "estoque", chave)]
 
 
 def _nome_arquivo(titulo: str) -> str:
@@ -507,7 +542,8 @@ def _pdf(lay: dict, corpo: str, titulo: str) -> Response:
 
     pdf = HTML(string=_documento_pdf(lay, corpo, titulo)).write_pdf()
     return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="{_nome_arquivo(titulo)}"'})
+                    headers={"Content-Disposition": f'attachment; filename="{_nome_arquivo(titulo)}"',
+                             "Cache-Control": "private, no-store"})
 
 
 def _volta(valor, padrao: str) -> str:
@@ -540,6 +576,15 @@ def _selecao(request: Request, env, model: str, ids: list[str]) -> Selecao:
     """Marcados na lista; sem marcação, o que a lista mostra: a mesma busca, filtros, período e recortes da tela
     (``records.consulta_da_lista``, a mesma da exportação), lidos da query string que a lista manda."""
     validos = _ids_validos(ids)
+    if ids and model == "core.produto" and modo_lab(env.conn):
+        if len(validos) != len(ids) or len(set(validos)) != len(ids) or len(ids) > LIMITE:
+            raise AccessError("Seleção de produtos inválida para o relatório.")
+        from .records import consulta_da_lista
+
+        qp = request.query_params
+        dom, _spec = consulta_da_lista(request, env, model, qp.get("q") or "", list(qp.getlist("f")))
+        if env[model].search_count(Filter.and_(dom, Filter.in_("id", validos))) != len(validos):
+            raise AccessError("Algum produto marcado está fora do recorte permitido.")
     if validos:
         return Selecao(validos, "selecao")
     from .records import consulta_da_lista
@@ -555,9 +600,15 @@ def _render_pagina(request: Request, ctx: dict, *, titulo: str, lay: dict, corpo
     from .app import render
 
     folha = _folha()
-    return render(request, "relatorio_lista_pagina.html", ctx, titulo=titulo, rotulo=rotulo, voltar=voltar,
+    resposta = render(request, "relatorio_lista_pagina.html", ctx, titulo=titulo, rotulo=rotulo, voltar=voltar,
                   folha_html=artigo(lay, corpo, folha), css_pagina=css_pagina(folha) + _ESTILO_TABELA,
                   acao_pdf=acao_pdf, ids=[str(i) for i in ids], outras=outras or [])
+    resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
+
+
+def _proibido(exc):
+    return HTMLResponse(_e(str(exc)), status_code=403, headers={"Cache-Control": "private, no-store"})
 
 
 def _erro(request: Request, exc: Exception, destino: str):
@@ -587,10 +638,14 @@ def _relatorio_lista(request: Request, model: str, chave: str, ids: list[str], b
     if bloqueado is not None:
         return bloqueado
     voltar = _volta(back, cfg["base"])
+    lab = False
     try:
         with env_of(ctx) as env:
             from ..views import ramo_do_env
 
+            lab = modo_lab(env.conn)
+            if lab and not _oferecer(env, model, chave):
+                raise AccessError("Você não tem permissão para imprimir este relatório.")
             if cfg.get("antes_lista"):
                 cfg["antes_lista"](env)
             titulo = _rotulo(model, chave, item[1], ramo_do_env(env))
@@ -600,6 +655,8 @@ def _relatorio_lista(request: Request, model: str, chave: str, ids: list[str], b
                 return RedirectResponse(voltar, status_code=303)
             corpo = montar_corpo(env, titulo, item[2], sel)
             lay = layout_efetivo(env)
+    except AccessError as exc:
+        return _proibido(exc) if lab else _erro(request, exc, voltar)
     except Exception as exc:  # noqa: BLE001 — erro do relatório vira aviso na lista, não página quebrada
         return _erro(request, exc, voltar)
     if pdf:
@@ -637,10 +694,16 @@ def _relatorio_estoque(request: Request, chave: str, pdf: bool):
     if item is None:
         return HTMLResponse("Relatório não existe.", status_code=404)
     ctx = load_context(request)
+    lab = False
     try:
         with env_of(ctx) as env:
+            lab = modo_lab(env.conn)
+            if lab and not _oferecer(env, "estoque", chave):
+                raise AccessError("Você não tem permissão para imprimir este relatório.")
             corpo = montar_corpo(env, item[1], item[2], Selecao((), "cadastro"))
             lay = layout_efetivo(env)
+    except AccessError as exc:
+        return _proibido(exc) if lab else _erro(request, exc, "/estoque")
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, "/estoque")
     if pdf:
@@ -691,10 +754,18 @@ def _ficha(model: str):
         root, _p, _e = _visao(env, model, "form")
         cls = type(recs[0])
         L = ListHelper(env, cls, names={}, active_company="")
-        aninhados = nested_fields(root)
+        lab = model == "core.produto" and modo_lab(env.conn)
         partes = []
         for rec in recs:
-            row = rec._records[0]
+            if lab:
+                from copy import deepcopy
+                from .custo_form_lab import preparar
+
+                raiz = deepcopy(root)
+                row, _ = preparar(env, cls, raiz, rec=rec)
+            else:
+                raiz, row = root, rec._records[0]
+            aninhados = nested_fields(raiz)
             linhas, vistos = [], set()
 
             def andar(el, aba):
@@ -717,7 +788,7 @@ def _ficha(model: str):
                         continue
                     andar(filho, aba)
 
-            andar(root, "")
+            andar(raiz, "")
             corpo, aba_atual = [], None
             for aba, rotulo, valor in linhas:
                 if aba and aba != aba_atual:
@@ -750,10 +821,14 @@ def _relatorio_registro(request: Request, model: str, rid: str, chave: str, pdf:
         return bloqueado
     destino = f"{cfg['base']}/{validos[0]}"
     sel = Selecao(validos, "registro")
+    lab = False
     try:
         with env_of(ctx) as env:
             from ..views import ramo_do_env
 
+            lab = modo_lab(env.conn)
+            if lab and chave != "ficha" and not _oferecer(env, model, chave):
+                raise AccessError("Você não tem permissão para imprimir este relatório.")
             recs = _registros(env, model, sel)
             if not recs:
                 toast(request, "error", "Registro não encontrado nesta empresa.")
@@ -764,13 +839,17 @@ def _relatorio_registro(request: Request, model: str, rid: str, chave: str, pdf:
                 f"{_rotulo(model, chave, item[1], ramo)} · {nome}"
             corpo = montar_corpo(env, titulo, item[2], sel)
             lay = layout_efetivo(env)
+            outras_opcoes = [(c, r) for c, r, _f in RELATORIOS.get(model, [])
+                              if c != chave and _oferecer(env, model, c)]
+    except AccessError as exc:
+        return _proibido(exc) if lab else _erro(request, exc, destino)
     except Exception as exc:  # noqa: BLE001
         return _erro(request, exc, destino)
     if pdf:
         return _pdf(lay, corpo, titulo)
     base = f"/relatorios/registro/{model}/{validos[0]}"
     outras = [(f"{base}/ficha", "Ficha")] if chave != "ficha" else []
-    outras += [(f"{base}/{c}", _rotulo(model, c, r, ramo)) for c, r, _f in RELATORIOS.get(model, []) if c != chave]
+    outras += [(f"{base}/{c}", _rotulo(model, c, r, ramo)) for c, r in outras_opcoes]
     return _render_pagina(request, ctx, titulo=titulo, lay=lay, corpo=corpo, acao_pdf=f"{base}/{chave}.pdf", ids=[],
                           rotulo=nome, voltar=destino, outras=outras)
 

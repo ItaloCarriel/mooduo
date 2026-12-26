@@ -282,6 +282,11 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
         vendas = [env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id}) for caixa in caixas]
         uid, pid, cid = u.id, prod.id, env.company_id
         a, b, c = [v.id for v in vendas]
+        # O CHECK de venda paga exige sessão e timestamp; a fixture não abre
+        # caixa pelo serviço, não gera movimento nem recebe pagamento.
+        sessao = env["fin.sessao_caixa"].create({"caixa_id": caixas[2].id, "fundo_troco": 0,
+                                                "aberta_por": uid})
+        sid = sessao.id
         item = env["pos.venda_item"].create({"venda_id": c, "produto_id": pid,
                                              "descricao": prod.nome, "quantidade": 2, "preco_unitario": 20})
         iid = item.id
@@ -330,7 +335,8 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
         # Estado terminal sintético, sem executar pagamentos ou efeitos fiscais.
         with make_env("A", rollback=False) as env:
             e = _como(env, env["core.user"].browse([uid]))
-            e["pos.venda"].browse([c]).write({"estado": "paga"})
+            e["pos.venda"].browse([c]).write({"estado": "paga", "sessao_id": sid,
+                                              "total_bruto": 40, "total_liquido": 40})
             with pytest.raises(psycopg.errors.LockNotAvailable), segunda.transaction():
                 contexto_segunda()["pos.venda_item"].browse([iid]).write({"quantidade": 3})
         with segunda.transaction():
@@ -346,7 +352,9 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
                 s["pos.venda"].browse([c]).write({"estado": "rascunho"})
             with pytest.raises(ValueError, match="reaberta"):
                 s["pos.venda"].browse([c]).write({"estado": "suspensa"})
-            assert s["pos.venda"].browse([c]).estado == "paga"
+            encerrada = s["pos.venda"].browse([c])
+            assert encerrada.estado == "paga" and encerrada.sessao_id == sid and encerrada.paga_em
+            assert not s["fin.movimento_caixa"].search_count(Filter.eq("sessao_id", sid))
             for vid in (a, b, c):
                 assert not s["pos.pagamento"].search_count(Filter.eq("venda_id", vid))
             assert segunda.execute("SELECT count(*) FROM pos_auditoria_item WHERE item_id=%s",
@@ -358,6 +366,7 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
             # Todos os registros são sintéticos e ficam inativos ao fim do ensaio.
             for vid in (a, b, c):
                 env["pos.venda"].browse([vid]).write({"estado": "descartada"})
+            env["fin.sessao_caixa"].browse([sid]).write({"estado": "fechada"})
             for caixa in caixas:
                 env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
             env["core.user"].browse([uid]).write({"ativo": False})

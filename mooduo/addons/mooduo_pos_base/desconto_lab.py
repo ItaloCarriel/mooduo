@@ -6,7 +6,7 @@ from psycopg.types.json import Jsonb
 
 from mooduo.addons.mooduo_core.desconto import checar_limite_desconto
 from mooduo.orm import AccessError
-from mooduo.orm.operacoes import exigir_no_lab
+from mooduo.orm.operacoes import exigir_no_lab, permitido
 from mooduo.uuid7 import uuid7
 
 from .auditoria_item import validar_motivo
@@ -71,8 +71,11 @@ def conferir(env, venda_id, antes, motivo=None):
 
     with env.acesso.sistema():
         limite = Decimal(str(get_value(env, "pdv.limite_desconto") or 0))
-    if any(pct > limite for pct in delta.componentes) and not _autoriza_limite_empresa(env):
-        raise ValueError(f"Desconto acima de {limite}% precisa de autorização de quem pode autorizar desconto.")
+    if any(pct > limite for pct in delta.componentes):
+        # A nova liberação e a antiga regra são cumulativas: nenhuma delas
+        # substitui a permissão de conceder desconto nem o teto pessoal.
+        if not permitido(env, "pdv.autorizar_desconto", empresa=env.company_id) or not _autoriza_limite_empresa(env):
+            raise ValueError(f"Desconto acima de {limite}% precisa de autorização de quem pode autorizar desconto.")
     env.conn.execute(
         """INSERT INTO pos_auditoria_desconto
            (id, company_id, venda_id, usuario_id, antes, depois, motivo)

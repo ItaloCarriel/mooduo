@@ -37,7 +37,8 @@ def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, companie
                                              "descricao": prod.nome, "quantidade": 3, "preco_unitario": 20})
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         grants = O.grupos_do_lab(env.conn)
-        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar", "pdv.desconto"}
+        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar", "pdv.desconto",
+                               "pdv.autorizar_desconto"}
         assert O.grupos_do_lab(env.conn) == grants
         e = _como(env, u)
         assert not O.permitido(e, "pdv.retirar_item") and not O.permitido(e, "pdv.reduzir_quantidade")
@@ -470,6 +471,7 @@ def test_lab_desconto_manual_orm_servico_limites_e_historico(make_env, companies
 
 
 def test_lab_desconto_autorizador_nativo_nao_substitui_direito_nem_teto_pessoal(make_env, monkeypatch):
+    from mooduo.addons.mooduo_pos_retail import servico
     from mooduo.addons.mooduo_settings.models import set_values
 
     with make_env("A") as env:
@@ -492,17 +494,100 @@ def test_lab_desconto_autorizador_nativo_nao_substitui_direito_nem_teto_pessoal(
         e = _como(env, u)
         linha = e["pos.venda_item"].browse([item.id])
         pct12 = {"desconto_tipo": "percentual", "desconto_percentual": 12}
+        # A liberação de supervisor sozinha não concede desconto.
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.autorizar_desconto"]))
         with pytest.raises(AccessError, match="desconto manual"):
             linha.write(pct12)
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s",
+                         (u.id, grants["pdv.autorizar_desconto"]))
         env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
                          (u.id, grants["pdv.desconto"]))
-        linha.write(pct12)
+        # A regra nativa antiga sozinha não passa pela nova liberação.
+        with pytest.raises(ValueError, match="autorização"):
+            linha.write(pct12)
+        with pytest.raises(ValueError, match="autorização"):
+            servico.desconto_item(e, item.id, "percentual", 12)
+        assert e["pos.venda_item"].browse([item.id]).desconto == 0
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.autorizar_desconto"]))
+        with env.conn.transaction(force_rollback=True):
+            servico.desconto_item(e, item.id, "percentual", 12)
+            assert e["pos.venda_item"].browse([item.id]).desconto == 12
+        assert e["pos.venda_item"].browse([item.id]).desconto == 0
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchone()[0] == 0
+        servico.desconto_item(e, item.id, "percentual", 12)
         assert e["pos.venda_item"].browse([item.id]).desconto == 12
         with pytest.raises(ValueError, match="seu limite"):
             linha.write({"desconto_percentual": 16})
         env.conn.execute("UPDATE acesso_grupo SET ativo=false WHERE id=%s", (g.id,))
         with pytest.raises(ValueError, match="autorização"):
             linha.write({"desconto_percentual": 13})
+        env.conn.execute("UPDATE acesso_grupo SET ativo=true WHERE id=%s", (g.id,))
+        env.conn.execute("UPDATE acesso_grupo SET ativo=false WHERE id=%s", (grants["pdv.autorizar_desconto"],))
+        with pytest.raises(ValueError, match="autorização"):
+            linha.write({"desconto_percentual": 13})
         # Revogar autorizador não remove desconto histórico nem impede sua redução.
         linha.write({"desconto_percentual": 8})
         assert e["pos.venda_item"].browse([item.id]).desconto == 8
+        assert env.conn.execute("SELECT usuario_id FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchall() == [(u.id,)]
+
+
+def test_lab_desconto_disputa_rele_snapshot_persistido(make_env, monkeypatch):
+    """Reduzir um desconto não libera uma nova concessão por outro operador."""
+    from uuid import uuid4
+
+    from mooduo import db
+    from mooduo.config import settings
+
+    tag = uuid4().hex[:10]
+    with make_env("A", rollback=False) as env:
+        caixa_user = _usuario(env, "lab.desc.caixa." + tag)
+        admin = _usuario(env, "lab.desc.admin." + tag, admin=True)
+        produto = env["core.produto"].create({"sku": "LAB-DC-" + tag, "nome": "Produto fictício",
+                                             "preco_base": 100})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-DC-" + tag, "nome": "Caixa fictício"})
+        venda = env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": caixa_user.id})
+        item = env["pos.venda_item"].create({"venda_id": venda.id, "produto_id": produto.id,
+                                            "descricao": produto.nome, "quantidade": 1, "preco_unitario": 100,
+                                            "desconto_tipo": "percentual", "desconto_percentual": 8})
+        uid, aid, cid = caixa_user.id, admin.id, env.company_id
+        vid, iid, caixa_id, pid = venda.id, item.id, caixa.id, produto.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    segunda = db.connect(settings)
+    try:
+        def operador():
+            e = Environment(segunda, user_id=uid, company_id=cid, company_ids=[cid])
+            e.apply_db_context()
+            segunda.execute("SET LOCAL lock_timeout='500ms'")
+            return e
+
+        with segunda.transaction():
+            stale = operador()["pos.venda_item"].browse([iid])
+            assert stale.desconto == 8
+        with make_env("A", rollback=False) as env:
+            e = _como(env, env["core.user"].browse([aid]))
+            e["pos.venda_item"].browse([iid]).write({"desconto_percentual": 5})
+            # A segunda conexão não pode decidir a partir de 8 enquanto
+            # a primeira altera 8 -> 5 e mantém a trava do cupom.
+            with pytest.raises(psycopg.errors.LockNotAvailable), segunda.transaction():
+                operador()
+                stale.write({"desconto_percentual": 7})
+        with segunda.transaction():
+            e = operador()
+            with pytest.raises(AccessError, match="desconto manual"):
+                stale.write({"desconto_percentual": 7})
+            assert e["pos.venda_item"].browse([iid]).desconto == 5
+            assert segunda.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                   (vid,)).fetchone()[0] == 0
+            assert not e["pos.pagamento"].search_count(Filter.eq("venda_id", vid))
+    finally:
+        segunda.close()
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+        with make_env("A", rollback=False) as env:
+            env["pos.venda"].browse([vid]).write({"estado": "descartada"})
+            env["fin.caixa"].browse([caixa_id]).write({"ativo": False})
+            env["core.user"].browse([uid, aid]).write({"ativo": False})
+            env["core.produto"].browse([pid]).archive()

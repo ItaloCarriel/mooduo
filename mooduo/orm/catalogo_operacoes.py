@@ -210,7 +210,7 @@ if len(POR_CODIGO) != len(OPERACOES):
 
 # Esta primeira entrega não ativa opções ainda não verificadas nos serviços.
 # Acrescentar apenas depois de validar todas as entradas da operação.
-CONECTADAS_NO_LAB = frozenset({"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar", "pdv.desconto"})
+CONECTADAS_NO_LAB = frozenset({"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar", "pdv.desconto", "pdv.autorizar_desconto"})
 
 
 def disponiveis(instalados, desativados=(), *, conectadas=False) -> tuple[Operacao, ...]:

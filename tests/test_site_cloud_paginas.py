@@ -84,7 +84,7 @@ def test_layout_aprovado_roundtrip_privado(tmp_path):
 @pytest.mark.parametrize("viewport", [{"width": 1440, "height": 900}, {"width": 390, "height": 844}])
 def test_chamado_navegador_real_cloud(site_cloud, viewport):
     from fastapi.testclient import TestClient
-    from playwright.sync_api import sync_playwright
+    from playwright.sync_api import expect, sync_playwright
 
     app, enviados, rid = site_cloud
     with TestClient(app, base_url="https://mooduo.com.br") as c, sync_playwright() as pw:
@@ -109,7 +109,7 @@ def test_chamado_navegador_real_cloud(site_cloud, viewport):
                 page.screenshot(path=str(Path(destino) / f"{nome}-{viewport['width']}.png"), full_page=True)
         page.goto("https://mooduo.com.br/suporte")
         page.locator('form.cloud-intake button[type="submit"]').wait_for()
-        page.wait_for_function("!document.querySelector('form.cloud-intake button').disabled")
+        expect(page.locator('form.cloud-intake button[type="submit"]')).to_be_enabled(timeout=10000)
         assert page.locator("h1").inner_text() == "Atendimento"
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_label("Nome", exact=True).fill("Pessoa fictícia")
@@ -117,19 +117,19 @@ def test_chamado_navegador_real_cloud(site_cloud, viewport):
         page.get_by_label("Assunto", exact=True).fill("Chamado sintético")
         page.get_by_label("Mensagem", exact=True).fill("Teste controlado.")
         page.locator('input[name="aceite"]').check()
-        page.locator('button[type="submit"]').click()
-        page.wait_for_function("document.querySelector('.cloud-intake-status').textContent.includes('Protocolo:')")
+        page.locator('form.cloud-intake button[type="submit"]').click()
+        expect(page.locator(".cloud-intake-status")).to_contain_text("Protocolo:", timeout=10000)
         assert rid in page.locator(".cloud-intake-status").inner_text()
         assert len(enviados) == 1 and enviados[0][0] == "tickets"
         assert enviados[0][1]["nome"] == "Pessoa fictícia"
         page.goto("https://mooduo.com.br/")
-        page.wait_for_function("!document.querySelector('form.cloud-intake button').disabled")
+        expect(page.locator('form.cloud-intake button[type="submit"]')).to_be_enabled(timeout=10000)
         page.get_by_label("Nome", exact=True).fill("Lead fictício")
         page.get_by_label("E-mail", exact=True).fill("lead@example.invalid")
         page.get_by_label("Mensagem", exact=True).fill("Interesse sintético.")
         page.locator('input[name="aceite"]').check()
-        page.locator('button[type="submit"]').click()
-        page.wait_for_function("document.querySelector('.cloud-intake-status').textContent.includes('Protocolo:')")
+        page.locator('form.cloud-intake button[type="submit"]').click()
+        expect(page.locator(".cloud-intake-status")).to_contain_text("Protocolo:", timeout=10000)
         assert len(enviados) == 2 and enviados[1][0] == "leads"
         assert enviados[0][1]["idempotency_key"] != enviados[1][1]["idempotency_key"]
         b.close()

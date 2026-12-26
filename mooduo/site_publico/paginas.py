@@ -444,7 +444,11 @@ def _bloco_integracoes(p: dict, _dados: DadosSite) -> str:
 def _cards_planos(planos: list[dict]) -> str:
     cards = []
     for pl in planos:
-        preco = f'<p class="preco">{_e(pl.get("preco_mensal_txt"))}<span> por mês</span></p>'
+        if "periodicidade_publicada" in pl:
+            periodo = {"mensal": "por mês", "anual": "por ano", "unico": "pagamento único"}[pl["periodicidade_publicada"]]
+            preco = f'<p class="preco">{_e(pl["preco_publicado_txt"])}<span> {_e(periodo)}</span></p>'
+        else:
+            preco = f'<p class="preco">{_e(pl.get("preco_mensal_txt"))}<span> por mês</span></p>'
         anual = (f'<p class="anual">ou {_e(pl.get("preco_anual_txt"))} por ano</p>'
                  if pl.get("preco_anual_txt") else "")
         cards.append(f'<article class="cartao plano"><h3>{_e(pl["nome"])}</h3><p>{_e(pl.get("resumo"))}</p>'
@@ -465,7 +469,9 @@ def _itens_contato(dados: DadosSite) -> list[str]:
         linhas.append(f"<li>Telefone: {_e(d['telefone_publico'])}</li>")
     if d.get("email_publico"):
         linhas.append(f'<li>E-mail: <a href="mailto:{_e(d["email_publico"])}">{_e(d["email_publico"])}</a></li>')
-    if d.get("mostrar_endereco") and emp.get("logradouro"):
+    if d.get("mostrar_endereco") and emp.get("endereco_publico"):
+        linhas.append(f"<li>Endereço: {_e(emp['endereco_publico'])}</li>")
+    elif d.get("mostrar_endereco") and emp.get("logradouro"):
         numero = f', {_e(emp.get("numero"))}' if emp.get("numero") else ""
         linhas.append(f"<li>Endereço: {_e(emp.get('logradouro'))}{numero} · {_e(emp.get('bairro'))} · "
                       f"{_e(emp.get('municipio'))}/{_e(emp.get('uf'))} · CEP {_e(emp.get('cep'))}</li>")

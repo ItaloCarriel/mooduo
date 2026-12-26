@@ -52,3 +52,31 @@ O envio SMTP do ERP/Cloud usa a VPS e credencial específica; o SMTP pessoal
 por Gmail/Outlook é configuração independente. Não enviar e-mails reais
 nesta validação. A implantação depende de prova de ponta a ponta e nova
 aprovação.
+
+## Recorte de apoio a produtos e contatos (laboratório)
+Inspeção das migrations e dos handlers permitidos:
+- /produtos e /clientes usam `records.py` e resolvem cadastros relacionados;
+  /api/produtos usa `load_context` + `env_of` antes de ler `core.produto`.
+- /api/cidades não é um arquivo público estático: consulta
+  `mooduo_clientes.localidades.cidades_da_uf` na empresa do contexto.
+- NCM/CEST e endereço são editáveis no ERP. O bootstrap compartilhado não
+  deve copiar registros globais da base existente pensando serem dados
+  públicos: provisionar referências próprias de fonte confiável ou um
+  catálogo público readonly com origem auditada. Até lá a ausência dessas
+  referências no trial é esperada, não deve induzir abertura de RLS.
+- Políticas adicionais nas nove tabelas de apoio de catálogo e sete de
+  contatos/localidades (inclui avulso). Mantêm a política nativa para
+  usuário normal. As grades preço por filial, referência de fornecedor,
+  classe de cliente por produto e referência de colaborador agora também
+  verificam o segundo vínculo para ator trial; a primeira origem já usa
+  RLS do pai. Teste sintético com compartilhamentos expressos, linhas globais,
+  dois trials e usuário normal, incl. exclusão/alteração/insert negados e
+  reconsulta após expiração.
+
+A prova permanece parcial: vínculos FK em registros próprios podem indicar
+IDs alheios, consultas a tabelas sem RLS (p.ex. fiscal_cest_ncm,
+fiscal_ncm_pesquisa, fiscal_cest_ncm_uf), rotinas com contexto sem ator,
+páginas públicas sem sessão, arquivos/mídia e os demais módulos permitidos
+(PDV, restaurante, serviços/petshop, site/e-commerce, entregas, locação,
+ponto e 3D) exigem revisão específica. Não equivale a isolamento completo.
+Não há criação automática de empresa/conta, convite ou acesso público real.

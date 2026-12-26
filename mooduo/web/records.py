@@ -21,6 +21,7 @@ from ..orm.domain import Raw
 from ..orm.operacoes import modo_lab
 from ..orm.safe_api import parse_domain
 from . import custo_seletor_lab as CUSTO
+from . import custo_lista_lab as CUSTO_LISTA
 from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
@@ -915,6 +916,10 @@ def _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste):
     if len(ctx["companies"]) <= 1 and not getattr(cls, "_company_shareable", False):
         spec.sem_empresa()
     BUSCA.completar_campos(env, spec, model)
+    if model == "core.produto" and modo_lab(env.conn):
+        CUSTO_LISTA.limitar_busca(env, spec)
+        CUSTO_LISTA.validar_busca(env, spec, f, request.query_params.getlist("s"),
+                                 request.query_params.getlist("c"), request.query_params.get("g", ""))
     dom = spec.filter_domain(env, f)
     if cfg.get("active_field") and "arquivados" not in f:
         dom = Filter.and_(dom, Filter.eq(cfg["active_field"], True))
@@ -985,6 +990,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         if cfg.get("antes_lista"):
             cfg["antes_lista"](env)
         destino = base_lista or cfg["base"]
+        custo_lab = model == "core.produto" and modo_lab(env.conn)
         if not request.query_params and request.method == "GET":     # sem parâmetro algum: abre na busca favorita padrão
             padrao = BUSCA.favorito_padrao(env, ctx["user"]["id"], model)
             if padrao:
@@ -992,7 +998,10 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         cls = registry.get(model)
         if request.method == "GET" and not any(k in request.query_params for k in ("f", "q", "s", "c", "g", "pd", "dp")):
             raiz_busca, _bp, _be = _visao(env, model, "search")
-            padroes = SearchSpec(raiz_busca, cls).padroes
+            spec_padrao = SearchSpec(raiz_busca, cls)
+            if custo_lab:
+                CUSTO_LISTA.limitar_busca(env, spec_padrao)
+            padroes = spec_padrao.padroes
             if padroes:                                            # filtro padrão da visão de busca (default="1")
                 return RedirectResponse(f"{destino}?" + "&".join(f"f={k}" for k in padroes) + "&pd=1", status_code=303)
         dom, spec = _dominio_da_lista(request, env, ctx, model, cfg, cls, q, f, ajuste)
@@ -1031,6 +1040,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             padrao_g = kanban_root.get("default_group_by") or ""
             if padrao_g in spec.groups or BUSCA.grupo_valido(spec, padrao_g):
                 ga = padrao_g
+        if custo_lab and ga and not CUSTO_LISTA.grupo_permitido(cls, ga):
+            ga = ""
         if ga in spec.groups or BUSCA.grupo_valido(spec, ga):
             recs = M.search(dom, limit=1000)
             groups = {}
@@ -1057,11 +1068,22 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         else:
             offset = max(0, min(offset, max(total - 1, 0)))
             recs = M.search(dom, limit=PAGE_SIZE, offset=offset)
+        saldos = {}
         if model == "core.produto" and recs and "estoque.movimento" in env:
             saldos = _saldos(env, [r.id for r in recs])           # "Disponível" da lista e do kanban: o saldo real
-            for r in recs._records:
-                r["estoque_atual"] = saldos.get(str(r.get("id")), Decimal("0"))
+            if not custo_lab:
+                for r in recs._records:
+                    r["estoque_atual"] = saldos.get(str(r.get("id")), Decimal("0"))
+            else:
+                saldos = {str(r.id): saldos.get(str(r.id), Decimal("0")) for r in recs}
         list_root, _lp, _le = _visao(env, model, "list")
+        if custo_lab:
+            CUSTO_LISTA.podar_arq(env, cls, list_root)
+            CUSTO_LISTA.podar_arq(env, cls, kanban_root)
+            recs = CUSTO_LISTA.projetar_registros(recs, saldos)
+            if groups:
+                por_id = {r.id: r for r in recs}
+                groups = [(rotulo, [por_id[r.id] for r in itens]) for rotulo, itens in groups]
         from . import devtools
 
         dev = devtools.contexto(model, view=_lp, vtype="list", exts=_le, conn=env.conn)
@@ -1134,22 +1156,30 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                 for chave in ("conta", "diario"):
                     if request.query_params.getlist(chave):
                         search_hidden[chave] = request.query_params.getlist(chave)
-        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls, BUSCA.campos_fora_do_ramo(model, V.ramo_do_env(env))),
+        ocultos = BUSCA.campos_fora_do_ramo(model, V.ramo_do_env(env))
+        if custo_lab:
+            ocultos = ocultos | CUSTO_LISTA.campos_ocultos(env, cls)
+        busca_ctx = {"busca_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos], "filtro_dados": BUSCA.dados_filtro(cls, ocultos),
                      "favoritos": BUSCA.listar_favoritos(env, ctx["user"]["id"], model), "busca_modelo": model,
-                     "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups]}
+                     "grupo_campos": [{"n": n, "l": rot} for n, rot, _d in spec.campos if n not in spec.groups
+                                      and (not custo_lab or CUSTO_LISTA.grupo_permitido(cls, n))]}
         extra = _extra_linhas(env, recs, groups) if model == "fin.movimento_linha" else None
         integracoes_bancos = _bancos_integracao(env, recs) if model == "fin.banco" else {}
         try:                                                       # importar/exportar: o menu da lista (io_dados)
             from .io_dados import pacote_lista as _pacote_io
 
-            iod = _pacote_io(env, model, list_root, ctx["user"]["id"])
+            iod = None if custo_lab else _pacote_io(env, model, list_root, ctx["user"]["id"])
         except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
             iod = None
         if cfg.get("no_io_relatorio"):
             iod = None
         from .relatorios_listas import opcoes_lista
 
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
+        if custo_lab:
+            # Superfícies ainda não revisadas: não anunciar como protegidas.
+            busca_ctx["busca_modelo"] = ""
+            bound, dev, painel_url = [], None, None
+        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=[] if custo_lab else (cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env)))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,

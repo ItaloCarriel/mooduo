@@ -190,3 +190,23 @@ revisão. Não cobre SQL privado, sincronização, grades externas, ações
 automáticas, toda a formação de preço nem operações de custo em outros
 modelos. Não é direito globalmente disponível, nem autorização de
 publicação. Não altera a interface ou o modo legado.
+
+### Quarta fronteira: Lista, Kanban e busca de produtos
+
+No laboratório, as arquiteturas resolvidas de lista/cartões são podadas
+por permissão, sem alteração do XML persistido. O template recebe
+objetos de apresentação com a projeção de `read()` e o saldo de estoque,
+não o snapshot privado. Uma coluna econômica não recebe informação da
+origem compartilhada; soma econômica e agrupamento econômico indisponíveis
+até existir cálculo de agregação completo e escopado. A busca remove
+campos e filtros indisponíveis dos metadados, rejeita parâmetros forjados,
+e filtros econômicos válidos continuam passando pela regra ORM de origem.
+Favoritos de produtos ficam indisponíveis no lab, sem excluir registros
+salvos, até revisão de consultas/nome compartilhados. Não oferecer menu
+de exportação, relatórios, painel ou ações de Studio enquanto essas
+superfícies não foram verificadas; seus endpoints independentes ainda
+precisam de proteção. Formulário, atributos relacionados, imagem, extensões
+customizadas e fluxos indiretos permanecem pendentes. Testes integrados
+PG/HTTP são necessários para validar renderização, duas origens,
+revogação e filtros. Não constitui aprovação de alteração visual nem
+autorização para ambiente de produção.

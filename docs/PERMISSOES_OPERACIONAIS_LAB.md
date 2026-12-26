@@ -317,3 +317,9 @@ constitui liberação global de permissões nem mudança em produção.
   revogação. Outra prova usa grupos reais e fontes de CMV simuladas para
   testar a exclusão da origem alheia; não substitui uma homologação
   financeira de documentos reais.
+
+### Livro de estoque — fronteira parcial
+- `estoque.valorizacao` é um grupo separado e **ainda não é uma liberação global**: nesta etapa, ler/filtrar/ordenar/somar custo registrado de movimentos e imprimir inventário valorizado exige também `catalogo.ver_custo`. O CRUD e as regras de empresa continuam independentes.
+- O custo transacional é da empresa do movimento (não do cadastro compartilhado do produto). A consulta econômica restringe a empresa ativa; read reconsulta a ACL e omite o custo nas demais origens, sem substituir por zero. Consulta comum e cálculos internos permanecem intactos.
+- Exportação do livro e acesso econômico via Studio ficam indisponíveis no lab até revisão de proveniência; movimentos existentes são preservados. O inventário continua usando seu cálculo cadastral nativo, não é um demonstrativo de custo médio contábil.
+- Não abrange entrada manual com preço, XML, compras/faturas, lançamentos contábeis, sincronização, histórico e demais saídas relacionadas. Nenhuma ativação em produção. Testes PostgreSQL e HTTP com duas empresas fictícias e concessão/revogação independentes, sem serviço de geração de documentos ou pagamentos.

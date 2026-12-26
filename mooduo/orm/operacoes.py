@@ -16,6 +16,8 @@ from .catalogo_operacoes import CONECTADAS_NO_LAB, POR_CODIGO, disponiveis
 from .env import AccessError
 from .politica_custo import ALTERAR_CUSTO, VER_CUSTO, VER_MARGEM
 
+_VALORIZACAO = "estoque.valorizacao"
+
 
 def modo_lab(conn) -> bool:
     if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") != "1":
@@ -47,7 +49,7 @@ def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
     """Liberações econômicas parciais em teste, fora das operações globais."""
-    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO}))
+    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO, _VALORIZACAO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:
@@ -88,7 +90,7 @@ def leitura_custo_seletor_no_lab(env) -> bool:
 
 def leitura_economica_parcial_no_lab(env, codigo) -> bool:
     """Leituras de laboratório em superfícies explicitamente conectadas."""
-    return modo_lab(env.conn) and _permitido(env, codigo, frozenset({VER_CUSTO, VER_MARGEM}))
+    return modo_lab(env.conn) and _permitido(env, codigo, frozenset({VER_CUSTO, VER_MARGEM, _VALORIZACAO}))
 
 
 def alterar_custo_parcial_no_lab(env) -> bool:

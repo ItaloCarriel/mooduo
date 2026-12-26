@@ -5,7 +5,7 @@ ações sem conservar a origem ou a classificação do dado. Não oferecer a
 leitura econômica nesse canal, nem para o grupo de leitura direta, até
 existir um contrato de propagação/auditoria de resultados. Somente lab.
 """
-from . import fields as F
+from . import custo_estoque_lab, fields as F
 from .custo_consulta_lab import _campos_dominio
 from .env import AccessError
 from .operacoes import modo_lab
@@ -14,14 +14,17 @@ from .safe_eval import SandboxError
 
 
 def ativo(model):
-    return model._name == "core.produto" and modo_lab(model.env.conn)
+    return model._name in ("core.produto", custo_estoque_lab.MODELO) and modo_lab(model.env.conn)
 
 
 def _negar():
-    raise SandboxError("Campo de produto econômico, relacionado ou não revisado indisponível no Studio.")
+    raise SandboxError("Campo econômico, relacionado ou não revisado indisponível no Studio.")
 
 
 def campo_comum(cls, nome, *, leitura=False):
+    if cls._name == custo_estoque_lab.MODELO:
+        # Até revisar o uso de dados derivados, somente a identidade do movimento.
+        return nome == "id" or (leitura and nome == "display_name")
     if leitura and nome == "display_name":
         return True
     fld = cls._fields.get(nome)
@@ -48,7 +51,7 @@ def validar_consulta(model, dom, order=None):
 
 def negar_reenvio(model):
     if ativo(model):
-        raise SandboxError("Reenvio de produto indisponível até a revisão da sincronização.")
+        raise SandboxError("Reenvio indisponível até a revisão da sincronização.")
 
 
 def validar_caminho_declarado(conn, model, path):
@@ -59,7 +62,7 @@ def validar_caminho_declarado(conn, model, path):
 
     cls = registry.get(model)
     for parte in path.split("."):
-        if cls._name == "core.produto" and not campo_comum(cls, parte, leitura=True):
+        if cls._name in ("core.produto", custo_estoque_lab.MODELO) and not campo_comum(cls, parte, leitura=True):
             _negar()
         fld = cls._fields.get(parte)
         if not isinstance(fld, F.Many2one):

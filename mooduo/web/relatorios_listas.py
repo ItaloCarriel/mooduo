@@ -321,7 +321,9 @@ def _minimo(env, ids):
 def _estoque_inventario(env, ids):
     from ..addons.mooduo_catalogo.campos import calc_custo
 
-    _exigir_custo(env)
+    from ..orm.custo_estoque_lab import exigir_valorizacao
+
+    exigir_valorizacao(env)
     recs = _produtos(env, ids)
     linhas, total = [], ZERO
     for p in recs:
@@ -484,7 +486,11 @@ def _oferecer(env, model, chave):
     if model == "core.produto":
         if chave == "cadastro" or chave not in {"precos", "minimo"}:
             return False
-    if (model, chave) in {("core.produto", "precos"), ("compra.pedido", "produtos"), ("estoque", "inventario")}:
+    if (model, chave) == ("estoque", "inventario"):
+        from ..orm.custo_estoque_lab import permite_valorizacao
+
+        return permite_valorizacao(env)
+    if (model, chave) in {("core.produto", "precos"), ("compra.pedido", "produtos")}:
         return leitura_economica_parcial_no_lab(env, VER_CUSTO)
     return True
 

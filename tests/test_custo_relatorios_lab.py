@@ -7,6 +7,7 @@ import pytest
 
 from mooduo.orm import AccessError, Environment, Filter, operacoes as O
 from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
+from mooduo.orm.custo_estoque_lab import VALORIZACAO
 from tests.qa_helpers import _admin, empresa_isolada, env_commit, web_qa  # noqa: F401
 
 
@@ -64,6 +65,10 @@ def test_lab_relatorios_produto_estoque_pdf_e_revogacao(web_qa, companies, monke
         assert r.headers["Cache-Control"] == "private, no-store"
         pdf = web_qa.post(base + ".pdf", data={"ids": str(pid)})
         assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF") and pdf.headers["Cache-Control"] == "private, no-store"
+        # Custo cadastral não concede valorização do estoque.
+        negado(web_qa.get("/relatorios/estoque/inventario"))
+        with _admin() as adm:
+            adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gids[VALORIZACAO]))
         r = web_qa.get("/relatorios/estoque/inventario")
         assert r.status_code == 200 and "19.634,86" in r.text
         negado(web_qa.post(base, data={"ids": [str(pid), str(oid)]}, follow_redirects=False))
@@ -80,6 +85,7 @@ def test_lab_relatorios_produto_estoque_pdf_e_revogacao(web_qa, companies, monke
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
         negado(web_qa.post(base + ".pdf", data={"ids": str(pid)}, follow_redirects=False))
+        negado(web_qa.get("/relatorios/estoque/inventario.pdf"))
         sem_custo(web_qa.get(ficha))
         assert web_qa.get("/vendas?dp=1&dp_metrica=com_cmv&dp_periodo=todos", follow_redirects=False).status_code == 403
         with env_commit(cid) as e:

@@ -9,13 +9,15 @@ def caminho_permitido(env, cls, path):
     fld = cls._fields.get(nome)
     if not fld:
         return False
+    if cls._name == "estoque.movimento":
+        return False  # Exportação do livro ainda não revisada.
     if cls._name == "core.produto":
         # Relações e seus rótulos precisam de revisão própria.
         return (not sep and not isinstance(fld, (F.Many2one, F.Many2many, F.One2many))
                 and permitido(env, cls, nome, "exportar"))
     # Não contornar a política exportando por uma relação de outro cadastro.
     # O nome nativo do produto continua permitido na própria relação.
-    return not (sep and isinstance(fld, F.Many2one) and fld.comodel == "core.produto")
+    return not (sep and isinstance(fld, F.Many2one) and fld.comodel in ("core.produto", "estoque.movimento"))
 
 
 def validar_caminhos(pedidos, idx, limite):

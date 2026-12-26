@@ -153,6 +153,8 @@ class SafeRecords(Proxy):
         if row is None:
             return self._wrap(fld.comodel, []) if isinstance(fld, (F.Many2one, F.One2many, F.Many2many)) else None
         if CUSTO_STUDIO.ativo(self._recs) and name == "display_name":
+            if cls._name == "estoque.movimento":
+                return str(row.get("id"))
             return str(f"[{row.get('sku') or ''}] {row.get('nome') or ''}")
         if name == "display_name" and name not in row:
             return str(row.get(cls._rec_name) or row.get("id"))

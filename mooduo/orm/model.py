@@ -165,6 +165,9 @@ class Model:
             from .custo_consulta_lab import projetar_leitura
 
             return projetar_leitura(self)
+        from . import custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            return custo_estoque_lab.projetar(self)
         return [dict(r) for r in self._records]
 
     def _custo_consulta_no_lab(self) -> bool:
@@ -222,6 +225,9 @@ class Model:
             from .custo_consulta_lab import escopar_consulta
 
             domain = escopar_consulta(self, domain, order=None if count else (order or self._order))
+        from . import custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            domain = custo_estoque_lab.escopar(self, domain, order=None if count else (order or self._order))
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, types)
         if count:
@@ -395,6 +401,9 @@ class Model:
             from .custo_consulta_lab import escopar_consulta
 
             domain = escopar_consulta(self, domain, soma=field)
+        from . import custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            domain = custo_estoque_lab.escopar(self, domain, soma=field)
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, self._column_types())
         q = sql.SQL("SELECT coalesce(sum(t.{}), 0) FROM {} t WHERE ").format(

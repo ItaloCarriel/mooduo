@@ -1,0 +1,31 @@
+name: Ajuda contextual
+on:
+  pull_request:
+    paths:
+      - 'mooduo/web/static/context-help.*'
+      - 'mooduo/web/templates/**'
+      - 'scripts/validar_ajuda_contextual.py'
+      - '.github/workflows/ajuda-contextual.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install jinja2==3.1.6 playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/validar_ajuda_contextual.py
+        env:
+          MOODUO_HELP_SCREENSHOTS: screenshots-ajuda
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ajuda-contextual-chromium
+          path: screenshots-ajuda/
+          if-no-files-found: ignore

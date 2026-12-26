@@ -5,7 +5,7 @@ ações sem conservar a origem ou a classificação do dado. Não oferecer a
 leitura econômica nesse canal, nem para o grupo de leitura direta, até
 existir um contrato de propagação/auditoria de resultados. Somente lab.
 """
-from . import custo_estoque_lab, fields as F
+from . import custo_compras_lab, custo_estoque_lab, fields as F
 from .custo_consulta_lab import _campos_dominio
 from .env import AccessError
 from .operacoes import modo_lab
@@ -13,8 +13,11 @@ from .politica_custo import Classe, classe_produto
 from .safe_eval import SandboxError
 
 
+MODELOS_RESTRITOS = frozenset({"core.produto", custo_estoque_lab.MODELO}) | custo_compras_lab.MODELOS
+
+
 def ativo(model):
-    return model._name in ("core.produto", custo_estoque_lab.MODELO) and modo_lab(model.env.conn)
+    return model._name in MODELOS_RESTRITOS and modo_lab(model.env.conn)
 
 
 def _negar():
@@ -22,7 +25,7 @@ def _negar():
 
 
 def campo_comum(cls, nome, *, leitura=False):
-    if cls._name == custo_estoque_lab.MODELO:
+    if cls._name in MODELOS_RESTRITOS - {"core.produto"}:
         # Até revisar o uso de dados derivados, somente a identidade do movimento.
         return nome == "id" or (leitura and nome == "display_name")
     if leitura and nome == "display_name":
@@ -62,7 +65,7 @@ def validar_caminho_declarado(conn, model, path):
 
     cls = registry.get(model)
     for parte in path.split("."):
-        if cls._name in ("core.produto", custo_estoque_lab.MODELO) and not campo_comum(cls, parte, leitura=True):
+        if cls._name in MODELOS_RESTRITOS and not campo_comum(cls, parte, leitura=True):
             _negar()
         fld = cls._fields.get(parte)
         if not isinstance(fld, F.Many2one):

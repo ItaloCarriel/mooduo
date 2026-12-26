@@ -835,8 +835,9 @@ def dev_campos(request: Request, model: str = ""):
         return JSONResponse({"ok": False, "fields": []}, status_code=404)
     campos = _campos_modelo(model)
     headers = {}
-    if model in ("core.produto", "estoque.movimento"):
-        from ..orm import custo_studio_lab as C
+    from ..orm import custo_studio_lab as C
+
+    if model in C.MODELOS_RESTRITOS:
         with env_of(ctx) as env:
             if C.ativo(env[model]):
                 campos = [f for f in campos if C.campo_comum(registry[model], f["name"], leitura=True)]

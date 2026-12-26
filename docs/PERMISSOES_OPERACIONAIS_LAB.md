@@ -363,3 +363,17 @@ O botão de impressão XML é ocultado nesse recorte; relatórios nativos
 validados permanecem no menu conforme o grupo. Sem alteração de
 autorização de list/form/exportação, painel de compras, escrita de preço,
 faturas financeiras, entradas e outros canais (ainda pendentes).
+
+### Consulta tipada e read() de compras (recorte)
+
+Pedido/item têm projeção própria com campos comuns revisados; custo
+unitário, desconto e totais só são devolvidos com `catalogo.ver_custo`
+na empresa de origem ativa. Leitura reconsulta o registro persistido e
+as permissões atuais; a busca/ordenação/soma econômica recebe escopo
+de empresa. Totais usam cálculo nativo depois de conferir a grade completa.
+Não altera atributos internos, snapshots do serviço ou contabilização.
+Exportação direta e relação de compra ficam temporariamente indisponíveis;
+Studio expõe somente identidade (sem valores/ref/descrições e sem caminhos
+relacionados econômicos). Texto livre de origem não é uma classificação de
+segredo e não foi analisado. Não abrange list/form/painel, ações genéricas
+de compra, escrita, itens de entrada, faturas ou log histórico.

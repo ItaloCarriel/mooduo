@@ -1,6 +1,7 @@
 """Exportação parcial: política de campos e origem, sem alterar cálculos internos."""
 from ..orm import AccessError, fields as F, Filter
 from ..orm.politica_custo import Classe, classe_produto
+from ..orm.custo_compras_lab import MODELOS as COMPRAS
 from .custo_lista_lab import permitido
 
 
@@ -9,7 +10,7 @@ def caminho_permitido(env, cls, path):
     fld = cls._fields.get(nome)
     if not fld:
         return False
-    if cls._name == "estoque.movimento":
+    if cls._name == "estoque.movimento" or cls._name in COMPRAS:
         return False  # Exportação do livro ainda não revisada.
     if cls._name == "core.produto":
         # Relações e seus rótulos precisam de revisão própria.
@@ -17,6 +18,8 @@ def caminho_permitido(env, cls, path):
                 and permitido(env, cls, nome, "exportar"))
     # Não contornar a política exportando por uma relação de outro cadastro.
     # O nome nativo do produto continua permitido na própria relação.
+    if isinstance(fld, F.Many2one) and fld.comodel in COMPRAS:
+        return False
     return not (sep and isinstance(fld, F.Many2one) and fld.comodel in ("core.produto", "estoque.movimento"))
 
 

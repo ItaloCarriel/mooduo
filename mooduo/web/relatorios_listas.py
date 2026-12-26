@@ -125,11 +125,22 @@ class Selecao(list):
 def _registros(env, model: str, ids: list[str], ordem: str | None = None) -> list:
     cls = env[model]
     uuids = _ids_validos(ids)
+    compra_lab = model == "compra.pedido" and modo_lab(env.conn)
+    if compra_lab:
+        _exigir_custo(env)
+        if ids and (len(uuids) != len(ids) or len(set(uuids)) != len(ids) or len(ids) > LIMITE):
+            raise AccessError("Seleção inválida para relatório de compras.")
     if uuids or getattr(ids, "explicita", False):
         dom = Filter.in_("id", uuids)
     else:
         dom = Filter.TRUE
-    return list(cls.search(dom, order=ordem or None, limit=LIMITE))
+    recs = list(cls.search(dom, order=ordem or None, limit=LIMITE))
+    if compra_lab:
+        if uuids and len(recs) != len(uuids):
+            raise AccessError("Alguma compra está fora do recorte permitido.")
+        if any(r.company_id != env.company_id for r in recs):
+            raise AccessError("Relatório de compras somente da empresa ativa.")
+    return recs
 
 
 _ORIGENS = {"selecao": "selecionados na lista", "filtro": "conforme o filtro da lista", "registro": "este registro",
@@ -161,10 +172,27 @@ def _linha_custo(env, produto):
 
 
 # --------------------------------------------------------------------------- vendas e compras
+def _itens_documento(env, item_model, pedido):
+    dom = Filter.eq("pedido_id", pedido.id)
+    if item_model != "compra.item" or not modo_lab(env.conn):
+        return env[item_model].search(dom, limit=5000)
+    _exigir_custo(env)
+    if pedido.company_id != env.company_id:
+        raise AccessError("Relatório de compras somente da empresa ativa.")
+    itens = env[item_model].search(dom, limit=5001)
+    # Uma grade mascarada por ACL, de outra origem ou truncada não deve
+    # virar um total aparentemente correto.
+    total = env.conn.execute(
+        "SELECT count(*) FROM compra_item WHERE pedido_id=%s", (pedido.id,)).fetchone()[0]
+    if len(itens) != total or total > 5000 or any(it.company_id != env.company_id for it in itens):
+        raise AccessError("Itens da compra fora do recorte autorizado.")
+    return itens
+
+
 def _total_documento(env, item_model: str, pedido) -> Decimal:
     """Total do pedido: itens (quantidade × preço, com desconto do item) com o desconto do pedido."""
     total = ZERO
-    for it in env[item_model].search(Filter.eq("pedido_id", pedido.id), limit=5000):
+    for it in _itens_documento(env, item_model, pedido):
         bruto = Decimal(str(it.quantidade or 0)) * Decimal(str(it.preco_unitario or 0))
         total += bruto * (UM - Decimal(str(it.desconto or 0)) / CEM)
     desc = Decimal(str(_campo(pedido, "desconto_percentual") or 0))
@@ -173,7 +201,7 @@ def _total_documento(env, item_model: str, pedido) -> Decimal:
 
 def _linhas_documento(env, item_model: str, pedido) -> list[tuple]:
     out = []
-    for it in env[item_model].search(Filter.eq("pedido_id", pedido.id), limit=5000):
+    for it in _itens_documento(env, item_model, pedido):
         bruto = Decimal(str(it.quantidade or 0)) * Decimal(str(it.preco_unitario or 0))
         liq = bruto * (UM - Decimal(str(it.desconto or 0)) / CEM)
         produto = _nome(it.produto_id and env["core.produto"].browse([it.produto_id])) if it.produto_id else (it.descricao or "")
@@ -229,7 +257,7 @@ def _compra_produtos_precos(env, ids):
     recs = _registros(env, "compra.pedido", ids)
     agreg: dict = {}
     for p in recs:
-        for it in env["compra.item"].search(Filter.eq("pedido_id", p.id), limit=5000):
+        for it in _itens_documento(env, "compra.item", p):
             if not it.produto_id:
                 continue
             a = agreg.setdefault(it.produto_id, [ZERO, ZERO])
@@ -490,7 +518,10 @@ def _oferecer(env, model, chave):
         from ..orm.custo_estoque_lab import permite_valorizacao
 
         return permite_valorizacao(env)
-    if (model, chave) in {("core.produto", "precos"), ("compra.pedido", "produtos")}:
+    if model == "compra.pedido":
+        # Relatórios nativos de totais auditados; fichas/customizados não.
+        return chave in {"pedidos", "por_fornecedor", "produtos"} and leitura_economica_parcial_no_lab(env, VER_CUSTO)
+    if (model, chave) == ("core.produto", "precos"):
         return leitura_economica_parcial_no_lab(env, VER_CUSTO)
     return True
 
@@ -582,15 +613,15 @@ def _selecao(request: Request, env, model: str, ids: list[str]) -> Selecao:
     """Marcados na lista; sem marcação, o que a lista mostra: a mesma busca, filtros, período e recortes da tela
     (``records.consulta_da_lista``, a mesma da exportação), lidos da query string que a lista manda."""
     validos = _ids_validos(ids)
-    if ids and model == "core.produto" and modo_lab(env.conn):
+    if ids and model in {"core.produto", "compra.pedido"} and modo_lab(env.conn):
         if len(validos) != len(ids) or len(set(validos)) != len(ids) or len(ids) > LIMITE:
-            raise AccessError("Seleção de produtos inválida para o relatório.")
+            raise AccessError("Seleção inválida para o relatório.")
         from .records import consulta_da_lista
 
         qp = request.query_params
         dom, _spec = consulta_da_lista(request, env, model, qp.get("q") or "", list(qp.getlist("f")))
         if env[model].search_count(Filter.and_(dom, Filter.in_("id", validos))) != len(validos):
-            raise AccessError("Algum produto marcado está fora do recorte permitido.")
+            raise AccessError("Algum registro marcado está fora do recorte permitido.")
     if validos:
         return Selecao(validos, "selecao")
     from .records import consulta_da_lista
@@ -833,7 +864,7 @@ def _relatorio_registro(request: Request, model: str, rid: str, chave: str, pdf:
             from ..views import ramo_do_env
 
             lab = modo_lab(env.conn)
-            if lab and chave != "ficha" and not _oferecer(env, model, chave):
+            if lab and (chave != "ficha" or model == "compra.pedido") and not _oferecer(env, model, chave):
                 raise AccessError("Você não tem permissão para imprimir este relatório.")
             recs = _registros(env, model, sel)
             if not recs:
@@ -854,7 +885,7 @@ def _relatorio_registro(request: Request, model: str, rid: str, chave: str, pdf:
     if pdf:
         return _pdf(lay, corpo, titulo)
     base = f"/relatorios/registro/{model}/{validos[0]}"
-    outras = [(f"{base}/ficha", "Ficha")] if chave != "ficha" else []
+    outras = [(f"{base}/ficha", "Ficha")] if chave != "ficha" and not (lab and model == "compra.pedido") else []
     outras += [(f"{base}/{c}", _rotulo(model, c, r, ramo)) for c, r in outras_opcoes]
     return _render_pagina(request, ctx, titulo=titulo, lay=lay, corpo=corpo, acao_pdf=f"{base}/{chave}.pdf", ids=[],
                           rotulo=nome, voltar=destino, outras=outras)

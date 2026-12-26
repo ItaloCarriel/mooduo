@@ -349,3 +349,17 @@ estão cobertas por esta etapa; não habilitar em produção.
   de revisão própria. Com a política desligada conserva-se o fluxo legado.
 - Não é proteção contra código Python privilegiado, SQL direto ou dono do
   banco; não certifica sincronização nem autorização da entrada/fatura/PDV.
+
+### Relatórios de totais de compra (recorte)
+
+Em laboratório, relatórios nativos de compras por pedido, fornecedor e
+produto exigem `catalogo.ver_custo`. A seleção é validada sem fallback
+para todo o cadastro, e pedidos/itens devem pertencer à empresa ativa.
+Uma grade parcialmente inacessível ou acima de 5 mil linhas é negada,
+não tratada como total menor. A impressão baseada em XML personalizável
+e a ficha genérica de compra ficam indisponíveis no lab inclusive para
+leitores de custo, enquanto dependências relacionadas não forem auditadas.
+O botão de impressão XML é ocultado nesse recorte; relatórios nativos
+validados permanecem no menu conforme o grupo. Sem alteração de
+autorização de list/form/exportação, painel de compras, escrita de preço,
+faturas financeiras, entradas e outros canais (ainda pendentes).

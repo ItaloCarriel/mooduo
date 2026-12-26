@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_compra, confirmar_venda, estornar_movimento,
                                             faturar_venda, lancar)
 from ..addons.mooduo_fatura.servico import aviso_de_credito, confirmar_e_faturar_venda
-from ..orm import Filter
+from ..orm import AccessError, Filter
 from .app import brl, env_of, friendly_error, load_context, render, toast
 from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
@@ -156,7 +156,10 @@ def botoes_compra(rec) -> list[dict]:
                     "primary": True})
         if mov.estado == "lancado" and not mov.estornado:
             out.append({"url": base + "/devolucao", "label": "Devolução de Compra", "method": "get"})
-    out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
+    from ..orm.operacoes import modo_lab
+
+    if not modo_lab(rec.env.conn):
+        out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
 
@@ -698,7 +701,15 @@ def _imprimir(request, modelo: str, rid):
             return RedirectResponse(cfg["base"], status_code=303)
         from ..addons.mooduo_settings.relatorio import conteudo_do_relatorio
 
-        doc = conteudo_do_relatorio(env, modelo, ped)
+        try:
+            doc = conteudo_do_relatorio(env, modelo, ped)
+        except AccessError as exc:
+            from ..orm.operacoes import modo_lab
+            from .relatorios_listas import _proibido
+
+            if modelo != "compra.pedido" or not modo_lab(env.conn):
+                raise
+            return _proibido(exc)
         nome = ped.display_name
     return render(request, "relatorio_pagina.html", ctx, titulo=doc["titulo"], nome=nome,
                   rotulo=cfg["title"], base=cfg["base"], corpo=doc["html"], css_pagina=doc["css"],
@@ -715,7 +726,15 @@ def _pdf(request, modelo: str, rid):
             return RedirectResponse(cfg["base"], status_code=303)
         from ..addons.mooduo_settings.relatorio import pdf_do_relatorio
 
-        conteudo, nome = pdf_do_relatorio(env, modelo, ped)
+        try:
+            conteudo, nome = pdf_do_relatorio(env, modelo, ped)
+        except AccessError as exc:
+            from ..orm.operacoes import modo_lab
+            from .relatorios_listas import _proibido
+
+            if modelo != "compra.pedido" or not modo_lab(env.conn):
+                raise
+            return _proibido(exc)
     # A barra do número (PED/2026/00002) não entra em nome de arquivo no Windows.
     # O arquivo sai PED_2026_00002 - <id>.pdf, com o número inteiro e o id.
     arquivo = nome.replace("\\", "_").replace("/", "_").replace('"', "")

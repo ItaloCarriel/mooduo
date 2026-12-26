@@ -63,8 +63,8 @@ def custo_informado(texto) -> Decimal | None:
         v = Decimal(s)
     except InvalidOperation:
         raise EstoqueErro("Custo unitário inválido. Use números, por exemplo 4,50.") from None
-    if not v.is_finite() or v <= ZERO or v != v.quantize(Decimal("0.000001")):
-        raise EstoqueErro("O custo unitário precisa ser maior que zero (até 6 casas decimais).")
+    if not v.is_finite() or v <= ZERO or v >= Decimal("10000000000") or v != v.quantize(Decimal("0.000001")):
+        raise EstoqueErro("O custo unitário precisa ser maior que zero, menor que 10 bilhões e ter até 6 casas decimais.")
     return v
 
 
@@ -202,8 +202,24 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
             raise EstoqueErro("Este motivo de ajuste não vale para " + ("entrada." if tipo == "entrada" else "saída."))
     else:
         motivo_ajuste = None
-    if custo_unitario is not None and not (tipo == "entrada" and motivo == "compra"):
-        raise EstoqueErro("O custo unitário só se informa na entrada por compra.")
+    if custo_unitario is not None:
+        from mooduo.orm.custo_estoque_lab import exigir_custo_manual
+        from mooduo.orm.operacoes import modo_lab
+
+        exigir_custo_manual(env)
+        if not (tipo == "entrada" and motivo == "compra"):
+            raise EstoqueErro("O custo unitário só se informa na entrada por compra.")
+        if modo_lab(env.conn):
+            if origem != "manual" or origem_id is not None:
+                raise EstoqueErro("Origem inválida para informar custo de compra manual.")
+            # Mesmo protocolo numérico no serviço e na tela, sem aceitar NaN,
+            # valores não positivos, escala maior ou tipo não autorizado.
+            custo_unitario = custo_informado(str(custo_unitario))
+            if custo_unitario is None:
+                raise EstoqueErro("Informe um custo unitário válido.")
+            produto = env["core.produto"].browse([produto_id])
+            if not produto:
+                raise EstoqueErro("Item não encontrado ou inativo.")
     if vencimento is not None and not (tipo == "entrada" and motivo == "compra"):
         raise EstoqueErro("O vencimento só se informa na entrada por compra.")
     if vencimento is not None and not parceiro_id:

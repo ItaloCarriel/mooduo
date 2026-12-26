@@ -68,3 +68,58 @@ def test_lab_movimentos_custo_transacional_empresa_e_revogacao(make_env, compani
             m.sum_of("custo_unitario", dom)
         assert m.browse(ids[0]).custo_unitario == Decimal("31.125")
         assert m.browse(ids[1]).custo_unitario == Decimal("92.375")
+
+
+def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, monkeypatch):
+    from mooduo.addons.mooduo_estoque import servico as S
+    from mooduo.addons.mooduo_financeiro import lancamentos_auto
+    from mooduo.orm.politica_custo import ALTERAR_CUSTO
+
+    with make_env("A", allowed="AB") as env:
+        u = env["core.user"].create({"nome": "Operador compra QA", "login": "lab.estoque.compra",
+                                     "company_id": env.company_id,
+                                     "company_ids": [companies["A"], companies["B"]],
+                                     "nova_senha": "descartavel-lab-compra"})
+        tag = "MAN-QA-" + uuid4().hex[:8]
+        pid = env["core.produto"].create({"sku": tag, "nome": tag, "preco_base": 100,
+                                         "valor_compra": Decimal("23.125")}).id
+        # O teste grava o livro fictício dentro da transação de teste,
+        # mas não lança contabilidade, fatura ou título.
+        custos = []
+        monkeypatch.setattr(lancamentos_auto, "_lancar_compra_manual",
+                            lambda e, mov: custos.append(mov.custo_unitario))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        gids = O.grupos_custo_parcial_do_lab(env.conn)
+        e = Environment(env.conn, user_id=u.id, company_id=companies["A"],
+                        company_ids=[companies["A"], companies["B"]], node_id=env.node_id, node_tag=env.node_tag)
+        e.apply_db_context()
+        args = dict(produto_id=pid, tipo="entrada", quantidade_=Decimal(2), motivo="compra")
+
+        def grant(c):
+            env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (u.id, gids[c]))
+
+        for c in (None, VER_CUSTO, VALORIZACAO, ALTERAR_CUSTO):
+            if c:
+                grant(c)
+            with pytest.raises(AccessError, match="compra manual"):
+                S.lancar(e, **args, custo_unitario=Decimal("47.25"))
+        assert S.saldo(e, pid) == 0 and not custos
+        # O custo médio continua íntegro mesmo sem direito ao preço explícito.
+        S.lancar(e, **args)
+        assert custos == [Decimal("23.125")] and S.saldo(e, pid) == 2
+        for c in (VER_CUSTO, VALORIZACAO, ALTERAR_CUSTO):
+            env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (u.id, gids[c]))
+        grant("estoque.informar_custo")
+        for invalido in (Decimal("0"), Decimal("-1"), Decimal("NaN"), Decimal("0.0000001"), Decimal("1e100")):
+            with pytest.raises(S.EstoqueErro):
+                S.lancar(e, **args, custo_unitario=invalido)
+        S.lancar(e, **args, custo_unitario=Decimal("47.25"))
+        assert custos == [Decimal("23.125"), Decimal("47.25")]
+        assert S.saldo(e, pid) == 4
+        assert all("custo_unitario" not in row for row in e["estoque.movimento"].search(
+            Filter.eq("produto_id", pid)).read())
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s",
+                         (u.id, gids["estoque.informar_custo"]))
+        with pytest.raises(AccessError, match="compra manual"):
+            S.lancar(e, **args, custo_unitario=Decimal("33"))
+        assert S.saldo(e, pid) == 4

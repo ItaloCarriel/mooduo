@@ -1,12 +1,13 @@
 """Projeção do livro de estoque: valores transacionais, não custo cadastral.
 
 Os cálculos internos continuam usando as linhas íntegras. Esta etapa protege
-read/consulta tipada e inventário valorizado; não autoriza lançamento, ajuste,
+read/consulta tipada, inventário valorizado e o preço explícito no serviço
+de compra manual; não autoriza genericamente lançamento, ajuste,
 fatura, XML, sincronização ou acesso irrestrito a outras superfícies.
 """
 from .domain import Filter
 from .env import AccessError
-from .operacoes import leitura_economica_parcial_no_lab, modo_lab
+from .operacoes import informar_custo_estoque_parcial_no_lab, leitura_economica_parcial_no_lab, modo_lab
 from .politica_custo import VER_CUSTO
 
 VALORIZACAO = "estoque.valorizacao"
@@ -31,6 +32,15 @@ def permite_valorizacao(env):
 def exigir_valorizacao(env):
     if modo_lab(env.conn) and not permite_valorizacao(env):
         raise AccessError("A valorização do estoque exige as permissões de consulta de custo e de valorização.")
+
+
+def pode_informar_custo_manual(env):
+    return not modo_lab(env.conn) or informar_custo_estoque_parcial_no_lab(env)
+
+
+def exigir_custo_manual(env):
+    if not pode_informar_custo_manual(env):
+        raise AccessError("Você não tem permissão para informar o custo da compra manual. Peça a liberação ao administrador.")
 
 
 def campo_comum(cls, campo):

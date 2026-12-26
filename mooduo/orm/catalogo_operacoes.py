@@ -114,6 +114,7 @@ OPERACOES = (
     )),
     *_grupo("mooduo_estoque", "estoque", (
         ("valorizacao", "Ver valorização de estoque", "Consultar custos e valores de estoque."),
+        ("informar_custo", "Informar custo de compra manual", "Informar o preço pago na entrada manual de estoque."),
         ("ajustar", "Realizar ajuste de estoque", "Registrar ajuste de saldo com motivo."),
         ("transferir", "Transferir estoque", "Registrar movimentação entre depósitos autorizados."),
         ("inventario", "Confirmar inventário", "Confirmar contagem e diferenças de estoque."),

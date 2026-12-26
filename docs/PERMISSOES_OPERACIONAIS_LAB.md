@@ -6,7 +6,7 @@ cria outra relação usuário/grupo, não atribui grupos automaticamente e
 não modifica direitos existentes. A regra de banco impede grupo de
 liberação de se tornar padrão para novos usuários.
 
-O catálogo contém 126 liberações propostas em 26 addons técnicos. Ele
+O catálogo contém 127 liberações propostas em 26 addons técnicos. Ele
 não é um recurso habilitado. A disponibilidade deve filtrar instalado
 e habilitado na empresa, sem apagar associações ao desinstalar/desligar.
 Direitos CRUD e regras de registro continuam independentes das ações.
@@ -323,3 +323,14 @@ constitui liberação global de permissões nem mudança em produção.
 - O custo transacional é da empresa do movimento (não do cadastro compartilhado do produto). A consulta econômica restringe a empresa ativa; read reconsulta a ACL e omite o custo nas demais origens, sem substituir por zero. Consulta comum e cálculos internos permanecem intactos.
 - Exportação do livro e acesso econômico via Studio ficam indisponíveis no lab até revisão de proveniência; movimentos existentes são preservados. O inventário continua usando seu cálculo cadastral nativo, não é um demonstrativo de custo médio contábil.
 - Não abrange entrada manual com preço, XML, compras/faturas, lançamentos contábeis, sincronização, histórico e demais saídas relacionadas. Nenhuma ativação em produção. Testes PostgreSQL e HTTP com duas empresas fictícias e concessão/revogação independentes, sem serviço de geração de documentos ou pagamentos.
+
+
+### Custo explícito na compra manual
+Inclui a nova proposta independente `estoque.informar_custo` (127 operações).
+No lab, o serviço de entrada manual e o POST exigem o direito atual do ator
+na empresa ativa; o campo é exibido apenas quando permitido. Não concede
+leitura de custo, valorização ou alteração de custo cadastral. Não apaga nem
+zera custo médio nos lançamentos sem preço informado. O motivo nativo de
+compra e a validação do produto permanecem obrigatórios. A API genérica,
+escrita direta no ORM/livro, importações, compras e entrada XML ainda não
+estão cobertas por esta etapa; não habilitar em produção.

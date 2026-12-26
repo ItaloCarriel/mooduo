@@ -17,6 +17,7 @@ from .env import AccessError
 from .politica_custo import ALTERAR_CUSTO, VER_CUSTO, VER_MARGEM
 
 _VALORIZACAO = "estoque.valorizacao"
+_INFORMAR_CUSTO = "estoque.informar_custo"
 
 
 def modo_lab(conn) -> bool:
@@ -49,7 +50,7 @@ def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
     """Liberações econômicas parciais em teste, fora das operações globais."""
-    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO, _VALORIZACAO}))
+    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO, _VALORIZACAO, _INFORMAR_CUSTO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:
@@ -96,6 +97,11 @@ def leitura_economica_parcial_no_lab(env, codigo) -> bool:
 def alterar_custo_parcial_no_lab(env) -> bool:
     """Alteração explícita de produto, não implica leitura nem liberação global."""
     return modo_lab(env.conn) and _permitido(env, ALTERAR_CUSTO, frozenset({ALTERAR_CUSTO}))
+
+
+def informar_custo_estoque_parcial_no_lab(env) -> bool:
+    """Preço explícito no serviço de entrada manual; não é alteração cadastral."""
+    return modo_lab(env.conn) and _permitido(env, _INFORMAR_CUSTO, frozenset({_INFORMAR_CUSTO}))
 
 
 def _permitido(env, codigo, codigos, *, empresa=None):

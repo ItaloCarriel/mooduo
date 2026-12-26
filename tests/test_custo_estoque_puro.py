@@ -36,3 +36,17 @@ def test_escopo_movimento_sem_zerar_custo(monkeypatch):
         with pytest.raises(AccessError):
             E.escopar(model, Filter.eq("x_custo", 14))
     assert rows[0]["custo_unitario"] == 14 and rows[1]["custo_unitario"] == 19
+
+
+def test_preco_explicito_manual_tem_direito_independente(monkeypatch):
+    env = SimpleNamespace(conn=object())
+    monkeypatch.setattr(E, "modo_lab", lambda _: False)
+    monkeypatch.setattr(E, "informar_custo_estoque_parcial_no_lab", lambda _: False)
+    assert E.pode_informar_custo_manual(env)
+    E.exigir_custo_manual(env)
+    monkeypatch.setattr(E, "modo_lab", lambda _: True)
+    assert not E.pode_informar_custo_manual(env)
+    with pytest.raises(AccessError, match="compra manual"):
+        E.exigir_custo_manual(env)
+    monkeypatch.setattr(E, "informar_custo_estoque_parcial_no_lab", lambda _: True)
+    E.exigir_custo_manual(env)

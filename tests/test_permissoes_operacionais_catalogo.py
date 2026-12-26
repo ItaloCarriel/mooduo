@@ -5,7 +5,7 @@ from mooduo.orm.catalogo_operacoes import (
 
 
 def test_catalogo_identificadores_distintos_e_ajuda():
-    assert len(OPERACOES) == len(POR_CODIGO) == 126
+    assert len(OPERACOES) == len(POR_CODIGO) == 127
     assert all(op.modulo.startswith("mooduo_") and op.rotulo and op.ajuda for op in OPERACOES)
     assert CONECTADAS_NO_LAB <= set(POR_CODIGO)
 

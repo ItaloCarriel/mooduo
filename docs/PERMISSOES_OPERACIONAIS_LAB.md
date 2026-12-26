@@ -377,3 +377,16 @@ Studio expõe somente identidade (sem valores/ref/descrições e sem caminhos
 relacionados econômicos). Texto livre de origem não é uma classificação de
 segredo e não foi analisado. Não abrange list/form/painel, ações genéricas
 de compra, escrita, itens de entrada, faturas ou log histórico.
+
+### Lista e Kanban de pedidos de compra
+
+No laboratório, a lista/Kanban nativos mantêm os campos operacionais conhecidos
+(identidade, fornecedor, data, situação e referência), projetados antes do
+agrupamento e renderização. Campos econômicos e desconhecidos de extensões XML,
+somas, pesquisa/agrupamento econômicos não são oferecidos neste recorte, mesmo
+se há direito de custo em outros contextos. Relatórios nativos previamente
+revisados continuam sujeitos à autorização; exportação permanece negada.
+Painel de compras e links de seus recortes são temporariamente indisponíveis
+no modo lab até revisão dos agregados. Legado intacto. A ficha, ações por
+registro e os demais canais não são cobertos por esta etapa. A flag de
+laboratório não autoriza implantação nas empresas existentes.

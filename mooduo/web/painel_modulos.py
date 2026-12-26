@@ -14,8 +14,9 @@ from fastapi.responses import HTMLResponse
 from .. import clock
 from ..addons.mooduo_entregas import painel as painel_entregas
 from ..addons.mooduo_service import painel as painel_servicos
-from ..orm import Filter
+from ..orm import AccessError, Filter
 from ..orm import fields as F
+from ..orm.operacoes import modo_lab
 from . import painel_lista_origem as origem_lista
 
 router = APIRouter()
@@ -336,6 +337,8 @@ def _pagina(c):
             if c.modelo not in env:
                 raise HTTPException(404)
             env.acesso.exigir(c.modelo, "read")
+            if c.modelo == "compra.pedido" and modo_lab(env.conn):
+                raise AccessError("Painel de compras ainda não revisado neste laboratório.")
             f = ler(env, c, request.query_params)
             link = lambda **args: _alvo(c, f, **args)  # noqa: E731
             if c.modelo in COMERCIAIS:

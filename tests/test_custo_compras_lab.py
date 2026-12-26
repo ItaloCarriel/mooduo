@@ -34,6 +34,9 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
         dom = Filter.in_("id", itens)
         assert set(pedidos.ids) == set(ids) and set(linhas.ids) == set(itens)
         assert all("total" not in row for row in pedidos.read())
+        from mooduo.web.custo_compras_lista_lab import projetar
+        assert len(projetar(pedidos)) == 2
+        assert all("total" not in r._records[0] for r in projetar(pedidos))
         assert all("preco_unitario" not in row for row in linhas.read())
         assert e["compra.item"].sum_of("quantidade", dom) == 4
         for fn in (lambda: e["compra.item"].sum_of("preco_unitario", dom),
@@ -42,6 +45,7 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
             with pytest.raises(AccessError):
                 fn()
         env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (u.id, gids[VER_CUSTO]))
+        assert all("total" not in r._records[0] for r in projetar(pedidos))
         rows = {r["id"]: r for r in pedidos.read()}
         assert rows[ids[0]]["total"] == Decimal("864.30") and "total" not in rows[ids[1]]
         rows = {r["id"]: r for r in linhas.read()}
@@ -62,3 +66,52 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
             e["compra.item"].sum_of("preco_unitario", dom)
         # Cálculo e snapshot internos intactos; sem efeito fiscal/financeiro.
         assert e["compra.pedido"].browse(ids[0]).total == Decimal("864.30")
+
+
+def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
+    from xml.etree.ElementTree import SubElement
+
+    from mooduo.web import records as R
+    from tests.qa_helpers import _admin, env_commit
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    tag = "COMPRA-LISTA-QA-" + uuid4().hex[:8]
+    with env_commit(cid) as e:
+        ped = e["compra.pedido"].create({"ref": tag, "item_ids": [
+            ("create", {"descricao": tag, "quantidade": Decimal(2),
+                        "preco_unitario": Decimal("17389.41")})]}).id
+    visao = R._visao
+
+    def custom(env, model, tipo, **kw):
+        root, prim, exts = visao(env, model, tipo, **kw)
+        if model == "compra.pedido" and tipo in ("list", "kanban"):
+            alvo = root if tipo == "list" else root.find(".//t")
+            SubElement(alvo, "field", {"name": "ref"})
+            SubElement(alvo, "field", {"name": "total", "string": "QA ECONOMICO", "sum": "QA ECONOMICO"})
+        return root, prim, exts
+
+    monkeypatch.setattr(R, "_visao", custom)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as e:
+        gids = O.grupos_custo_parcial_do_lab(e.conn)
+    try:
+        for grant in (False, True):
+            if grant:
+                with _admin() as adm:
+                    adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",
+                                (uid, gids[VER_CUSTO]))
+            for query in ("view=list", "view=kanban", "view=list&g=estado"):
+                r = web_qa.get("/compras?pd=1&" + query, follow_redirects=False)
+                assert r.status_code == 200, r.text[:500]
+                assert tag in r.text and str(ped) in r.text
+                assert "QA ECONOMICO" not in r.text and "34.778,82" not in r.text
+                assert r.headers["Cache-Control"] == "private, no-store"
+            for query in ("g=total", "c=total|gt|0", "s=total:0", "dp=1"):
+                r = web_qa.get("/compras?pd=1&" + query, follow_redirects=False)
+                assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+            r = web_qa.get("/compras/painel", follow_redirects=False)
+            assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+        with env_commit(cid) as e:
+            assert e["compra.pedido"].browse(ped).total == Decimal("34778.82")
+    finally:
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

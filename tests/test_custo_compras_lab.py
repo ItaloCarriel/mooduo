@@ -8,6 +8,7 @@ from mooduo.orm import AccessError, Environment, Filter, operacoes as O
 from mooduo.orm.politica_custo import VER_CUSTO
 from mooduo.orm.safe_api import SafeRecords
 from mooduo.orm.safe_eval import SandboxError
+from tests.qa_helpers import empresa_isolada, web_qa  # noqa: F401
 
 
 def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, monkeypatch):

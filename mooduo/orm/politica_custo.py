@@ -1,6 +1,6 @@
 """Contrato inerte de autorização de campos econômicos para o laboratório.
 
-Não é uma ACL do ORM e ainda não é chamada por nenhuma rota. O chamador
+Não é uma ACL completa: há apenas fronteiras parciais no laboratório. O chamador
 futuro deve validar ator, empresa, módulo e direito CRUD antes de avaliar
 cada campo; a ausência de classificação não autoriza exposição.
 """
@@ -31,6 +31,8 @@ _PRODUTO_COMUM = frozenset({
     "id", "sku", "gtin", "nome", "display_name", "uom", "company_id", "ativo",
     "preco_base", "preco_atacado", "preco_prazo", "preco_caixa", "preco_revendedor",
     "categoria_id", "marca_id", "linha_id", "sublinha_id", "fabricante_id",
+    "shared", "deleted_at", "version", "grupo_tributacao_id", "estoque_minimo",
+    "tipo_produto", "ncm_id", "cest_id", "inativo",
 })
 _PRODUTO_CUSTO = frozenset({
     "valor_compra", "custo_medio_compra", "valor_compra_anterior",

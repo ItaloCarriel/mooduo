@@ -151,3 +151,25 @@ o custo persistido não sofre alteração. A execução PostgreSQL/HTTP
 depende do CI. Não confundir este recorte com proteção completa:
 list/form, exportação, filtros avançados, relatórios, MCP, custo
 indireto e demais entradas ainda estão pendentes.
+
+### Segunda fronteira de consultas: ORM tipado e API JSON
+
+No opt-in lab de `core.produto`, a consulta de domínio, contagem,
+ordenação e soma confronta campos com a classificação positiva, antes
+de combinar as regras nativas. Campos desconhecidos/customizados
+e Raw do chamador não são aceitos; regras internas de registro
+continuam independentes. Uma consulta de custo ou margem autorizada
+é adicionalmente restringida à empresa de origem ativa; produto
+compartilhado não interfere no total/ordenação econômica. `read()`
+projeta uma cópia de saída, reconsulta a origem persistida e revogação
+do direito, sem modificar `_records` usados por cálculos internos.
+A API JSON `/api/produtos` já usa esse método. O diagnóstico bruto
+`/api/outbox` fica indisponível no lab até revisão dos payloads de
+sincronização; o transporte de sync não foi alterado. Os direitos
+parciais de custo e margem são explícitos e não fazem parte das cinco
+operações globalmente conectadas. Margem exige ambos. Teste integrado
+verifica duas empresas, contagem/ordem/soma, revogação no recordset
+existente, dados de cálculo preservados e consulta HTTP. Sem integração
+de atributos/descriptors, `_records` em templates, escrita explícita,
+agrupamento SQL especial, exportação, relatórios, MCP e demais canais.
+Não considerar essa fronteira suficiente para habilitar em produção.

@@ -14,7 +14,7 @@ from mooduo.uuid7 import uuid7
 
 from .catalogo_operacoes import CONECTADAS_NO_LAB, POR_CODIGO, disponiveis
 from .env import AccessError
-from .politica_custo import VER_CUSTO
+from .politica_custo import VER_CUSTO, VER_MARGEM
 
 
 def modo_lab(conn) -> bool:
@@ -46,8 +46,8 @@ def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
 
 
 def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
-    """Só a leitura no seletor de compra está em teste, não o direito completo."""
-    return _preparar_grupos(conn, frozenset({VER_CUSTO}))
+    """Liberações de leitura em teste, ainda fora das operações globais."""
+    return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:
@@ -83,7 +83,12 @@ def permitido(env, codigo: str, *, empresa=None) -> bool:
 
 def leitura_custo_seletor_no_lab(env) -> bool:
     """Escopo temporário só do seletor, não indica direito funcional global."""
-    return modo_lab(env.conn) and _permitido(env, VER_CUSTO, frozenset({VER_CUSTO}))
+    return leitura_economica_parcial_no_lab(env, VER_CUSTO)
+
+
+def leitura_economica_parcial_no_lab(env, codigo) -> bool:
+    """Leituras de laboratório em superfícies explicitamente conectadas."""
+    return modo_lab(env.conn) and _permitido(env, codigo, frozenset({VER_CUSTO, VER_MARGEM}))
 
 
 def _permitido(env, codigo, codigos, *, empresa=None):

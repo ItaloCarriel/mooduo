@@ -161,7 +161,18 @@ class Model:
             object.__setattr__(self, name, value)
 
     def read(self) -> list[dict]:
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import projetar_leitura
+
+            return projetar_leitura(self)
         return [dict(r) for r in self._records]
+
+    def _custo_consulta_no_lab(self) -> bool:
+        if self._name != "core.produto":
+            return False
+        from .operacoes import modo_lab
+
+        return modo_lab(self.env.conn)
 
     # -- nome de exibição ----------------------------------------------------
     @computed("nome")
@@ -207,6 +218,10 @@ class Model:
     # -- leitura -----------------------------------------------------------------
     def _select(self, domain: Node, order: str | None, limit: int | None, offset: int | None, count=False):
         types = self._column_types()
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import escopar_consulta
+
+            domain = escopar_consulta(self, domain, order=None if count else (order or self._order))
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, types)
         if count:
@@ -376,6 +391,10 @@ class Model:
         """Soma de um campo numérico no banco, respeitando as regras de empresa (sem carregar os registros)."""
         if field not in self._fields or not self._fields[field].column:
             raise ValueError(f"somar por campo desconhecido: {field}")
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import escopar_consulta
+
+            domain = escopar_consulta(self, domain, soma=field)
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, self._column_types())
         q = sql.SQL("SELECT coalesce(sum(t.{}), 0) FROM {} t WHERE ").format(

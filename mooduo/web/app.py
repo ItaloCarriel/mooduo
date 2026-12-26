@@ -2295,6 +2295,12 @@ def api_sync_status(request: Request):
 def api_outbox(request: Request, status: str = "pending", limit: int = 100):
     ctx = load_context(request)
     with env_of(ctx) as env:
+        from ..orm.operacoes import modo_lab
+
+        if modo_lab(env.conn):
+            # Eventos brutos podem conter custos de modelos não revisados.
+            # Esta é a rota de diagnóstico para usuário, não o transporte sync.
+            raise AccessError("A consulta de eventos brutos está indisponível no laboratório de permissões.")
         dom = Filter.TRUE if status == "all" else Filter.eq("status", status)
         return {"events": _jsonable(env["sync.outbox"].search(dom, limit=min(limit, 500)).read())}
 

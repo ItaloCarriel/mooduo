@@ -37,7 +37,7 @@ def test_lab_pdv_grupos_explicitos_inativos_heranca_revogacao(make_env, companie
                                              "descricao": prod.nome, "quantidade": 3, "preco_unitario": 20})
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         grants = O.grupos_do_lab(env.conn)
-        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar"}
+        assert set(grants) == {"pdv.retirar_item", "pdv.reduzir_quantidade", "pdv.descartar", "pdv.desconto"}
         assert O.grupos_do_lab(env.conn) == grants
         e = _como(env, u)
         assert not O.permitido(e, "pdv.retirar_item") and not O.permitido(e, "pdv.reduzir_quantidade")
@@ -377,3 +377,132 @@ def test_lab_disputa_inclusao_descarte_e_estado_terminal(make_env, monkeypatch):
                 env["fin.caixa"].browse([caixa.id]).write({"ativo": False})
             env["core.user"].browse([uid]).write({"ativo": False})
             env["core.produto"].browse([pid]).archive()
+
+
+def test_lab_desconto_manual_orm_servico_limites_e_historico(make_env, companies, monkeypatch):
+    from mooduo.addons.mooduo_pos_retail import servico
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        env.conn.execute(
+            """INSERT INTO core_company_module (company_id, module, ativo) VALUES (%s, 'mooduo_pos_retail', true)
+               ON CONFLICT (company_id, module) DO UPDATE SET ativo=true""", (env.company_id,))
+        set_values(env, {"pdv.limite_desconto": 10})
+        u = _usuario(env, "lab.desconto")
+        u.write({"desconto_maximo_percentual": 15})
+        prod = env["core.produto"].create({"sku": "LAB-DESCONTO", "nome": "Item fictício", "preco_base": 50})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-DESCONTO", "nome": "Caixa fictício"})
+        venda = env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id})
+        item_vals = {"venda_id": venda.id, "produto_id": prod.id,
+                     "descricao": prod.nome, "quantidade": 2, "preco_unitario": 50}
+        item = env["pos.venda_item"].create(item_vals)
+        outro_item = env["pos.venda_item"].create(item_vals)
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        grants = O.grupos_do_lab(env.conn)
+        e = _como(env, u)
+        iv = e["pos.venda_item"]
+        vv = e["pos.venda"]
+        pct5 = {"desconto_tipo": "percentual", "desconto_percentual": 5}
+        with pytest.raises(AccessError, match="desconto manual"):
+            iv.browse([item.id]).write(pct5)
+        with pytest.raises(AccessError, match="desconto manual"):
+            servico.desconto_venda(e, venda.id, "percentual", 5)
+        with pytest.raises(AccessError, match="desconto manual"):
+            iv.create({**item_vals, **pct5})
+        with pytest.raises(AccessError, match="desconto manual"):
+            vv.browse([venda.id]).write({"item_ids": [("update", str(item.id), pct5)]})
+        assert iv.browse([item.id]).desconto == 0
+        assert vv.browse([venda.id]).desconto_tipo == "nenhum"
+        assert env.conn.execute("SELECT count(*) FROM pos_venda_item WHERE venda_id=%s", (venda.id,)).fetchone()[0] == 2
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchone()[0] == 0
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.desconto"]))
+        linha = iv.browse([item.id])
+        linha.write(pct5, motivo="Desconto combinado")
+        assert iv.browse([item.id]).desconto == Decimal("5")
+        row = env.conn.execute(
+            "SELECT usuario_id, antes, depois, motivo FROM pos_auditoria_desconto WHERE venda_id=%s",
+            (venda.id,),
+        ).fetchone()
+        assert row[0] == u.id and row[3] == "Desconto combinado"
+        assert Decimal(row[1]["desconto_total"]) == 0 and Decimal(row[2]["desconto_total"]) == 5
+        # 5% na linha + 11% no cupom = 15,45%: teto individual prevalece.
+        with pytest.raises(ValueError, match="seu limite"):
+            vv.browse([venda.id]).write({"desconto_tipo": "percentual", "desconto_percentual": 11})
+        # O componente 12% ainda está abaixo de 15% individual, mas acima do teto da empresa.
+        with pytest.raises(ValueError, match="autorização"):
+            iv.browse([outro_item.id]).write({"desconto_tipo": "percentual", "desconto_percentual": 12})
+        with pytest.raises(ValueError, match="motivo"):
+            linha.write({"desconto_percentual": 6}, motivo="x")
+        assert iv.browse([item.id]).desconto == 5
+        with env.conn.transaction(force_rollback=True):
+            servico.desconto_venda(e, venda.id, "percentual", 5)
+            assert vv.browse([venda.id]).desconto_percentual == 5
+        assert vv.browse([venda.id]).desconto_percentual == 0
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchone()[0] == 1
+        # Fixo no total: retirar linha aumenta percentual, mesmo sem editar o desconto.
+        linha.write({"desconto_tipo": "nenhum", "desconto_percentual": 0})
+        servico.desconto_venda(e, venda.id, "valor", valor=10)
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.retirar_item"]))
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s",
+                         (u.id, grants["pdv.desconto"]))
+        with pytest.raises(AccessError, match="desconto manual"):
+            iv.browse([outro_item.id]).unlink()
+        assert iv.browse([outro_item.id])
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.desconto"]))
+        iv.browse([outro_item.id]).unlink()
+        assert not iv.browse([outro_item.id])
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchone()[0] == 3
+        with pytest.raises(psycopg.errors.RaiseException, match="somente para inclusão"):
+            with env.conn.transaction():
+                env.conn.execute("UPDATE pos_auditoria_desconto SET motivo='x' WHERE venda_id=%s", (venda.id,))
+        outra = Environment(env.conn, user_id=u.id, company_id=companies["B"], company_ids=[companies["B"]])
+        outra.apply_db_context()
+        assert not O.permitido(outra, "pdv.desconto")
+        assert env.conn.execute("SELECT count(*) FROM pos_auditoria_desconto WHERE venda_id=%s",
+                                (venda.id,)).fetchone()[0] == 0
+        e.apply_db_context()
+
+
+def test_lab_desconto_autorizador_nativo_nao_substitui_direito_nem_teto_pessoal(make_env, monkeypatch):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        env.conn.execute(
+            """INSERT INTO core_company_module (company_id, module, ativo) VALUES (%s, 'mooduo_pos_retail', true)
+               ON CONFLICT (company_id, module) DO UPDATE SET ativo=true""", (env.company_id,))
+        set_values(env, {"pdv.limite_desconto": 10})
+        u = _usuario(env, "lab.autorizador.desconto")
+        u.write({"desconto_maximo_percentual": 15})
+        g = env["acesso.grupo"].create({"nome": "Autorização teste", "categoria": "lab.desconto"})
+        env["pos.regra_grupo"].create({"grupo_id": g.id, "pode_autorizar_desconto": True})
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)", (u.id, g.id))
+        prod = env["core.produto"].create({"sku": "LAB-AUT-DESC", "nome": "Item fictício", "preco_base": 100})
+        caixa = env["fin.caixa"].create({"codigo": "LAB-AUT-DESC", "nome": "Caixa fictício"})
+        venda = env["pos.venda"].create({"caixa_id": caixa.id, "usuario_id": u.id})
+        item = env["pos.venda_item"].create({"venda_id": venda.id, "produto_id": prod.id,
+                                             "descricao": prod.nome, "quantidade": 1, "preco_unitario": 100})
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        grants = O.grupos_do_lab(env.conn)
+        e = _como(env, u)
+        linha = e["pos.venda_item"].browse([item.id])
+        pct12 = {"desconto_tipo": "percentual", "desconto_percentual": 12}
+        with pytest.raises(AccessError, match="desconto manual"):
+            linha.write(pct12)
+        env.conn.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)",
+                         (u.id, grants["pdv.desconto"]))
+        linha.write(pct12)
+        assert e["pos.venda_item"].browse([item.id]).desconto == 12
+        with pytest.raises(ValueError, match="seu limite"):
+            linha.write({"desconto_percentual": 16})
+        env.conn.execute("UPDATE acesso_grupo SET ativo=false WHERE id=%s", (g.id,))
+        with pytest.raises(ValueError, match="autorização"):
+            linha.write({"desconto_percentual": 13})
+        # Revogar autorizador não remove desconto histórico nem impede sua redução.
+        linha.write({"desconto_percentual": 8})
+        assert e["pos.venda_item"].browse([item.id]).desconto == 8

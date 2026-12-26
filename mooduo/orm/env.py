@@ -48,6 +48,14 @@ class Environment:
     # -- contexto de sessão no PostgreSQL -------------------------------------
     def apply_db_context(self) -> None:
         """Precisa rodar dentro da transação (SET LOCAL morre no COMMIT)."""
+        from .. import trial_shared
+
+        if trial_shared.modo_lab():
+            grant = trial_shared.contexto(self.conn, self.user_id, self.company_id, self.company_ids)
+            # Preparação de contexto para as políticas RLS RESTRICTIVE futuras.
+            # Definir também no usuário normal evita herança entre transações.
+            self.conn.execute("SELECT set_config('mooduo.trial_company_id', %s, true)",
+                              (str(grant.empresa) if grant else "",))
         arr = "{" + ",".join(str(c) for c in self.company_ids) + "}"
         self.conn.execute(
             "SELECT set_config('mooduo.allowed_company_ids', %s, true),"

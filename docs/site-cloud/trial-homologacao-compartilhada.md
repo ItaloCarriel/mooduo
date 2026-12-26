@@ -1,0 +1,41 @@
+# Avaliação de três dias na homologação existente (26/12/2026)
+
+Revisão de arquitetura: o cliente em avaliação usa **homologacao.mooduo.com.br**,
+sem criar instância, container, banco, volume ou DNS por solicitação. Clientes
+pagantes continuam com infraestrutura própria. O site comercial mantém
+formulário e identidade já aprovados.
+
+## Recorte implementado (laboratório)
+* Identidade trial marcada na conta e grant por usuário, empresa e solicitação;
+  expiração de 72 horas, módulo escolhido, empresa única, não admin/developer.
+* Consulta em sessão autenticada e na transação do ORM. Forma antiga de
+  autorização global por arquivo/slug não é suficiente nem usada neste recorte.
+* Só o hostname homologação via HTTPS e caminhos explícitos da política trial;
+  sessão inválida expira sem bloquear outro usuário. Sem cache de respostas
+  trial, sem websocket trial, não libera fiscal, pagamento, sync ou MCP.
+* Feature inerte por padrão; `MOODUO_CLOUD_SHARED_TRIAL_LAB=1` exige
+  banco `mooduo_test*`. Não habilitar na homologação real.
+
+## Bloqueios de publicação
+A política nativa de produto/parceiro admite `company_id IS NULL`.
+Um grupo empresarial distinto **não** isola esse dado. O GUC
+`mooduo.trial_company_id` é somente preparação — ainda não há política RLS
+restritiva de dados empresariais. O grant ainda não tem proteção de escrita
+pelo papel do banco; precisa definição da autoridade servidor-servidor.
+Não criar contas reais, não habilitar recursos públicos e não usar o worker
+que constrói novos ambientes de trial.
+
+Próximo: inventariar tabelas sensíveis e referências públicas, estabelecer
+RLS restritiva inclusive para compartilhados, proteger grants e marcadores
+(sem operações genéricas), auditar caminhos sem sessão e efeitos automáticos.
+Testar com 2 avaliações + usuário pré-existente, dados globais sintéticos,
+ACL/RLS por empresa, expiração e revogação ainda com cookie. Depois integrar
+Cloud: solicitação/confirmar e-mail → criar empresa/grant de maneira atômica
+e idempotente → convite de senha único → ativação → revogar só o grant/conta.
+O estado central não concede licença sem comprovação independente na homologação.
+Nenhuma exclusão de dados, rota ou container é parte da expiração.
+
+O envio SMTP do ERP/Cloud usa a VPS e credencial específica; o SMTP pessoal
+por Gmail/Outlook é configuração independente. Não enviar e-mails reais
+nesta validação. A implantação depende de prova de ponta a ponta e nova
+aprovação.

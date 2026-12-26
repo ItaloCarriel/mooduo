@@ -42,7 +42,7 @@ def test_overlay_nao_muda_layout_legal_nem_reusa_preco_contato():
     original = copy.deepcopy(base)
     resultado = P.aplicar_publicacao(base, _pub())
     assert base == original
-    assert resultado.paginas == original.paginas and resultado.tema == original.tema
+    assert all(p in resultado.paginas for p in original.paginas) and resultado.tema == original.tema
     assert resultado.documentos == original.documentos and resultado.imagens == original.imagens
     assert resultado.dados["email_publico"] == "novo@example.invalid"
     assert not resultado.dados["whatsapp"]

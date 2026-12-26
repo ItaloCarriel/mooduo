@@ -34,6 +34,7 @@ _ENVIOS: dict[str, list[float]] = {}
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _CONTROLE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # Endereço de página: "/" (o arquivo index.html) ou um nome curto, que vira "<nome>.html" (ver paginas._arquivo).
+CLOUD_PAGINA_RE = re.compile(r"^/(?:blog|secoes)/[a-z0-9]+(?:-[a-z0-9]+)*$")
 MODULO_RE = re.compile(r"^/modulos/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")
 IMAGEM_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(?:png|jpg|webp)$")
 PAGINA_RE = re.compile(r"^/(?:[a-z][a-z0-9]*(?:-[a-z0-9]+)*)?$")
@@ -41,7 +42,9 @@ ARQUIVOS = {"/robots.txt": ("robots.txt", "text/plain; charset=utf-8"),
             "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8"),
             "/site.css": ("site.css", "text/css; charset=utf-8"),
             "/tema.css": ("tema.css", "text/css; charset=utf-8"),
-            "/aceite.json": ("aceite.json", "application/json; charset=utf-8")}
+            "/aceite.json": ("aceite.json", "application/json; charset=utf-8"),
+            "/cloud-site.css": ("cloud-site.css", "text/css; charset=utf-8"),
+            "/cloud-intake.js": ("cloud-intake.js", "text/javascript; charset=utf-8")}
 MANUTENCAO = ('<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" '
               'content="width=device-width, initial-scale=1"><meta http-equiv="refresh" content="10">'
               "<title>Mooduo · Em manutenção</title></head><body><h1>Estamos atualizando o site.</h1>"
@@ -175,7 +178,7 @@ def pagina(caminho: str):
         return FileResponse(arquivo_img, media_type=tipo_img, headers={"Cache-Control": "public, max-age=86400"})
     if chave in ARQUIVOS:
         arquivo, tipo = ARQUIVOS[chave]
-    elif MODULO_RE.fullmatch(chave) and len(chave) <= 80:
+    elif ((MODULO_RE.fullmatch(chave) or CLOUD_PAGINA_RE.fullmatch(chave)) and len(chave) <= 80):
         arquivo, tipo = chave[1:] + ".html", "text/html; charset=utf-8"
     elif PAGINA_RE.match(chave):
         arquivo, tipo = ("index.html" if chave == "/" else chave[1:] + ".html"), "text/html; charset=utf-8"

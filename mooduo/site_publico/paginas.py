@@ -50,6 +50,7 @@ class DadosSite:
     tema: dict = field(default_factory=dict)
     aceite: str = ""          # texto do aceite do formulário (versão vigente da Política de privacidade)
     imagens: dict = field(default_factory=dict)              # id -> (extensão, bytes), só as que as páginas usam
+    cloud: dict = field(default_factory=dict)                # publicação pública validada; vazia no modo legado
 
 
 def _e(valor) -> str:
@@ -441,7 +442,7 @@ def _bloco_integracoes(p: dict, _dados: DadosSite) -> str:
     return _secao(p.get("titulo"), p.get("intro"), f'<div class="oferta-grade">{itens}</div>')
 
 
-def _cards_planos(planos: list[dict]) -> str:
+def _cards_planos(planos: list[dict], *, cta="") -> str:
     cards = []
     for pl in planos:
         if "periodicidade_publicada" in pl:
@@ -451,8 +452,12 @@ def _cards_planos(planos: list[dict]) -> str:
             preco = f'<p class="preco">{_e(pl.get("preco_mensal_txt"))}<span> por mês</span></p>'
         anual = (f'<p class="anual">ou {_e(pl.get("preco_anual_txt"))} por ano</p>'
                  if pl.get("preco_anual_txt") else "")
+        modulos = (pl.get("modulos_publicados") or []) if cta else []
+        etiquetas = ('<ul class="ramo-modulos" role="list">' + "".join(
+            f'<li class="ramo-etiqueta ramo-etiqueta--verde">{_e(m)}</li>' for m in modulos) + "</ul>") if modulos else ""
+        acao = f'<p><a class="botao" href="{_e(cta)}">Solicitar proposta</a></p>' if cta else ""
         cards.append(f'<article class="cartao plano"><h3>{_e(pl["nome"])}</h3><p>{_e(pl.get("resumo"))}</p>'
-                     f'{preco}{anual}</article>')
+                     f'{preco}{anual}{etiquetas}{acao}</article>')
     return f'<div class="grade">{"".join(cards)}</div>' if cards else ""
 
 
@@ -461,6 +466,10 @@ def _bloco_planos(p: dict, dados: DadosSite) -> str:
 
 
 def _itens_contato(dados: DadosSite) -> list[str]:
+    if dados.cloud:
+        from .cloud_paginas import itens_contato
+
+        return itens_contato(dados)
     d, emp = dados.dados, dados.empresa
     linhas = []
     if d.get("whatsapp"):
@@ -510,6 +519,13 @@ def _bloco_formulario(p: dict, dados: DadosSite) -> str:
     """Formulário de contato. Sem texto de aceite publicado, o formulário não aparece (não se coleta dado sem aceite)."""
     if not dados.aceite:
         return ""
+    if dados.cloud:
+        from .cloud_paginas import formulario
+
+        return ('<section class="bloco" id="fale"><div class="contenedor contato-layout">'
+                f'<div class="contato-texto"><h2>{_e(p.get("titulo"))}</h2>'
+                f'<p class="intro">{_e(p.get("intro"))}</p></div>{formulario(dados, "leads", botao=p.get("botao"))}'
+                "</div></section>")
     cabeca = f"<h2>{_e(p['titulo'])}</h2>" if p.get("titulo") else ""
     intro = f'<p class="intro">{_e(p["intro"])}</p>' if p.get("intro") else ""
     botao = _e(p.get("botao") or "Enviar")
@@ -598,7 +614,7 @@ def _rodape(dados: DadosSite) -> str:
     if d.get("link_entrar"):
         contatos.append(f'<a href="{_e(d["link_entrar"])}">Entrar no sistema</a>')
     paginas = "".join(f'<a href="{_e(p["caminho"])}">{_e(p["nome"])}</a>'
-                      for p in sorted(dados.paginas, key=lambda x: (x.get("ordem", 10), x["nome"])))
+                      for p in sorted(dados.paginas, key=lambda x: (x.get("ordem", 10), x["nome"])) if not p.get("sem_rodape"))
     enc = ""
     if d.get("encarregado_nome") and d.get("encarregado_email"):
         enc = (f'<p>Encarregado de dados: {_e(d["encarregado_nome"])} · '
@@ -625,14 +641,17 @@ def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: 
             '<a class="botao" href="/contato">Ver a demonstração</a>')
     desc = f'<meta name="description" content="{_e(descricao)}">' if descricao else ""
     menu = _menu(dados, atual)
+    css_cloud = f'<link rel="stylesheet" href="{css_base}/cloud-site.css">' if dados.cloud else ""
+    script_cloud = f'<script defer src="{css_base}/cloud-intake.js"></script>' if dados.cloud else ""
+    classe_topo = "topo topo-cloud" if dados.cloud else "topo"
     return (
         "<!DOCTYPE html>\n<html lang=\"pt-BR\"><head><meta charset=\"utf-8\">"
         "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         f"<title>{_e(titulo)}</title>{desc}"
         f'<link rel="stylesheet" href="{css_base}/tema.css"><link rel="stylesheet" href="{css_base}/site.css">'
-        "</head><body>"
+        f"{css_cloud}{script_cloud}</head><body>"
         '<a class="pular-conteudo" href="#conteudo">Ir para o conteúdo</a>'
-        '<header class="topo"><div class="contenedor topo-linha">'
+        f'<header class="{classe_topo}"><div class="contenedor topo-linha">'
         f'<a class="marca" href="/">{_SIMBOLO_MARCA}<span>{_e(_nome_empresa(dados))}</span></a>'
         f'<nav class="navegacao-desktop" aria-label="Principal">{menu}{demo}</nav>'
         '<details class="navegacao-mobile"><summary>Menu</summary>'
@@ -643,6 +662,10 @@ def _casca(dados: DadosSite, *, titulo: str, descricao: str, atual: str, corpo: 
 
 def renderizar_pagina(dados: DadosSite, pagina: dict, *, css_base: str = "") -> str:
     """HTML de uma página. ``css_base`` vazio no snapshot; na prévia do sistema, o caminho das folhas de estilo."""
+    if dados.cloud and pagina.get("cloud_pagina"):
+        from .cloud_paginas import render_pagina
+
+        return render_pagina(dados, pagina, css_base=css_base)
     titulo = pagina.get("titulo_seo") or pagina.get("nome") or ""
     completo = f"{titulo} · {_nome_empresa(dados)}" if _nome_empresa(dados) else titulo
     return _casca(dados, titulo=completo, descricao=pagina.get("descricao_seo") or "",
@@ -670,6 +693,9 @@ def renderizar(dados: DadosSite, *, url_base: str) -> dict[str, str | bytes]:
             rota = _destino_modulo(codigo)
             arquivos[f"{rota[1:]}.html"] = _pagina_modulo(dados, codigo, indice)
             rotas.append(rota)
+    if dados.cloud:
+        for nome in ("cloud-site.css", "cloud-intake.js"):
+            arquivos[nome] = (ESTATICOS_DIR / nome).read_bytes()
     arquivos["404.html"] = _404(dados)
     arquivos["tema.css"] = tema_css(dados.tema)
     urls = "".join(f"<url><loc>{_e(base + r)}</loc></url>" for r in rotas)

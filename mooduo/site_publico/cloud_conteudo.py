@@ -99,12 +99,31 @@ def _slugged(value, fields):
         raise ValueError
 
 
+def _https_url(texto):
+    if "\\" in texto or any(c.isspace() for c in texto):
+        raise ValueError
+    url = httpx.URL(texto)
+    if url.scheme != "https" or not url.host or url.userinfo or url.port not in {None, 443}:
+        raise ValueError
+
+
 def _treinamento(value):
     _slugged(value, ("slug", "titulo", "resumo", "url"))
-    if "\\" in value["url"] or any(c.isspace() for c in value["url"]):
-        raise ValueError
-    url = httpx.URL(value["url"])
-    if url.scheme != "https" or not url.host or url.userinfo or url.port not in {None, 443}:
+    _https_url(value["url"])
+
+
+def _contato(value):
+    _obj(value, ("tipo", "label", "valor"))
+    tipo, texto = value["tipo"], value["valor"]
+    if tipo == "url":
+        _https_url(texto)
+    elif tipo == "email":
+        if not _EMAIL.fullmatch(texto):
+            raise ValueError
+    elif tipo in {"telefone", "whatsapp"}:
+        if not re.fullmatch(r"[0-9()+. -]+", texto) or not 10 <= len(re.sub(r"\D", "", texto)) <= 13:
+            raise ValueError
+    else:
         raise ValueError
 
 
@@ -120,7 +139,7 @@ def validar_publicacao(value):
     doc = _campos(value["document"], ("empresa", "contatos", "planos", "condicoes",
                                       "representantes", "secoes", "blog", "treinamentos", "suporte"))
     _obj(doc["empresa"], ("razao_social", "nome_fantasia", "cnpj", "descricao", "endereco"))
-    _lista(doc["contatos"], lambda item: _obj(item, ("tipo", "label", "valor")))
+    _lista(doc["contatos"], _contato)
     _lista(doc["planos"], _plano)
     _lista(doc["condicoes"], lambda item: _obj(item, ("titulo", "texto")))
     _lista(doc["representantes"], lambda item: _obj(item, ("nome", "regiao", "email", "telefone")))

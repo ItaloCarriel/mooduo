@@ -18,7 +18,7 @@ import tempfile
 from datetime import date
 
 from mooduo.addons.mooduo_core.documentos import cnpj_valido
-from mooduo.site_publico import cloud_conteudo as cloud, paginas
+from mooduo.site_publico import cloud_conteudo as cloud, cloud_paginas, paginas
 
 _URL = "https://mooduo.com.br"
 _CAMINHO = re.compile(r"[a-zA-Z0-9_.-]+(?:/[a-zA-Z0-9_.-]+)*")
@@ -58,7 +58,7 @@ def aplicar_publicacao(baseline, publicacao):
         campo = contatos.get(c["tipo"])
         if campo and c["valor"]:
             if dados.dados[campo]:
-                raise _erro()
+                continue  # contato principal; a lista completa usa o bloco de contato
             if campo == "email_publico":
                 if not _EMAIL.fullmatch(c["valor"]):
                     raise _erro()
@@ -71,10 +71,9 @@ def aplicar_publicacao(baseline, publicacao):
     dados.dados["mostrar_endereco"] = bool(emp["endereco"])
     dados.planos = [{"nome": p["nome"], "resumo": p["descricao"],
                     "preco_publicado_txt": _brl(p["preco_centavos"]),
-                    "periodicidade_publicada": p["periodicidade"]}
+                    "periodicidade_publicada": p["periodicidade"], "modulos_publicados": p["modulos"]}
                    for p in doc["planos"]]
-    # Não criar rotas/UI inéditas sem aprovação. Não renderizar campos dessas
-    # áreas antes de existir um desenho aprovado. Mantêm-se no objeto Cloud.
+    # A aprovação converteu as seções editoriais em páginas nativas de conteúdo.
     textos = [emp["razao_social"], emp["nome_fantasia"], emp["descricao"], emp["endereco"]]
     textos += [t for p in doc["planos"] for t in (p["nome"], p["descricao"])]
     if any(_MARCADOR.search(t) for t in textos):
@@ -93,7 +92,14 @@ def aplicar_publicacao(baseline, publicacao):
             and sum(bool(p.get("inicial")) for p in dados.paginas) == 1
             and any(p.get("inicial") and p.get("caminho") == "/" for p in dados.paginas)):
         raise _erro()
-    return dados
+    for p in dados.paginas:
+        if sum(b.get("tipo") == "formulario" for b in p.get("blocos", [])) > 1:
+            raise _erro()  # uma sessão idempotente por formulário e página
+    for chave in ("blog", "secoes"):
+        slugs = [item["slug"] for item in doc[chave]]
+        if len(slugs) != len(set(slugs)):
+            raise _erro()
+    return cloud_paginas.aplicar_paginas(dados, doc)
 
 
 def _bytes(value):

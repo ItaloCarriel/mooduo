@@ -248,3 +248,24 @@ a importação de produto fica indisponível também na rota direta até
 revisão de escrita e erros. Não constitui revisão dos relatórios,
 Studio, MCP, custos de compras/estoque ou contabilidade, nem liberação
 para produção.
+
+### Sétima fronteira: código e expressões do Studio
+
+No laboratório, o sandbox permite apenas campos escalares públicos já
+revisados do produto, inclusive quando o recordset aparece via relação
+de outro modelo. Atributo, índice, mapped, iteração, conversão em texto,
+busca, contagem e ordem não recebem o snapshot econômico. A leitura
+econômica do Studio fica indisponível mesmo para quem tem os grupos de
+leitura direta: um cálculo, log ou ação pode guardar uma informação
+derivada em outro campo sem preservar sua origem ou classificação.
+Leitura e alteração nativas de custo continuam independentes. Ações
+declarativas também validam os campos antes de comparação ou escrita;
+pré-domínios, domínios de execução, condições de disparo, cron e campos
+temporais de regras de produto passam pela lista positiva. Reenvio do
+produto pelo Studio fica bloqueado até revisão de sincronização.
+Dependências relacionadas explícitas de novo campo são verificadas antes
+do DDL, e autocompletar do editor não oferece campos indisponíveis.
+Ainda não se revisou a origem de valores customizados já persistidos
+em outros modelos, histórico de execução/logs, cálculos externos,
+relatórios, API MCP ou custos próprios de compras/estoque. Nada disso
+constitui liberação global de permissões nem mudança em produção.

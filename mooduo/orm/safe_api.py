@@ -14,6 +14,7 @@ from typing import Any
 import psycopg
 
 from . import fields as F
+from . import custo_studio_lab as CUSTO_STUDIO
 from .domain import DomainError, Filter, Node
 from .safe_eval import Proxy, SafeCallable, SandboxError
 
@@ -146,10 +147,13 @@ class SafeRecords(Proxy):
             raise SandboxError(f"o campo {name} não está disponível")
         if name not in cls._fields and name not in ("id", "display_name"):
             raise SandboxError(f"{cls._name} não tem o campo {name!r}")
+        CUSTO_STUDIO.validar_campos(self._recs, [name], leitura=True)
         row = self._one(name)
         fld = cls._fields.get(name)
         if row is None:
             return self._wrap(fld.comodel, []) if isinstance(fld, (F.Many2one, F.One2many, F.Many2many)) else None
+        if CUSTO_STUDIO.ativo(self._recs) and name == "display_name":
+            return str(f"[{row.get('sku') or ''}] {row.get('nome') or ''}")
         if name == "display_name" and name not in row:
             return str(row.get(cls._rec_name) or row.get("id"))
         if name not in row and fld is not None and fld.compute is not None:
@@ -159,6 +163,10 @@ class SafeRecords(Proxy):
             return self._wrap(fld.comodel, [v] if v else [])
         if isinstance(fld, (F.One2many, F.Many2many)):
             return self._wrap(fld.comodel, v or [])
+        if CUSTO_STUDIO.ativo(self._recs):
+            from decimal import Decimal
+            if type(v) not in (type(None), bool, str, int, float, Decimal, uuid.UUID):
+                raise SandboxError("Valor de produto não revisado no Studio.")
         if isinstance(v, (bytes, memoryview)):
             return None
         return v
@@ -198,6 +206,8 @@ class SafeRecords(Proxy):
         cls = type(self._recs)
         if len(self._rows) == 1:
             r = self._rows[0]
+            if CUSTO_STUDIO.ativo(self._recs):
+                return self._safe_get("display_name")
             return str(r.get("display_name") or r.get(cls._rec_name) or r.get("id"))
         return f"{cls._name}({len(self._rows)})"
 
@@ -215,6 +225,7 @@ class SafeRecords(Proxy):
         self._need_write()
         if not isinstance(vals, dict):
             raise SandboxError("write espera um dicionário {campo: valor}")
+        CUSTO_STUDIO.validar_campos(self._recs, vals)
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else
                      (None if isinstance(v, SafeRecords) else v)) for k, v in vals.items()}
         try:
@@ -270,6 +281,7 @@ class SafeModel(Proxy):
 
     def _search(self, domain=None, limit: int = 80, order: str | None = None):
         dom = parse_domain(domain, self._env, type(self._m))
+        CUSTO_STUDIO.validar_consulta(self._m, dom, order)
         limit = max(1, min(int(limit or 80), MAX_SEARCH))
         try:
             return SafeRecords(self._m.search(dom, limit=limit, order=order), writable=self._writable)
@@ -277,7 +289,9 @@ class SafeModel(Proxy):
             raise SandboxError(str(e)) from None
 
     def _count(self, domain=None):
-        return self._m.search_count(parse_domain(domain, self._env, type(self._m)))
+        dom = parse_domain(domain, self._env, type(self._m))
+        CUSTO_STUDIO.validar_consulta(self._m, dom)
+        return self._m.search_count(dom)
 
     def _browse(self, ids):
         ids = ids if isinstance(ids, list) else [ids]
@@ -291,6 +305,7 @@ class SafeModel(Proxy):
             raise SandboxError("campos calculados não criam registros")
         if not isinstance(vals, dict):
             raise SandboxError("create espera um dicionário {campo: valor}")
+        CUSTO_STUDIO.validar_campos(self._m, vals)
         clean = {k: (v._rows[0]["id"] if isinstance(v, SafeRecords) and len(v) == 1 else v) for k, v in vals.items()}
         try:
             with self._env.conn.transaction():

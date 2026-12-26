@@ -20,7 +20,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from mooduo.site_publico.trial import router as trial_router
 
-from . import chat_publico
+from . import chat_publico, cloud_intake
 
 RAIZ = pathlib.Path(os.environ.get("MOODUO_SITE_SNAPSHOT_DIR", "/app/data/site"))
 # Pasta com permissão de escrita (separada do snapshot, que é só leitura): cada envio do formulário vira um JSON aqui.
@@ -53,6 +53,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 # Rotas explícitas antes do catch-all de snapshots.
 app.include_router(trial_router)
+app.include_router(cloud_intake.router)
 
 
 def pasta_atual() -> pathlib.Path | None:
@@ -103,6 +104,8 @@ def _pagina_simples(titulo: str, texto: str, status: int) -> HTMLResponse:
 @app.post("/contato/envio")
 async def contato_envio(request: Request):
     """Recebe o formulário de contato. Sem login e sem banco: grava um JSON na pasta de entrada, e o sistema importa."""
+    if os.environ.get("MOODUO_SITE_CLOUD_ENABLED") == "1":
+        return _pagina_simples("Canal comercial em preparação", "Não foi possível enviar sua mensagem agora. Tente novamente mais tarde.", 503)
     form = await request.form()
     if _limpo(str(form.get("website") or ""), 200):
         return _pagina_simples("Recebemos sua mensagem", "Obrigado.", 200)     # campo-armadilha preenchido: é robô

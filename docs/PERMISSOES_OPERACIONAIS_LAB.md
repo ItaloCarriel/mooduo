@@ -269,3 +269,21 @@ Ainda não se revisou a origem de valores customizados já persistidos
 em outros modelos, histórico de execução/logs, cálculos externos,
 relatórios, API MCP ou custos próprios de compras/estoque. Nada disso
 constitui liberação global de permissões nem mudança em produção.
+
+### Catálogo MCP (recorte)
+
+- O token continua vinculado ao usuário real e à empresa; a busca por SKU/nome
+  é da origem ativa. A leitura usa a projeção autorizada de `read()`, omitindo
+  campos não revisados e custo sem autorização atual (não retorna zero).
+- Propostas de produto só declaram e aceitam campos comuns já revisados.
+  Custo e observação interna não são aceitos, mesmo por um operador com
+  leitura/alteração direta, pois a prévia persiste dados antes/depois.
+  Verifica-se também a conexão atual antes da criação.
+- Prévia histórica com campos econômicos/não revisados fica indisponível
+  inclusive na decisão direta; não se apaga a proposta antiga. O importador
+  CSV MCP e a revisão de lote correspondente ficam suspensos no laboratório.
+  A publicação de loja, fotos, ferramentas de outros modelos e outros
+  relatórios não estão certificados por esse recorte.
+- O ensaio HTTP de PostgreSQL usa dois CNPJs fictícios, token real do teste,
+  revogação dos grupos, histórico anterior ao opt-in e aprovação de alteração
+  de nome. Não usa credenciais de produção nem executa publicação.

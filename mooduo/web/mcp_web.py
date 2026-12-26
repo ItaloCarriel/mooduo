@@ -139,7 +139,7 @@ def _catalogo(env, escopo, conexao=None):
     if not _disponivel(env,escopo):
         return {"tools": _restringir_catalogo(env, conexao, consulta)}
     busca = [FERRAMENTA] if "search" in ops else []
-    disponiveis = busca + [K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)] + consulta
+    disponiveis = busca + [K.definicao(op, env=env) for op in ("read","create","write") if K.disponivel(env,ops,op)] + consulta
     if F.disponivel(env, ops):
         disponiveis.append(F.definicao())
     return {"tools": _restringir_catalogo(env, conexao, disponiveis)}

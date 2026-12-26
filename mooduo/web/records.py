@@ -1169,7 +1169,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         try:                                                       # importar/exportar: o menu da lista (io_dados)
             from .io_dados import pacote_lista as _pacote_io
 
-            iod = None if custo_lab else _pacote_io(env, model, list_root, ctx["user"]["id"])
+            iod = _pacote_io(env, model, list_root, ctx["user"]["id"])
         except Exception:  # noqa: BLE001 — sem o módulo de importação, a lista abre do mesmo jeito
             iod = None
         if cfg.get("no_io_relatorio"):

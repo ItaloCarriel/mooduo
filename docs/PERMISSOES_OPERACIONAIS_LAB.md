@@ -229,3 +229,22 @@ anunciados como protegidos. A imagem de produto na rota direta
 também não é entregue no lab até revisão. Endpoints de relatórios,
 exportação, automações, MCP e outros modelos ainda precisam de prova.
 A política parcial não deve ser habilitada em produção.
+
+### Sexta fronteira: exportação de produtos
+
+CSV/XLSX, seleção de IDs, busca e modelos salvos usam a mesma lista
+positiva de campos escalares de produto e as permissões atuais. Caminhos
+customizados, relações e subcampos não revisados não são oferecidos nem
+aceitos em POST. Em outros cadastros, os subcampos de uma relação direta
+com produto não estão disponíveis no laboratório (o nome nativo do
+produto na relação permanece). Isso não cobre os custos próprios de
+outros modelos. Se houver coluna econômica, a busca limita a origem à
+empresa ativa; uma seleção explícita incompatível é recusada inteira.
+O exportador usa projeção `read()`, nunca o snapshot de cálculo de
+produto. Modelo salvo com campo atualmente proibido não é mostrado nem
+sobrescrito por nome; permanece armazenado para posterior revisão e
+liberação. O menu nativo de exportação recebe os metadados permitidos,
+a importação de produto fica indisponível também na rota direta até
+revisão de escrita e erros. Não constitui revisão dos relatórios,
+Studio, MCP, custos de compras/estoque ou contabilidade, nem liberação
+para produção.

@@ -3,7 +3,7 @@ from starlette.responses import PlainTextResponse
 
 from .. import trial_shared
 from ..orm.env import AccessError
-from .cookie_seguro import _com_secure
+from .cookie_seguro import _com_secure, modo
 from .trial_policy import permitido
 
 
@@ -57,6 +57,10 @@ def buscar_grant(usuario):
 
 def instalar(app):
     if trial_shared.modo_lab():
+        # SessionMiddleware emite cookies fora desta guarda, inclusive no
+        # primeiro login. Exigir Secure na camada externa antes de iniciar.
+        if modo() != "sempre":
+            raise RuntimeError("Avaliação compartilhada exige MOODUO_COOKIE_SECURE=sempre.")
         app.add_middleware(SharedTrialGuard, buscar=buscar_grant)
 
 

@@ -104,5 +104,10 @@ def test_instalacao_inerte_e_banco_real_negado(monkeypatch):
     conn = SimpleNamespace(execute=lambda _: SimpleNamespace(fetchone=lambda: ("mooduo_producao",)))
     with pytest.raises(AccessError, match="laboratório"):
         T.modo_lab(conn)
+    for config in ("nunca", "auto"):
+        monkeypatch.setenv("MOODUO_COOKIE_SECURE", config)
+        with pytest.raises(RuntimeError, match="COOKIE_SECURE"):
+            instalar(app)
+    monkeypatch.setenv("MOODUO_COOKIE_SECURE", "sempre")
     instalar(app)
     assert app.user_middleware[0].cls is SharedTrialGuard

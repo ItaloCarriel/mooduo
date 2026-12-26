@@ -14,20 +14,25 @@ formulário e identidade já aprovados.
   sessão inválida expira sem bloquear outro usuário. Sem cache de respostas
   trial, sem websocket trial, não libera fiscal, pagamento, sync ou MCP.
 * Feature inerte por padrão; `MOODUO_CLOUD_SHARED_TRIAL_LAB=1` exige
-  banco `mooduo_test*`. Não habilitar na homologação real.
+  banco `mooduo_test*` e cookies Secure obrigatórios. Não habilitar na homologação real.
+* Grant com RLS FORCE e leitura do ator autenticado; escrita direta pelo
+  papel runtime negada, inclusive TRUNCATE; alteração do marcador requer
+  autoridade de banco privilegiada. Não existe ainda canal de criação.
 
 ## Bloqueios de publicação
 A política nativa de produto/parceiro admite `company_id IS NULL`.
 Um grupo empresarial distinto **não** isola esse dado. O GUC
 `mooduo.trial_company_id` é somente preparação — ainda não há política RLS
-restritiva de dados empresariais. O grant ainda não tem proteção de escrita
-pelo papel do banco; precisa definição da autoridade servidor-servidor.
+restritiva de dados empresariais. A autoridade servidor-servidor precisa
+ser criada com papel próprio/menor privilégio; superusuário só foi usado
+como fixture. O dono das tabelas pode alterar DDL: este recorte não é
+fronteira contra SQL arbitrário privilegiado.
 Não criar contas reais, não habilitar recursos públicos e não usar o worker
 que constrói novos ambientes de trial.
 
 Próximo: inventariar tabelas sensíveis e referências públicas, estabelecer
-RLS restritiva inclusive para compartilhados, proteger grants e marcadores
-(sem operações genéricas), auditar caminhos sem sessão e efeitos automáticos.
+RLS restritiva inclusive para compartilhados, reforçar integridade de grants
+e marcadores no provisionador e auditar caminhos sem sessão/efeitos automáticos.
 Testar com 2 avaliações + usuário pré-existente, dados globais sintéticos,
 ACL/RLS por empresa, expiração e revogação ainda com cookie. Depois integrar
 Cloud: solicitação/confirmar e-mail → criar empresa/grant de maneira atômica

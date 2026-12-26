@@ -2,7 +2,7 @@
 
 Não provisiona empresa, usuário, SMTP ou licença. Não habilitar em produção.
 O grant deve ser confirmado em cada contexto e só dá direito a UMA empresa.
-A RLS de dados empresariais e a autoridade de escrita ainda serão revisadas.
+A RLS de dados empresariais e o canal de escrita ainda serão revisados.
 """
 from __future__ import annotations
 
@@ -72,17 +72,25 @@ def ler(conn, usuario):
     usuario = _uid(usuario)
     # Identidade distinta de empresa; incluir vínculos inativos, porque um
     # cadastro trial com vínculo alheio nunca deve cair no perfil normal.
-    row = conn.execute("""SELECT u.trial_controlado,u.ativo,u.is_admin,u.is_developer,u.developer_mode,
-            u.company_id,g.estado,g.company_id,g.modulos,g.inicio,g.expira,
-            COALESCE(c.ativo,false),statement_timestamp()
-        FROM core_user u LEFT JOIN core_trial_grant g ON g.user_id=u.id
-        LEFT JOIN core_company c ON c.id=g.company_id WHERE u.id=%s""", (usuario,)).fetchone()
-    if not row:
-        raise AccessError("A avaliação não está disponível.")
-    if not row[0] and row[6] is None:
-        return None  # não modificar usuário normal
-    empresas = [r[0] for r in conn.execute(
-        "SELECT company_id FROM core_user_company WHERE user_id=%s ORDER BY company_id", (usuario,)).fetchall()]
+    # O middleware lê antes de abrir o contexto de empresa. A política da
+    # tabela permite somente seu próprio ator. Nunca deixar esta identidade
+    # temporária no pool nem confiar em um GUC vindo de parâmetro HTTP.
+    with conn.transaction():
+        anterior = conn.execute("SELECT current_setting('mooduo.user_id', true)").fetchone()[0]
+        conn.execute("SELECT set_config('mooduo.user_id', %s, true)", (str(usuario),))
+        row = conn.execute("""SELECT u.trial_controlado,u.ativo,u.is_admin,u.is_developer,u.developer_mode,
+                u.company_id,g.estado,g.company_id,g.modulos,g.inicio,g.expira,
+                COALESCE(c.ativo,false),statement_timestamp()
+            FROM core_user u LEFT JOIN core_trial_grant g ON g.user_id=u.id
+            LEFT JOIN core_company c ON c.id=g.company_id WHERE u.id=%s""", (usuario,)).fetchone()
+        if not row:
+            raise AccessError("A avaliação não está disponível.")
+        if not row[0] and row[6] is None:
+            conn.execute("SELECT set_config('mooduo.user_id', %s, true)", (anterior or "",))
+            return None  # não modificar usuário normal
+        empresas = [r[0] for r in conn.execute(
+            "SELECT company_id FROM core_user_company WHERE user_id=%s ORDER BY company_id", (usuario,)).fetchall()]
+        conn.execute("SELECT set_config('mooduo.user_id', %s, true)", (anterior or "",))
     return resolver(usuario=usuario, marcado=row[0], ativo=row[1] and row[11],
                     administrador=row[2], desenvolvedor=row[3], debug=row[4],
                     empresa_padrao=row[5], empresas=empresas, agora=row[12],

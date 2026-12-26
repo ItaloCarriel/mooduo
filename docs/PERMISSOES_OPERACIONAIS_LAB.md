@@ -70,3 +70,61 @@ O teste adicional usa duas conexões independentes com leitura antiga
 para tentar reduzir sem direito. Não processa cobrança nem documento fiscal.
 A disputa com finalização e o bloqueio de todas as entradas offline/SQL
 ainda precisam de prova separada. Nada disso ativa a política em produção.
+
+## Estado atual do laboratório (26/12)
+
+Cinco operações do recorte PDV estão conectadas: retirar item, reduzir
+quantidade, descartar venda, conceder desconto manual e autorizar
+componente acima do limite da empresa. O desconto é comparado antes e
+depois com a trava do cupom, inclusive efeitos indiretos de preço,
+quantidade, remoção e desconto fixo. Há trilha append-only, reversão
+atômica, teste de dois clientes PG e autorização cumulativa com a regra
+nativa de supervisor e teto individual. A autorização de outro operador
+sobre a sessão, justificativa obrigatória, desconto automático,
+sincronização/offline, preço sem desconto e fechamento completo não estão
+validados. A suíte integrada deste recorte no SHA 42b7359 passou; isso
+não ativa nenhum direito em produção.
+
+## Mapa de custo, margem e dados derivados
+
+A seguir, inventário de superfícies encontrado no código do SHA
+42b7359. **É uma etapa de planejamento e teste puro, não uma garantia de
+sigilo nem uma lista exaustiva de desvios.** Não adicionar ver/alterar
+custo e margem às operações conectadas até provar entrada/saída,
+regra de registro, caminhos indiretos e continuidade contábil.
+
+| Superfície | Fonte concreta / dados | Tratamento e prova pendente |
+| --- | --- | --- |
+| Produto | `mooduo_catalogo/campos.py`: valor_compra, custo_medio_compra, valor_compra_anterior, CUSTO_DEPENDS, custo_varejo/atacado, margens; `models.py` price_margin | Projeção autorizada por campo; bloquear alteração explícita sem direito. Preço de venda comum; formação de preço automática preservada. |
+| ORM | `orm/model.py`: _select lê t.*, _records, read, __getattr__, _wrap, _order_sql, sum_of, search_count, create_batch/write, _run_vals_hooks | Não basta filtrar read(): projeção de saída, filtro/ordem/grupo/contagem/soma, alterações explícitas antes de hooks; nunca alterar snapshot usado por cálculo interno. |
+| XML/Studio | `orm/safe_api.py` SafeRecords._safe_get/_mapped, domínio; `mooduo_studio/models.py` campos personalizados e related | Avaliar origem/dependências transitivas. Campo calculado, relacionado, campo não revisado e expressão sem prova não podem ser expostos como seguros. |
+| Telas | `web/records.py` list_page, _form_ctx, form_create/form_save, extras_produto, api_relacao, etc.; `web/renderer.py` ; `views/catalogo_views.xml` | Filtrar campos do XML e dados enviados até HTML/JSON, searchview, Kanban mobile, painel, relações e sugestões. Não somente esconder em CSS: metadados, requests e respostas também. |
+| Consulta relacional | `web/records.py` consulta com parâmetro preco (verifica existência, não sensibilidade), extras_produto, busca relacional | Lista positiva de preços de venda e autorização na API de relação, sem valor de custo em HTML/JSON, sem filtros inferenciais. |
+| Exportação/importação | `web/io_dados.py` arvore, indice, campos_importaveis, baixar_exportacao, _paths, _precarregar, _celula, importar_linhas | Conferir cada segmento de caminho relacional, modelos antigos, CSV/XLSX e importação; negar campos proibidos no servidor antes de ler/gravar. |
+| Relatórios comerciais | `web/relatorios_listas.py` _compra_produtos_precos, _cat_precos e valorização saldo × custo | Separar preço de venda e dados econômicos; seleção antiga, PDF em aba nova e URL direta sem vazamento. |
+| Painéis | `web/painel_comercial_executivo.py` _cmv, cards margem, gráficos produto/categoria e filtro com_cmv; `web/painel_modulos.py` | Não emitir texto, total, série, tooltip ou drilldown do CMV ou da margem sem direitos necessários. |
+| MCP | `mooduo_mcp/catalogo.py` CAMPOS/ler inclui valor_compra; _validar, propor, o_resultado, obter/decidir; consultas.py / registro.py | Checar ator da conexão atual e revisor separadamente, autorização em schema/execução, histórico/preview da proposta, revalidação de aprovação após revogação. Não gravar ou retornar custo indevido. |
+| Compras/entrada | `mooduo_fatura/models.py` compra.item.preco_unitario e totais; `mooduo_entrada/models.py` entrada.item.valor_unitario, valor_total, custo_unitario, margem, frete, créditos, impostos/calculo/adicionais JSON; `entrada_web.py` e importacao.py | Alias econômico: bloquear acessos de vendedor a compras/entrada e relatórios, validar perfis que realmente precisam dos documentos, sem comprometer importação fiscal. Não assumir que direito comercial substitui ACL fiscal/contábil. |
+| Estoque/CMV | `mooduo_entrada/models.py` estoque.movimento.custo_unitario; `mooduo_financeiro/custo.py` custo_medio + fallback produto; `mooduo_fatura/estoque.py`, `mooduo_financeiro/lancamentos_auto.py` | Manter cálculo/lançamento legítimo em contexto interno estreito e verificar igualdade de valores, saldo e impostos. Separar valor de mercadoria de quantidade. |
+| Financeiro | `mooduo_financeiro/dre.py` _movimento/montar, linhas CMV e lucro; relatorios.py, razão/contas, `mooduo_fatura/models.py` documentos de entrada e compra | ACL de contabilidade independente, agregados e razão podem revelar custo; não destruir documento nem impedir contabilização legítima. |
+| Sync/PDV offline | core.produto tem _sync_publish=True; outbox/sync, caches de dispositivo, exportação local e restauração | Inventariar payload/armazenamento e atores em serviço. Política online não protege dado local já entregue. Não ativar até testar revogação offline e minimização. |
+
+Contrato inerte em `orm/politica_custo.py`: classificação positiva apenas
+dos campos do produto já revisados, desconhecido/customizado não
+autorizado, não propagar objetos aninhados, projeção não muta snapshot
+interno, operações de filtro/ordem/agrupamento/soma/exportação com a mesma
+autorização da leitura. Os campos de custo calculados não são editáveis.
+Editar custo não concede leitura. Margem e preço juntos permitem recuperar
+o custo; por isso margem requer os dois direitos de leitura, e sua edição
+também exige alteração de custo. O direito de preço e os limites
+operacionais serão tratados em etapa própria. Nenhuma rota usa esse
+contrato ainda; não é substituto de ACL e autoridade real do ator.
+
+Próximos ensaios: dados sintéticos com custo conhecido (não zero) e dois
+CNPJs, perfil vendedor, gestor com leitura de custo, gestor de margem,
+operador com escrita de custo sem leitura; checar formulário/listagem,
+consulta direta de preço, domínios e agregação, exportação relacional,
+MCP, proposta e revogação de permissão, estoque e fechamento contábil.
+Provar que HTML/JSON/XLSX/PDF não contêm valor nem mecanismo de inferência
+e que cálculo interno continua produzindo exatamente o resultado anterior.
+Nenhuma alteração de layout ou publicação neste recorte.

@@ -1,0 +1,40 @@
+/* Ajuda contextual do campo: rótulo separado da interrogação acionável. */
+.o-context-help-label {
+  display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+}
+.o-context-help-label > label {
+  font-weight: 500; font-size: var(--o-fs-sm); color: var(--mooduo-text);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.o-field-check .o-context-help-label > label { font-size: inherit; }
+.o-field-top > .o-context-help-label { padding-top: 8px; }
+.o-context-help-button {
+  flex: 0 0 24px; width: 24px; height: 24px; padding: 0; border: 0;
+  background: transparent; color: var(--mooduo-primary); cursor: help;
+  display: inline-flex; align-items: center; justify-content: center;
+  vertical-align: middle; font: 600 12px/1 var(--mooduo-font-body);
+}
+.o-context-help-button span {
+  width: 16px; height: 16px; border: 1px solid currentColor; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.o-context-help-button:hover span, .o-context-help-button[aria-expanded="true"] span {
+  background: var(--mooduo-primary-soft);
+}
+.o-context-help-button:focus-visible {
+  outline: 2px solid var(--mooduo-focus); outline-offset: 1px;
+  border-radius: var(--mooduo-radius-sm);
+}
+.o-context-help-description[hidden] { display: none !important; }
+.o-context-help-popup {
+  position: fixed; top: 8px; left: 8px; z-index: 10000;
+  width: max-content; max-width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px); overflow: auto; overflow-wrap: anywhere;
+  padding: 10px 12px; border: 1px solid var(--mooduo-primary);
+  border-radius: var(--mooduo-radius-md); background: var(--mooduo-surface);
+  color: var(--mooduo-text); box-shadow: var(--mooduo-shadow-pop);
+  font: 400 var(--o-fs)/1.5 var(--mooduo-font-body);
+}
+@media (pointer: coarse) {
+  .o-context-help-button { flex-basis: 32px; width: 32px; height: 32px; }
+}

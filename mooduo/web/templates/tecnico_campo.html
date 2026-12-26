@@ -28,7 +28,7 @@
         {% endif %}
       </div>
       <div class="o-group">
-        <div class="o-field o-field-top"><label for="fe-help">Ajuda</label><textarea id="fe-help" name="help" rows="3" placeholder="Texto que aparece embaixo do campo">{{ f.help }}</textarea></div>
+        <div class="o-field o-field-top"><label for="fe-help">Ajuda</label><textarea id="fe-help" name="help" rows="3" placeholder="Legenda contextual do campo">{{ f.help }}</textarea></div>
       </div>
     </div>
 
@@ -52,7 +52,7 @@
             {% if lock and (f.convertible or f.ttype == 'selection') %}
             <div class="o-field o-field-top"><label for="fe-opcoes">Opções</label>
               <div><textarea id="fe-opcoes" name="opcoes" class="o-code" rows="6" spellcheck="false" placeholder="un;Unidade&#10;kg;Quilograma">{{ f.selection_text }}</textarea>
-                <small class="o-field-help">Só vale com o tipo "Lista de opções". Uma por linha: valor;Rótulo. Os valores já gravados precisam estar na lista.</small></div></div>
+                <small class="o-field-help" data-context-help>Só vale com o tipo "Lista de opções". Uma por linha: valor;Rótulo.</small><small class="o-field-help">Os valores já gravados precisam estar na lista.</small></div></div>
             {% elif f.selection %}<div class="o-field"><span class="o-label">Opções</span><span class="o-readonly">{% for k, l in f.selection %}<span class="o-tag">{{ l }}</span> {% endfor %}</span></div>{% endif %}
           </div>
         </div>

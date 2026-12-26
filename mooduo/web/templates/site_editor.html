@@ -33,7 +33,7 @@
           <label for="pagina-slug">Endereço <abbr title="Obrigatório">*</abbr></label>
           <div class="o-field-widget">
             <input id="pagina-slug" name="slug" value="{{ pagina.slug }}" required maxlength="48" aria-describedby="pagina-slug-ajuda" autocapitalize="off" spellcheck="false">
-            <p id="pagina-slug-ajuda" class="o-field-help">Letras, números e hífen, com no máximo 48 caracteres.</p>
+            <p id="pagina-slug-ajuda" class="o-field-help" data-context-help>Letras, números e hífen, com no máximo 48 caracteres.</p>
           </div>
         </div>
         <div class="o-field o-field-top">
@@ -41,7 +41,7 @@
           <div class="o-field-widget">
             {% set pai = paginas|selectattr('id', 'equalto', pagina.parent_id)|first if pagina.parent_id else none %}
             {{ arch.rel_box(rel_r, 'many2one', 'site.pagina', 'site.pagina', 'parent_id', 'parent_id', ([(pagina.parent_id|string, pai.nome)] if pai else []), false, '', 'pagina-pai', 'Na raiz do site', 'Dentro de') }}
-            <p id="pagina-pai-ajuda" class="o-field-help">A página passa a ficar dentro da escolhida. Vazio: na raiz do site.</p>
+            <p id="pagina-pai-ajuda" class="o-field-help" data-context-help>A página passa a ficar dentro da escolhida. Vazio: na raiz do site.</p>
           </div>
         </div>
         <div class="o-field">

@@ -50,3 +50,37 @@ def test_preco_explicito_manual_tem_direito_independente(monkeypatch):
         E.exigir_custo_manual(env)
     monkeypatch.setattr(E, "informar_custo_estoque_parcial_no_lab", lambda _: True)
     E.exigir_custo_manual(env)
+
+
+def test_livro_entrada_publica_e_servico_privado(monkeypatch):
+    from mooduo.addons.mooduo_entrada.models import Movimento
+    from mooduo.orm import Model, operacoes
+    from mooduo.orm.safe_api import SafeModel
+    from mooduo.orm.safe_eval import SandboxError
+
+    a, b, rid = uuid4(), uuid4(), uuid4()
+    env = SimpleNamespace(conn=object(), company_id=a)
+    m = Movimento(env, [{"id": rid}])
+    calls = []
+    lab = True
+    monkeypatch.setattr(operacoes, "modo_lab", lambda _: lab)
+    monkeypatch.setattr(Model, "create_batch", lambda _, rows: calls.append(("create", rows)) or m)
+    monkeypatch.setattr(Model, "write", lambda _, vals: calls.append(("write", vals)) or m)
+    row = {"company_id": a, "origem": "fatura_compra", "custo_unitario": 23}
+    with pytest.raises(AccessError):
+        m.create(row)
+    with pytest.raises(AccessError):
+        m.write({"custo_unitario": 99})
+    with pytest.raises(AccessError):
+        m._registrar_lote([row, {**row, "company_id": b}])
+    assert calls == []
+    assert m._registrar_movimento(row) is m
+    assert calls == [("create", [row])]
+    proxy = object.__new__(SafeModel)
+    for nome in ("_registrar_lote", "_registrar_movimento"):
+        with pytest.raises(SandboxError):
+            proxy._safe_get(nome)
+    lab = False
+    assert m.create(row) is m
+    assert m.write({"custo_unitario": 99}) is m
+    assert calls == [("create", [row]), ("create", [row]), ("write", {"custo_unitario": 99})]

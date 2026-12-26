@@ -334,3 +334,18 @@ zera custo médio nos lançamentos sem preço informado. O motivo nativo de
 compra e a validação do produto permanecem obrigatórios. A API genérica,
 escrita direta no ORM/livro, importações, compras e entrada XML ainda não
 estão cobertas por esta etapa; não habilitar em produção.
+
+### Escrita direta do livro (recorte de laboratório)
+
+- O ORM público de `estoque.movimento` não permite criar lotes/movimentos
+  diretamente nem regravar movimentos persistidos em modo lab, inclusive
+  com a liberação de preço manual. O tipo/origem é dado, não autorização.
+- Os serviços nativos de NF-e de entrada, fatura, PDV, OS e estoque manual
+  registram pelo método Python privado do livro, mantendo o ORM, ACL/RLS,
+  ganchos e a transação nativa. O lote não aceita empresa distinta da ativa.
+  Não há autorização nova dos documentos desses serviços, ainda por auditar.
+- O saldo inicial por importação fica indisponível no lab (incluindo chamada
+  direta do serviço), pois o cotejo histórico e a entrada de custo precisam
+  de revisão própria. Com a política desligada conserva-se o fluxo legado.
+- Não é proteção contra código Python privilegiado, SQL direto ou dono do
+  banco; não certifica sincronização nem autorização da entrada/fatura/PDV.

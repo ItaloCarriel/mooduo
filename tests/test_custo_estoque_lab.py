@@ -71,7 +71,8 @@ def test_lab_movimentos_custo_transacional_empresa_e_revogacao(make_env, compani
 
 
 def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, monkeypatch):
-    from mooduo.addons.mooduo_estoque import servico as S
+    from mooduo.addons.mooduo_estoque import saldo_importacao, servico as S
+    from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
     from mooduo.addons.mooduo_financeiro import lancamentos_auto
     from mooduo.orm.politica_custo import ALTERAR_CUSTO
 
@@ -83,6 +84,7 @@ def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, mo
         tag = "MAN-QA-" + uuid4().hex[:8]
         pid = env["core.produto"].create({"sku": tag, "nome": tag, "preco_base": 100,
                                          "valor_compra": Decimal("23.13")}).id
+        ponto = ponto_padrao(env).id
         # O teste grava o livro fictício dentro da transação de teste,
         # mas não lança contabilidade, fatura ou título.
         custos = []
@@ -104,12 +106,42 @@ def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, mo
             with pytest.raises(AccessError, match="compra manual"):
                 S.lancar(e, **args, custo_unitario=Decimal("47.25"))
         assert S.saldo(e, pid) == 0 and not custos
+        livro = e["estoque.movimento"]
+        tentativa = {"ponto_id": ponto, "produto_id": pid, "tipo": "entrada",
+                     "quantidade": Decimal(2), "custo_unitario": Decimal("47.25"),
+                     "origem": "manual", "motivo": "compra"}
+        # A origem é informação, não uma credencial para simular serviço.
+        for origem in ("manual", "fatura_compra", "nfe_entrada", "saldo_inicial_importacao"):
+            with pytest.raises(AccessError, match="serviços de origem"):
+                livro.create({**tentativa, "origem": origem})
+        with pytest.raises(AccessError, match="serviços de origem"):
+            livro.create_batch([tentativa, {**tentativa, "origem": "fatura_compra"}])
+        with e.acesso.sistema(), pytest.raises(AccessError, match="serviços de origem"):
+            livro.create(tentativa)
+        with pytest.raises(AccessError, match="empresa ativa"):
+            livro._registrar_lote([tentativa, {**tentativa, "company_id": companies["B"]}])
+        assert not saldo_importacao.disponivel(e)
+        with pytest.raises(AccessError, match="saldo inicial"):
+            saldo_importacao.aplicar(e, e["core.produto"].browse(pid), {"_saldo_custo": "47,25"})
+        assert S.saldo(e, pid) == 0 and not custos
         # O custo médio continua íntegro mesmo sem direito ao preço explícito.
         S.lancar(e, **args)
         assert custos == [Decimal("23.13")] and S.saldo(e, pid) == 2
+        registro = livro.search(Filter.eq("produto_id", pid), limit=1)
+        assert registro.custo_unitario == Decimal("23.13")
+        for vals in ({"custo_unitario": Decimal("0")}, {"origem": "fatura_compra"},
+                     {"quantidade": Decimal(99)}, {"company_id": companies["B"]}):
+            with pytest.raises(AccessError, match="não podem ser alterados"):
+                registro.write(vals)
+        assert livro.browse(registro.id).custo_unitario == Decimal("23.13")
+        assert S.saldo(e, pid) == 2 and custos == [Decimal("23.13")]
         for c in (VER_CUSTO, VALORIZACAO, ALTERAR_CUSTO):
             env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (u.id, gids[c]))
         grant("estoque.informar_custo")
+        with pytest.raises(AccessError, match="serviços de origem"):
+            livro.create(tentativa)
+        with pytest.raises(AccessError, match="não podem ser alterados"):
+            registro.write({"custo_unitario": Decimal("47.25")})
         for invalido in (Decimal("0"), Decimal("-1"), Decimal("NaN"), Decimal("0.0000001"), Decimal("1e100")):
             with pytest.raises(S.EstoqueErro):
                 S.lancar(e, **args, custo_unitario=invalido)

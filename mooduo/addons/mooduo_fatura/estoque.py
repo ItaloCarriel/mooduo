@@ -255,11 +255,11 @@ def _criar(env, mov, sinal: int, origem: str, custos: dict | None = None) -> int
             log.warning("fatura %s: %s controla lote e não há lote de origem; saldo físico não movimentado", mov.id, ln.produto_id)
             continue
         for p in partes:                                  # um a um: o saldo do lote lido na próxima linha já conta o anterior
-            env["estoque.movimento"].create({**base, "quantidade": p["quantidade"] * sinal, "lote": p["lote"],
+            env["estoque.movimento"]._registrar_movimento({**base, "quantidade": p["quantidade"] * sinal, "lote": p["lote"],
                                              "validade": p["validade"], "fabricacao": p["fabricacao"]})
             n += 1
     if movs:
-        env["estoque.movimento"].create_batch(movs)
+        env["estoque.movimento"]._registrar_lote(movs)
     return n + len(movs)
 
 
@@ -296,7 +296,7 @@ def desfazer(env, mov) -> int:
             Filter.in_("origem", list(ORIGENS)), Filter.eq("origem_id", mov.estorno_de)), limit=10000):
         if env["estoque.movimento"].search_count(Filter.eq("estornado_de", orig.id)):
             continue
-        env["estoque.movimento"].create({
+        env["estoque.movimento"]._registrar_movimento({
             "ponto_id": orig.ponto_id, "produto_id": orig.produto_id, "tipo": "estorno",
             "quantidade": -_d(orig.quantidade), "custo_unitario": orig.custo_unitario,
             "lote": orig.lote, "fabricacao": orig.fabricacao, "validade": orig.validade,

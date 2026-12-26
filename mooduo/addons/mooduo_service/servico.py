@@ -1002,7 +1002,7 @@ def _baixar_estoque(env, ordem) -> None:
                              "quantidade": Decimal("-1"), "origem": "ordem_servico", "origem_id": ordem.id,
                              "criado_em": agora})
     if movs:
-        env["estoque.movimento"].create_batch(movs)
+        env["estoque.movimento"]._registrar_lote(movs)
     extra = {"estoque_baixado": True}
     if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and ordem.equipamento_id:
         env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": False})
@@ -1017,7 +1017,7 @@ def _devolver_estoque(env, ordem) -> None:
         Filter.eq("origem_id", ordem.id), Filter.eq("origem", "ordem_servico"), Filter.eq("tipo", "saida")), limit=1000)
     if originais:
         agora = clock.now()
-        env["estoque.movimento"].create_batch([
+        env["estoque.movimento"]._registrar_lote([
             {"ponto_id": m.ponto_id, "produto_id": m.produto_id, "tipo": "estorno", "quantidade": -_pct(m.quantidade),
              "origem": "ordem_servico_estorno", "origem_id": ordem.id, "estornado_de": m.id, "criado_em": agora}
             for m in originais])

@@ -503,7 +503,7 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     for item in itens:
         if ponto is None or not _tem(env, "estoque.movimento"):
             break
-        mov = env["estoque.movimento"].create({
+        mov = env["estoque.movimento"]._registrar_movimento({
             "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
             "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
             "criado_em": agora})
@@ -668,7 +668,7 @@ def cancelar(env, venda_id, justificativa: str):
         if not item.movimento_estoque_id:
             continue
         original = env["estoque.movimento"].browse([item.movimento_estoque_id])
-        env["estoque.movimento"].create({
+        env["estoque.movimento"]._registrar_movimento({
             "ponto_id": original.ponto_id, "produto_id": original.produto_id, "tipo": "estorno",
             "quantidade": -Decimal(str(original.quantidade)), "origem": "pos.venda.estorno", "origem_id": venda.id,
             "estornado_de": original.id, "criado_em": agora})

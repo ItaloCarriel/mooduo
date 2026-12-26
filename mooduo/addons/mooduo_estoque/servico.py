@@ -239,7 +239,7 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
     custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento
     if custo_unitario is not None:
         custo = Decimal(custo_unitario)                # preço pago na compra manual
-    env["estoque.movimento"].create({
+    env["estoque.movimento"]._registrar_movimento({
         "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
         "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": origem, "origem_id": origem_id,
         "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,

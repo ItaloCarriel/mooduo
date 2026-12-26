@@ -210,3 +210,22 @@ customizadas e fluxos indiretos permanecem pendentes. Testes integrados
 PG/HTTP são necessários para validar renderização, duas origens,
 revogação e filtros. Não constitui aprovação de alteração visual nem
 autorização para ambiente de produção.
+
+### Quinta fronteira: ficha e formulário incorporado do produto
+
+A ficha, o novo registro e a janela incorporada recebem a mesma
+arquitetura nativa recortada por leitura, alteração e origem ativa. O
+template não recebe o recordset privado nem os valores não revisados;
+o custo visível sem alteração é somente leitura, e alterar custo sem
+ler continua possível na API/ORM, não se oferece edição cega pela ficha.
+O POST revalida a arquitetura e recusa campos ausentes/proibidos, em
+vez de ignorá-los ou comparar o valor oculto. Só entradas explícitas,
+incluindo marcador de presença do checkbox, são processadas; demais
+campos persistidos não são apagados. O retorno de erro não reflete
+campos não autorizados; a ficha usa private/no-store. Logs brutos,
+devtools, chatter, imagem, grades, relações exceto identificação da
+empresa e widgets/ações externos ficam fora do recorte, não são
+anunciados como protegidos. A imagem de produto na rota direta
+também não é entregue no lab até revisão. Endpoints de relatórios,
+exportação, automações, MCP e outros modelos ainda precisam de prova.
+A política parcial não deve ser habilitada em produção.

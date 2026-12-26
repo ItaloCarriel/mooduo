@@ -22,6 +22,7 @@ from ..orm.operacoes import modo_lab
 from ..orm.safe_api import parse_domain
 from . import custo_seletor_lab as CUSTO
 from . import custo_lista_lab as CUSTO_LISTA
+from . import custo_form_lab as CUSTO_FORM
 from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
@@ -1179,7 +1180,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             # Superfícies ainda não revisadas: não anunciar como protegidas.
             busca_ctx["busca_modelo"] = ""
             bound, dev, painel_url = [], None, None
-        return render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=[] if custo_lab else (cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env)))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
+        resposta = render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=[] if custo_lab else (cfg["report_options"] if "report_options" in cfg else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env)))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,
                       kanban_arch=kanban_root, bound_actions=bound, search_placeholder=spec.placeholder,
@@ -1188,6 +1189,9 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
                       view=vista, devtools=dev,
                       search_hidden=search_hidden, de=de, ate=ate, qual=qual,
                       painel_url=painel_url)
+        if custo_lab:
+            resposta.headers["Cache-Control"] = "private, no-store"
+        return resposta
 
 
 # --------------------------------------------------------------------------- formulário
@@ -1244,13 +1248,14 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     cls = registry.get(model)
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
+    custo_lab = model == "core.produto" and modo_lab(env.conn)
     foto_vinculo = None
     if incluir_foto_ponto and model == "ponto.vinculo" and rec and ctx["user"].get("is_admin"):
         from .ponto_cadastros_web import foto_na_ficha
 
         foto_vinculo = foto_na_ficha(env, rec, root)
     configuracao_loja = None
-    if model == "core.produto":
+    if model == "core.produto" and not custo_lab:
         from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
 
         configuracao_loja = loja_do_produto(env, ctx, rec)
@@ -1258,13 +1263,22 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
             adicionar_pagina_loja(root)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
-    row = dict(rec._records[0]) if rec else dict(defaults or {})
-    if cfg.get("row_extra"):
+    row = {} if custo_lab else (dict(rec._records[0]) if rec else dict(defaults or {}))
+    if cfg.get("row_extra") and not custo_lab:
         row = {**cfg["row_extra"](env, rec), **row}
-    if model == "core.produto" and rec:
+    if model == "core.produto" and rec and not custo_lab:
         row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
-    R = FormHelper(env, cls, root, row=row, submitted=submitted, names=names, active_company=ctx["active_company"],
-                   tab=tab or _tab_for_error(error, root, cls), error=error)
+    if custo_lab:
+        row, pode_gravar = CUSTO_FORM.preparar(env, cls, root, rec, defaults)
+        if rec and "estoque_atual" in row:
+            row["estoque_atual"] = estoque_do_produto(env, rec.id).get("estoque_atual")
+        cfg = {**cfg, "somente_leitura": not pode_gravar, "no_archive": True}
+    helper = CUSTO_FORM.FormHelperLab if custo_lab else FormHelper
+    R = helper(env, cls, root, row=row, submitted=None if custo_lab else submitted, names=names,
+               active_company=ctx["active_company"], tab=tab or _tab_for_error(error, root, cls), error=error)
+    if custo_lab:
+        R.extra["custo_form_lab"] = True
+        R.submitted = R.limitar_submitted(submitted)
     if configuracao_loja:
         R.extra["produto_ecommerce"] = configuracao_loja
     if foto_vinculo:
@@ -1301,26 +1315,31 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
                                "primary": "btn-primary" in (b.get("class") or "")})
     from . import devtools
 
-    flow = cfg["flow_buttons"](rec) if rec and cfg.get("flow_buttons") else []
-    smart = cfg["smart_buttons"](rec) if rec and cfg.get("smart_buttons") else []
+    flow = cfg["flow_buttons"](rec) if rec and not custo_lab and cfg.get("flow_buttons") else []
+    smart = cfg["smart_buttons"](rec) if rec and not custo_lab and cfg.get("smart_buttons") else []
     smart_links = {link["href"] for b in smart for link in b["links"]}
     if smart_links:
         # A ficha fiscal já é acessada pelo contador do topo. DANFE e ações de emissão ficam na tarja.
         flow = [b for b in flow if b.get("method") != "get" or b.get("url") not in smart_links]
-    if rec:                                                    # Imprimir do registro (ficha e relatórios do modelo)
+    if rec and not custo_lab:                                  # Imprimir do registro (ficha e relatórios do modelo)
         from .relatorios_listas import botao_imprimir_registro
 
         flow = botao_imprimir_registro(model, rec, flow)
-    avisos = cfg["flow_avisos"](rec) if rec and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
-    data = {"cfg": cfg, "R": R, "form_arch": root, "record": rec, "error": error, "header_buttons": header,
-            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": _bound(env, model),
+    avisos = cfg["flow_avisos"](rec) if rec and not custo_lab and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
+    if custo_lab:
+        flow, smart, avisos, header = [], [], [], []
+    data = {"cfg": cfg, "R": R, "form_arch": root, "record": CUSTO_FORM.registro_apresentacao(R.values) if custo_lab else rec,
+            "error": error, "header_buttons": header,
+            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": [] if custo_lab else _bound(env, model),
             "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
-            "devtools": devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
+            "devtools": None if custo_lab else devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
     if rec:
-        data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
+        if custo_lab:
+            return data
+        data["log"] = record_log(env, model, rec.id, names)
         if (model == "core.parceiro" and ctx["user"].get("is_admin") and "site.site" in env
                 and rec.company_id == env.company_id):
             from ..addons.mooduo_website.servico import site_da_empresa
@@ -1372,6 +1391,13 @@ def _resposta_embed(rid, label) -> HTMLResponse:
         f"parent.postMessage({{mooduoRel:{payload}}}, location.origin);</script>")
 
 
+def _render_form(request, template, ctx, **data):
+    resposta = render(request, template, ctx, **data)
+    if data["R"].extra.get("custo_form_lab"):
+        resposta.headers["Cache-Control"] = "private, no-store"
+    return resposta
+
+
 def form_new(request: Request, model: str):
     ctx = load_context(request)
     blocked = _admin_block(request, ctx, config_for(model))
@@ -1409,8 +1435,8 @@ def form_new(request: Request, model: str):
         data = _form_ctx(env, ctx, model, None, defaults=defaults, xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
         if embed:
             data["form_action"] = _com_embed(data["form_action"], True)
-            return render(request, "rel_embed.html", ctx, **data)
-        return render(request, "record_form.html", ctx, **data)
+            return _render_form(request, "rel_embed.html", ctx, **data)
+        return _render_form(request, "record_form.html", ctx, **data)
 
 
 def form_open(request: Request, model: str, rid: uuid.UUID):
@@ -1438,7 +1464,7 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
                 aba_loja = notebook.find("./page[@name='ecommerce']") if notebook is not None else None
                 if aba_loja is not None:
                     notebook.remove(aba_loja)
-            return render(request, "rel_embed.html", ctx, **data)
+            return _render_form(request, "rel_embed.html", ctx, **data)
         foto = data["R"].extra.get("ponto_foto_referencia")
         if foto and request.query_params.get("tab") == "identificacao":
             aviso = request.session.get("ponto_erro_foto")
@@ -1449,7 +1475,7 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
             request.session.pop("nfce_imprimir")
             if rec.company_id == env.company_id:
                 data["nfce_danfe_url"] = f"/fiscal/{imprimir['documento']}/danfe"
-        resposta = render(request, "record_form.html", ctx, **data)
+        resposta = _render_form(request, "record_form.html", ctx, **data)
         if foto:
             resposta.headers["Cache-Control"] = "private, no-store"
         return resposta
@@ -1484,13 +1510,19 @@ async def form_create(request: Request, model: str):
     form = await request.form()
     submitted = _submitted(form)
     embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"
+    custo_lab = False
     try:
-        files = await _files(form)
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
+            custo_lab = model == "core.produto" and modo_lab(env.conn)
             root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
-            R = FormHelper(env, registry.get(model), root, row={}, submitted=None, names={}, active_company="")
-            vals = R.parse(form, files)
+            cls = registry.get(model)
+            if custo_lab:
+                row, _ = CUSTO_FORM.preparar(env, cls, root, defaults=_defaults(ctx, env, model))
+                R = CUSTO_FORM.FormHelperLab(env, cls, root, row=row, submitted=None, names={}, active_company="")
+            else:
+                R = FormHelper(env, cls, root, row={}, submitted=None, names={}, active_company="")
+            vals = R.parse(form, {} if custo_lab else await _files(form))
             if tipo:
                 vals["tipo_pessoa"] = tipo
             if cfg["clean"]:
@@ -1510,15 +1542,19 @@ async def form_create(request: Request, model: str):
                 if row.get("eh_fornecedor") and not row.get("eh_cliente"):
                     one, fem = "fornecedor", False
     except Exception as exc:  # noqa: BLE001
+        if custo_lab and isinstance(exc, AccessError):
+            raise
         msg = friendly_error(exc)
+        if custo_lab:
+            msg = "Confira os campos informados. Não foi possível salvar o produto."
         xml_id, _tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
             data = _form_ctx(env, ctx, model, None, submitted=submitted, error=msg, defaults={},
                              xml_id=xml_id, form_action=action, app_qs=_app_qs(request))
             if embed:
                 data["form_action"] = _com_embed(data["form_action"], True)
-                return render(request, "rel_embed.html", ctx, **data)
-            return render(request, "record_form.html", ctx, **data)
+                return _render_form(request, "rel_embed.html", ctx, **data)
+            return _render_form(request, "record_form.html", ctx, **data)
     if embed:
         return _resposta_embed(rid, label)
     if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
@@ -1564,17 +1600,22 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
     submitted = _submitted(form)
     embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"   # aberto pela seta, numa janela
     changed = {}
+    custo_lab = False
     try:
-        files = await _files(form)
         with env_of(ctx) as env:
+            custo_lab = model == "core.produto" and modo_lab(env.conn)
             rec = env[model].browse([rid])
             if not rec:
                 raise AccessError(f"{cfg['one']} inacessível")
             xml_id, _tipo, action = _pessoa_tela(request, model, rec)
             root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
-            R = FormHelper(env, registry.get(model), root, row=dict(rec._records[0]), submitted=None, names={},
-                           active_company="")
-            vals = R.parse(form, files)
+            cls = registry.get(model)
+            if custo_lab:
+                row, _ = CUSTO_FORM.preparar(env, cls, root, rec)
+                R = CUSTO_FORM.FormHelperLab(env, cls, root, row=row, submitted=None, names={}, active_company="")
+            else:
+                R = FormHelper(env, cls, root, row=dict(rec._records[0]), submitted=None, names={}, active_company="")
+            vals = R.parse(form, {} if custo_lab else await _files(form))
             if cfg["clean"]:
                 vals = cfg["clean"](env, vals, rec)
             if "shared" in vals:
@@ -1582,8 +1623,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 if bool(want) != bool(rec._records[0].get("shared")):
                     vals["company_id"] = None if want else ctx["company_id"]
             cls = registry.get(model)
-            old = dict(rec._records[0])
-            if cfg.get("row_extra"):
+            old = R.values if custo_lab else dict(rec._records[0])
+            if cfg.get("row_extra") and not custo_lab:
                 old = {**cfg["row_extra"](env, rec), **old}
             changed = {k: v for k, v in vals.items()
                        if not (not v and k in cls._fields and not cls._fields[k].store)
@@ -1596,7 +1637,11 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             one = cfg_r["one"]
             fem = bool(cfg_r.get("female", cfg.get("female")))
     except Exception as exc:  # noqa: BLE001
+        if custo_lab and isinstance(exc, AccessError):
+            raise
         msg = friendly_error(exc)
+        if custo_lab:
+            msg = "Confira os campos informados. Não foi possível salvar o produto."
         with env_of(ctx) as env:
             rec = env[model].browse([rid])
             if not rec:
@@ -1607,8 +1652,8 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                              form_action=action, app_qs=_app_qs(request), incluir_foto_ponto=not embed)
             if embed:
                 data["form_action"] = _com_embed(data["form_action"], True)
-                return render(request, "rel_embed.html", ctx, **data)
-            return render(request, "record_form.html", ctx, **data)
+                return _render_form(request, "rel_embed.html", ctx, **data)
+            return _render_form(request, "record_form.html", ctx, **data)
     if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
         return _resposta_embed(rid, label)
     if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
@@ -2056,6 +2101,8 @@ def imagem(request: Request, model: str, rid: str, field: str):
     except ValueError:
         return Response(status_code=404)
     with env_of(ctx) as env:  # RLS: só a empresa que o usuário enxerga
+        if model == "core.produto" and modo_lab(env.conn):
+            return Response(status_code=404, headers={"Cache-Control": "private, no-store"})
         rec = env[model].browse([rid_u])
         data = rec._records[0].get(field) if rec else None
     data = bytes(data) if data else b""

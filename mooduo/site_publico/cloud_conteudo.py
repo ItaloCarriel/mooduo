@@ -58,7 +58,7 @@ def _campos(value, fields):
     return value
 
 
-def _txt(value, limit=10000):
+def _txt(value, limit=12000):
     if not isinstance(value, str) or len(value) > limit or any(
         ord(c) < 32 and c not in "\n\r\t" or ord(c) == 127 for c in value
     ):
@@ -101,8 +101,10 @@ def _slugged(value, fields):
 
 def _treinamento(value):
     _slugged(value, ("slug", "titulo", "resumo", "url"))
+    if "\\" in value["url"] or any(c.isspace() for c in value["url"]):
+        raise ValueError
     url = httpx.URL(value["url"])
-    if url.scheme != "https" or not url.host or url.userinfo:
+    if url.scheme != "https" or not url.host or url.userinfo or url.port not in {None, 443}:
         raise ValueError
 
 
@@ -133,8 +135,8 @@ def _payload(tipo, envio):
     comum = ("idempotency_key", "consent_revision", "nome", "email", "empresa", "mensagem")
     extra = "telefone" if tipo == "leads" else "assunto"
     _campos(envio, (*comum, extra))
-    for campo, limite in dict(idempotency_key=36, consent_revision=64, nome=120, email=160,
-                              empresa=120, mensagem=4000, telefone=25, assunto=160).items():
+    for campo, limite in dict(idempotency_key=36, consent_revision=64, nome=180, email=254,
+                              empresa=180, mensagem=3000, telefone=30, assunto=180).items():
         if campo in envio:
             _txt(envio[campo], limite)
     if not _HASH.fullmatch(envio["consent_revision"]):

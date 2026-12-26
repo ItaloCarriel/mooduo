@@ -14,6 +14,7 @@ from mooduo.uuid7 import uuid7
 
 from .catalogo_operacoes import CONECTADAS_NO_LAB, POR_CODIGO, disponiveis
 from .env import AccessError
+from .politica_custo import VER_CUSTO
 
 
 def modo_lab(conn) -> bool:
@@ -41,10 +42,21 @@ def _desativados(conn, empresa) -> set[str]:
 
 def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
     """Cria apenas grupos com guarda ligada, sem atribuição automática."""
+    return _preparar_grupos(conn, CONECTADAS_NO_LAB)
+
+
+def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Só a leitura no seletor de compra está em teste, não o direito completo."""
+    return _preparar_grupos(conn, frozenset({VER_CUSTO}))
+
+
+def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:
     if not modo_lab(conn):
         raise AccessError("Ative somente o laboratório isolado para preparar os grupos.")
     saida = {}
-    for op in disponiveis(_instalados(conn), conectadas=True):
+    for op in disponiveis(_instalados(conn)):
+        if op.codigo not in codigos:
+            continue
         conn.execute(
             """INSERT INTO acesso_grupo
                (id, nome, categoria, nivel, descricao, sistema, padrao, ativo, codigo_operacao)
@@ -66,8 +78,17 @@ def permitido(env, codigo: str, *, empresa=None) -> bool:
     Não usa o fallback legado de Acesso.e_super(), nem confia em papel pelo nome.
     Grupos arquivados não concedem direito nem propagam herança.
     """
+    return _permitido(env, codigo, CONECTADAS_NO_LAB, empresa=empresa)
+
+
+def leitura_custo_seletor_no_lab(env) -> bool:
+    """Escopo temporário só do seletor, não indica direito funcional global."""
+    return modo_lab(env.conn) and _permitido(env, VER_CUSTO, frozenset({VER_CUSTO}))
+
+
+def _permitido(env, codigo, codigos, *, empresa=None):
     op = POR_CODIGO.get(codigo)
-    if op is None or codigo not in CONECTADAS_NO_LAB or not env.user_id:
+    if op is None or codigo not in codigos or not env.user_id:
         return False
     empresa = empresa or env.company_id
     if not empresa or empresa != env.company_id or empresa not in env.company_ids:

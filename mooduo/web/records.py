@@ -18,7 +18,9 @@ from markupsafe import Markup
 from .. import views as V
 from ..orm import AccessError, Filter, fields as F, registry
 from ..orm.domain import Raw
+from ..orm.operacoes import modo_lab
 from ..orm.safe_api import parse_domain
+from . import custo_seletor_lab as CUSTO
 from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
@@ -593,16 +595,19 @@ BUSCA_RELACAO_CAMPOS = ("nome", "razao_social", "name", "codigo", "sku", "gtin",
                         "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
 
 
-def campos_busca_relacao(cls) -> list[dict]:
+def campos_busca_relacao(cls, *, lab_produto=False) -> list[dict]:
     """Campos de texto em que a janela de busca pode procurar (as opções "Buscar <campo> para: x")."""
     return [{"n": n, "l": cls._fields[n].string or n} for n in BUSCA_RELACAO_CAMPOS
-            if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
+            if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)
+            and (not lab_produto or (n in CUSTO.BUSCA_PRODUTO and CUSTO.nativo(cls, n)))]
 
 
-def dominio_busca_relacao(cls, q: str, gerais, pares):
+def dominio_busca_relacao(cls, q: str, gerais, pares, *, lab_produto=False):
     """Texto digitado e facetas da janela de busca: cada texto geral procura em todos os campos (OU entre campos);
     cada ``campo:texto`` restringe aquele campo. Tudo se soma (E), como as facetas de uma lista."""
-    nomes = [c["n"] for c in campos_busca_relacao(cls)]
+    if lab_produto:
+        CUSTO.validar_facetas(cls, pares)
+    nomes = [c["n"] for c in campos_busca_relacao(cls, lab_produto=lab_produto)]
     nos = []
     for texto in [q] + list(gerais or []):
         texto = (texto or "").strip()
@@ -775,6 +780,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
     """
     cls = registry.get(model)
+    lab_produto = model == "core.produto" and modo_lab(env.conn)
+    filtro_estoque_lab = f
     nome = _nome_campo(cls) or getattr(cls, "_rec_name", "nome")
     extras = []
     for n in ("codigo", "sku", "codigo_ibge", "sigla"):
@@ -786,7 +793,7 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     if model == "core.produto":
         colunas = _colunas_produto(chaves)
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
-            "campos": campos_busca_relacao(cls)}
+            "campos": campos_busca_relacao(cls, lab_produto=lab_produto)}
     dom = Filter.TRUE
     if model == "clientes.cidade":
         sigla = "".join(ch for ch in (uf or "") if ch.isalpha()).upper()
@@ -799,12 +806,16 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     if source and field and source in registry:
         fld = registry.get(source)._fields.get(field)
         if fld is not None and getattr(fld, "comodel", None) == model and getattr(fld, "domain", None):
-            dom = Filter.and_(dom, parse_domain(fld.domain, env, cls))
+            origem = parse_domain(fld.domain, env, cls)
+            if lab_produto:
+                env.acesso.exigir(source, "read")
+                CUSTO.validar_dominio(cls, origem)
+            dom = Filter.and_(dom, origem)
     act = cls._active_field
     if "deleted_at" not in cls._fields and isinstance(cls._fields.get(act), F.Boolean):
         dom = Filter.and_(dom, Filter.eq(act, True))
     texto = (q or "").strip()
-    if texto:
+    if texto and not lab_produto:
         partes = [Filter.ilike(n, texto) for n in
                   ("nome", "razao_social", "name", "codigo", "sku", "codigo_ibge", "login", "descricao",
                    "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
@@ -814,7 +825,10 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
             partes.append(Filter.ilike("codigo", digitos))
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
-    dom = Filter.and_(dom, dominio_busca_relacao(cls, "", g, s))      # facetas da janela de busca
+    dom = Filter.and_(dom, dominio_busca_relacao(cls, texto if lab_produto else "", g, s,
+                                               lab_produto=lab_produto))
+    if lab_produto:
+        f = filtro_estoque_lab
     if model == "core.produto" and _dom_estoque(env, f) is not None:
         dom = Filter.and_(dom, _dom_estoque(env, f))
     co = env[model]
@@ -1704,8 +1718,14 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     except KeyError:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
+        lab = modo_lab(env.conn)
+        lab_produto = lab and model == "core.produto"
+        if lab:
+            CUSTO.validar_preco(env, cls, preco)
+        if lab_produto:
+            CUSTO.validar_sub(cls, sub)
         co = env[model]
-        dom = dominio_busca_relacao(cls, q, g, s)
+        dom = dominio_busca_relacao(cls, q, g, s, lab_produto=lab_produto)
         if model == "core.produto" and _dom_estoque(env, f) is not None:
             dom = Filter.and_(dom, _dom_estoque(env, f))
         total = co.search_count(dom)
@@ -1721,7 +1741,9 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             if model == "core.produto":
                 item["extra"] = extras_produto(env, r._records[0], chaves, saldos)
                 item["servico"] = _produto_e_servico(env, r._records[0])
-            if preco and preco in cls._fields and r._records[0].get(preco) is not None:
+            if lab_produto and preco == "valor_compra" and not CUSTO.custo_da_origem_ativa(env, r._records[0]):
+                item["preco_indisponivel"] = "Custo disponível somente na empresa de origem."
+            elif preco and preco in cls._fields and r._records[0].get(preco) is not None:
                 from .renderer import brl
                 item["preco"] = brl(r._records[0][preco])[3:]
                 item["nome"] = r._records[0].get("nome") or ""
@@ -1731,7 +1753,7 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
             colunas = _colunas_produto(chaves)
     return JSONResponse({"total": total, "itens": itens, "colunas": colunas, "novo": _novo_de(model),
                          "opcoes": _opcoes_produto() if model == "core.produto" else [],
-                         "campos": campos_busca_relacao(cls)})
+                         "campos": campos_busca_relacao(cls, lab_produto=lab_produto)})
 
 
 @router.get("/catalogo/api/icms-uf")

@@ -128,3 +128,26 @@ MCP, proposta e revogação de permissão, estoque e fechamento contábil.
 Provar que HTML/JSON/XLSX/PDF não contêm valor nem mecanismo de inferência
 e que cálculo interno continua produzindo exatamente o resultado anterior.
 Nenhuma alteração de layout ou publicação neste recorte.
+
+### Primeiro recorte de integração: seletor
+
+Em modo lab, as rotas de seleção de produto e busca relacional usam
+apenas campos de busca revisados (nome, SKU, GTIN). Faceta explícita
+fora da lista é negada; domínios de origem são confrontados com uma
+lista positiva e nós não revisados são bloqueados. No seletor de grade,
+o parâmetro `preco` recebe somente preços de venda nativos ou
+`valor_compra`, este último sujeito à liberação específica do
+laboratório e à empresa de origem do registro. A seleção de produto
+compartilhado continua podendo oferecer preço de venda, não custo
+de outra empresa ou de origem global. Não retorna custo/margem,
+campos arbitrários ou campos customizados por esse parâmetro.
+O mecanismo de criação/consulta dos grupos parciais está separado de
+`CONECTADAS_NO_LAB`, sem declarar esta operação funcional globalmente.
+A autorização e revogação são verificadas na sessão corrente, com ACL
+do modelo e RLS normais. A interface existente e o legado fora do
+opt-in permanecem intactos. O teste de integração usa dois CNPJs
+sintéticos e verifica dados compartilhados, rejeição, revogação e que
+o custo persistido não sofre alteração. A execução PostgreSQL/HTTP
+depende do CI. Não confundir este recorte com proteção completa:
+list/form, exportação, filtros avançados, relatórios, MCP, custo
+indireto e demais entradas ainda estão pendentes.

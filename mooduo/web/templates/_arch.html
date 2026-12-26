@@ -247,18 +247,18 @@
 {% set help = el.get('help') or f.help %}
 {% if w == 'share_toggle' %}
   <div class="o-field o-field-check">
-    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+    <label class="o-switch"{% if help %} data-context-help-title title="{{ help }}"{% endif %}><input type="checkbox" name="shared" value="1" {% if R.checked('shared') %}checked{% endif %} {% if eval_ro(el, R) %}disabled{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
       <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% elif f.ttype == 'boolean' and not R.readonly(el) %}
   <div class="o-field o-field-check">
     {% if R.extra.get('custo_form_lab') %}<input type="hidden" name="_presente_{{ f.name }}" value="1">{% endif %}
-    <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
+    <label class="o-switch"{% if help %} data-context-help-title title="{{ help }}"{% endif %}><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
       <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% else %}
   <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
-    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if R.required(el) %} <span class="o-req" aria-hidden="true">*</span>{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
+    {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} data-context-help-title title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} data-context-help-title title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if R.required(el) %} <span class="o-req" aria-hidden="true">*</span>{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
     <div class="o-field-widget">{{ widget(el, f, R) }}</div>
   </div>
 {% endif %}

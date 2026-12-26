@@ -5,7 +5,8 @@ from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
-from ...orm import Filter
+from ...orm import Filter, operacoes as O
+from ...orm.politica_custo import Classe, classe_produto
 from ...orm.env import AccessError, Environment
 from ..mooduo_core import segmentos
 from . import conexoes as C, consultas as Q, escrita as E
@@ -119,10 +120,23 @@ def _schema(props, requeridos):
     return {"type":"object","properties":props,"required":requeridos,"additionalProperties":False}
 
 
-def definicao(op):
+def _campos_proposta(env):
+    if not O.modo_lab(env.conn):
+        return CAMPOS
+    # Não materializar custo em propostas persistidas (incluindo o antes),
+    # mesmo com grant direto; a revisão histórica precisa de política própria.
+    if MODELO not in env:
+        return frozenset()
+    return frozenset(c for c in CAMPOS if c in env[MODELO]._fields
+                     and classe_produto(c, customizado=env[MODELO]._fields[c].custom) is Classe.COMUM)
+
+
+def definicao(op, env=None):
     campos = {c:{"type":"string","maxLength":n} for c,n in TEXTOS.items() if c!="sku" or op=="create"}
     campos.update({c:{"type":"string","format":"uuid"} for c in REFS})
     campos.update({c:{"type":"string","pattern":r"^\d{1,8}(\.\d{1,2})?$"} for c in PRECOS})
+    if env is not None and O.modo_lab(env.conn):
+        campos = {c: v for c, v in campos.items() if c in _campos_proposta(env)}
     sku = {"type":"string","minLength":1,"maxLength":64}
     if op=="read":
         props = {"sku":sku}
@@ -171,12 +185,15 @@ def _mostrar(env,campo,v):
 def ler(env,sku):
     p = _produto(env,sku)
     linha = p.read()[0]
-    return {c:_mostrar(env,c,linha.get(c)) for c in sorted(CAMPOS)}
+    campos = CAMPOS.intersection(linha) if O.modo_lab(env.conn) else CAMPOS
+    return {c:_mostrar(env,c,linha.get(c)) for c in sorted(campos)}
 
 
 def _validar(env,op,entrada):
     if not isinstance(entrada,dict) or not entrada or set(entrada)-CAMPOS:
         raise ValueError("Campos fora do catálogo permitido.")
+    if set(entrada) - _campos_proposta(env):
+        raise AccessError("Campo indisponível para propostas de catálogo no laboratório.")
     if (op=="create" and not {"nome","sku"}<=set(entrada)) or (op=="write" and "sku" in entrada):
         raise ValueError("A criação exige SKU e nome; a edição preserva o SKU.")
     if set(entrada)&PRECOS and (op!="write" or set(entrada)-PRECOS):
@@ -211,6 +228,14 @@ def _validar(env,op,entrada):
 
 
 def propor(env,conexao,op,args):
+    if O.modo_lab(env.conn):
+        chave = env.conn.execute("""SELECT user_id,operacoes FROM mcp_conexao
+            WHERE company_id=%s AND id=%s AND revogado_em IS NULL AND expira_em>now() FOR UPDATE""",
+            (env.company_id, conexao)).fetchone()
+        if (not chave or chave[0] != env.user_id or not C.habilitado(env)
+                or not any(uid == env.user_id for uid, _ in C.membros(env))
+                or not disponivel(env, [o for o in politica(env) if o in chave[1]], op)):
+            raise AccessError("Conexão sem autorização para esta proposta.")
     esperado={"valores"} if op=="create" else {"sku","valores"}
     if set(args)!=esperado:
         raise ValueError("Parâmetros inválidos.")
@@ -250,10 +275,20 @@ def o_resultado(pid,snapshot):
 
 
 def obter(env,pid,bloquear=False):
-    return env.conn.execute("""SELECT conexao_id,operacao,produto_id,versao,antes,valores,categoria_preco,
+    linha = env.conn.execute("""SELECT conexao_id,operacao,produto_id,versao,antes,valores,categoria_preco,
                                estado,expira_em>now()
         FROM mcp_produto_proposta WHERE company_id=%s AND id=%s"""+(" FOR UPDATE" if bloquear else ""),
         (env.company_id,pid)).fetchone()
+    if linha and O.modo_lab(env.conn):
+        snapshot, valores = linha[4:6]
+        permitidos = _campos_proposta(env)
+        if (not isinstance(valores, dict) or not isinstance(snapshot, dict)
+                or set(valores) - permitidos
+                or set(snapshot) != {"sku", "campos", "propostos"}
+                or not all(isinstance(snapshot[k], dict) and set(snapshot[k]) <= permitidos
+                           for k in ("campos", "propostos"))):
+            return None
+    return linha
 
 
 def decidir(env,pid,aprovar):

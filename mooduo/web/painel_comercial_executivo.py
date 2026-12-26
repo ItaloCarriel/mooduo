@@ -5,6 +5,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from .. import clock
 from ..orm import AccessError, Filter
+from ..orm.operacoes import modo_lab, leitura_economica_parcial_no_lab
+from ..orm.politica_custo import VER_CUSTO, VER_MARGEM
 
 _CONFIG = {
     "venda.pedido": ("venda.item", "vendedor_id", "Vendedores"),
@@ -94,6 +96,11 @@ def _ids_com_itens(env, modelo, dominio, produto, categoria):
     return list(set(ids))
 
 
+def _permite_cmv(env):
+    return not modo_lab(env.conn) or all(leitura_economica_parcial_no_lab(env, c)
+                                        for c in (VER_CUSTO, VER_MARGEM))
+
+
 def dominio_comercial(env, modelo, dominio, f):
     """Mesmo filtro de empresa, fornecedor e itens no painel e na Lista."""
     dominio = _empresa(env, dominio)
@@ -105,6 +112,8 @@ def dominio_comercial(env, modelo, dominio, f):
         dados = _ids_com_itens(env, modelo, dominio, f.produto, f.categoria)
         dominio = Filter.and_(dominio, Filter.in_("id", dados))
     if f.metrica == "com_cmv":
+        if not _permite_cmv(env):
+            raise AccessError("Você não tem permissão para consultar o recorte de CMV e margem.")
         dados = _cmv(env, modelo, dominio, f)
         dominio = Filter.and_(dominio, Filter.in_("id", list(dados["pedidos"])))
     if f.metrica == "prazo_baixa":
@@ -174,6 +183,9 @@ def _agregar(env, modelo, dominio, f):
 
 def _cmv(env, modelo, dominio, f):
     """Subamostra de itens faturados com pares de CMV lançados; não usa compras como custo."""
+    if not _permite_cmv(env):
+        raise AccessError("Você não tem permissão para consultar CMV e margem.")
+    lab = modo_lab(env.conn)
     vazio = {"pedidos": set(), "valor": _ZERO, "custo": _ZERO,
              "produtos": defaultdict(lambda: [_ZERO, _ZERO]), "nomes": {}, "categorias": defaultdict(Decimal)}
     if modelo != "venda.pedido" or not all(
@@ -194,6 +206,8 @@ def _cmv(env, modelo, dominio, f):
         linhas = _registros(env, "fin.movimento_linha", Filter.and_(
             Filter.in_("movimento_id", list(por_doc)), Filter.in_("tipo_linha", ["produto", "custo"])))
         produtos = _filtrar_produtos(env, {r["produto_id"] for r in linhas if r["produto_id"]}, f.categoria)
+        if lab:
+            produtos = {k: row for k, row in produtos.items() if row.get("company_id") == env.company_id}
         por_par = {}
         receita = defaultdict(lambda: [_ZERO, _ZERO])
         custo = defaultdict(lambda: [_ZERO, _ZERO])
@@ -460,6 +474,14 @@ def dados(env, modelo, dominio, link, *, recorte, cruzar):
                    for p in _top(a["categoria_valor"]) if p in cats)),
         ])
         sku_top = [f.produto] if f.produto and f.produto in a["nomes"] else _top(a["produto_valor"])[:3]
+        if modo_lab(env.conn):
+            if not leitura_economica_parcial_no_lab(env, VER_CUSTO):
+                sku_top = []
+            else:
+                # Só publicar série unitária de produtos da origem ativa.
+                permitidos = _filtrar_produtos(env, sku_top)
+                sku_top = [p for p in sku_top if p in permitidos
+                           and permitidos[p].get("company_id") == env.company_id]
         for produto in sku_top:
             graficos.append(_serie("Custo unitário · " + a["nomes"][produto], "linha",
                                    ((d.strftime("%d/%m"), x[0] / x[1], _moeda(x[0] / x[1]),
@@ -467,7 +489,8 @@ def dados(env, modelo, dominio, link, *, recorte, cruzar):
                                     for d, x in sorted(a["produto_por_dia"][produto].items())[-30:] if x[1] > 0),
                                    "Média ponderada de um único produto, após descontos."))
         if not sku_top:
-            notas.append("A evolução de custo unitário requer compras de produtos cadastrados.")
+            notas.append("Custo unitário indisponível neste recorte ou sem autorização." if modo_lab(env.conn)
+                         else "A evolução de custo unitário requer compras de produtos cadastrados.")
     if f.camada == "gerencial":
         return {"cards": cards, "graficos": graficos, "notas": notas}
 
@@ -488,7 +511,7 @@ def dados(env, modelo, dominio, link, *, recorte, cruzar):
         notas.append("Comparação integrada indisponível com filtro exclusivo de um módulo ou sem acesso ao outro.")
     venda_disponivel = v or (not (f.fornecedor or f.responsavel or f.estado) and _autorizado(env, "venda.pedido"))
     vd, vlink = (dominio, link) if v else (cruzar("venda.pedido") if venda_disponivel else (None, None))
-    if venda_disponivel:
+    if venda_disponivel and _permite_cmv(env):
         cmv = _cmv(env, "venda.pedido", vd, f)
         if cmv["pedidos"]:
             rec, custo = cmv["valor"], cmv["custo"]
@@ -508,6 +531,8 @@ def dados(env, modelo, dominio, link, *, recorte, cruzar):
                                   vlink(categoria=c, metrica="com_cmv")) for c in _top(cmv["categorias"]) if c in nomes)))
         else:
             notas.append("Margem bruta: nenhum item acessível com a receita e o CMV correspondente comprovados nos lançamentos.")
+    elif venda_disponivel:
+        notas.append("CMV e margem indisponíveis com suas permissões atuais.")
     if venda_disponivel:
         estoque = _cobertura(env, vd, f)
         if estoque["dias"] is not None:

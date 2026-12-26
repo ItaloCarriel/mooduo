@@ -30,13 +30,18 @@ CONFIG["core.user"]["flow_buttons"] = botoes_usuario
 
 def _apps(conn) -> list[dict]:
     """Aplicativos com grupos: o nível (Usuário/Administrador) e os papéis extras de cada um."""
-    from .app import APPS
+    from .app import apps_for, installed_modules
 
-    nomes = {a["key"]: a["name"] for a in APPS}
+    # apps_for também retorna cartões não instalados (ready=False).
+    # Não retirar do usuário o grupo de um módulo que deixou de estar disponível:
+    # as ligações fora desta lista serão preservadas no POST.
+    nomes = {a["key"]: a["name"] for a in apps_for(installed_modules(conn), conn) if a.get("ready")}
     por: dict[str, dict] = {}
     for gid, nome, cat, nivel in conn.execute(
             "SELECT id, nome, categoria, nivel FROM acesso_grupo WHERE ativo ORDER BY categoria, nivel, nome").fetchall():
-        d = por.setdefault(cat, {"chave": cat, "nome": nomes.get(cat, cat.title()), "niveis": [], "papeis": []})
+        if cat not in nomes:
+            continue
+        d = por.setdefault(cat, {"chave": cat, "nome": nomes[cat], "niveis": [], "papeis": []})
         (d["niveis"] if nome in NIVEIS else d["papeis"]).append({"id": gid, "nome": nome})
     return sorted(por.values(), key=lambda d: d["nome"].lower())
 
@@ -65,6 +70,9 @@ def acessos_pagina(request: Request, uid: uuid.UUID):
 async def acessos_salvar(request: Request, uid: uuid.UUID):
     env_of, friendly_error, load_context, _render, toast = _web()
     ctx = load_context(request)
+    if not ctx["user"]["is_admin"]:
+        toast(request, "error", "Só administradores mudam os acessos.")
+        return RedirectResponse("/configuracoes/usuarios", status_code=303)
     form = await request.form()
     try:
         with env_of(ctx) as env:
@@ -72,9 +80,13 @@ async def acessos_salvar(request: Request, uid: uuid.UUID):
             if not usuario:
                 raise ValueError("Usuário não encontrado.")
             apps = _apps(env.conn)
-            nos_apps = {n["id"] for a in apps for n in a["niveis"] + a["papeis"]}
+            # Um formulário antigo pode não conter um aplicativo instalado depois
+            # da abertura da tela. Só alterar as categorias efetivamente enviadas.
+            # Cada categoria exibida sempre envia o rádio "Nenhum" se vazio.
+            enviados = [a for a in apps if "nivel-" + a["chave"] in form]
+            nos_apps = {n["id"] for a in enviados for n in a["niveis"] + a["papeis"]}
             escolhidos = set()
-            for a in apps:
+            for a in enviados:
                 nivel = str(form.get("nivel-" + a["chave"]) or "")
                 if nivel:
                     ids = [n["id"] for n in a["niveis"]]

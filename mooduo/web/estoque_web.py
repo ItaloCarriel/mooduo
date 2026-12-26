@@ -28,9 +28,11 @@ def saldo(request: Request, q: str = "", f: str = ""):
     with env_of(ctx) as env:
         itens = E.listar(env, q=q, so_baixo=f == "baixo")
         n_baixos = E.contar_baixos(env)
-    from .relatorios_listas import opcoes_estoque
+        from .relatorios_listas import opcoes_estoque
 
-    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos, report_options=opcoes_estoque())
+        report_options = opcoes_estoque(env)
+
+    return render(request, "estoque.html", ctx, itens=itens, q=q, f=f, n_baixos=n_baixos, report_options=report_options)
 
 
 @router.get("/estoque/movimentos", response_class=HTMLResponse)
@@ -55,12 +57,16 @@ def lancar_form(request: Request, tipo: str = "saida", item: str = ""):
         pid = uuid.UUID(item)
     except ValueError:
         return RedirectResponse("/estoque", status_code=303)
+    from ..orm.custo_estoque_lab import pode_informar_custo_manual
+
     with env_of(ctx) as env:
         achado = [i for i in E.listar(env) if i["id"] == pid]
+        permite_custo_manual = pode_informar_custo_manual(env)
     if not achado:
         toast(request, "error", "Item não encontrado ou inativo.")
         return RedirectResponse("/estoque", status_code=303)
-    return render(request, "estoque_lancar.html", ctx, it=achado[0], tipo=tipo, motivos=E.MOTIVOS[tipo], motivos_ajuste=E.MOTIVOS_AJUSTE[tipo])
+    return render(request, "estoque_lancar.html", ctx, it=achado[0], tipo=tipo, motivos=E.MOTIVOS[tipo], motivos_ajuste=E.MOTIVOS_AJUSTE[tipo],
+                  permite_custo_manual=permite_custo_manual)
 
 
 @router.post("/estoque/lancar")
@@ -76,6 +82,15 @@ async def lancar(request: Request):
         parceiro = str(form.get("parceiro") or "")
         qtd = E.quantidade(form.get("quantidade"))
         with env_of(ctx) as env:
+            from ..orm.custo_estoque_lab import exigir_custo_manual
+            from ..orm.operacoes import modo_lab
+
+            if modo_lab(env.conn):
+                custos = form.getlist("custo_unitario")
+                if any(str(v).strip() for v in custos):
+                    exigir_custo_manual(env)
+                    if len(custos) != 1 or tipo != "entrada":
+                        raise E.EstoqueErro("Informe o custo uma única vez, somente na entrada por compra.")
             r = E.lancar(env, produto_id=pid, tipo=tipo, quantidade_=qtd, parceiro_id=uuid.UUID(parceiro) if parceiro else None,
                          motivo=str(form.get("motivo") or "") or None, observacao=str(form.get("observacao") or ""),
                          motivo_ajuste=str(form.get("motivo_ajuste") or "") or None,

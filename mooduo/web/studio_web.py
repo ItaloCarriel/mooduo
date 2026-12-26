@@ -828,13 +828,22 @@ def _campos_modelo(model: str) -> list[dict]:
 @router.get("/api/dev/campos")
 def dev_campos(request: Request, model: str = ""):
     try:
-        admin_ctx(request)
+        ctx = admin_ctx(request)
     except NotAdmin:
         return JSONResponse({"ok": False, "fields": []}, status_code=403)
     if model not in registry:
         return JSONResponse({"ok": False, "fields": []}, status_code=404)
-    return JSONResponse({"ok": True, "fields": _campos_modelo(model),
-                         "methods": ["write", "archive", "mapped", "ensure_one", "ids", "display_name"]})
+    campos = _campos_modelo(model)
+    headers = {}
+    if model in ("core.produto", "estoque.movimento"):
+        from ..orm import custo_studio_lab as C
+        with env_of(ctx) as env:
+            if C.ativo(env[model]):
+                campos = [f for f in campos if C.campo_comum(registry[model], f["name"], leitura=True)]
+                headers["Cache-Control"] = "private, no-store"
+    return JSONResponse({"ok": True, "fields": campos,
+                         "methods": ["write", "archive", "mapped", "ensure_one", "ids", "display_name"]},
+                        headers=headers)
 
 
 @router.get("/studio/terminal", response_class=HTMLResponse)

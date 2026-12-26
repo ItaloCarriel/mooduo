@@ -252,6 +252,7 @@
   </div>
 {% elif f.ttype == 'boolean' and not R.readonly(el) %}
   <div class="o-field o-field-check">
+    {% if R.extra.get('custo_form_lab') %}<input type="hidden" name="_presente_{{ f.name }}" value="1">{% endif %}
     <label class="o-switch"{% if help %} title="{{ help }}"{% endif %}><input type="checkbox" id="f-{{ f.name }}" name="{{ f.name }}" value="1" {% if R.checked(f.name) %}checked{% endif %}><span class="o-switch-ui" aria-hidden="true"></span>
       <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>

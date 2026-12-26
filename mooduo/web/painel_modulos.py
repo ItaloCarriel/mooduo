@@ -360,8 +360,10 @@ def _pagina(c):
                 filtros.append({"nome":"responsavel", "rotulo":c.rotulo_relacao, "valor":f.responsavel, "opcoes":opcoes})
             if c.modelo in COMERCIAIS:
                 filtros.extend(_filtros_comerciais(env, c, f, request.query_params))
-        return render(request, "painel_modulos.html", ctx, titulo=c.titulo, painel_url=c.rota,
+        resposta = render(request, "painel_modulos.html", ctx, titulo=c.titulo, painel_url=c.rota,
                       lista_url=_alvo(c, f), kanban_url=_alvo(c, f, visao="kanban"), filtros=filtros, **dados)
+        resposta.headers["Cache-Control"] = "private, no-store"
+        return resposta
 
     return handler
 

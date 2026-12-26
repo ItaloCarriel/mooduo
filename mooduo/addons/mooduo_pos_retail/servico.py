@@ -284,7 +284,7 @@ def _item_da_venda(env, item_id):
     return item
 
 
-def alterar_quantidade(env, item_id, quantidade):
+def alterar_quantidade(env, item_id, quantidade, *, motivo=None):
     item = _item_da_venda(env, item_id)
     qtd = Decimal(str(quantidade or 0))
     if item.pesado:
@@ -293,13 +293,13 @@ def alterar_quantidade(env, item_id, quantidade):
         raise ValueError("A quantidade precisa ser maior que zero.")
     venda = env["pos.venda"].browse([item.venda_id])
     _conferir_estoque(env, env["fin.caixa"].browse([venda.caixa_id]), env["core.produto"].browse([item.produto_id]), qtd)
-    item.write({"quantidade": qtd})
+    item.write({"quantidade": qtd}, motivo=motivo)
     return env["pos.venda_item"].browse([item.id])
 
 
-def tirar_item(env, item_id) -> None:
+def tirar_item(env, item_id, *, motivo=None) -> None:
     item = _item_da_venda(env, item_id)
-    item.unlink()
+    item.unlink(motivo=motivo)
 
 
 def desconto_item(env, item_id, tipo: str, percentual=0, valor=0):
@@ -372,16 +372,16 @@ def retomar(env, venda_id):
         # a tela do caixa abre um rascunho vazio sozinha: ele não pode bloquear a retomada
         if env["pos.venda_item"].search_count(Filter.eq("venda_id", ja.id)):
             raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
-        ja.write({"estado": "descartada"})
+        ja.write({"estado": "descartada"}, somente_vazia=True)
     venda.write({"estado": "rascunho"})
     return env["pos.venda"].browse([venda.id])
 
 
-def descartar(env, venda_id):
+def descartar(env, venda_id, *, motivo=None):
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.estado not in ("rascunho", "suspensa"):
         raise ValueError("Só dá para descartar venda em andamento ou suspensa. Venda paga se cancela.")
-    venda.write({"estado": "descartada"})
+    venda.write({"estado": "descartada"}, motivo=motivo)
     return env["pos.venda"].browse([venda.id])
 
 

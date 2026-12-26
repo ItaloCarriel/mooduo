@@ -1,0 +1,336 @@
+# Permissões operacionais — recorte de laboratório
+
+O cadastro de grupos de acesso existente é a fonte: a coluna opcional
+codigo_operacao dá um identificador estável a um grupo do sistema. Não
+cria outra relação usuário/grupo, não atribui grupos automaticamente e
+não modifica direitos existentes. A regra de banco impede grupo de
+liberação de se tornar padrão para novos usuários.
+
+O catálogo contém 127 liberações propostas em 26 addons técnicos. Ele
+não é um recurso habilitado. A disponibilidade deve filtrar instalado
+e habilitado na empresa, sem apagar associações ao desinstalar/desligar.
+Direitos CRUD e regras de registro continuam independentes das ações.
+A UI será baseada no formulário e grupos existentes.
+
+Apenas duas operações têm pontos de validação inicial: retirada de item
+e redução de quantidade na camada de ORM de venda no PDV. A policy de
+laboratório exige usuário ativo, empresa ativa autorizada, módulo
+instalado/habilitado e grupo efetivo ativo. Não usa o fallback permissivo
+do legado. O administrador global passa apenas nessa empresa, não em
+módulo desativado. Um usuário do portal não é um operador de PDV.
+Não concede direitos a atores sem identificação. Herança percorre apenas
+grupos ativos e é consultada no momento da decisão.
+
+A opção MOODUO_ACESSO_OPERACIONAL_LAB=1 é estritamente para banco
+descartável mooduo_test*. NÃO habilitar fora do laboratório, nem dar
+merge parcial para disponibilizar como segurança completa. A migração
+não cria grupo em produção; a preparação grupos_do_lab exige esse
+modo explícito. Os pontos normais mantêm o comportamento legado.
+
+Pendente: prova PostgreSQL integrada, rastreio de exclusão/redução,
+controle de mutações por outras superfícies, offline e conciliação,
+aprovação de supervisor, limite e liberação explícita de descontos,
+proteção de custo/margem e derivados de todos os canais, matriz de ACL
+por modelo e regras por registro, tela aprovada e grupos iniciais com
+migração e comparação de impacto. O catálogo enumera requisitos, não
+direitos funcionais já suportados. Nada deve alterar produção nesta
+etapa.
+
+## Rastreio de retirada e redução (segundo recorte)
+
+A camada ORM do laboratório trava a venda antes da linha e relê a
+quantidade antes de autorizar; um objeto antigo não pode transformar
+uma redução em falso aumento. A mutação e seu registro em
+`pos_auditoria_item` são executados no mesmo savepoint, inclusive para um
+lote. O histórico preserva os IDs da venda, item, produto, empresa e
+operador, valores antes/depois e horário do banco. A exclusão de item
+não elimina o histórico. RLS limita as empresas e gatilhos impedem
+UPDATE, DELETE e TRUNCATE de rotina. Não é prova contra administradores
+com capacidade de remover gatilhos ou modificar o banco.
+
+O motivo opcional pode ser recebido pelo serviço/ORM (3–255 caracteres);
+nenhum motivo humano é inventado quando não foi fornecido. A coleta
+obrigatória pelo checkout, autorização de supervisor, testes concorrentes
+com duas conexões independentes, sincronização/offline, descarte e
+operações SQL externas continuam pendentes. Não há interface de
+consulta, e a tabela não integra o catálogo de modelos/exports.
+Nenhuma alteração na política legada na ausência do opt-in.
+
+## Descarte explícito e retenção (terceiro recorte)
+
+No laboratório, venda com itens só pode ser descartada pelo direito
+`pdv.descartar`. A venda/itens permanecem registrados e o snapshot
+`pos_auditoria_descarte` guarda estado, número de linhas e subtotal,
+operador, empresa, motivo se informado e horário. O estado descartado
+não pode voltar a rascunho nem receber novos itens. A inclusão usa a
+mesma trava da venda que o descarte e a alteração de quantidade.
+A retomada automática exige que o rascunho continue vazio sob essa
+trava, inclusive se o operador puder descartar vendas manualmente.
+O teste adicional usa duas conexões independentes com leitura antiga
+para tentar reduzir sem direito. Não processa cobrança nem documento fiscal.
+A disputa com finalização e o bloqueio de todas as entradas offline/SQL
+ainda precisam de prova separada. Nada disso ativa a política em produção.
+
+## Estado atual do laboratório (26/12)
+
+Cinco operações do recorte PDV estão conectadas: retirar item, reduzir
+quantidade, descartar venda, conceder desconto manual e autorizar
+componente acima do limite da empresa. O desconto é comparado antes e
+depois com a trava do cupom, inclusive efeitos indiretos de preço,
+quantidade, remoção e desconto fixo. Há trilha append-only, reversão
+atômica, teste de dois clientes PG e autorização cumulativa com a regra
+nativa de supervisor e teto individual. A autorização de outro operador
+sobre a sessão, justificativa obrigatória, desconto automático,
+sincronização/offline, preço sem desconto e fechamento completo não estão
+validados. A suíte integrada deste recorte no SHA 42b7359 passou; isso
+não ativa nenhum direito em produção.
+
+## Mapa de custo, margem e dados derivados
+
+A seguir, inventário de superfícies encontrado no código do SHA
+42b7359. **É uma etapa de planejamento e teste puro, não uma garantia de
+sigilo nem uma lista exaustiva de desvios.** Não adicionar ver/alterar
+custo e margem às operações conectadas até provar entrada/saída,
+regra de registro, caminhos indiretos e continuidade contábil.
+
+| Superfície | Fonte concreta / dados | Tratamento e prova pendente |
+| --- | --- | --- |
+| Produto | `mooduo_catalogo/campos.py`: valor_compra, custo_medio_compra, valor_compra_anterior, CUSTO_DEPENDS, custo_varejo/atacado, margens; `models.py` price_margin | Projeção autorizada por campo; bloquear alteração explícita sem direito. Preço de venda comum; formação de preço automática preservada. |
+| ORM | `orm/model.py`: _select lê t.*, _records, read, __getattr__, _wrap, _order_sql, sum_of, search_count, create_batch/write, _run_vals_hooks | Não basta filtrar read(): projeção de saída, filtro/ordem/grupo/contagem/soma, alterações explícitas antes de hooks; nunca alterar snapshot usado por cálculo interno. |
+| XML/Studio | `orm/safe_api.py` SafeRecords._safe_get/_mapped, domínio; `mooduo_studio/models.py` campos personalizados e related | Avaliar origem/dependências transitivas. Campo calculado, relacionado, campo não revisado e expressão sem prova não podem ser expostos como seguros. |
+| Telas | `web/records.py` list_page, _form_ctx, form_create/form_save, extras_produto, api_relacao, etc.; `web/renderer.py` ; `views/catalogo_views.xml` | Filtrar campos do XML e dados enviados até HTML/JSON, searchview, Kanban mobile, painel, relações e sugestões. Não somente esconder em CSS: metadados, requests e respostas também. |
+| Consulta relacional | `web/records.py` consulta com parâmetro preco (verifica existência, não sensibilidade), extras_produto, busca relacional | Lista positiva de preços de venda e autorização na API de relação, sem valor de custo em HTML/JSON, sem filtros inferenciais. |
+| Exportação/importação | `web/io_dados.py` arvore, indice, campos_importaveis, baixar_exportacao, _paths, _precarregar, _celula, importar_linhas | Conferir cada segmento de caminho relacional, modelos antigos, CSV/XLSX e importação; negar campos proibidos no servidor antes de ler/gravar. |
+| Relatórios comerciais | `web/relatorios_listas.py` _compra_produtos_precos, _cat_precos e valorização saldo × custo | Separar preço de venda e dados econômicos; seleção antiga, PDF em aba nova e URL direta sem vazamento. |
+| Painéis | `web/painel_comercial_executivo.py` _cmv, cards margem, gráficos produto/categoria e filtro com_cmv; `web/painel_modulos.py` | Não emitir texto, total, série, tooltip ou drilldown do CMV ou da margem sem direitos necessários. |
+| MCP | `mooduo_mcp/catalogo.py` CAMPOS/ler inclui valor_compra; _validar, propor, o_resultado, obter/decidir; consultas.py / registro.py | Checar ator da conexão atual e revisor separadamente, autorização em schema/execução, histórico/preview da proposta, revalidação de aprovação após revogação. Não gravar ou retornar custo indevido. |
+| Compras/entrada | `mooduo_fatura/models.py` compra.item.preco_unitario e totais; `mooduo_entrada/models.py` entrada.item.valor_unitario, valor_total, custo_unitario, margem, frete, créditos, impostos/calculo/adicionais JSON; `entrada_web.py` e importacao.py | Alias econômico: bloquear acessos de vendedor a compras/entrada e relatórios, validar perfis que realmente precisam dos documentos, sem comprometer importação fiscal. Não assumir que direito comercial substitui ACL fiscal/contábil. |
+| Estoque/CMV | `mooduo_entrada/models.py` estoque.movimento.custo_unitario; `mooduo_financeiro/custo.py` custo_medio + fallback produto; `mooduo_fatura/estoque.py`, `mooduo_financeiro/lancamentos_auto.py` | Manter cálculo/lançamento legítimo em contexto interno estreito e verificar igualdade de valores, saldo e impostos. Separar valor de mercadoria de quantidade. |
+| Financeiro | `mooduo_financeiro/dre.py` _movimento/montar, linhas CMV e lucro; relatorios.py, razão/contas, `mooduo_fatura/models.py` documentos de entrada e compra | ACL de contabilidade independente, agregados e razão podem revelar custo; não destruir documento nem impedir contabilização legítima. |
+| Sync/PDV offline | core.produto tem _sync_publish=True; outbox/sync, caches de dispositivo, exportação local e restauração | Inventariar payload/armazenamento e atores em serviço. Política online não protege dado local já entregue. Não ativar até testar revogação offline e minimização. |
+
+Contrato inerte em `orm/politica_custo.py`: classificação positiva apenas
+dos campos do produto já revisados, desconhecido/customizado não
+autorizado, não propagar objetos aninhados, projeção não muta snapshot
+interno, operações de filtro/ordem/agrupamento/soma/exportação com a mesma
+autorização da leitura. Os campos de custo calculados não são editáveis.
+Editar custo não concede leitura. Margem e preço juntos permitem recuperar
+o custo; por isso margem requer os dois direitos de leitura, e sua edição
+também exige alteração de custo. O direito de preço e os limites
+operacionais serão tratados em etapa própria. Nenhuma rota usa esse
+contrato ainda; não é substituto de ACL e autoridade real do ator.
+
+Próximos ensaios: dados sintéticos com custo conhecido (não zero) e dois
+CNPJs, perfil vendedor, gestor com leitura de custo, gestor de margem,
+operador com escrita de custo sem leitura; checar formulário/listagem,
+consulta direta de preço, domínios e agregação, exportação relacional,
+MCP, proposta e revogação de permissão, estoque e fechamento contábil.
+Provar que HTML/JSON/XLSX/PDF não contêm valor nem mecanismo de inferência
+e que cálculo interno continua produzindo exatamente o resultado anterior.
+Nenhuma alteração de layout ou publicação neste recorte.
+
+### Primeiro recorte de integração: seletor
+
+Em modo lab, as rotas de seleção de produto e busca relacional usam
+apenas campos de busca revisados (nome, SKU, GTIN). Faceta explícita
+fora da lista é negada; domínios de origem são confrontados com uma
+lista positiva e nós não revisados são bloqueados. No seletor de grade,
+o parâmetro `preco` recebe somente preços de venda nativos ou
+`valor_compra`, este último sujeito à liberação específica do
+laboratório e à empresa de origem do registro. A seleção de produto
+compartilhado continua podendo oferecer preço de venda, não custo
+de outra empresa ou de origem global. Não retorna custo/margem,
+campos arbitrários ou campos customizados por esse parâmetro.
+O mecanismo de criação/consulta dos grupos parciais está separado de
+`CONECTADAS_NO_LAB`, sem declarar esta operação funcional globalmente.
+A autorização e revogação são verificadas na sessão corrente, com ACL
+do modelo e RLS normais. A interface existente e o legado fora do
+opt-in permanecem intactos. O teste de integração usa dois CNPJs
+sintéticos e verifica dados compartilhados, rejeição, revogação e que
+o custo persistido não sofre alteração. A execução PostgreSQL/HTTP
+depende do CI. Não confundir este recorte com proteção completa:
+list/form, exportação, filtros avançados, relatórios, MCP, custo
+indireto e demais entradas ainda estão pendentes.
+
+### Segunda fronteira de consultas: ORM tipado e API JSON
+
+No opt-in lab de `core.produto`, a consulta de domínio, contagem,
+ordenação e soma confronta campos com a classificação positiva, antes
+de combinar as regras nativas. Campos desconhecidos/customizados
+e Raw do chamador não são aceitos; regras internas de registro
+continuam independentes. Uma consulta de custo ou margem autorizada
+é adicionalmente restringida à empresa de origem ativa; produto
+compartilhado não interfere no total/ordenação econômica. `read()`
+projeta uma cópia de saída, reconsulta a origem persistida e revogação
+do direito, sem modificar `_records` usados por cálculos internos.
+A API JSON `/api/produtos` já usa esse método. O diagnóstico bruto
+`/api/outbox` fica indisponível no lab até revisão dos payloads de
+sincronização; o transporte de sync não foi alterado. Os direitos
+parciais de custo e margem são explícitos e não fazem parte das cinco
+operações globalmente conectadas. Margem exige ambos. Teste integrado
+verifica duas empresas, contagem/ordem/soma, revogação no recordset
+existente, dados de cálculo preservados e consulta HTTP. Sem integração
+de atributos/descriptors, `_records` em templates, escrita explícita,
+agrupamento SQL especial, exportação, relatórios, MCP e demais canais.
+Não considerar essa fronteira suficiente para habilitar em produção.
+
+### Terceira fronteira: entrada explícita no ORM do produto
+
+O laboratório verifica cada campo enviado a `create_batch` e `write`
+antes dos hooks. O direito parcial de alterar custo não concede leitura;
+alterar margem exige também as duas leituras. A entrada não pode criar
+produtos globais nem mudar sua origem; a edição trava a seleção na
+empresa ativa e relê os registros antes da formação de preço. O lote
+usa savepoint, inclusive se algum registro ou hook falhar. O custo
+introduzido por hook também exige alteração autorizada, mas o cálculo
+nativo pode recalcular margem após mudança legítima de preço/custo.
+A API de criação em lote preserva a projeção de saída. Ensaios PG/HTTP
+com dois CNPJs, revogação, lote e cálculo precisam passar no CI desta
+revisão. Não cobre SQL privado, sincronização, grades externas, ações
+automáticas, toda a formação de preço nem operações de custo em outros
+modelos. Não é direito globalmente disponível, nem autorização de
+publicação. Não altera a interface ou o modo legado.
+
+### Quarta fronteira: Lista, Kanban e busca de produtos
+
+No laboratório, as arquiteturas resolvidas de lista/cartões são podadas
+por permissão, sem alteração do XML persistido. O template recebe
+objetos de apresentação com a projeção de `read()` e o saldo de estoque,
+não o snapshot privado. Uma coluna econômica não recebe informação da
+origem compartilhada; soma econômica e agrupamento econômico indisponíveis
+até existir cálculo de agregação completo e escopado. A busca remove
+campos e filtros indisponíveis dos metadados, rejeita parâmetros forjados,
+e filtros econômicos válidos continuam passando pela regra ORM de origem.
+Favoritos de produtos ficam indisponíveis no lab, sem excluir registros
+salvos, até revisão de consultas/nome compartilhados. Não oferecer menu
+de exportação, relatórios, painel ou ações de Studio enquanto essas
+superfícies não foram verificadas; seus endpoints independentes ainda
+precisam de proteção. Formulário, atributos relacionados, imagem, extensões
+customizadas e fluxos indiretos permanecem pendentes. Testes integrados
+PG/HTTP são necessários para validar renderização, duas origens,
+revogação e filtros. Não constitui aprovação de alteração visual nem
+autorização para ambiente de produção.
+
+### Quinta fronteira: ficha e formulário incorporado do produto
+
+A ficha, o novo registro e a janela incorporada recebem a mesma
+arquitetura nativa recortada por leitura, alteração e origem ativa. O
+template não recebe o recordset privado nem os valores não revisados;
+o custo visível sem alteração é somente leitura, e alterar custo sem
+ler continua possível na API/ORM, não se oferece edição cega pela ficha.
+O POST revalida a arquitetura e recusa campos ausentes/proibidos, em
+vez de ignorá-los ou comparar o valor oculto. Só entradas explícitas,
+incluindo marcador de presença do checkbox, são processadas; demais
+campos persistidos não são apagados. O retorno de erro não reflete
+campos não autorizados; a ficha usa private/no-store. Logs brutos,
+devtools, chatter, imagem, grades, relações exceto identificação da
+empresa e widgets/ações externos ficam fora do recorte, não são
+anunciados como protegidos. A imagem de produto na rota direta
+também não é entregue no lab até revisão. Endpoints de relatórios,
+exportação, automações, MCP e outros modelos ainda precisam de prova.
+A política parcial não deve ser habilitada em produção.
+
+### Sexta fronteira: exportação de produtos
+
+CSV/XLSX, seleção de IDs, busca e modelos salvos usam a mesma lista
+positiva de campos escalares de produto e as permissões atuais. Caminhos
+customizados, relações e subcampos não revisados não são oferecidos nem
+aceitos em POST. Em outros cadastros, os subcampos de uma relação direta
+com produto não estão disponíveis no laboratório (o nome nativo do
+produto na relação permanece). Isso não cobre os custos próprios de
+outros modelos. Se houver coluna econômica, a busca limita a origem à
+empresa ativa; uma seleção explícita incompatível é recusada inteira.
+O exportador usa projeção `read()`, nunca o snapshot de cálculo de
+produto. Modelo salvo com campo atualmente proibido não é mostrado nem
+sobrescrito por nome; permanece armazenado para posterior revisão e
+liberação. O menu nativo de exportação recebe os metadados permitidos,
+a importação de produto fica indisponível também na rota direta até
+revisão de escrita e erros. Não constitui revisão dos relatórios,
+Studio, MCP, custos de compras/estoque ou contabilidade, nem liberação
+para produção.
+
+### Sétima fronteira: código e expressões do Studio
+
+No laboratório, o sandbox permite apenas campos escalares públicos já
+revisados do produto, inclusive quando o recordset aparece via relação
+de outro modelo. Atributo, índice, mapped, iteração, conversão em texto,
+busca, contagem e ordem não recebem o snapshot econômico. A leitura
+econômica do Studio fica indisponível mesmo para quem tem os grupos de
+leitura direta: um cálculo, log ou ação pode guardar uma informação
+derivada em outro campo sem preservar sua origem ou classificação.
+Leitura e alteração nativas de custo continuam independentes. Ações
+declarativas também validam os campos antes de comparação ou escrita;
+pré-domínios, domínios de execução, condições de disparo, cron e campos
+temporais de regras de produto passam pela lista positiva. Reenvio do
+produto pelo Studio fica bloqueado até revisão de sincronização.
+Dependências relacionadas explícitas de novo campo são verificadas antes
+do DDL, e autocompletar do editor não oferece campos indisponíveis.
+Ainda não se revisou a origem de valores customizados já persistidos
+em outros modelos, histórico de execução/logs, cálculos externos,
+relatórios, API MCP ou custos próprios de compras/estoque. Nada disso
+constitui liberação global de permissões nem mudança em produção.
+
+### Catálogo MCP (recorte)
+
+- O token continua vinculado ao usuário real e à empresa; a busca por SKU/nome
+  é da origem ativa. A leitura usa a projeção autorizada de `read()`, omitindo
+  campos não revisados e custo sem autorização atual (não retorna zero).
+- Propostas de produto só declaram e aceitam campos comuns já revisados.
+  Custo e observação interna não são aceitos, mesmo por um operador com
+  leitura/alteração direta, pois a prévia persiste dados antes/depois.
+  Verifica-se também a conexão atual antes da criação.
+- Prévia histórica com campos econômicos/não revisados fica indisponível
+  inclusive na decisão direta; não se apaga a proposta antiga. O importador
+  CSV MCP e a revisão de lote correspondente ficam suspensos no laboratório.
+  A publicação de loja, fotos, ferramentas de outros modelos e outros
+  relatórios não estão certificados por esse recorte.
+- O ensaio HTTP de PostgreSQL usa dois CNPJs fictícios, token real do teste,
+  revogação dos grupos, histórico anterior ao opt-in e aprovação de alteração
+  de nome. Não usa credenciais de produção nem executa publicação.
+
+### Relatórios nativos e painel comercial (recorte)
+
+- Lista/registro de produtos com tabela de custo, inventário valorizado e
+  relatório de compra por produto com custo cadastral exigem leitura de custo
+  antes da consulta e, novamente, origem persistida de cada produto antes do
+  cálculo nativo. Um conjunto misto não é convertido em um total incompleto
+  nem custo zero: a solicitação é recusada. Estoque mínimo sem valor continua
+  disponível. O cadastro resumido com localização/relações não revisadas fica
+  indisponível somente no laboratório.
+- A ficha de impressão do produto utiliza a arquitetura e a projeção por
+  registro da ficha protegida. HTML, PDF, acessos diretos e POSTs usam a
+  mesma autorização; seleção inválida, duplicada ou incompatível com o
+  recorte atual é recusada. Respostas dos relatórios e painéis não ficam
+  armazenadas no cache do navegador. Os menus nativos omitem as opções
+  indisponíveis; não há alteração de layout.
+- CMV/margem do painel executivo exigem as duas leituras cumulativas,
+  inclusive no drill-down direto. A amostra só agrega produtos da origem
+  ativa no laboratório; não inclui linhas compartilhadas de outra origem.
+  A evolução de custo unitário das compras exige leitura de custo e a
+  origem ativa; não retorna série nem simula zero quando indisponível.
+- Não certifica preços de compra transacionais, demais totais de compras,
+  faturas/linhas contábeis, estoque bruto, entrada XML, relatórios dinâmicos,
+  histórico Studio ou os demais módulos. Não alterar o cálculo original
+  de CMV/estoque nem ativar política parcial em produção.
+- Ensaio PostgreSQL/HTTP usa companhia de QA, estoque sintético sem
+  contabilização, produto de outro CNPJ compartilhado, HTML/PDF e
+  revogação. Outra prova usa grupos reais e fontes de CMV simuladas para
+  testar a exclusão da origem alheia; não substitui uma homologação
+  financeira de documentos reais.
+
+### Livro de estoque — fronteira parcial
+- `estoque.valorizacao` é um grupo separado e **ainda não é uma liberação global**: nesta etapa, ler/filtrar/ordenar/somar custo registrado de movimentos e imprimir inventário valorizado exige também `catalogo.ver_custo`. O CRUD e as regras de empresa continuam independentes.
+- O custo transacional é da empresa do movimento (não do cadastro compartilhado do produto). A consulta econômica restringe a empresa ativa; read reconsulta a ACL e omite o custo nas demais origens, sem substituir por zero. Consulta comum e cálculos internos permanecem intactos.
+- Exportação do livro e acesso econômico via Studio ficam indisponíveis no lab até revisão de proveniência; movimentos existentes são preservados. O inventário continua usando seu cálculo cadastral nativo, não é um demonstrativo de custo médio contábil.
+- Não abrange entrada manual com preço, XML, compras/faturas, lançamentos contábeis, sincronização, histórico e demais saídas relacionadas. Nenhuma ativação em produção. Testes PostgreSQL e HTTP com duas empresas fictícias e concessão/revogação independentes, sem serviço de geração de documentos ou pagamentos.
+
+
+### Custo explícito na compra manual
+Inclui a nova proposta independente `estoque.informar_custo` (127 operações).
+No lab, o serviço de entrada manual e o POST exigem o direito atual do ator
+na empresa ativa; o campo é exibido apenas quando permitido. Não concede
+leitura de custo, valorização ou alteração de custo cadastral. Não apaga nem
+zera custo médio nos lançamentos sem preço informado. O motivo nativo de
+compra e a validação do produto permanecem obrigatórios. A API genérica,
+escrita direta no ORM/livro, importações, compras e entrada XML ainda não
+estão cobertas por esta etapa; não habilitar em produção.

@@ -28,6 +28,7 @@ from psycopg.types.json import Jsonb
 from mooduo import clock
 from mooduo.orm import Filter, post_write_hooks, pre_write_hooks, registry
 from mooduo.orm import fields as F
+from mooduo.orm import custo_studio_lab as CUSTO_STUDIO
 from mooduo.orm.safe_api import parse_domain
 from mooduo.uuid7 import uuid7
 
@@ -221,6 +222,7 @@ def _pre_hook(records, vals: dict) -> None:
     for a in rows:
         if a["model"] == records._name and a["active"] and a["trigger"] == "ao_alterar" and a["pre_domain"]:
             dom = parse_domain(a["pre_domain"], records.env, type(records))
+            CUSTO_STUDIO.validar_consulta(records, dom)
             state[a["id"]] = set(records.search(Filter.and_(Filter.in_("id", records.ids), dom)).ids)
     _pre_state.set(state)
 
@@ -239,6 +241,7 @@ def _post_hook(records, action: str) -> None:
         if a["model"] != records._name or not a["active"] or a["trigger"] not in triggers:
             continue
         recs = records
+        CUSTO_STUDIO.validar_campos(records, a["trigger_fields"] or [])
         if action == "alterado" and a["trigger_fields"] and touched is not None and not set(a["trigger_fields"]) & touched:
             continue
         if action == "alterado" and a["id"] in state:
@@ -304,6 +307,7 @@ def _run_time_window(conn, a, company_ids, now, db):
     for cid in company_ids:
         with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
             model = env[a["model"]]
+            CUSTO_STUDIO.validar_consulta(model, janela)
             ultimo = model.search(janela, limit=1, order="id desc")
             if not ultimo:
                 continue
@@ -393,6 +397,7 @@ def _execute_cron(conn, cron: dict) -> dict:
     with db.env_transaction(conn, user_id=None, company_id=cid, company_ids=[cid]) as env:
         model = env[action["model"]]
         dom = parse_domain(action["domain"], env, type(model))
+        CUSTO_STUDIO.validar_consulta(model, dom)
         recs = model.search(dom, limit=MAX_RECORDS)
         res = A.run_action(env, {**action, "domain": []}, recs, once=True, origem=f"programada: {cron['name']}")
         audit(env, "ação programada executada", cron["name"], {"registros": res["n"], "mensagens": res["log"][:10]})

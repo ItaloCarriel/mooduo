@@ -19,19 +19,27 @@ formulário e identidade já aprovados.
   papel runtime negada, inclusive TRUNCATE; alteração do marcador requer
   autoridade de banco privilegiada. Não existe ainda canal de criação.
 
+* Políticas RLS RESTRICTIVE de catálogo (`core_produto` e `core_parceiro`):
+  para ator trial, só empresa própria e grant persistido válido; proíbem
+  dados globais e compartilhamento seletivo alheio para leitura e escrita.
+  O prazo é conferido a cada comando SQL. Usuário normal mantém a política
+  existente; contexto sem ator permanece reservado aos trabalhos internos.
+
 ## Bloqueios de publicação
-A política nativa de produto/parceiro admite `company_id IS NULL`.
-Um grupo empresarial distinto **não** isola esse dado. O GUC
-`mooduo.trial_company_id` é somente preparação — ainda não há política RLS
-restritiva de dados empresariais. A autoridade servidor-servidor precisa
+O catálogo é apenas o primeiro recorte. Outras tabelas globais, relações
+sem company_id, compartilhamentos, operações sem ator e rotas públicas
+precisam de inventário e prova. A identidade GUC vem do servidor, não é
+proteção contra código SQL arbitrário ou chamada interna que a descarte.
+Não habilitar nenhum trial real até mapear esses caminhos.
+A autoridade servidor-servidor precisa
 ser criada com papel próprio/menor privilégio; superusuário só foi usado
 como fixture. O dono das tabelas pode alterar DDL: este recorte não é
 fronteira contra SQL arbitrário privilegiado.
 Não criar contas reais, não habilitar recursos públicos e não usar o worker
 que constrói novos ambientes de trial.
 
-Próximo: inventariar tabelas sensíveis e referências públicas, estabelecer
-RLS restritiva inclusive para compartilhados, reforçar integridade de grants
+Próximo: inventariar tabelas sensíveis e referências públicas, expandir
+RLS restritiva onde necessário, reforçar integridade de grants
 e marcadores no provisionador e auditar caminhos sem sessão/efeitos automáticos.
 Testar com 2 avaliações + usuário pré-existente, dados globais sintéticos,
 ACL/RLS por empresa, expiração e revogação ainda com cookie. Depois integrar

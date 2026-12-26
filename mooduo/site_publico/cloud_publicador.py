@@ -15,6 +15,7 @@ import pathlib
 import re
 import shutil
 import tempfile
+from datetime import date
 
 from mooduo.addons.mooduo_core.documentos import cnpj_valido
 from mooduo.site_publico import cloud_conteudo as cloud, paginas
@@ -78,6 +79,16 @@ def aplicar_publicacao(baseline, publicacao):
     textos += [t for p in doc["planos"] for t in (p["nome"], p["descricao"])]
     if any(_MARCADOR.search(t) for t in textos):
         raise _erro()
+    for tipo in ("privacidade", "termos"):
+        legal = dados.documentos.get(tipo) or {}
+        try:
+            vigencia = legal["vigente_de"]
+            if not isinstance(vigencia, date):
+                vigencia = date.fromisoformat(vigencia)
+            if vigencia > date.today() or not legal["texto"].strip() or int(legal["numero"]) < 1:
+                raise ValueError
+        except (KeyError, AttributeError, ValueError, TypeError):
+            raise _erro() from None
     if not (dados.aceite and {"privacidade", "termos"} <= dados.documentos.keys()
             and sum(bool(p.get("inicial")) for p in dados.paginas) == 1
             and any(p.get("inicial") and p.get("caminho") == "/" for p in dados.paginas)):

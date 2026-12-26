@@ -82,7 +82,7 @@ def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, mo
                                      "nova_senha": "descartavel-lab-compra"})
         tag = "MAN-QA-" + uuid4().hex[:8]
         pid = env["core.produto"].create({"sku": tag, "nome": tag, "preco_base": 100,
-                                         "valor_compra": Decimal("23.125")}).id
+                                         "valor_compra": Decimal("23.13")}).id
         # O teste grava o livro fictício dentro da transação de teste,
         # mas não lança contabilidade, fatura ou título.
         custos = []
@@ -106,7 +106,7 @@ def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, mo
         assert S.saldo(e, pid) == 0 and not custos
         # O custo médio continua íntegro mesmo sem direito ao preço explícito.
         S.lancar(e, **args)
-        assert custos == [Decimal("23.125")] and S.saldo(e, pid) == 2
+        assert custos == [Decimal("23.13")] and S.saldo(e, pid) == 2
         for c in (VER_CUSTO, VALORIZACAO, ALTERAR_CUSTO):
             env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (u.id, gids[c]))
         grant("estoque.informar_custo")
@@ -114,7 +114,7 @@ def test_lab_custo_explicito_entrada_manual_independente(make_env, companies, mo
             with pytest.raises(S.EstoqueErro):
                 S.lancar(e, **args, custo_unitario=invalido)
         S.lancar(e, **args, custo_unitario=Decimal("47.25"))
-        assert custos == [Decimal("23.125"), Decimal("47.25")]
+        assert custos == [Decimal("23.13"), Decimal("47.25")]
         assert S.saldo(e, pid) == 4
         assert all("custo_unitario" not in row for row in e["estoque.movimento"].search(
             Filter.eq("produto_id", pid)).read())

@@ -146,6 +146,12 @@ class ErrorMiddleware:
                 status["json"] = status["code"] >= 400 and any(
                     k.lower() == b"content-type" and b"application/json" in v for k, v in message["headers"])
                 message["headers"] = list(message["headers"]) + [(b"x-request-id", rid.encode())]
+                if status["code"] == 403:
+                    # A recusa depende da sessão/permissões atuais. Não reutilizá-la
+                    # depois de trocar usuário, empresa ou grupo de acesso.
+                    message["headers"] = [
+                        (k, v) for k, v in message["headers"] if k.lower() != b"cache-control"
+                    ] + [(b"cache-control", b"private, no-store")]
             elif message["type"] == "http.response.body" and status["json"] and len(status["corpo"]) < MAX_CORPO_MOTIVO:
                 status["corpo"] += message.get("body", b"")
             await send(message)

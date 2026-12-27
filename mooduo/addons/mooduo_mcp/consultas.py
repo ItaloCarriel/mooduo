@@ -100,6 +100,17 @@ def definidas(env):
     return tecnicas | ESTADOS_ENTREGA.keys() | {mod for mod, views in VIEWS.items() if all(visao_valida(env, v) for v in views)}
 
 
+def _revisao_documento(env, view):
+    # Projeções MCP acessam atributos diretamente (não passam por Model.read).
+    # Até existir um contrato revisado para cada documento, não anunciar nem
+    # executar a visão, inclusive quando o ator tem leitura de custo/margem.
+    from ...orm import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
+    from ...orm.operacoes import modo_lab
+
+    modelos = custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS | {custo_estoque_lab.MODELO}
+    return view[2] in modelos and modo_lab(env.conn)
+
+
 def liberadas(env, conexao):
     from . import catalogo as K
 
@@ -113,7 +124,8 @@ def liberadas(env, conexao):
     aceitos = set(row[0]) & geradas
     admin = _admin(env) if aceitos & VISOES_ADMIN.keys() else False
     return {name: (op, view) for name, (mod, op, view) in TOOLS.items()
-            if mod in aceitos and (admin if mod in VISOES_ADMIN else env.acesso.pode(view[2], "read"))}
+            if mod in aceitos and not _revisao_documento(env, view)
+            and (admin if mod in VISOES_ADMIN else env.acesso.pode(view[2], "read"))}
 
 
 def schema(nome, op, view):
@@ -180,6 +192,8 @@ def _estado_entrega(env, conexao, modulo, ident):
 
 
 def chamar(env, op, view, args, conexao=None):
+    if _revisao_documento(env, view):
+        raise AccessError("Documento em revisão de permissões no laboratório MCP.")
     slug, _, model, search, fields = view
     ident = busca = None
     domain = Filter.eq("company_id", env.company_id)

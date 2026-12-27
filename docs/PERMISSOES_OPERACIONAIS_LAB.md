@@ -542,3 +542,18 @@ transitivos; a política ainda não está pronta para uso operacional.
 O catálogo de bancos não consulta contas/conexões brutas para montar o resumo
 de integração durante o laboratório, mantendo o cadastro sem a projeção
 ainda não revisada.
+
+### Visões fixas do MCP — fronteira de documentos
+
+As consultas fixas do MCP projetam atributos do registro ORM diretamente, sem
+passar por `read()`. No modo de laboratório, as visões de documentos de compra,
+entrada, DF-e recebido e movimentos financeiros já em revisão deixam de ser
+anunciadas e chamadas, mesmo para uma conexão antiga com autorização de
+módulo e grupos de custo/margem. A execução direta também recusa antes de
+consultar o modelo. Consultas de vendas e outras visões não abrangidas mantêm
+seu contrato e ACL anterior. A configuração de ferramentas, chaves e grants
+existentes não é apagada. Fora do laboratório, comportamento inalterado.
+
+A etapa não revisa as projeções restantes, os SQL administrativos, modelos de
+contas/diários/analíticas, dados fiscais emitidos, integração de cobrança ou
+sincronização; não é liberação para produção.

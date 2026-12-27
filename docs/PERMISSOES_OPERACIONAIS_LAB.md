@@ -497,3 +497,27 @@ Os três modelos de distribuição fiscal passam pela mesma fronteira de saída 
 ### Rotas próprias de fatura e relatórios do Financeiro (laboratório)
 
 DRE, balanço, caixa, balancete e razão usam fontes contábeis que incluem compras, custos e margem; a impressão PDF apresenta os mesmos dados. O painel de contas abertas agrega saldo de fornecedores, os modais de baixa/boleto expõem valores, códigos e arquivos e as ações de fatura podem modificar estoque, fiscal, parcelas e lançamentos. O roteador de relatórios e os caminhos /financeiro/ próprios de fatura são recusados antes de handlers em modo lab, inclusive PDF, modal, lançamento, emissão, cancelamento, estorno, pagamento, boleto e comissão. Atalhos específicos de compras para confirmar, faturas e carrinho também recusados antes de consulta ou efeitos. Nenhuma alteração nas rotas comuns de vendas, nas rotas contábeis legadas, nas funções de cálculo ou nas integrações. Não cobre o CRUD genérico de fin.movimento/linhas/parcelas, conciliação, devolução, impressão genérica, fiscal, APIs, Studio, sync, carrinhos nem outros conectores; todos requerem revisão independente. Teste HTTP percorre somente dados/IDs fictícios e intercepta os serviços mutáveis; não executar pagamento, transmissão fiscal ou contabilidade real. Não ativar em produção.
+
+### Projeção financeira e cadastros genéricos (somente laboratório)
+Fatura de cliente, de fornecedor, devoluções e lançamentos mistos compartilham
+`fin.movimento` e `fin.movimento_linha`. Não inferimos que o operador possa
+ler preços de aquisição, custos, comissões, débitos, créditos ou valores
+de vendas a partir dos grupos de custo e margem. A autorização financeira
+por tipo e origem ainda exige revisão dos efeitos contábeis.
+
+Neste recorte `fin.movimento`, `fin.movimento_linha`, `fin.parcela`,
+`fin.parcela_boleto` e `fin.parcela_baixa` têm uma projeção escalar
+de identidade/estado/tipo/datas, sem nome livre, valor, saldo, referências
+fiscais, relações ou PDF. Buscas, contagens e agregações exigem campos
+tipados permitidos, empresa ativa e pai acessível pela ACL/RLS nativa;
+não expõem valores nem com ambos os grupos econômicos. A baixa exige
+parcela e pagamento acessíveis. Limite conservador de 5.000 pais.
+Os registros internos permanecem íntegros, mas a política ainda pode
+impedir operações do laboratório que consultem dimensões não revisadas.
+
+Os cadastros genéricos e seus atalhos próprios de importação/exportação
+são recusados antes de renderização ou alteração; seletores, relações,
+exportação por caminho, Studio e impressão seguem a fronteira
+conservadora. A projeção não é prova de segurança global: atributos
+ORM brutos, relações transitivas, sincronização, anexos, demais modelos
+financeiros e integrações ainda exigem revisão. Não habilitar em produção.

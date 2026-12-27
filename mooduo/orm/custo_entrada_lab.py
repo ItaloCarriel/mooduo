@@ -19,7 +19,12 @@ MODELOS_ENTRADA = frozenset({
     "entrada.conferencia", "entrada.conferencia_item",
 })
 MODELOS_DFE = frozenset({"dfe.documento", "dfe.erro", "dfe.ponteiro"})
-MODELOS = MODELOS_ENTRADA | MODELOS_DFE
+MODELOS_FINANCEIRO = frozenset({
+    "fin.movimento", "fin.movimento_linha", "fin.parcela",
+    "fin.parcela_boleto", "fin.parcela_baixa",
+})
+MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIRO
+MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
 MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
 MENSAGEM = "Entrada de mercadoria em revisão de permissões neste laboratório."
 
@@ -33,15 +38,30 @@ def modelo_relacionado(cls, nome):
     return getattr(cls._fields.get(nome), "comodel", None)
 
 
+def mensagem(*modelos):
+    if any(m in MODELOS_DFE for m in modelos):
+        return MENSAGEM_DFE
+    if any(m in MODELOS_ENTRADA for m in modelos):
+        return MENSAGEM
+    return MENSAGEM_FINANCEIRO
+
+
 def exigir_web(env, *modelos):
     if any(model in MODELOS for model in modelos) and modo_lab(env.conn):
-        raise AccessError(MENSAGEM_DFE if any(m in MODELOS_DFE for m in modelos) else MENSAGEM)
+        raise AccessError(mensagem(*modelos))
 
 # Campo conhecido não significa campo público. Não incluir XML, totais JSON,
 # duplicatas, pagamentos, tributos, parcelas financeiras ou extensões Studio
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    # Compra, venda, estorno e lançamentos mistos: são apenas metadados
+    # operacionais. Nem o grupo custo nem o de margem autorizam o livro.
+    "fin.movimento": frozenset({"tipo", "estado", "data", "data_vencimento", "estornado"}),
+    "fin.movimento_linha": frozenset({"sequencia", "tipo_linha", "data", "vencimento"}),
+    "fin.parcela": frozenset({"numero", "vencimento", "situacao"}),
+    "fin.parcela_boleto": frozenset(),
+    "fin.parcela_baixa": frozenset({"estornada"}),
     "dfe.documento": frozenset({"servico", "nsu", "tipo", "chave", "cnpj_emitente",
         "nome_emitente", "numero", "serie", "data_documento", "tp_evento", "n_seq_evento",
         "baixado_em", "manifestado_em", "manifestacao", "pdf_em"}),
@@ -63,6 +83,12 @@ _COMUNS = {
 }
 # Somente vínculos estruturais usados por serviços nativos. Não os serializar.
 _FILTROS_INTERNOS = {
+    "fin.movimento": frozenset({"venda_id", "compra_id", "entrada_nota_id", "emitido_id",
+                                "estorno_de", "devolucao_de_id"}),
+    "fin.movimento_linha": frozenset({"movimento_id", "parcela_id", "pagamento_id"}),
+    "fin.parcela": frozenset({"movimento_id"}),
+    "fin.parcela_boleto": frozenset({"parcela_id"}),
+    "fin.parcela_baixa": frozenset({"parcela_id", "pagamento_id"}),
     "entrada.nota": frozenset({"documento_id", "compra_id", "movimento_id"}),
     "entrada.parcela": frozenset({"fin_parcela_id"}),
 }
@@ -110,6 +136,27 @@ def _notas_autorizadas(env, ids=None):
     return notas.ids
 
 
+def _ids_financeiros(env, modelo):
+    # _select aplica ACL e RLS do ator; não usar search aqui, pois carregar
+    # extras da fatura dispara buscas de filhos e causaria recursão.
+    rows = env[modelo]._select(Filter.eq("company_id", env.company_id), "id", 5001, None)
+    if len(rows) > 5000:
+        raise AccessError("Recorte financeiro excede 5000 documentos autorizados.")
+    return [r["id"] for r in rows]
+
+
+def _escopo_financeiro(model, domain):
+    env = model.env
+    dom = Filter.and_(domain, Filter.eq("company_id", env.company_id))
+    if model._name in {"fin.movimento_linha", "fin.parcela"}:
+        return Filter.and_(dom, Filter.in_("movimento_id", _ids_financeiros(env, "fin.movimento")))
+    if model._name in {"fin.parcela_boleto", "fin.parcela_baixa"}:
+        dom = Filter.and_(dom, Filter.in_("parcela_id", _ids_financeiros(env, "fin.parcela")))
+        if model._name == "fin.parcela_baixa":
+            dom = Filter.and_(dom, Filter.in_("pagamento_id", _ids_financeiros(env, "fin.movimento")))
+    return dom
+
+
 def escopar(model, domain, *, order=None, soma=None):
     from .custo_consulta_lab import _campos_dominio
 
@@ -123,13 +170,15 @@ def escopar(model, domain, *, order=None, soma=None):
     for nome, filtro in campos:
         exige = _requisitos(model, nome, filtro=filtro)
         if exige is None:
-            raise AccessError("Campo de entrada econômico ou não revisado: permissão insuficiente.")
+            raise AccessError(mensagem(model._name) + " Campo econômico ou não revisado: permissão insuficiente.")
         if exige:
             if direitos is None:
                 direitos = _direitos(model.env)
             if not exige <= direitos:
                 raise AccessError("Campo de entrada econômico ou não revisado: permissão insuficiente.")
             economico = True
+    if model._name in MODELOS_FINANCEIRO:
+        return _escopo_financeiro(model, domain)
     if model._name in MODELOS_DFE:
         return Filter.and_(domain, Filter.eq("company_id", model.env.company_id))
     if economico:
@@ -153,7 +202,7 @@ def projetar(model):
     saida = []
     for rid in model.ids:
         row = rows.get(rid)
-        if row is None or (model._name in MODELOS_DFE and row.get("company_id") != env.company_id):
+        if row is None or (model._name in MODELOS_DFE | MODELOS_FINANCEIRO and row.get("company_id") != env.company_id):
             continue
         grants = direitos if row.get("company_id") == env.company_id and row.get("nota_id") in notas else set()
         dados = {}

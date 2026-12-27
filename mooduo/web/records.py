@@ -981,12 +981,23 @@ def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
     return dom, _spec
 
 
+def _negar_financeiro_generico(ctx, model):
+    import os
+
+    from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO, exigir_web
+
+    if model in MODELOS_FINANCEIRO and os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        with env_of(ctx) as env:
+            exigir_web(env, model)
+
+
 def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: str | None, offset: int, *,
               base_lista: str | None = None, cfg_extra: dict | None = None):
     """Lista do modelo. ``base_lista`` é o endereço da própria tela quando ela não é a do modelo (ex.: Contas a pagar
     mostra os itens de diário): a busca, a troca lista/kanban e as voltas ficam nela. Linha, Boleto e Pagar seguem o
     cadastro do modelo (o Financeiro)."""
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     cfg = config_for(model)
     app_lista = request.query_params.get("app") or ""
     ajuste = LISTAS_POR_APP.get(app_lista, {}).get(model)
@@ -1454,6 +1465,7 @@ def _render_form(request, template, ctx, **data):
 
 def form_new(request: Request, model: str):
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     blocked = _admin_block(request, ctx, config_for(model))
     if blocked:
         return blocked
@@ -1496,6 +1508,7 @@ def form_new(request: Request, model: str):
 
 def form_open(request: Request, model: str, rid: uuid.UUID):
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     cfg = config_for(model)
     blocked = _admin_block(request, ctx, cfg)
     if blocked:
@@ -1560,6 +1573,7 @@ async def _files(form) -> dict:
 
 async def form_create(request: Request, model: str):
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     cfg = config_for(model)
     blocked = _admin_block(request, ctx, cfg)
     if blocked:
@@ -1652,6 +1666,7 @@ def _same(old, new) -> bool:
 
 async def form_save(request: Request, model: str, rid: uuid.UUID):
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     cfg = config_for(model)
     blocked = _admin_block(request, ctx, cfg)
     if blocked:
@@ -1728,6 +1743,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
 
 def bulk_archive(request: Request, model: str, ids: list[str], back: str):
     ctx = load_context(request)
+    _negar_financeiro_generico(ctx, model)
     cfg = config_for(model)
     blocked = _admin_block(request, ctx, cfg)
     if blocked:
@@ -2188,12 +2204,24 @@ def _rotas_io(model: str, base: str):
     from .io_dados import baixar_exportacao, gravar_modelo, pagina_importar
 
     async def importar(request: Request):
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+
+        if model in MODELOS_FINANCEIRO:
+            _negar_financeiro_generico(load_context(request), model)
         return await pagina_importar(request, model)
 
     async def exportar(request: Request):
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+
+        if model in MODELOS_FINANCEIRO:
+            _negar_financeiro_generico(load_context(request), model)
         return await baixar_exportacao(request, model)
 
     async def modelo(request: Request):
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+
+        if model in MODELOS_FINANCEIRO:
+            _negar_financeiro_generico(load_context(request), model)
         return await gravar_modelo(request, model)
 
     router.add_api_route(base + "/importar", importar, methods=["GET", "POST"], response_class=HTMLResponse)

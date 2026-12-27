@@ -235,6 +235,9 @@ class Model:
         if custo_compras_lab.ativo(self):
             domain = custo_compras_lab.escopar(self, domain, order=None if count else (order or self._order))
         if custo_entrada_lab.ativo(self):
+            if self._name in custo_entrada_lab.MODELOS_FINANCEIRO and order is None:
+                # O nome da fatura/boletos pode conter texto de origem não revisado.
+                order = "id"
             domain = custo_entrada_lab.escopar(self, domain, order=None if count else (order or self._order))
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, types)

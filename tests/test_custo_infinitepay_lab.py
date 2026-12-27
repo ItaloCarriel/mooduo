@@ -70,11 +70,18 @@ def test_cobranca_infinitepay_respeita_projecao_financeira(make_env, companies, 
             b = ator(companies["B"])["infinitepay.cobranca"]
             assert not b.search(dom).ids and not b.browse([rid]).read()
         env.apply_db_context()
-        env.conn.execute("DELETE FROM acesso_permissao WHERE grupo_id=%s AND model=%s",
+        # Sem nenhuma ACL cadastrada o modelo é aberto por padrão no ORM.
+        # Mantenha a ACL, mas retire a concessão de leitura do grupo.
+        env.conn.execute("UPDATE acesso_permissao SET perm_read=false WHERE grupo_id=%s AND model=%s",
                          (grupo, "fin.movimento_linha"))
-        sem_pai = ator(companies["A"])["infinitepay.cobranca"]
-        with pytest.raises(AccessError):
-            sem_pai.search(dom)
+        a = ator(companies["A"])
+        assert a.acesso.pode("infinitepay.cobranca", "read")
+        assert not a.acesso.pode("fin.movimento_linha", "read")
+        sem_pai = a["infinitepay.cobranca"]
+        for action in (lambda: sem_pai.search(dom), lambda: sem_pai.search_count(dom),
+                       lambda: sem_pai.browse([rid]).read()):
+            with pytest.raises(AccessError):
+                action()
         env.apply_db_context()
         cob = S._one(env, "SELECT * FROM infinitepay_cobranca WHERE id=%s", (rid,))
         assert cob["estado"] == "fila" and cob["valor_centavos"] == 15000

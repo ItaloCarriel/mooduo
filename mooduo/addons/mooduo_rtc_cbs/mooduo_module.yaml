@@ -1,0 +1,17 @@
+name: mooduo_rtc_cbs
+display_name: "Apuração CBS (laboratório)"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Fiscal"
+summary: "Persistência privada do protótipo de Apuração Assistida CBS, sem ativação"
+application: false
+on_demand: true
+auto_install: false
+runtime: node_only
+depends: [mooduo_core, mooduo_fiscal_br]
+sync:
+  contract_version: 1
+  publish: []
+

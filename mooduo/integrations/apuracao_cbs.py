@@ -165,8 +165,8 @@ def _json(raw: bytes) -> dict:
     return data
 
 
-def _request(transport: httpx.BaseTransport, request: httpx.Request, *, esperado: int,
-             max_bytes: int, abertura: bool = False) -> dict:
+def _request_bytes(transport: httpx.BaseTransport, request: httpx.Request, *, esperado: int,
+             max_bytes: int, abertura: bool = False) -> bytes:
     # Sem Client (não registra URL pré-assinada no logger httpx.HTTP Request);
     # transporte de servidor TLS verificado e sem proxy é obrigatório.
     # Nunca seguir redirecionamentos, mesmo quando 3xx vier do próprio provedor.
@@ -192,12 +192,24 @@ def _request(transport: httpx.BaseTransport, request: httpx.Request, *, esperado
             dados.extend(chunk)
             if len(dados) > max_bytes:
                 raise FalhaCBS("LIMITE_RETORNO")
-        return _json(bytes(dados))
+        return bytes(dados)
     except httpx.HTTPError:
         raise FalhaCBS("ABERTURA_INCERTA" if abertura else "FALHA_TRANSPORTE") from None
     finally:
         if resposta is not None:
             resposta.close()
+
+def _request(transport: httpx.BaseTransport, request: httpx.Request, *, esperado: int,
+             max_bytes: int, abertura: bool = False) -> dict:
+    return _json(_request_bytes(transport, request, esperado=esperado,
+                                max_bytes=max_bytes, abertura=abertura))
+
+
+@dataclass(frozen=True, slots=True)
+class ArquivoCBS:
+    """Payload de leitura validado e bytes originais para arquivo interno cifrado."""
+    original: bytes = field(repr=False)
+    dados: dict = field(repr=False)
 
 
 class ClienteApuracaoCBS:
@@ -341,14 +353,18 @@ class ClienteApuracaoCBS:
         return url
 
     def baixar(self, uid: UUID) -> dict:
+        return self.baixar_artefato(uid).dados
+
+    def baixar_artefato(self, uid: UUID) -> ArquivoCBS:
         consulta, credencial = self._carregar(uid)
         if self._situacao(consulta, credencial) is not SituacaoCBS.CONCLUIDA:
             raise FalhaCBS("CONSULTA_NAO_CONCLUIDA")
         dados = self._api(credencial, "GET", f"download/{consulta.tiquete}")
         url = self._download_url(dados)
         # Request isolado, sem cookies, Bearer, cabeçalhos do cliente ou redirect.
-        arquivo = _request(self._transport, httpx.Request("GET", url),
-                           esperado=200, max_bytes=self._max_bytes)
+        original = _request_bytes(self._transport, httpx.Request("GET", url),
+                                  esperado=200, max_bytes=self._max_bytes)
+        arquivo = _json(original)
         if (arquivo.get("tiqueteSolicitacao") != consulta.tiquete
                 or arquivo.get("ni") != self._escopo.cnpj_base
                 or arquivo.get("niConsumidor") != credencial.ni_consumidor
@@ -362,5 +378,5 @@ class ClienteApuracaoCBS:
                 raise FalhaCBS("ESTRUTURA_ARQUIVO_INVALIDA")
         # Decimal exato, sem atribuir efeitos contábeis à consulta incremental.
         # A validação JSON Schema completa e reconciliação são etapas futuras.
-        return arquivo
+        return ArquivoCBS(original, arquivo)
 

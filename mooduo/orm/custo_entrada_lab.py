@@ -29,8 +29,12 @@ MODELOS_BANCARIOS = frozenset({
     "fin.conciliacao_bancaria",
 })
 MODELOS_COBRANCA = frozenset({"infinitepay.cobranca"})
-MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA
+MODELOS_ESCRITURACAO = frozenset({
+    "escrituracao.geracao", "escrituracao.registro", "escrituracao.contabilista",
+})
+MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
+MENSAGEM_ESCRITURACAO = "Escrituração em revisão de permissões neste laboratório."
 MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
 MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
 MENSAGEM = "Entrada de mercadoria em revisão de permissões neste laboratório."
@@ -46,6 +50,8 @@ def modelo_relacionado(cls, nome):
 
 
 def mensagem(*modelos):
+    if any(m in MODELOS_ESCRITURACAO for m in modelos):
+        return MENSAGEM_ESCRITURACAO
     if any(m in MODELOS_DFE for m in modelos):
         return MENSAGEM_DFE
     if any(m in MODELOS_ENTRADA for m in modelos):
@@ -62,6 +68,10 @@ def exigir_web(env, *modelos):
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    # SPED: nenhum TXT, relatório, hash ou dado pessoal do contabilista.
+    "escrituracao.geracao": frozenset({"tipo", "dt_ini", "dt_fin", "cod_ver", "finalidade", "status", "criado_em"}),
+    "escrituracao.registro": frozenset({"bloco", "codigo", "ordem"}),
+    "escrituracao.contabilista": frozenset(),
     # Compra, venda, estorno e lançamentos mistos: são apenas metadados
     # operacionais. Nem o grupo custo nem o de margem autorizam o livro.
     # Dados bancários, credenciais, payloads, identificadores e valores
@@ -173,6 +183,7 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "escrituracao.registro": (("geracao_id", "escrituracao.geracao", False),),
     "infinitepay.cobranca": (("linha_id", "fin.movimento_linha", False),
                             ("pagamento_id", "fin.movimento", True)),
     "fin.conexao_bancaria": (("conta_bancaria_id", "fin.conta_bancaria", False),),

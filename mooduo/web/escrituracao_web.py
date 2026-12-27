@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import calendar
+import os
 import uuid
 from datetime import date
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..addons.mooduo_escrituracao.models import FINALIDADES, TIPOS
@@ -15,7 +16,17 @@ from ..orm import Filter
 from .app import env_of, load_context, render, toast
 from .records import CONFIG, _fin, _routes
 
-router = APIRouter()
+def _revisao_sped(request: Request):
+    # O TXT e o relatório contêm dados fiscais e pessoais. Não permitir
+    # o acesso pelas telas que leem atributos brutos durante o laboratório.
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        from ..orm.custo_entrada_lab import exigir_web
+
+        with env_of(load_context(request)) as env:
+            exigir_web(env, "escrituracao.geracao")
+
+
+router = APIRouter(dependencies=[Depends(_revisao_sped)])
 CONFIG["escrituracao.geracao"] = _fin(
     "/fiscal/sped/geracoes", "Gerações de SPED", "geração", "gerações", "Gerar arquivo", female=True, app="fiscal",
     no_archive=True, default_view="kanban",

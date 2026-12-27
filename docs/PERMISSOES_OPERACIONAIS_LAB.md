@@ -571,3 +571,16 @@ durante a revisão. A interface administrativa nativa, configurações,
 webhooks, retorno público e serviços de cobrança não foram modificados;
 estes canais e demais integrações ainda precisam de revisão específica.
 Nenhuma chamada real de provedor, pagamento ou envio de e-mail.
+
+### Escrituração (recorte conservador)
+No banco descartável, geração, registros e contabilista integram o recorte
+restrito de documentos. A leitura projetada permite apenas metadados
+enumerados, na empresa ativa, e a linha exige acesso à geração pai.
+TXT, relatório, hashes, dados do contabilista e conteúdo da linha não
+são campos de consulta/ordem/soma ou saídas genéricas revisadas.
+O roteador SPED bloqueia consulta direta, download e geração antes do
+serviço, inclusive com os dois direitos econômicos; os cadastros
+genéricos e seletores reutilizam a fronteira existente. Não representa
+autorização fiscal completa: rotinas internas, demais canais fiscais,
+atributos brutos do ORM e configuração contábil exigem revisão separada.
+A política legada e o ambiente de produção permanecem intocados.

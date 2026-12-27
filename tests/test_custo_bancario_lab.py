@@ -101,9 +101,10 @@ def test_lab_bancario_escopo_projecao_acl_e_exportacao(make_env, companies, monk
             })
             for rec in (conta, conexao, extrato, linha, conc, pix, evt):
                 ids[rec._name].append(rec.id)
-        # Uma importação legítima manual sem vínculos opcionais deve continuar consultável.
+        # Uma linha importada de arquivo exige extrato_id; conexão e movimento são opcionais.
         solta = env["fin.extrato_bancario"].create({
-            "conta_bancaria_id": ids["fin.conta_bancaria"][0], "identificador_externo": uuid4().hex,
+            "conta_bancaria_id": ids["fin.conta_bancaria"][0], "extrato_id": ids["fin.extrato"][0],
+            "identificador_externo": uuid4().hex,
             "data": date(2026, 12, 27), "tipo": "credito", "valor": Decimal("55.12"),
         })
         actor_id = env["core.user"].create({

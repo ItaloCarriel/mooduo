@@ -25,6 +25,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo.orm import Filter
+from mooduo.rtc_calendario import destaque_teste_transicao_2027
 
 from . import regras_contabeis as regras
 
@@ -569,6 +570,7 @@ def lancar_impostos_venda(env, emitido) -> None:
     estimados pela alíquota do regime sobre a base), ISS e DIFAL; ICMS-ST e IPI cobrados do cliente por fora do
     total da fatura viram título a receber contra o a recolher. Simples Nacional: sem provisão separada desses
     tributos (estão no DAS estimado pela alíquota efetiva); só DIFAL e ICMS-ST retido, que ficam fora do DAS.
+    Durante janeiro/fevereiro de 2027, IBS/CBS de destaque em teste não são provisionados a recolher.
     Idempotente pela chave (``auto:impostos_venda:<chave>`` e irmãs); o cancelamento estorna na data local oficial."""
     if (emitido.ambiente or 0) != 1 or not emitido.chave:
         return
@@ -618,8 +620,13 @@ def lancar_impostos_venda(env, emitido) -> None:
         cofins = cofins if cofins > 0 else (v["base"] * a_cofins / 100).quantize(CENT, ROUND_HALF_UP)
     valores = [("difal_venda", v["difal"])]
     if not simples:
-        valores += [("icms_venda", v["icms"]), ("pis_venda", pis), ("cofins_venda", cofins),
-                    ("ibs_venda", v["ibs"]), ("cbs_venda", v["cbs"]), ("issqn_venda", v["iss"])]
+        valores += [("icms_venda", v["icms"]), ("pis_venda", pis), ("cofins_venda", cofins)]
+        # Em janeiro/fevereiro de 2027 o destaque dos tributos novos é apenas teste.
+        # Não converte esse valor do XML em dedução da receita nem dívida a recolher.
+        # Não reescreve lançamentos anteriores nem apura outras exceções de vigência.
+        if not destaque_teste_transicao_2027(data):
+            valores += [("ibs_venda", v["ibs"]), ("cbs_venda", v["cbs"])]
+        valores.append(("issqn_venda", v["iss"]))
     partidas = []
     for codigo, valor in valores:
         valor = _d(valor)

@@ -1,6 +1,6 @@
 """Guia Prático 1.35, COD_VER 006. Blocos 0, A, C, D, F, I, M, P, 1 e 9.
 
-CBS, IBS e IS não são somados em PIS nem em COFINS. A partir de 2027 o serviço recusa fato gerador novo.
+CBS, IBS e IS não são somados em PIS nem em COFINS. A partir de 01/03/2027 o serviço recusa fato gerador novo; janeiro/fevereiro permanecem no regime anterior.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from ..registro import data, dinheiro, numero
 
 COD_VER = "006"
 GUIA = "EFD Contribuições Guia Prático 1.35"
-VIGENCIA = (2020, 2026)
+VIGENCIA = (2020, 2027)  # Apuração regular até 28/02/2027; a guarda mensal fica em validacao.py.
 
 
 def _digitos(valor: str) -> str:

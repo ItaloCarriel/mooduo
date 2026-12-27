@@ -150,8 +150,23 @@ def test_contribuicoes_006_e_2027(make_env):
         assert "5,00" not in ger.txt and CHAVE_REFORMA not in ger.txt
         assert "|A001|1|" in ger.txt and "|F001|1|" in ger.txt and "|P001|1|" in ger.txt
         _emitir(env, CHAVE_2027, _nfe(CHAVE_2027, dia="2027-02-10"), date(2027, 2, 10))
+        # A prorrogação de 24/12 mantém a apuração regular em janeiro/fevereiro.
+        chave_jan = _chave("1127011122233300018155001000000004123456780")
+        _emitir(env, chave_jan, _nfe(chave_jan, dia="2027-01-01"), date(2027, 1, 1))
+        jan = gerar(env, tipo="contribuicoes", ini=date(2027, 1, 1), fim=date(2027, 1, 31))
+        assert jan.status == "gerado" and chave_jan in jan.txt and CHAVE_2027 not in jan.txt
         novo = gerar(env, tipo="contribuicoes", ini=date(2027, 2, 1), fim=date(2027, 2, 28), finalidade="original")
-        assert novo.status == "invalido" and any("2027" in e for e in novo.relatorio["erros"])
+        assert novo.status == "gerado" and CHAVE_2027 in novo.txt and chave_jan not in novo.txt
+        for arquivo in (jan, novo):
+            _conferir_arquivo(arquivo.txt)
+            assert "|M210|51|10,00|10,00|0,00|0,00|10,00|0,6500|||0,07|" in arquivo.txt
+            assert "|M610|51|10,00|10,00|0,00|0,00|10,00|3,0000|||0,30|" in arquivo.txt
+        chave_mar = _chave("1127031122233300018155001000000005123456780")
+        _emitir(env, chave_mar, _nfe(chave_mar, dia="2027-03-01"), date(2027, 3, 1))
+        mar = gerar(env, tipo="contribuicoes", ini=date(2027, 3, 1), fim=date(2027, 3, 31))
+        assert mar.status == "invalido" and mar.txt is None and any("01/03/2027" in e for e in mar.relatorio["erros"])
+        misto = gerar(env, tipo="contribuicoes", ini=date(2027, 2, 1), fim=date(2027, 3, 31))
+        assert misto.status == "invalido" and misto.txt is None and any("Separe" in e for e in misto.relatorio["erros"])
         vazio = gerar(env, tipo="contribuicoes", ini=date(2027, 4, 1), fim=date(2027, 4, 30))
         assert vazio.status == "gerado" and "|0110|2|||2|" in vazio.txt
         ret = gerar(env, tipo="contribuicoes", ini=date(2027, 4, 1), fim=date(2027, 4, 30), finalidade="retificadora")

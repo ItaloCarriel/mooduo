@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 
 from mooduo.orm import Filter
+from mooduo.rtc_calendario import INICIO_COBRANCA_2027
 
 from .documento import Documento
 from .leiautes.efd_contribuicoes import apuracao as AP
@@ -84,9 +85,12 @@ def conferir(env, *, tipo: str, ini: date, fim: date, finalidade: str, docs: lis
         erros.append(f"Não há pacote de leiaute da EFD ICMS/IPI para {ini.year}. O pacote instalado é o 020, de 2026.")
     if tipo == "contribuicoes" and ini.year < 2020:
         erros.append("A EFD Contribuições deste pacote vale para fatos geradores a partir de 01/01/2020.")
-    if tipo == "contribuicoes" and ini >= date(2027, 1, 1) and finalidade == "original" and docs:
-        erros.append("A partir de 2027 a EFD Contribuições não apura fato gerador novo. "
-                     "Cabe retificadora ou escrituração sem documento novo.")
+    if tipo == "contribuicoes" and ini < INICIO_COBRANCA_2027 <= fim:
+        erros.append("Separe as competências da EFD Contribuições antes e depois de 01/03/2027.")
+    if tipo == "contribuicoes" and ini >= INICIO_COBRANCA_2027 and finalidade == "original" and docs:
+        erros.append("A partir de 01/03/2027 este pacote da EFD Contribuições não apura fato gerador novo. "
+                     "Cabe retificadora ou escrituração sem documento novo. "
+                     "Regimes específicos de transição ainda precisam de revisão.")
     if not (empresa.inscricao_estadual or "").strip():
         erros.append("A empresa está sem inscrição estadual. Informe o número ou ISENTO.")
     if len("".join(ch for ch in (empresa.municipio_ibge or "") if ch.isdigit())) != 7:

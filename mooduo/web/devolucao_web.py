@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_fatura import devolucao as DV
 from ..addons.mooduo_fatura.servico import FaturaErro
 
-router = APIRouter()
+from .custo_financeiro_lab import revisao_financeira
+
+router = APIRouter(dependencies=[Depends(revisao_financeira)])
 
 MODOS = {
     "venda": {"slug": "devolucao-venda", "titulo": "Devolução de Venda", "app": "vendas", "lista": "Devoluções de venda",

@@ -315,6 +315,12 @@ def _company_extra(env, rec) -> dict:
 
 def _bancos_integracao(env, recs) -> dict[str, dict[str, str]]:
     """Mostra separadamente adapter desenvolvido e conexão da empresa."""
+    from ..orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # O catálogo de bancos não autoriza ler configurações bancárias.
+        # Não derivar aqui dados da linha íntegra enquanto estão em revisão.
+        return {}
     from ..addons.mooduo_fatura.bancario import PROVEDORES
 
     por_codigo = {"001": "bb", "033": "santander", "077": "inter", "104": "caixa",
@@ -984,9 +990,9 @@ def consulta_da_lista(request: Request, env, model: str, q: str, f: list[str]):
 def _negar_financeiro_generico(ctx, model):
     import os
 
-    from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO, exigir_web
+    from ..orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS, exigir_web
 
-    if model in MODELOS_FINANCEIRO and os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+    if model in MODELOS_FINANCEIROS_RESTRITOS and os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
         with env_of(ctx) as env:
             exigir_web(env, model)
 
@@ -2204,23 +2210,23 @@ def _rotas_io(model: str, base: str):
     from .io_dados import baixar_exportacao, gravar_modelo, pagina_importar
 
     async def importar(request: Request):
-        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
 
-        if model in MODELOS_FINANCEIRO:
+        if model in MODELOS_FINANCEIROS_RESTRITOS:
             _negar_financeiro_generico(load_context(request), model)
         return await pagina_importar(request, model)
 
     async def exportar(request: Request):
-        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
 
-        if model in MODELOS_FINANCEIRO:
+        if model in MODELOS_FINANCEIROS_RESTRITOS:
             _negar_financeiro_generico(load_context(request), model)
         return await baixar_exportacao(request, model)
 
     async def modelo(request: Request):
-        from ..orm.custo_entrada_lab import MODELOS_FINANCEIRO
+        from ..orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
 
-        if model in MODELOS_FINANCEIRO:
+        if model in MODELOS_FINANCEIROS_RESTRITOS:
             _negar_financeiro_generico(load_context(request), model)
         return await gravar_modelo(request, model)
 

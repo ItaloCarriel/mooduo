@@ -23,7 +23,13 @@ MODELOS_FINANCEIRO = frozenset({
     "fin.movimento", "fin.movimento_linha", "fin.parcela",
     "fin.parcela_boleto", "fin.parcela_baixa",
 })
-MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIRO
+MODELOS_BANCARIOS = frozenset({
+    "fin.conta_bancaria", "fin.conexao_bancaria", "fin.cobranca_pix",
+    "fin.evento_webhook_bancario", "fin.extrato", "fin.extrato_bancario",
+    "fin.conciliacao_bancaria",
+})
+MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS
+MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
 MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
 MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
 MENSAGEM = "Entrada de mercadoria em revisão de permissões neste laboratório."
@@ -57,6 +63,15 @@ _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
     # Compra, venda, estorno e lançamentos mistos: são apenas metadados
     # operacionais. Nem o grupo custo nem o de margem autorizam o livro.
+    # Dados bancários, credenciais, payloads, identificadores e valores
+    # permanecem indisponíveis, inclusive aos grupos de custo e margem.
+    "fin.conta_bancaria": frozenset({"tipo_conta", "ativo"}),
+    "fin.conexao_bancaria": frozenset({"ambiente", "status", "ativo", "ultima_sincronizacao"}),
+    "fin.cobranca_pix": frozenset({"estado", "expira_em", "confirmado_em", "criado_em"}),
+    "fin.evento_webhook_bancario": frozenset({"estado", "tentativas", "recebido_em", "processado_em"}),
+    "fin.extrato": frozenset({"formato", "data_inicio", "data_fim", "estado"}),
+    "fin.extrato_bancario": frozenset({"data", "tipo", "conciliado", "importado_em"}),
+    "fin.conciliacao_bancaria": frozenset({"estado", "criado_em"}),
     "fin.movimento": frozenset({"tipo", "estado", "data", "data_vencimento", "estornado"}),
     "fin.movimento_linha": frozenset({"sequencia", "tipo_linha", "data", "vencimento"}),
     "fin.parcela": frozenset({"numero", "vencimento", "situacao"}),
@@ -83,6 +98,12 @@ _COMUNS = {
 }
 # Somente vínculos estruturais usados por serviços nativos. Não os serializar.
 _FILTROS_INTERNOS = {
+    "fin.conexao_bancaria": frozenset({"conta_bancaria_id"}),
+    "fin.cobranca_pix": frozenset({"conexao_id", "parcela_id"}),
+    "fin.evento_webhook_bancario": frozenset({"conexao_id"}),
+    "fin.extrato": frozenset({"conta_bancaria_id"}),
+    "fin.extrato_bancario": frozenset({"extrato_id", "conexao_id", "conta_bancaria_id", "movimento_id"}),
+    "fin.conciliacao_bancaria": frozenset({"extrato_id", "movimento_id"}),
     "fin.movimento": frozenset({"venda_id", "compra_id", "entrada_nota_id", "emitido_id",
                                 "estorno_de", "devolucao_de_id"}),
     "fin.movimento_linha": frozenset({"movimento_id", "parcela_id", "pagamento_id"}),
@@ -145,9 +166,32 @@ def _ids_financeiros(env, modelo):
     return [r["id"] for r in rows]
 
 
+# Vínculos exigem a ACL/RLS do pai no mesmo tenant. Os opcionais aceitam
+# NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
+# conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
+_PAIS_BANCARIOS = {
+    "fin.conexao_bancaria": (("conta_bancaria_id", "fin.conta_bancaria", False),),
+    "fin.cobranca_pix": (("conexao_id", "fin.conexao_bancaria", False), ("parcela_id", "fin.parcela", True)),
+    "fin.evento_webhook_bancario": (("conexao_id", "fin.conexao_bancaria", False),),
+    "fin.extrato": (("conta_bancaria_id", "fin.conta_bancaria", False),),
+    "fin.extrato_bancario": (
+        ("conta_bancaria_id", "fin.conta_bancaria", False), ("extrato_id", "fin.extrato", True),
+        ("conexao_id", "fin.conexao_bancaria", True), ("movimento_id", "fin.movimento", True),
+    ),
+    "fin.conciliacao_bancaria": (
+        ("extrato_id", "fin.extrato_bancario", False), ("movimento_id", "fin.movimento", False),
+    ),
+}
+
+
 def _escopo_financeiro(model, domain):
     env = model.env
     dom = Filter.and_(domain, Filter.eq("company_id", env.company_id))
+    for campo, pai, opcional in _PAIS_BANCARIOS.get(model._name, ()):
+        vinculo = Filter.in_(campo, _ids_financeiros(env, pai))
+        if opcional:
+            vinculo = Filter.or_(Filter.is_null(campo), vinculo)
+        dom = Filter.and_(dom, vinculo)
     if model._name in {"fin.movimento_linha", "fin.parcela"}:
         return Filter.and_(dom, Filter.in_("movimento_id", _ids_financeiros(env, "fin.movimento")))
     if model._name in {"fin.parcela_boleto", "fin.parcela_baixa"}:
@@ -177,7 +221,7 @@ def escopar(model, domain, *, order=None, soma=None):
             if not exige <= direitos:
                 raise AccessError("Campo de entrada econômico ou não revisado: permissão insuficiente.")
             economico = True
-    if model._name in MODELOS_FINANCEIRO:
+    if model._name in MODELOS_FINANCEIROS_RESTRITOS:
         return _escopo_financeiro(model, domain)
     if model._name in MODELOS_DFE:
         return Filter.and_(domain, Filter.eq("company_id", model.env.company_id))
@@ -202,7 +246,7 @@ def projetar(model):
     saida = []
     for rid in model.ids:
         row = rows.get(rid)
-        if row is None or (model._name in MODELOS_DFE | MODELOS_FINANCEIRO and row.get("company_id") != env.company_id):
+        if row is None or (model._name in MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS and row.get("company_id") != env.company_id):
             continue
         grants = direitos if row.get("company_id") == env.company_id and row.get("nota_id") in notas else set()
         dados = {}

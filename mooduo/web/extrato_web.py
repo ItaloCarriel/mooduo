@@ -5,14 +5,16 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from ..addons.mooduo_fatura.conciliacao import ExtratoErro, conciliar_linha, conciliar_sugestoes, ficha, importar
 from ..orm import Filter
 from .app import env_of, load_context, render, toast
 
-router = APIRouter()
+from .custo_financeiro_lab import revisao_financeira
+
+router = APIRouter(dependencies=[Depends(revisao_financeira)])
 
 _LIMITE = 5_000_000
 

@@ -521,3 +521,24 @@ exportação por caminho, Studio e impressão seguem a fronteira
 conservadora. A projeção não é prova de segurança global: atributos
 ORM brutos, relações transitivas, sincronização, anexos, demais modelos
 financeiros e integrações ainda exigem revisão. Não habilitar em produção.
+
+### Conciliação bancária e devolução de faturas (recorte de laboratório)
+
+Os sete modelos bancários (conta, conexão, cobrança Pix, evento bancário,
+extrato, linha de extrato e conciliação) compartilham a fronteira econômica de
+saída restrita. A leitura genérica nativa entrega apenas metadados escalares
+explicitamente enumerados na empresa ativa; vínculos estruturais exigem
+ACL/RLS do pai ativo, com lista limitada e recusa quando o recorte transborda.
+Não serializa valores, saldos, descrições livres, identificadores de operação,
+contas, referências de cofre, credenciais, payloads ou arquivos. Vínculos
+opcionais nulos são aceitos; relações externas, Studio, listas/formulários
+genéricos, importação, exportação e relatórios continuam recusados nesse lab.
+As rotas próprias de extratos/conciliação e devolução de compra/venda são
+negadas antes de consultas ou efeitos, mesmo com ambos os grupos econômicos.
+Não altera o comportamento normal, nem os serviços internos de pagamento,
+devolução, contabilidade e estoque. Não presume proteção de webhooks reais,
+adapters de pagamento, anexos, sincronização, SQL interno ou caminhos
+transitivos; a política ainda não está pronta para uso operacional.
+O catálogo de bancos não consulta contas/conexões brutas para montar o resumo
+de integração durante o laboratório, mantendo o cadastro sem a projeção
+ainda não revisada.

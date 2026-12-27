@@ -9,13 +9,15 @@ import uuid
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..addons.mooduo_financeiro import relatorios as R
 from .app import env_of, load_context, render, templates, toast
 
-router = APIRouter()
+from .custo_financeiro_lab import revisao_financeira
+
+router = APIRouter(dependencies=[Depends(revisao_financeira)])
 
 
 def num_cont(v) -> str:

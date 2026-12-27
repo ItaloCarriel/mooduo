@@ -6,7 +6,7 @@ import uuid
 from decimal import Decimal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_compra, confirmar_venda, estornar_movimento,
@@ -18,7 +18,9 @@ from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
 from .regras_venda import limpar_fatura_cliente, validar_confirmacao_venda
 
-router = APIRouter()
+from .custo_financeiro_lab import revisao_fatura
+
+router = APIRouter(dependencies=[Depends(revisao_fatura)])
 
 
 def _aberta(rec, campo: str):

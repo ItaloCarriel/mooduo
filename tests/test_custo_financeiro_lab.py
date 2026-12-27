@@ -1,0 +1,67 @@
+"""Rotas de relatório e fatura; sem faturamento ou pagamentos reais."""
+from uuid import uuid4
+
+import pytest
+
+from mooduo.orm import operacoes as O
+from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
+from mooduo.web import custo_financeiro_lab as C
+from tests.qa_helpers import _admin, empresa_isolada, env_commit, web_qa  # noqa: F401
+
+
+def test_lab_relatorios_e_acoes_financeiras_recusados_antes_dos_servicos(web_qa, monkeypatch):
+    from mooduo.web import fatura_web as F, financeiro_web as W
+    from mooduo.addons.mooduo_fatura import servico as S
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    assert web_qa.get("/financeiro/painel", follow_redirects=False).status_code == 200
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as e:
+        gids = O.grupos_custo_parcial_do_lab(e.conn)
+
+    def nunca(*args, **kwargs):
+        pytest.fail("Rota em revisão não pode executar consulta ou operação financeira.")
+
+    # Testemunhas contra cálculo, pagamento, geração de fatura e impressão.
+    for nome in ("_acao", "_pagamento_ctx", "_boleto_ctx", "_abrir_faturas", "_abrir_carrinho"):
+        monkeypatch.setattr(F, nome, nunca)
+    for nome in ("pagar_ou_receber", "salvar_boleto", "gerar_fatura_comissao", "contas_em_aberto"):
+        monkeypatch.setattr(S, nome, nunca)
+    monkeypatch.setattr(W, "_doc", nunca)
+    rid = str(uuid4())
+    urls = {(m, r.path.format(rid=rid, pid=rid)) for r in F.router.routes for m in r.methods
+            if r.path.startswith("/financeiro/") or r.path in {
+                "/compras/{rid}/confirmar", "/compras/{rid}/faturas", "/compras/{rid}/carrinho",
+            }}
+    assert ("POST", f"/financeiro/movimentos/{rid}/emitir-nfce") in urls
+    assert ("POST", f"/financeiro/movimentos/{rid}/lancar") in urls
+    assert ("POST", f"/financeiro/lancamentos/{rid}/pagamento") in urls
+    assert ("GET", f"/financeiro/parcelas/{rid}/boleto") in urls
+    assert ("POST", f"/compras/{rid}/confirmar") in urls
+    assert len(urls) >= 12
+    relatorios = {(m, r.path.format(chave="dre")) for r in W.router.routes for m in r.methods}
+    assert len(relatorios) == 6
+    relatorios.update(("GET", f"/financeiro/relatorios/{nome}.pdf")
+                      for nome in ("balanco", "caixa", "balancete", "razao"))
+    try:
+        for grant in (False, True):
+            if grant:
+                with _admin() as adm:
+                    for key in (VER_CUSTO, VER_MARGEM):
+                        adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",
+                                    (uid, gids[key]))
+            for metodo, url in sorted(urls | relatorios):
+                resp = web_qa.request(metodo, url, follow_redirects=False)
+                assert resp.status_code == 403, resp.text[:500]
+                assert resp.headers["Cache-Control"] == "private, no-store"
+                assert C.MENSAGEM in resp.text
+            for url in (f"/financeiro/lancamentos/{rid}/pagamento?modal=1",
+                        "/financeiro/relatorios/dre?detalhe=1&av=1&comparar=1"):
+                resp = web_qa.get(url, follow_redirects=False)
+                assert resp.status_code == 403 and C.MENSAGEM in resp.text
+                assert resp.headers["Cache-Control"] == "private, no-store"
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id IN (%s,%s)",
+                        (uid, gids[VER_CUSTO], gids[VER_MARGEM]))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

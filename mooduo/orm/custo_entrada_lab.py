@@ -28,7 +28,8 @@ MODELOS_BANCARIOS = frozenset({
     "fin.evento_webhook_bancario", "fin.extrato", "fin.extrato_bancario",
     "fin.conciliacao_bancaria",
 })
-MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS
+MODELOS_COBRANCA = frozenset({"infinitepay.cobranca"})
+MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
 MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
 MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
@@ -65,6 +66,7 @@ _COMUNS = {
     # operacionais. Nem o grupo custo nem o de margem autorizam o livro.
     # Dados bancários, credenciais, payloads, identificadores e valores
     # permanecem indisponíveis, inclusive aos grupos de custo e margem.
+    "infinitepay.cobranca": frozenset({"estado", "expira_em", "criado_em"}),
     "fin.conta_bancaria": frozenset({"tipo_conta", "ativo"}),
     "fin.conexao_bancaria": frozenset({"ambiente", "status", "ativo", "ultima_sincronizacao"}),
     "fin.cobranca_pix": frozenset({"estado", "expira_em", "confirmado_em", "criado_em"}),
@@ -98,6 +100,7 @@ _COMUNS = {
 }
 # Somente vínculos estruturais usados por serviços nativos. Não os serializar.
 _FILTROS_INTERNOS = {
+    "infinitepay.cobranca": frozenset({"linha_id", "pagamento_id"}),
     "fin.conexao_bancaria": frozenset({"conta_bancaria_id"}),
     "fin.cobranca_pix": frozenset({"conexao_id", "parcela_id"}),
     "fin.evento_webhook_bancario": frozenset({"conexao_id"}),
@@ -170,6 +173,8 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "infinitepay.cobranca": (("linha_id", "fin.movimento_linha", False),
+                            ("pagamento_id", "fin.movimento", True)),
     "fin.conexao_bancaria": (("conta_bancaria_id", "fin.conta_bancaria", False),),
     "fin.cobranca_pix": (("conexao_id", "fin.conexao_bancaria", False), ("parcela_id", "fin.parcela", True)),
     "fin.evento_webhook_bancario": (("conexao_id", "fin.conexao_bancaria", False),),

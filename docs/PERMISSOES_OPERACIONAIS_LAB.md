@@ -557,3 +557,17 @@ existentes não é apagada. Fora do laboratório, comportamento inalterado.
 A etapa não revisa as projeções restantes, os SQL administrativos, modelos de
 contas/diários/analíticas, dados fiscais emitidos, integração de cobrança ou
 sincronização; não é liberação para produção.
+
+### Projeção da cobrança InfinitePay (laboratório)
+
+A visão MCP de cobranças expunha referência, estado e valor em centavos
+via atributos brutos, sem a fronteira financeira já aplicada aos títulos.
+Inclui-se `infinitepay.cobranca` na mesma fronteira, com metadados de estado
+e datas, empresa ativa e ACL/RLS dos vínculos ao título e à eventual baixa.
+A projeção, filtros, ordenação e somas não revelam valor, referência, link,
+detalhes livres nem vínculos serializados, mesmo com ambos os grupos de
+custo e margem. As saídas genéricas e a visão MCP permanecem fechadas
+durante a revisão. A interface administrativa nativa, configurações,
+webhooks, retorno público e serviços de cobrança não foram modificados;
+estes canais e demais integrações ainda precisam de revisão específica.
+Nenhuma chamada real de provedor, pagamento ou envio de e-mail.

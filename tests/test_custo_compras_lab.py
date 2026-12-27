@@ -1,4 +1,5 @@
 """Consulta de documentos de compra no lab: atores e valores sintéticos."""
+from datetime import date
 from decimal import Decimal
 from uuid import uuid4
 
@@ -18,9 +19,10 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
                                      "nova_senha": "descartavel-compras-lab"})
         # Vínculos de A/B e fonte exclusivamente sintética. Sem confirmação de pedido.
         ids, itens = [], []
+        dia_painel = date(2097, 4, 2)
         for cid, preco in ((companies["A"], "432.15"), (companies["B"], "987.65")):
             e_cid = env.with_company(cid)
-            p = e_cid["compra.pedido"].create({"ref": "QA-" + uuid4().hex[:10], "company_id": cid,
+            p = e_cid["compra.pedido"].create({"ref": "QA-" + uuid4().hex[:10], "company_id": cid, "data": dia_painel,
                 "item_ids": [("create", {"descricao": "Fictício", "quantidade": 2,
                                          "preco_unitario": Decimal(preco), "company_id": cid})]})
             ids.append(p.id)
@@ -34,7 +36,13 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
         linhas = e["compra.item"].browse(itens)
         dom = Filter.in_("id", itens)
         assert set(pedidos.ids) == set(ids) and set(linhas.ids) == set(itens)
+        from types import SimpleNamespace
+
+        from mooduo.web.custo_compras_painel_lab import dados as painel_dados
+        recorte = SimpleNamespace(de=dia_painel, ate=dia_painel, estado="")
         assert all("total" not in row for row in pedidos.read())
+        with pytest.raises(AccessError):
+            painel_dados(e, recorte)
         from mooduo.web.custo_compras_lista_lab import projetar
         assert len(projetar(pedidos)) == 2
         assert all("total" not in r._records[0] for r in projetar(pedidos))
@@ -49,6 +57,9 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
         assert all("total" not in r._records[0] for r in projetar(pedidos))
         rows = {r["id"]: r for r in pedidos.read()}
         assert rows[ids[0]]["total"] == Decimal("864.30") and "total" not in rows[ids[1]]
+        painel = painel_dados(e, recorte)
+        assert painel["cards"][0]["valor"] == 1
+        assert painel["cards"][2]["valor"] == Decimal("864.30")
         rows = {r["id"]: r for r in linhas.read()}
         assert rows[itens[0]]["preco_unitario"] == Decimal("432.15") and "preco_unitario" not in rows[itens[1]]
         assert e["compra.item"].sum_of("preco_unitario", dom) == Decimal("432.15")
@@ -63,6 +74,8 @@ def test_lab_compras_leitura_economica_empresa_revogacao(make_env, companies, mo
                          (u.id, gids[VER_CUSTO]))
         assert all("total" not in row for row in pedidos.read())
         assert all("preco_unitario" not in row for row in linhas.read())
+        with pytest.raises(AccessError):
+            painel_dados(e, recorte)
         with pytest.raises(AccessError):
             e["compra.item"].sum_of("preco_unitario", dom)
         # Cálculo e snapshot internos intactos; sem efeito fiscal/financeiro.
@@ -118,13 +131,24 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
                 r = web_qa.get("/compras?pd=1&" + query, follow_redirects=False)
                 assert r.status_code == 200, r.text[:500]
                 assert tag in r.text and str(ped) in r.text
+                assert ('href="/compras/painel"' in r.text) is grant
                 assert "QA ECONOMICO" not in r.text and "34.778,82" not in r.text
                 assert r.headers["Cache-Control"] == "private, no-store"
             for query in ("g=total", "c=total|gt|0", "s=total:0", "dp=1"):
                 r = web_qa.get("/compras?pd=1&" + query, follow_redirects=False)
                 assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
-            r = web_qa.get("/compras/painel", follow_redirects=False)
-            assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+            r = web_qa.get("/compras/painel?periodo=todos&estado=rascunho", follow_redirects=False)
+            if grant:
+                assert r.status_code == 200, r.text[:500]
+                assert "34.778,82" in r.text and "Valor dos pedidos no recorte" in r.text
+                assert 'name="meta"' not in r.text and 'name="produto"' not in r.text
+                assert "dp_periodo" not in r.text
+            else:
+                assert r.status_code == 403 and "34.778,82" not in r.text
+            assert r.headers["Cache-Control"] == "private, no-store"
+            for p in ("meta=1", "responsavel=sem", "periodo=todos&periodo=mes", "estado=invalido"):
+                r = web_qa.get("/compras/painel?" + p, follow_redirects=False)
+                assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
             r = web_qa.get(f"/compras/{ped}", follow_redirects=False)
             assert r.status_code == 200, r.text[:500]
             assert tag in r.text and "o-grid-table" in r.text and "Somente consulta." in r.text
@@ -141,6 +165,10 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
                                (f"/compras/{ped}/arquivar", {})):
                 r = web_qa.post(url, data=dados, follow_redirects=False)
                 assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
+        r = web_qa.get("/compras/painel?periodo=todos", follow_redirects=False)
+        assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
         with env_commit(cid) as e:
             assert e["compra.pedido"].browse(ped).total == Decimal("34778.82")
             assert e["compra.pedido"].browse(ped).ref == tag
@@ -148,3 +176,4 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+

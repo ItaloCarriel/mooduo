@@ -406,3 +406,19 @@ nativos anteriormente revisados mantêm sua autorização independente.
 Não cobre ações específicas de fluxo, Studio, faturas/entradas, APIs
 diretas nem demais documentos. Testes HTTP sintéticos verificam os
 dois perfis, grade, recusa e ausência de alteração no pedido.
+
+
+## Painel de compras (recorte de consulta próprio)
+
+Em laboratório, exige grupo de ver custo atual e acesso nativo ao módulo
+e modelo. Recorte de até 300 pedidos e 10 mil itens na empresa ativa, somente período e
+situação; leitura de todos os pedidos e itens pela projeção econômica
+já revisada, sem autorizações internas ou truncamento. Não usa o
+builder executivo que cruza vendas, estoque, caixa, fiscal e faturas.
+Exibe contagens, totais dos pedidos (não recebimentos/caixa), situação
+e evolução de pedidos no componente nativo do painel. Sem metas, filtros
+de produtos ou responsáveis, nem links para filtros econômicos na Lista.
+O seletor nativo do painel só aparece com ver custo; a ficha de compra continua restrita. Acesso a custo não
+libera gravação. Sem alterações fora do modo de laboratório.
+Testes reais PostgreSQL e HTTP verificam isolamento de duas empresas,
+recusa antes e após revogação e não divulgação de valores sem acesso.

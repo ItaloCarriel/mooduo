@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse
 from .. import clock
 from ..addons.mooduo_entregas import painel as painel_entregas
 from ..addons.mooduo_service import painel as painel_servicos
-from ..orm import AccessError, Filter
+from ..orm import Filter
 from ..orm import fields as F
 from ..orm.operacoes import modo_lab
 from . import painel_lista_origem as origem_lista
@@ -338,33 +338,49 @@ def _pagina(c):
                 raise HTTPException(404)
             env.acesso.exigir(c.modelo, "read")
             if c.modelo == "compra.pedido" and modo_lab(env.conn):
-                raise AccessError("Painel de compras ainda não revisado neste laboratório.")
-            f = ler(env, c, request.query_params)
-            link = lambda **args: _alvo(c, f, **args)  # noqa: E731
-            if c.modelo in COMERCIAIS:
-                from . import painel_comercial_executivo
+                from . import custo_compras_painel_lab
 
-                def cruzar(modelo):
-                    cfg = CONFIGS[modelo]
-                    rf = replace(f, estado="", responsavel="", fornecedor=None)
-                    return dominio(env, cfg, rf), lambda **args: _alvo(cfg, rf, **args)
-
-                dados = painel_comercial_executivo.dados(env, c.modelo, dominio(env, c, f),
-                                                        link, recorte=f, cruzar=cruzar)
+                custo_compras_painel_lab.validar_parametros(request.query_params)
+                f = ler(env, c, request.query_params)
+                dados = custo_compras_painel_lab.dados(env, f)
+                filtros = [
+                    {"nome": "periodo", "rotulo": "Período", "valor": f.periodo, "opcoes": PERIODOS},
+                    {"nome": "de", "rotulo": "De", "valor": _dia(request.query_params.get("de")) or "", "tipo": "date"},
+                    {"nome": "ate", "rotulo": "Até", "valor": _dia(request.query_params.get("ate")) or "", "tipo": "date"},
+                    {"nome": "estado", "rotulo": "Situação", "valor": f.estado,
+                     "opcoes": [("", "Todas"), *situacoes(env, c)]},
+                ]
+                # A lista não libera o filtro dp neste recorte. Não imprimir
+                # links enganosos nem liberar consulta econômica via Lista.
+                lista_url, kanban_url = c.base + "?view=list", c.base + "?view=kanban"
             else:
-                dados = builder.dados(env, c.modelo, dominio(env, c, f), link)
-            opcoes = _opcoes_relacao(env, c, f.responsavel)
-            filtros = [
-                {"nome": "periodo", "rotulo":"Período", "valor":f.periodo, "opcoes": PERIODOS},
-                {"nome": "estado", "rotulo":"Situação", "valor":f.estado,
-                 "opcoes":[("", "Todas"), *situacoes(env, c)]},
-            ]
-            if opcoes:
-                filtros.append({"nome":"responsavel", "rotulo":c.rotulo_relacao, "valor":f.responsavel, "opcoes":opcoes})
-            if c.modelo in COMERCIAIS:
-                filtros.extend(_filtros_comerciais(env, c, f, request.query_params))
+                f = ler(env, c, request.query_params)
+                link = lambda **args: _alvo(c, f, **args)  # noqa: E731
+                if c.modelo in COMERCIAIS:
+                    from . import painel_comercial_executivo
+
+                    def cruzar(modelo):
+                        cfg = CONFIGS[modelo]
+                        rf = replace(f, estado="", responsavel="", fornecedor=None)
+                        return dominio(env, cfg, rf), lambda **args: _alvo(cfg, rf, **args)
+
+                    dados = painel_comercial_executivo.dados(env, c.modelo, dominio(env, c, f),
+                                                            link, recorte=f, cruzar=cruzar)
+                else:
+                    dados = builder.dados(env, c.modelo, dominio(env, c, f), link)
+                opcoes = _opcoes_relacao(env, c, f.responsavel)
+                filtros = [
+                    {"nome": "periodo", "rotulo":"Período", "valor":f.periodo, "opcoes": PERIODOS},
+                    {"nome": "estado", "rotulo":"Situação", "valor":f.estado,
+                     "opcoes":[("", "Todas"), *situacoes(env, c)]},
+                ]
+                if opcoes:
+                    filtros.append({"nome":"responsavel", "rotulo":c.rotulo_relacao, "valor":f.responsavel, "opcoes":opcoes})
+                if c.modelo in COMERCIAIS:
+                    filtros.extend(_filtros_comerciais(env, c, f, request.query_params))
+                lista_url, kanban_url = _alvo(c, f), _alvo(c, f, visao="kanban")
         resposta = render(request, "painel_modulos.html", ctx, titulo=c.titulo, painel_url=c.rota,
-                      lista_url=_alvo(c, f), kanban_url=_alvo(c, f, visao="kanban"), filtros=filtros, **dados)
+                      lista_url=lista_url, kanban_url=kanban_url, filtros=filtros, **dados)
         resposta.headers["Cache-Control"] = "private, no-store"
         return resposta
 
@@ -374,3 +390,4 @@ def _pagina(c):
 for _cfg in CONFIGS.values():
     router.add_api_route(_cfg.rota, _pagina(_cfg), methods=["GET"], response_class=HTMLResponse,
                          name="painel_" + _cfg.app)
+

@@ -1206,7 +1206,11 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         if compras_lab:
             cfg = {**cfg, "no_new": True, "no_archive": True}
             busca_ctx["busca_modelo"] = ""
-            bound, dev, painel_url, iod = [], None, None, None
+            from ..orm.custo_compras_lab import permitido as permite_painel_compras
+
+            bound, dev, iod = [], None, None
+            if not permite_painel_compras(env):
+                painel_url = None
         resposta = render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=(cfg["report_options"] if "report_options" in cfg and not custo_lab and not compras_lab else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env), env=env))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
                       extra=extra, limit=PAGE_SIZE, names=names, facets=facets, q=q, f=f, g=g, L=L, list_arch=list_root,
                       integracoes_bancos=integracoes_bancos,

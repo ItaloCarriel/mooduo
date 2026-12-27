@@ -24,6 +24,7 @@ from . import custo_seletor_lab as CUSTO
 from . import custo_lista_lab as CUSTO_LISTA
 from . import custo_form_lab as CUSTO_FORM
 from . import custo_compras_lista_lab as COMPRAS_LISTA
+from . import custo_compras_form_lab as COMPRAS_FORM
 from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
 from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
@@ -1203,6 +1204,7 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
             busca_ctx["busca_modelo"] = ""
             bound, dev, painel_url = [], None, None
         if compras_lab:
+            cfg = {**cfg, "no_new": True, "no_archive": True}
             busca_ctx["busca_modelo"] = ""
             bound, dev, painel_url, iod = [], None, None, None
         resposta = render(request, "record_list.html", ctx, **busca_ctx, cfg=cfg, model=model, report_options=(cfg["report_options"] if "report_options" in cfg and not custo_lab and not compras_lab else ([] if cfg.get("no_io_relatorio") else opcoes_lista(model, V.ramo_do_env(env), env=env))), records=recs, groups=groups, total=total, offset=offset, iod=iod, lista_base=destino,
@@ -1274,13 +1276,15 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     names = {c["id"]: c["nome"] for c in ctx["companies"]}
     root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
     custo_lab = model == "core.produto" and modo_lab(env.conn)
+    compras_form_lab = COMPRAS_FORM.ativo(env, model)
+    protegido_lab = custo_lab or compras_form_lab
     foto_vinculo = None
     if incluir_foto_ponto and model == "ponto.vinculo" and rec and ctx["user"].get("is_admin"):
         from .ponto_cadastros_web import foto_na_ficha
 
         foto_vinculo = foto_na_ficha(env, rec, root)
     configuracao_loja = None
-    if model == "core.produto" and not custo_lab:
+    if model == "core.produto" and not protegido_lab:
         from .visibilidade_produto import adicionar_pagina_loja, loja_do_produto
 
         configuracao_loja = loja_do_produto(env, ctx, rec)
@@ -1288,19 +1292,26 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
             adicionar_pagina_loja(root)
     if form_action is None:
         form_action = (cfg["base"] if rec is None else f"{cfg['base']}/{rec.id}") + app_qs
-    row = {} if custo_lab else (dict(rec._records[0]) if rec else dict(defaults or {}))
-    if cfg.get("row_extra") and not custo_lab:
+    row = {} if protegido_lab else (dict(rec._records[0]) if rec else dict(defaults or {}))
+    if cfg.get("row_extra") and not protegido_lab:
         row = {**cfg["row_extra"](env, rec), **row}
-    if model == "core.produto" and rec and not custo_lab:
+    if model == "core.produto" and rec and not protegido_lab:
         row.update(estoque_do_produto(env, rec.id))             # disponível, comprado e vendido de verdade
     if custo_lab:
         row, pode_gravar = CUSTO_FORM.preparar(env, cls, root, rec, defaults)
         if rec and "estoque_atual" in row:
             row["estoque_atual"] = estoque_do_produto(env, rec.id).get("estoque_atual")
         cfg = {**cfg, "somente_leitura": not pode_gravar, "no_archive": True}
-    helper = CUSTO_FORM.FormHelperLab if custo_lab else FormHelper
-    R = helper(env, cls, root, row=row, submitted=None if custo_lab else submitted, names=names,
+    if compras_form_lab:
+        row, linhas = COMPRAS_FORM.preparar(env, cls, root, rec)
+        cfg = {**cfg, "somente_leitura": True, "no_archive": True}
+    helper = (COMPRAS_FORM.FichaConsulta if compras_form_lab else
+              CUSTO_FORM.FormHelperLab if custo_lab else FormHelper)
+    R = helper(env, cls, root, row=row, submitted=None if protegido_lab else submitted, names=names,
                active_company=ctx["active_company"], tab=tab or _tab_for_error(error, root, cls), error=error)
+    if compras_form_lab:
+        R.linhas = linhas
+        R.extra["custo_form_lab"] = True
     if custo_lab:
         R.extra["custo_form_lab"] = True
         R.submitted = R.limitar_submitted(submitted)
@@ -1316,10 +1327,10 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         fld = cls._fields.get(el.get("name"))
         if R.is_grid(el):
             G = R.grid(el)
-            for row in G.rows():
+            for linha in G.rows():
                 for c in G.columns:
-                    if G.meta(c).ttype == "many2one" and row["values"].get(c.get("name")):
-                        G.display(c, row)
+                    if G.meta(c).ttype == "many2one" and linha["values"].get(c.get("name")):
+                        G.display(c, linha)
             continue
         if isinstance(fld, F.Many2many) and el.get("widget") == "many2many_checkboxes" and not R.readonly(el):
             R.options(el.get("name"))
@@ -1340,26 +1351,32 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
                                "primary": "btn-primary" in (b.get("class") or "")})
     from . import devtools
 
-    flow = cfg["flow_buttons"](rec) if rec and not custo_lab and cfg.get("flow_buttons") else []
-    smart = cfg["smart_buttons"](rec) if rec and not custo_lab and cfg.get("smart_buttons") else []
+    flow = cfg["flow_buttons"](rec) if rec and not protegido_lab and cfg.get("flow_buttons") else []
+    smart = cfg["smart_buttons"](rec) if rec and not protegido_lab and cfg.get("smart_buttons") else []
     smart_links = {link["href"] for b in smart for link in b["links"]}
     if smart_links:
         # A ficha fiscal já é acessada pelo contador do topo. DANFE e ações de emissão ficam na tarja.
         flow = [b for b in flow if b.get("method") != "get" or b.get("url") not in smart_links]
-    if rec and not custo_lab:                                  # Imprimir do registro (ficha e relatórios do modelo)
+    if rec and not protegido_lab:                                  # Imprimir do registro (ficha e relatórios do modelo)
         from .relatorios_listas import botao_imprimir_registro
 
         flow = botao_imprimir_registro(model, rec, flow)
-    avisos = cfg["flow_avisos"](rec) if rec and not custo_lab and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
-    if custo_lab:
+    avisos = cfg["flow_avisos"](rec) if rec and not protegido_lab and cfg.get("flow_avisos") else []   # ex.: NFS-e rejeitada
+    if protegido_lab:
         flow, smart, avisos, header = [], [], [], []
-    data = {"cfg": cfg, "R": R, "form_arch": root, "record": CUSTO_FORM.registro_apresentacao(R.values) if custo_lab else rec,
+    if compras_form_lab:
+        avisos = [{"titulo": "Somente consulta.", "texto": "Alterações e valores ainda não liberados neste recorte."}]
+    data = {"cfg": cfg, "R": R, "form_arch": root, "record": (COMPRAS_FORM.registro_apresentacao(R.values) if compras_form_lab else
+                                                CUSTO_FORM.registro_apresentacao(R.values) if custo_lab else rec),
             "error": error, "header_buttons": header,
-            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": [] if custo_lab else _bound(env, model),
+            "flow_buttons": flow, "smart_buttons": smart, "flow_avisos": avisos, "bound_actions": [] if protegido_lab else _bound(env, model),
             "has_sync": "sync_status" in cls._fields, "log": [],
             "form_action": form_action,
             "app_qs": app_qs,
-            "devtools": None if custo_lab else devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
+            "devtools": None if protegido_lab else devtools.contexto(model, rec=rec, view=_p, vtype="form", exts=_e, conn=env.conn)}
+    if compras_form_lab:
+        data["nav"] = {"index": 0, "total": 0, "prev": None, "next": None}
+        return data
     if rec:
         data["nav"] = neighbours(env, model, rec.id)
         if custo_lab:
@@ -1431,6 +1448,7 @@ def form_new(request: Request, model: str):
     xml_id, tipo, action = _pessoa_tela(request, model)
     embed = request.query_params.get("embed") == "1"
     with env_of(ctx) as env:
+        COMPRAS_FORM.negar_mutacao(env, model)
         if config_for(model).get("antes_form"):
             config_for(model)["antes_form"](env)
         defaults = _defaults(ctx, env, model)
@@ -1471,6 +1489,8 @@ def form_open(request: Request, model: str, rid: uuid.UUID):
     if blocked:
         return blocked
     with env_of(ctx) as env:
+        if COMPRAS_FORM.ativo(env, model) and (model == COMPRAS_FORM.ITEM or request.query_params.get("embed") == "1"):
+            raise AccessError("Ficha relacionada de compra indisponível neste recorte.")
         rec = env[model].browse([rid])
         if not rec:
             artigo = "Essa" if cfg.get("female") else "Esse"
@@ -1536,9 +1556,12 @@ async def form_create(request: Request, model: str):
     submitted = _submitted(form)
     embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"
     custo_lab = False
+    compras_form_lab = False
     try:
         xml_id, tipo, action = _pessoa_tela(request, model)
         with env_of(ctx) as env:
+            compras_form_lab = COMPRAS_FORM.ativo(env, model)
+            COMPRAS_FORM.negar_mutacao(env, model)
             custo_lab = model == "core.produto" and modo_lab(env.conn)
             root, _p, _e = _visao(env, model, "form", xml_id=xml_id, ctx=ctx)
             cls = registry.get(model)
@@ -1567,7 +1590,7 @@ async def form_create(request: Request, model: str):
                 if row.get("eh_fornecedor") and not row.get("eh_cliente"):
                     one, fem = "fornecedor", False
     except Exception as exc:  # noqa: BLE001
-        if custo_lab and isinstance(exc, AccessError):
+        if (custo_lab or compras_form_lab) and isinstance(exc, AccessError):
             raise
         msg = friendly_error(exc)
         if custo_lab:
@@ -1626,8 +1649,11 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
     embed = form.get("_embed") == "1" or request.query_params.get("embed") == "1"   # aberto pela seta, numa janela
     changed = {}
     custo_lab = False
+    compras_form_lab = False
     try:
         with env_of(ctx) as env:
+            compras_form_lab = COMPRAS_FORM.ativo(env, model)
+            COMPRAS_FORM.negar_mutacao(env, model)
             custo_lab = model == "core.produto" and modo_lab(env.conn)
             rec = env[model].browse([rid])
             if not rec:
@@ -1662,7 +1688,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             one = cfg_r["one"]
             fem = bool(cfg_r.get("female", cfg.get("female")))
     except Exception as exc:  # noqa: BLE001
-        if custo_lab and isinstance(exc, AccessError):
+        if (custo_lab or compras_form_lab) and isinstance(exc, AccessError):
             raise
         msg = friendly_error(exc)
         if custo_lab:
@@ -1695,6 +1721,9 @@ def bulk_archive(request: Request, model: str, ids: list[str], back: str):
     if blocked:
         return blocked
     back = back if back.startswith(cfg["base"]) else cfg["base"]
+    if model in (COMPRAS_FORM.PEDIDO, COMPRAS_FORM.ITEM):
+        with env_of(ctx) as env:
+            COMPRAS_FORM.negar_mutacao(env, model)
     try:
         if not ids:
             raise ValueError("Selecione pelo menos um registro na lista.")
@@ -2159,3 +2188,4 @@ def _rotas_io(model: str, base: str):
 
 for _base in sorted({cfg["base"] for cfg in CONFIG.values() if cfg.get("base")}):
     _rotas_io(next(m for m, cfg in CONFIG.items() if cfg.get("base") == _base), _base)
+

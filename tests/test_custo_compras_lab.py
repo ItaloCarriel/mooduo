@@ -85,6 +85,10 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
 
     def custom(env, model, tipo, **kw):
         root, prim, exts = visao(env, model, tipo, **kw)
+        if model == "compra.pedido" and tipo == "form":
+            lst = root.find(".//field[@name='item_ids']/list")
+            SubElement(lst, "field", {"name": "preco_unitario", "string": "QA ECONOMICO"})
+            SubElement(root.find(".//sheet"), "field", {"name": "total", "string": "QA ECONOMICO"})
         if model == "compra.pedido" and tipo in ("list", "kanban"):
             alvo = root if tipo == "list" else root.find(".//t")
             SubElement(alvo, "field", {"name": "ref"})
@@ -121,8 +125,25 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
                 assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
             r = web_qa.get("/compras/painel", follow_redirects=False)
             assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+            r = web_qa.get(f"/compras/{ped}", follow_redirects=False)
+            assert r.status_code == 200, r.text[:500]
+            assert tag in r.text and "o-grid-table" in r.text and "Somente consulta." in r.text
+            assert "QA ECONOMICO" not in r.text and "34.778,82" not in r.text and "17.389,41" not in r.text
+            assert 'name="preco_unitario"' not in r.text and 'name="item_ids.0.preco_unitario"' not in r.text
+            assert "data-grid-template" not in r.text and "data-row-modal" not in r.text
+            assert 'form="record-form" class="o-btn o-btn-primary"' not in r.text
+            assert r.headers["Cache-Control"] == "private, no-store"
+            for url in ("/compras/novo", f"/compras/{ped}?embed=1"):
+                r = web_qa.get(url, follow_redirects=False)
+                assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
+            for url, dados in (("/compras", {"ref": "INDEVIDO"}),
+                               (f"/compras/{ped}", {"ref": "INDEVIDO", "desconto_percentual": "99"}),
+                               (f"/compras/{ped}/arquivar", {})):
+                r = web_qa.post(url, data=dados, follow_redirects=False)
+                assert r.status_code == 403 and r.headers["Cache-Control"] == "private, no-store"
         with env_commit(cid) as e:
             assert e["compra.pedido"].browse(ped).total == Decimal("34778.82")
+            assert e["compra.pedido"].browse(ped).ref == tag
     finally:
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))

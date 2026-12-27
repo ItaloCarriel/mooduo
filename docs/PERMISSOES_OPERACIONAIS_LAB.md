@@ -390,3 +390,19 @@ Painel de compras e links de seus recortes são temporariamente indisponíveis
 no modo lab até revisão dos agregados. Legado intacto. A ficha, ações por
 registro e os demais canais não são cobertos por esta etapa. A flag de
 laboratório não autoriza implantação nas empresas existentes.
+
+## Ficha de compras operacional
+
+A ficha nativa no laboratório apresenta cabeçalho e grade de produto,
+descrição e quantidade por projeção de campos comuns e nova consulta
+ACL/RLS na empresa ativa. Não utiliza o snapshot bruto da grade. Se
+a empresa ou o conjunto de itens estiver fora do recorte, recusa a
+consulta. Mesmo com o grupo de custo, esta ficha permanece somente
+leitura sem valores, histórico, ações e links relacionados até revisão
+dessas dependências. O GET de criação, modal e POST genérico de criação,
+alteração e arquivamento são recusados, sem mudar o comportamento fora
+do laboratório. A lista não oferece Novo neste recorte. Relatórios
+nativos anteriormente revisados mantêm sua autorização independente.
+Não cobre ações específicas de fluxo, Studio, faturas/entradas, APIs
+diretas nem demais documentos. Testes HTTP sintéticos verificam os
+dois perfis, grade, recusa e ausência de alteração no pedido.

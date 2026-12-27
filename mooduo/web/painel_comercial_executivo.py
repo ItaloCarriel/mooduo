@@ -101,8 +101,19 @@ def _permite_cmv(env):
                                         for c in (VER_CUSTO, VER_MARGEM))
 
 
+def exigir_painel_executivo(env):
+    """Recusar o builder cruzado no lab, mesmo com os dois grupos econômicos.
+
+    Ele usa linhas internas de outros módulos e valores ainda não revisados.
+    O painel de compras isolado usa outra projeção e não passa por aqui.
+    """
+    if modo_lab(env.conn):
+        raise AccessError("Painel comercial em revisão de permissões neste ambiente de teste.")
+
+
 def dominio_comercial(env, modelo, dominio, f):
     """Mesmo filtro de empresa, fornecedor e itens no painel e na Lista."""
+    exigir_painel_executivo(env)
     dominio = _empresa(env, dominio)
     if modelo == "compra.pedido" and f.fornecedor:
         dominio = Filter.and_(dominio, Filter.eq("parceiro_id", f.fornecedor))
@@ -376,6 +387,7 @@ def _top(dados):
 
 
 def dados(env, modelo, dominio, link, *, recorte, cruzar):
+    exigir_painel_executivo(env)
     from ..addons.mooduo_fatura.models import ESTADOS_PEDIDO
 
     v = modelo == "venda.pedido"

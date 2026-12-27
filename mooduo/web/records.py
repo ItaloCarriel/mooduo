@@ -1027,6 +1027,8 @@ def list_page(request: Request, model: str, q: str, f: list[str], g: str, view: 
         from .painel_modulos import PARAMS, ROTA_POR_MODELO, facet_lista
 
         painel_url = cfg.get("painel_url") or ROTA_POR_MODELO.get(model)
+        if model == "venda.pedido" and modo_lab(env.conn):
+            painel_url = None
         if cfg.get("lista_no_celular"):
             # Vendas abre sempre em tabela (desktop e celular): a visão lembrada da sessão não manda aqui;
             # kanban só quando pedido explicitamente (?view=kanban, botão de troca de visão).

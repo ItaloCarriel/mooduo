@@ -422,3 +422,14 @@ O seletor nativo do painel só aparece com ver custo; a ficha de compra continua
 libera gravação. Sem alterações fora do modo de laboratório.
 Testes reais PostgreSQL e HTTP verificam isolamento de duas empresas,
 recusa antes e após revogação e não divulgação de valores sem acesso.
+
+### Painel comercial cruzado (vendas)
+
+Em laboratório, o painel executivo de vendas e compras ainda contém consultas
+internas de itens, compras, estoque, faturas e CMV. O acesso ao builder e ao
+seu domínio comercial fica recusado mesmo com os dois grupos econômicos,
+inclusive links antigos de recorte `dp=1` nas listas (antes do cálculo e das
+facetas). O seletor de painel de vendas não é exibido nesse modo. A lista
+operacional de vendas continua disponível; o painel isolado de compras
+autorizado na etapa anterior não usa o builder executivo. Não se trata de
+auditoria completa de vendas, nem de bloqueio no ERP fora do laboratório.

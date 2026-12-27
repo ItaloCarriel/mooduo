@@ -204,7 +204,15 @@ def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica="", visao=
     return c.base + "?" + urlencode({"view": visao, "pd": "1", **mod.params()})
 
 
+def _exigir_recorte_comercial(env, model, p):
+    if model in COMERCIAIS and p.get("dp") == "1":
+        from .painel_comercial_executivo import exigir_painel_executivo
+
+        exigir_painel_executivo(env)
+
+
 def filtro_lista(env, model, p):
+    _exigir_recorte_comercial(env, model, p)
     if model == "ped.carrinho":
         return painel_entregas.dominio(env, p)
     if origem_lista.origem(model, p):
@@ -218,6 +226,7 @@ def filtro_lista(env, model, p):
 
 
 def facet_lista(env, model, p):
+    _exigir_recorte_comercial(env, model, p)
     if model == "ped.carrinho":
         return painel_entregas.rotulo_filtro(env, p)
     if origem_lista.origem(model, p):
@@ -337,6 +346,10 @@ def _pagina(c):
             if c.modelo not in env:
                 raise HTTPException(404)
             env.acesso.exigir(c.modelo, "read")
+            if c.modelo == "venda.pedido":
+                from .painel_comercial_executivo import exigir_painel_executivo
+
+                exigir_painel_executivo(env)
             if c.modelo == "compra.pedido" and modo_lab(env.conn):
                 from . import custo_compras_painel_lab
 

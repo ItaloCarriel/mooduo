@@ -54,7 +54,8 @@ def validar_consulta(model, dom, order=None):
 
 def negar_mutacao_entrada(model):
     if model._name in custo_entrada_lab.MODELOS and modo_lab(model.env.conn):
-        raise SandboxError(custo_entrada_lab.MENSAGEM)
+        raise SandboxError(custo_entrada_lab.MENSAGEM_DFE if model._name in custo_entrada_lab.MODELOS_DFE
+                           else custo_entrada_lab.MENSAGEM)
 
 
 def negar_reenvio(model):

@@ -71,7 +71,7 @@ def test_entrada_rotas_recusadas_antes_do_handler(web_qa, monkeypatch):
                     continue
                 # Nenhum POST contém dados operacionais nem ID real.
                 bloqueado(web_qa.request(metodo, url, follow_redirects=False))
-            for model in E.MODELOS:
+            for model in E.MODELOS_ENTRADA:
                 bloqueado(web_qa.get("/api/relacao", params={"model": model}, follow_redirects=False))
                 bloqueado(web_qa.get(f"/selecionar/{model}", params={"preco": "custo_unitario"},
                                      follow_redirects=False))
@@ -99,7 +99,7 @@ def test_entrada_studio_exportacao_modelos_e_relacoes(make_env, monkeypatch):
 
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     with make_env("A") as env:
-        for modelo in E.MODELOS:
+        for modelo in E.MODELOS_ENTRADA:
             cls = registry.get(modelo)
             assert ST.ativo(env[modelo])
             assert all(not EX.caminho_permitido(env, cls, n) for n in cls._fields)

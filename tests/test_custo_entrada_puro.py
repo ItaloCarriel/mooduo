@@ -3,7 +3,8 @@ from types import SimpleNamespace
 import pytest
 
 from mooduo.orm import AccessError
-from mooduo.orm.custo_entrada_lab import MODELOS, exigir_web, modelo_relacionado
+from mooduo.orm.custo_entrada_lab import MODELOS_ENTRADA as MODELOS
+from mooduo.orm.custo_entrada_lab import exigir_web, modelo_relacionado
 
 
 class Conn:
@@ -86,3 +87,29 @@ def test_projecao_campo_nativo_direitos_e_empresa(monkeypatch):
     assert E._requisitos(Nota, "xml") is None
     assert E._requisitos(Nota, "compra_id", filtro=True) == frozenset()
     assert E._requisitos(Nota, "compra_id") is None
+
+
+def test_dfe_projecao_nativa_sem_valor_erro_e_conteudo():
+    from uuid import uuid4
+
+    from mooduo.addons.mooduo_dfe.models import Documento, Erro, Ponteiro
+    from mooduo.addons.mooduo_entrada.models import Nota
+    from mooduo.orm import Filter
+    from mooduo.orm import custo_entrada_lab as E
+
+    a, b, x, y = (uuid4() for _ in range(4))
+    assert E.modelo_relacionado(Nota, "documento_id") == "dfe.documento"
+    for cls, secretos in ((Documento, ("valor", "xml", "pdf", "sha256")),
+                          (Erro, ("mensagem", "detalhe", "conteudo")),
+                          (Ponteiro, ("ultimo_motivo",))):
+        rows = [{"id": x, "company_id": a, **dict.fromkeys(secretos, "QA")},
+                {"id": y, "company_id": b}]
+        model = SimpleNamespace(_name=cls._name, _fields=cls._fields, ids=[x, y],
+                                env=SimpleNamespace(company_id=a),
+                                _select=lambda *args: rows)
+        assert E.projetar(model) == [{"id": x, "company_id": a}]
+        assert E.escopar(model, Filter.TRUE) == Filter.and_(Filter.TRUE, Filter.eq("company_id", a))
+        for campo in secretos:
+            assert E._requisitos(model, campo) is None
+            with pytest.raises(AccessError):
+                E.escopar(model, Filter.eq(campo, "QA"))

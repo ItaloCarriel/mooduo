@@ -19,14 +19,12 @@ from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
 from ..addons.mooduo_dfe.sefaz.manifestacao import IRREVERSIVEIS, TIPOS, ErroManifestacao
 from .. import views as V
 from ..orm import AccessError, Filter, registry
+from ..orm.custo_entrada_lab import MENSAGEM_DFE as MENSAGEM_REVISAO_DFE
 from ..orm.operacoes import modo_lab
 from . import devtools
 from .app import env_of, friendly_error, load_context, plural, render, toast, url_with
 from . import busca_avancada as BUSCA
 from .renderer import FormHelper, ListHelper, SearchSpec
-
-MENSAGEM_REVISAO_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
-
 
 def _revisao_dfe(request: Request):
     # Campos monetários, XML, PDF e eventos fiscais ainda não possuem

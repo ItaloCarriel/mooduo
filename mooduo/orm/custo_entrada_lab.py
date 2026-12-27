@@ -14,10 +14,13 @@ from .env import AccessError
 from .operacoes import leitura_economica_parcial_no_lab, modo_lab
 from .politica_custo import VER_CUSTO, VER_MARGEM
 
-MODELOS = frozenset({
+MODELOS_ENTRADA = frozenset({
     "entrada.nota", "entrada.item", "entrada.parcela",
     "entrada.conferencia", "entrada.conferencia_item",
 })
+MODELOS_DFE = frozenset({"dfe.documento", "dfe.erro", "dfe.ponteiro"})
+MODELOS = MODELOS_ENTRADA | MODELOS_DFE
+MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
 MENSAGEM = "Entrada de mercadoria em revisão de permissões neste laboratório."
 
 
@@ -25,18 +28,26 @@ def modelo_relacionado(cls, nome):
     """A compra guarda o vínculo de entrada como UUID legado, sem comodel."""
     if cls._name == "compra.pedido" and nome == "nota_entrada_id":
         return "entrada.nota"
+    if cls._name == "entrada.nota" and nome == "documento_id":
+        return "dfe.documento"
     return getattr(cls._fields.get(nome), "comodel", None)
 
 
 def exigir_web(env, *modelos):
     if any(model in MODELOS for model in modelos) and modo_lab(env.conn):
-        raise AccessError(MENSAGEM)
+        raise AccessError(MENSAGEM_DFE if any(m in MODELOS_DFE for m in modelos) else MENSAGEM)
 
 # Campo conhecido não significa campo público. Não incluir XML, totais JSON,
 # duplicatas, pagamentos, tributos, parcelas financeiras ou extensões Studio
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    "dfe.documento": frozenset({"servico", "nsu", "tipo", "chave", "cnpj_emitente",
+        "nome_emitente", "numero", "serie", "data_documento", "tp_evento", "n_seq_evento",
+        "baixado_em", "manifestado_em", "manifestacao", "pdf_em"}),
+    "dfe.erro": frozenset({"momento", "etapa", "nsu", "chave", "resolvido"}),
+    "dfe.ponteiro": frozenset({"servico", "ult_nsu", "max_nsu", "ultima_consulta",
+        "proxima_consulta", "ultimo_cstat"}),
     "entrada.nota": frozenset({"chave", "numero", "serie", "emissao", "emit_nome",
         "emit_fantasia", "emit_cnpj", "fornecedor_id", "estado", "tipo_nota", "data_entrega",
         "responsavel_id", "ponto_id", "criado_em", "confirmado_em"}),
@@ -119,6 +130,8 @@ def escopar(model, domain, *, order=None, soma=None):
             if not exige <= direitos:
                 raise AccessError("Campo de entrada econômico ou não revisado: permissão insuficiente.")
             economico = True
+    if model._name in MODELOS_DFE:
+        return Filter.and_(domain, Filter.eq("company_id", model.env.company_id))
     if economico:
         return Filter.and_(domain, Filter.eq("company_id", model.env.company_id),
                            Filter.in_("nota_id", _notas_autorizadas(model.env)))
@@ -140,7 +153,7 @@ def projetar(model):
     saida = []
     for rid in model.ids:
         row = rows.get(rid)
-        if row is None:
+        if row is None or (model._name in MODELOS_DFE and row.get("company_id") != env.company_id):
             continue
         grants = direitos if row.get("company_id") == env.company_id and row.get("nota_id") in notas else set()
         dados = {}

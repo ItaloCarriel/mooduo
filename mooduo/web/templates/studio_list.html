@@ -2,16 +2,17 @@
 {% block title %}{{ title }}{% endblock %}
 {% block content %}
 <div class="o-control-panel">
-  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="{{ new_url }}">{{ new_label or 'Novo' }}</a>{{ ui.breadcrumbs([(title, None)]) }}</div>
+  <div class="o-cp-left">{% if new_url or not consulta_restrita %}<a class="o-btn o-btn-primary" href="{{ new_url }}">{{ new_label or 'Novo' }}</a>{% endif %}{{ ui.breadcrumbs([(title, None)]) }}</div>
   <div class="o-cp-center">
     {{ ui.searchview(base_url, busca.q, busca.facets, busca.filter_options, busca.f, busca.group_options, busca.g, busca.hidden, 'Buscar…') }}
   </div>
   <div class="o-cp-right"><span class="o-pager-value">{{ plural(busca.total, 'registro', 'registros') }}</span></div>
 </div>
 <div class="o-content">
+  {% if consulta_restrita %}<p role="status">{{ consulta_restrita }}</p>{% endif %}
   {% macro fila(r) %}
-    <tr data-href="{{ r.href }}" class="{{ 'o-muted' if r.muted }}">
-      <td class="o-list-select"><input type="checkbox" aria-label="Selecionar"></td>
+    <tr {% if r.href or not consulta_restrita %}data-href="{{ r.href }}"{% endif %} class="{{ 'o-muted' if r.muted }}">
+      <td class="o-list-select">{% if not consulta_restrita %}<input type="checkbox" aria-label="Selecionar">{% endif %}</td>
       {% for cell in r.cells %}
       <td class="{{ 'num' if columns[loop.index0].num }}">{% if cell is mapping %}<span class="o-badge o-badge-{{ cell.badge }}">{{ cell.text }}</span>{% else %}{{ cell if cell not in (none, '') else '' }}{% endif %}</td>
       {% endfor %}
@@ -19,7 +20,7 @@
   {% endmacro %}
   {% if busca.total %}
   <table class="o-list">
-    <thead><tr><th class="o-list-select"><input type="checkbox" data-select-all aria-label="Selecionar todos"></th>
+    <thead><tr><th class="o-list-select">{% if not consulta_restrita %}<input type="checkbox" data-select-all aria-label="Selecionar todos">{% endif %}</th>
       {% for c in columns %}<th class="{{ 'num' if c.num }}">{{ c.label }}</th>{% endfor %}</tr></thead>
     {% if grupos %}
       {% for label, rs in grupos %}

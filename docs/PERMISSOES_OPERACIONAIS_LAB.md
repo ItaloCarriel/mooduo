@@ -480,3 +480,7 @@ do snapshot íntegro usado pelas rotinas de importação/calculadora. Rotas web,
 exportação e Studio continuam fechados conforme recorte anterior. Não cobre
 atributos ORM brutos, SQL, efeitos de escrita, documentos DF-e, faturas ou
 saídas derivadas de outros módulos; não é autorização para produção.
+
+### Consulta de entradas (laboratório)
+
+A lista nativa GET /entrada passa a consultar apenas notas da empresa ativa, usando read() projetado e uma lista explícita de campos de identificação. Busca, filtros e agrupamento recebem somente essa projeção. Valores permanecem restritos inclusive para quem tem direito de custo: os totais JSON ainda não foram revisados. Não há ação de entrada, seleção ou acesso à ficha nessa consulta. Detalhe, modais, POST, XML, relações e exportação continuam negados, sem chamar os serviços de cálculo. A resposta da lista não pode ser armazenada em cache. O comportamento legado não muda. Não constitui liberação operacional completa de Entrada.

@@ -17,6 +17,14 @@ def test_entrada_rotas_recusadas_antes_do_handler(web_qa, monkeypatch):
     cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
     # O legado não recebe esta restrição; consulta sem efeito.
     assert web_qa.get("/entrada", follow_redirects=False).status_code == 200
+    marcador = "QA-ENTRADA-" + uuid4().hex[:10]
+    with env_commit(cid) as e:
+        nota_id = e["entrada.nota"].create({
+            "chave": f"{uuid4().int:044d}", "numero": marcador,
+            "emit_nome": "Fornecedor fictício",
+            "xml": "<QA>segredo-xml-ficticio</QA>",
+            "totais": {"nota": "973485.19", "qa": "segredo-total-ficticio"},
+        }).id
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     with env_commit(cid) as e:
         gids = O.grupos_custo_parcial_do_lab(e.conn)
@@ -47,7 +55,20 @@ def test_entrada_rotas_recusadas_antes_do_handler(web_qa, monkeypatch):
                     for key in (VER_CUSTO, VER_MARGEM):
                         adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",
                                     (uid, gids[key]))
+            for params in ({"q": marcador}, {"q": marcador, "g": "fornecedor"},
+                           {"q": marcador, "g": "totais", "c": "totais|contem|973485"}):
+                resp = web_qa.get("/entrada", params=params, follow_redirects=False)
+                assert resp.status_code == 200, resp.text[:500]
+                assert resp.headers["Cache-Control"] == "private, no-store"
+                assert marcador in resp.text and "Fornecedor fictício" in resp.text
+                assert "Restrito" in resp.text and "Consulta: detalhes" in resp.text
+                assert "973.485,19" not in resp.text and "973485.19" not in resp.text
+                assert "segredo-xml-ficticio" not in resp.text and "segredo-total-ficticio" not in resp.text
+                assert f'data-href="/entrada/{nota_id}"' not in resp.text
+            bloqueado(web_qa.get(f"/entrada/{nota_id}", follow_redirects=False))
             for metodo, url in urls:
+                if metodo == "GET" and url == "/entrada":
+                    continue
                 # Nenhum POST contém dados operacionais nem ID real.
                 bloqueado(web_qa.request(metodo, url, follow_redirects=False))
             for model in E.MODELOS:

@@ -325,6 +325,10 @@ _csrf_jinja(templates.env)
 from .guarda_modulos import ModulosDaEmpresaMiddleware  # noqa: E402
 
 app.add_middleware(ModulosDaEmpresaMiddleware)
+# Guarda de avaliação compartilhada depois da leitura da sessão (laboratório).
+from .trial_shared_guard import instalar as instalar_trial_compartilhado, validar_contexto_sessao  # noqa: E402
+
+instalar_trial_compartilhado(app)
 # Erros: fica dentro da sessão (sabe quem é o usuário); o SessionMiddleware é o de fora.
 app.add_middleware(ErrorMiddleware, service="app")
 app.add_middleware(SessionMiddleware, secret_key=settings.secret_key, same_site="lax", max_age=60 * 60 * 12)
@@ -431,6 +435,7 @@ def load_context(request: Request) -> dict:
         if not user:
             request.session.clear()
             raise NotLogged()
+        validar_contexto_sessao(conn, request.session)
         rc = request_ctx.get()
         if rc is not None:
             rc["user"], rc["user_id"] = user[1], str(user[0])
@@ -1128,6 +1133,16 @@ def login(request: Request, login: str = Form(...), senha: str = Form(...)):
         _lim.registrar_falha(ip, login)
         toast(request, "error", "Usuário ou senha incorretos. Confira e tente de novo.")
         return RedirectResponse("/login", status_code=303)
+    from .. import trial_shared
+
+    if trial_shared.modo_lab():
+        try:
+            with db.init_pool().connection() as conn:
+                trial_shared.ler(conn, row[0])
+        except AccessError:
+            request.session.clear()
+            toast(request, "error", "A avaliação não está disponível.")
+            return RedirectResponse("/login", status_code=303)
     _lim.registrar_sucesso(login)
     from . import doisfatores as _2fa
 

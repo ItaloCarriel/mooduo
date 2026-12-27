@@ -97,9 +97,13 @@ class ErrorMiddleware:
         path = scope.get("path") or ""
         google_retorno = path.rstrip("/").endswith("/loja-online/conta/google/retorno")
         loja_post = path.rstrip("/").endswith("/loja-online/acao")
+        cbs_privado = path.rstrip("/") == "/configuracoes/receita-federal"
         if google_retorno:
             scope.setdefault("state", {})["loja_google_query"] = scope.get("query_string", b"")
             # Uvicorn e o log do ERP veem a URL sem code/state.
+            scope["query_string"] = b""
+        if cbs_privado:
+            # Credencial fiscal: não preservar nem parâmetros malformados no log.
             scope["query_string"] = b""
         qs = scope.get("query_string", b"").decode("latin-1")
         ctx = {"request_id": rid, "method": scope.get("method"), "path": scope.get("path"),
@@ -107,13 +111,13 @@ class ErrorMiddleware:
                "form": None, "recorded": False}
         token = request_ctx.set(ctx)
         headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
-        ctx["referer"] = None if google_retorno or loja_post else headers.get("referer")
+        ctx["referer"] = None if google_retorno or loja_post or cbs_privado else headers.get("referer")
         ctx["host"] = headers.get("host")
         ctype = headers.get("content-type", "")
 
         # Guarda o corpo dos formulários (pequenos) para o log e devolve-o intacto ao app.
         body_msgs: list = []
-        if self.capture_body and not loja_post and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE") and (
+        if self.capture_body and not loja_post and not cbs_privado and scope.get("method") in ("POST", "PUT", "PATCH", "DELETE") and (
                 "x-www-form-urlencoded" in ctype or "application/json" in ctype):
             size, more = 0, True
             while more:
@@ -127,7 +131,7 @@ class ErrorMiddleware:
                     break
             if size <= MAX_BODY:
                 ctx["form"] = _parse_form(b"".join(m.get("body", b"") for m in body_msgs), ctype)
-        elif "multipart/form-data" in ctype:
+        elif not cbs_privado and "multipart/form-data" in ctype:
             ctx["form"] = {"_multipart": True}
 
         async def replay():

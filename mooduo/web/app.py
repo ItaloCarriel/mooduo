@@ -2085,7 +2085,12 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
     # WhatsApp mora dentro do próprio módulo (/whatsapp/configuracoes), não na tela geral.
     sections = [s for s in sections if (s.key == secao if secao else s.key != 'whatsapp')]
     keys = [d.key for s in sections if s.installed for g in s.groups for d in g.settings]
+    receita_cbs_disponivel = False
     with env_of(ctx) as env:
+        if secao is None and "mooduo_rtc_cbs" in installed:
+            from .rtc_cbs_web import disponivel
+
+            receita_cbs_disponivel = disponivel(env.conn, ctx, installed)
         info = get_values_info(env, keys)
         values = {k: v["value"] for k, v in info.items()}
         herdados = {k: v["from"] for k, v in info.items() if v["source"] == "herdado"}
@@ -2123,7 +2128,8 @@ def _settings_page(request: Request, ctx: dict, submitted: dict | None = None, e
                          for u in users],
                   herdados=herdados, can_edit=ctx["user"]["is_admin"], errors=errors or {},
                   settings_action="/whatsapp/configuracoes" if secao == "whatsapp" else "/configuracoes",
-                  settings_title="WhatsApp" if secao == "whatsapp" else "Configurações")
+                  settings_title="WhatsApp" if secao == "whatsapp" else "Configurações",
+                  receita_cbs_disponivel=receita_cbs_disponivel)
 
 
 @app.get("/configuracoes", response_class=HTMLResponse)
@@ -2406,6 +2412,7 @@ app.include_router(_mcp_router)
 # ---------------------------------------------------------------------------
 ROTAS_SOB_DEMANDA = {
     "mooduo_infinitepay": ["infinitepay_web"],
+    "mooduo_rtc_cbs": ["rtc_cbs_web"],  # configuração isolada, sem acesso real à Receita
     "mooduo_service": ["servico_web", "aprovacao_web", "agenda_web", "execucao_web", "api_servicos", "mensagens_web", "acesso_web", "salao_balcao_web", "salao_horario_web", "salao_ficha_web"],
     "mooduo_pos_restaurant": ["restaurante_web"],
     "mooduo_pos_retail": ["pdv_web", "pdv_caixas_web", "caixa_controle_web"],

@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Receita Federal{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">
+    {{ ui.breadcrumbs([('Configurações', '/configuracoes'), ('Receita Federal', None)]) }}
+    <div class="o-form-buttons" data-form-buttons>
+      <button type="submit" form="settings-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      <a class="o-btn o-btn-secondary" href="{{ action }}">Descartar</a>
+    </div>
+  </div>
+  <div class="o-cp-center"><div class="o-searchview"><div class="o-search-input">{{ ui.icon('search', 'o-search-ico') }}
+    <input type="search" placeholder="Buscar configuração…" aria-label="Buscar configuração" data-settings-search autocomplete="off">
+  </div></div></div>
+  <div class="o-cp-right"></div>
+</div>
+<div class="o-content o-settings">
+  <nav class="o-settings-tabs" aria-label="Seções">
+    <a href="#sec-receita" class="active" data-settings-tab="receita" aria-current="page">{{ ui.app_icon('fiscal', 28) }}<span>Receita Federal</span></a>
+    {% for s in sections %}
+    <a href="/configuracoes#sec-{{ s.key }}">{{ ui.app_icon(s.icon, 28) }}<span>{{ s.label }}</span></a>
+    {% endfor %}
+  </nav>
+  <form id="settings-form" class="o-settings-pages" method="post" action="{{ action }}" data-loading data-dirty-track autocomplete="off">
+    {{ csrf_campo() }}
+    <input type="hidden" name="empresa" value="{{ ctx.company_id }}">
+    <section class="o-settings-section" id="sec-receita" data-settings-section="receita">
+      <header class="o-settings-head">{{ ui.app_icon('fiscal', 32) }}<h2>Receita Federal · Apuração CBS</h2><span class="o-badge o-badge-muted">Laboratório</span></header>
+      <div class="o-alert o-alert-warning" role="status">{{ ui.icon('lock') }}<div><b>Integração em laboratório.</b> Use apenas dados fictícios. Chamadas reais e o ambiente de produção permanecem bloqueados.</div></div>
+      {% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> {{ erro }}</div></div>{% endif %}
+      <div class="o-setting-group" data-settings-group>
+        <h3>Empresa e credencial</h3>
+        <div class="o-settings-grid">
+          <div class="o-setting-box" data-search="Matriz ativa CNPJ empresa">
+            <div class="o-setting-right"><div class="o-setting-label">Matriz ativa</div><div class="o-setting-control"><b>{{ matriz }}</b><div class="o-muted small">CNPJ base: {{ cnpj_base[:2] }}.{{ cnpj_base[2:5] }}.{{ cnpj_base[5:] }}</div></div></div>
+          </div>
+          <div class="o-setting-box" data-search="Ambiente produção restrita">
+            <div class="o-setting-right"><label for="cbs-ambiente" class="o-setting-label">Ambiente</label><div class="o-setting-help" data-context-help>Selecione o ambiente autorizado pela Receita Federal. A produção só será liberada após validação.</div>
+              <div class="o-setting-control"><select id="cbs-ambiente" name="ambiente"><option value="prr-apuracao-cbs">Produção restrita</option><option disabled value="apuracao-cbs">Produção (bloqueada)</option></select></div></div>
+          </div>
+          <div class="o-setting-box" data-search="NI titular procurador CPF CNPJ">
+            <div class="o-setting-right"><label for="cbs-ni" class="o-setting-label">NI titular / procurador</label><div class="o-setting-help" data-context-help>CPF ou CNPJ de quem recebeu a autorização da Receita. Para substituir a credencial, preencha os três campos novamente.</div>
+              <div class="o-setting-control"><input id="cbs-ni" name="ni_consumidor" inputmode="numeric" maxlength="14" placeholder="Ex.: CPF ou CNPJ" autocomplete="off" value=""></div></div>
+          </div>
+          <div class="o-setting-box" data-search="Client ID identificação credencial">
+            <div class="o-setting-right"><label for="cbs-id" class="o-setting-label">Client ID</label><div class="o-setting-help" data-context-help>Identificador entregue ao gerar a credencial no Portal da Tributação sobre Consumo. Para substituir, preencha os três campos novamente.</div>
+              <div class="o-setting-control"><div class="o-secret" style="display:flex;flex-direction:column;gap:6px"><span><span class="o-badge {{ 'o-badge-ok' if cadastrado else 'o-badge-muted' }}">{{ 'Definido no cofre' if cadastrado else 'Não definido' }}</span></span><input type="password" id="cbs-id" name="client_id" maxlength="4096" autocomplete="new-password" placeholder="Cole o Client ID" value=""></div></div></div>
+          </div>
+          <div class="o-setting-box" data-search="Client Secret segredo token">
+            <div class="o-setting-right"><label for="cbs-secret" class="o-setting-label">Client Secret</label><div class="o-setting-help" data-context-help>Segredo permanente da credencial. O token de acesso temporário será obtido pelo servidor após ativação. O valor gravado não será exibido.</div>
+              <div class="o-setting-control"><div class="o-secret" style="display:flex;flex-direction:column;gap:6px"><span><span class="o-badge {{ 'o-badge-ok' if cadastrado else 'o-badge-muted' }}">{{ 'Definido no cofre' if cadastrado else 'Não definido' }}</span></span><input type="password" id="cbs-secret" name="client_secret" maxlength="4096" autocomplete="new-password" placeholder="Cole o Client Secret" value=""></div></div></div>
+          </div>
+          <div class="o-setting-box" data-search="Acesso administrador matriz"><div class="o-setting-right"><div class="o-setting-label">Acesso</div><div class="o-setting-control"><span class="o-badge o-badge-ok">Administrador da matriz</span><div class="o-muted small" style="margin-top:8px">Credenciais isoladas por empresa.</div></div></div></div>
+        </div>
+      </div>
+      <div class="o-setting-group" data-settings-group>
+        <h3>Situação da integração</h3>
+        <div class="o-settings-grid">
+          <div class="o-setting-box" data-search="Credencial situação validação"><div class="o-setting-right"><div class="o-setting-label">Credencial</div><div class="o-setting-control"><span class="o-badge o-badge-wait">Não validada</span><div class="o-muted small" style="margin-top:8px">Última validação: —</div></div></div></div>
+          <div class="o-setting-box" data-search="Validação testar acesso histórico"><div class="o-setting-right"><div class="o-setting-label">Validação</div><div class="o-setting-control"><div class="o-settings-links" style="margin-top:0"><button type="button" class="o-btn o-btn-secondary" disabled>{{ ui.icon('shield') }} Testar acesso</button><button type="button" class="o-btn o-btn-secondary" disabled>{{ ui.icon('clock') }} Histórico</button></div><div class="o-muted small" style="margin-top:8px">Disponível após ativação do ambiente restrito.</div></div></div></div>
+        </div>
+      </div>
+    </section>
+    <p class="o-settings-empty" hidden data-settings-empty>Nenhuma configuração encontrada. Tente outra palavra.</p>
+  </form>
+</div>
+{% endblock %}

@@ -52,6 +52,9 @@
 
 <div class="o-content o-settings">
   <nav class="o-settings-tabs" aria-label="Seções">
+    {% if receita_cbs_disponivel %}
+    <a href="/configuracoes/receita-federal">{{ ui.app_icon('fiscal', 28) }}<span>Receita Federal</span></a>
+    {% endif %}
     {% for s in sections %}
     <a href="#sec-{{ s.key }}" data-settings-tab="{{ s.key }}" class="{% if loop.first %}active{% endif %} {% if not s.installed %}is-soon{% endif %}">
       {{ ui.app_icon(s.icon, 28) }}<span>{{ s.label }}</span>{% if not s.installed %}<small>Em breve</small>{% endif %}

@@ -584,3 +584,16 @@ genéricos e seletores reutilizam a fronteira existente. Não representa
 autorização fiscal completa: rotinas internas, demais canais fiscais,
 atributos brutos do ORM e configuração contábil exigem revisão separada.
 A política legada e o ambiente de produção permanecem intocados.
+
+### Rotas próprias dos documentos fiscais emitidos
+
+O modo isolado recusa lista, ficha, DANFE/XML, transmissão pendente,
+conferência/emissão de fatura, NFS-e e importação/vínculo pelo Portal
+Nacional antes do respectivo handler, mesmo com ambos os direitos
+econômicos. A política legada não muda. Não envolve emissão, consulta
+externa, certificados, alteração de fila ou contabilidade reais.
+O teste HTTP cobre os roteadores próprios, com testemunhas contra chamadas
+dos serviços e identificadores fictícios. Não cobre ainda a projeção dos
+quatro modelos fiscal.emitido/evento/tentativa/fila_nfce nem o PDV,
+relatórios genéricos, operações internas e outros canais; não ativar
+em produção e não confundir com autorização fiscal operacional completa.

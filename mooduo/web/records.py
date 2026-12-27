@@ -783,6 +783,9 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
 
     Cidade só entra se a UF foi escolhida. O domínio do campo de origem também vale.
     """
+    from ..orm.custo_entrada_lab import exigir_web
+
+    exigir_web(env, model, source)
     cls = registry.get(model)
     lab_produto = model == "core.produto" and modo_lab(env.conn)
     filtro_estoque_lab = f
@@ -863,6 +866,9 @@ def criar_relacao(env, model: str, name: str) -> dict:
     """Cria o registro só com o nome. Quem precisa de mais campos abre o formulário."""
     if model not in registry:
         raise ValueError("Esse cadastro não existe.")
+    from ..orm.custo_entrada_lab import exigir_web
+
+    exigir_web(env, model)
     cls = registry.get(model)
     campo = _nome_campo(cls)
     if not campo or not _pode_criar(cls):
@@ -1853,6 +1859,10 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     except KeyError:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
+        from ..orm.custo_entrada_lab import exigir_web
+
+        subcampo = cls._fields.get(sub)
+        exigir_web(env, model, getattr(subcampo, "comodel", None))
         lab = modo_lab(env.conn)
         lab_produto = lab and model == "core.produto"
         if lab:

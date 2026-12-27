@@ -3,20 +3,31 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_entrada import conferencia as C
 from ..addons.mooduo_entrada import importacao as I
 from ..addons.mooduo_entrada.models import ESTADOS_CONFERENCIA, ESTADOS_NOTA
 from ..orm import Filter
+from ..orm.custo_entrada_lab import exigir_web
 from .app import env_of, friendly_error, load_context, plural, render, toast
 from .busca import Busca
 
-router = APIRouter()
+def _revisao_entrada(request: Request):
+    # Evita abrir uma segunda sessão no modo legado.
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        with env_of(load_context(request)) as env:
+            exigir_web(env, "entrada.nota")
+
+
+# Inclui ações registradas dinamicamente e modais, antes de seus handlers:
+# até mesmo o GET da nota rascunho pode recalcular e alterar o estoque/custo.
+router = APIRouter(dependencies=[Depends(_revisao_entrada)])
 ROTULO_ESTADO = dict(ESTADOS_NOTA)
 TONS = {"rascunho": "wait", "confirmada": "ok", "estornada": "err", "cancelada": "muted"}
 TONS_CONF = {"aberta": "wait", "conferida": "ok", "devolvida": "err", "estornada": "err", "cancelada": "muted"}

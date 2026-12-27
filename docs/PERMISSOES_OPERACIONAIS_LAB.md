@@ -433,3 +433,34 @@ facetas). O seletor de painel de vendas não é exibido nesse modo. A lista
 operacional de vendas continua disponível; o painel isolado de compras
 autorizado na etapa anterior não usa o builder executivo. Não se trata de
 auditoria completa de vendas, nem de bloqueio no ERP fora do laboratório.
+
+### Documentos de entrada de mercadorias (NF-e)
+
+Inventário: as telas próprias acessam snapshots brutos da nota, item,
+parcelas e conferência; apresentam totais do XML, créditos, custos
+rateados, margens e preço sugerido. Abrir nota rascunho já pode atualizar
+CFOP, depósito e cálculo; confirmar/estornar pode gerar movimentos,
+faturas e parcelas. Não basta esconder as colunas de custo.
+
+Até a revisão dessas dependências, o roteador específico de entrada
+recusa os handlers no servidor em modo lab, inclusive modais e ações
+registradas dinamicamente, antes de chamar o serviço ou consultar a
+nota. As tabelas de CFOP seguem o roteador de cadastros já existente.
+A busca/seleção relacional e criação rápida não podem usar aqueles
+cinco modelos como atalhos; seleção também recusa subcampo relacionado
+a eles e busca recusa modelo de origem não revisado. Exportação direta
+e relações explícitas a esses modelos são recusadas; Studio permite
+somente identidade/label seguro (ID), não mutações nem reenvio, e
+impressão XML direta desses modelos é recusada. Nem os grupos de custo
+e margem autorizam esta fronteira temporária. O serviço interno
+de cálculo/importação não foi alterado, e a política legada fica intacta.
+
+Ainda não há projeção de dados de entrada para reabrir as telas,
+controle próprio de ações, proteção de todo atributo/consulta ORM,
+relatórios genéricos de outros modelos, documentos DFe/XML recebidos,
+faturas, notificações, anexos, sincronização ou relações transitivas
+de campos customizados. Não é bloqueio completo das saídas econômicas
+e não pode ser ativado em produção. O teste HTTP integrado percorre
+todas as rotas próprias, inclusive POSTs sem dados operacionais,
+com e sem grupos, exige 403/no-store e recusa os atalhos sem executar
+ações de mercadoria. O teste de ORM/Studio usa apenas base fictícia.

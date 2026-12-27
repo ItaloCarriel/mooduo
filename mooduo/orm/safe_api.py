@@ -217,6 +217,7 @@ class SafeRecords(Proxy):
 
     # escrita (só em ações do servidor)
     def _need_write(self):
+        CUSTO_STUDIO.negar_mutacao_entrada(self._recs)
         if not self._writable:
             raise SandboxError("campos calculados só leem dados; para alterar, use uma ação do servidor")
 
@@ -303,6 +304,7 @@ class SafeModel(Proxy):
             raise SandboxError("id inválido") from None
 
     def _create(self, vals: dict):
+        CUSTO_STUDIO.negar_mutacao_entrada(self._m)
         if not self._writable:
             raise SandboxError("campos calculados não criam registros")
         if not isinstance(vals, dict):

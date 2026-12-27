@@ -371,6 +371,9 @@ def render_corpo(env, model: str, rec, root) -> str:
 
 
 def conteudo_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> dict:
+    from mooduo.orm.custo_entrada_lab import exigir_web
+
+    exigir_web(env, model)
     if model == "compra.pedido":
         from mooduo.orm import AccessError
         from mooduo.orm.operacoes import modo_lab

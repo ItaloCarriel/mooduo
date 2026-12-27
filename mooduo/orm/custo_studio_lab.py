@@ -5,7 +5,7 @@ ações sem conservar a origem ou a classificação do dado. Não oferecer a
 leitura econômica nesse canal, nem para o grupo de leitura direta, até
 existir um contrato de propagação/auditoria de resultados. Somente lab.
 """
-from . import custo_compras_lab, custo_estoque_lab, fields as F
+from . import custo_compras_lab, custo_entrada_lab, custo_estoque_lab, fields as F
 from .custo_consulta_lab import _campos_dominio
 from .env import AccessError
 from .operacoes import modo_lab
@@ -13,7 +13,7 @@ from .politica_custo import Classe, classe_produto
 from .safe_eval import SandboxError
 
 
-MODELOS_RESTRITOS = frozenset({"core.produto", custo_estoque_lab.MODELO}) | custo_compras_lab.MODELOS
+MODELOS_RESTRITOS = frozenset({"core.produto", custo_estoque_lab.MODELO}) | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS
 
 
 def ativo(model):
@@ -50,6 +50,11 @@ def validar_consulta(model, dom, order=None):
     if order:
         campos.extend(p.strip().split()[0] for p in order.split(",") if p.strip())
     validar_campos(model, campos)
+
+
+def negar_mutacao_entrada(model):
+    if model._name in custo_entrada_lab.MODELOS and modo_lab(model.env.conn):
+        raise SandboxError(custo_entrada_lab.MENSAGEM)
 
 
 def negar_reenvio(model):

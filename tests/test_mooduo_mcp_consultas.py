@@ -5,6 +5,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_core import segmentos
@@ -23,7 +24,44 @@ def test_modulos_com_campos_revisados(make_env, monkeypatch):
         assert set(Q.VIEWS) <= definidas
         assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
         # mooduo_ponto fica fora do MCP de propósito: a marcação guarda foto e GPS do funcionário e precisa de revisão própria
-        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo", "mooduo_ponto"}
+        # Exclusão expressa e unitária: não descartar da revisão por categoria/manifesto.
+        assert Q.MODULOS_PRIVADOS == {"mooduo_rtc_cbs"}
+        assert not (Q.MODULOS_PRIVADOS & set(Q.TODAS_VISOES))
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo", "mooduo_ponto"} | Q.MODULOS_PRIVADOS
+
+
+def test_cbs_privada_nao_gera_nem_libera_ferramentas(make_env, monkeypatch):
+    from mooduo.addons.mooduo_mcp import escrita as E, registro as R
+
+    monkeypatch.setattr(segmentos, "_cache", {})
+    monkeypatch.setattr(segmentos, "_perfil_cache", [])
+    modulo = "mooduo_rtc_cbs"
+    with make_env("A") as env:
+        assert env.conn.execute("SELECT state FROM mooduo_module_state WHERE name=%s", (modulo,)).fetchone() == ("installed",)
+        assert modulo not in Q.definidas(env)
+        assert modulo not in {v[0] for v in Q.TOOLS.values()}
+        assert modulo not in K.REGISTRO_MODULOS
+        assert not K.aceita_escrita(modulo)
+        assert not R.gera(modulo)
+        assert all(c.modulo != modulo for c in R.CONTRATOS.values())
+        assert all(c.modulo != modulo for c in E.CADASTROS.values())
+        assert modulo not in {m[0] for m in K.modulos_geraveis(env)}
+        for modo in K.MODOS:
+            with pytest.raises(ValueError, match="Selecione um módulo disponível"):
+                K.gerar(env, modulo, modo)
+        uid = env.conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
+        env.conn.execute("""INSERT INTO core_company_module(company_id,module,ativo) VALUES (%s,%s,true)
+                ON CONFLICT (company_id,module) DO UPDATE SET ativo=true""", (env.company_id, C.MODULO))
+        # Um grant antigo/manualmente injetado também não cria ferramentas.
+        env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
+                VALUES (%s,%s,'todas',%s) ON CONFLICT (company_id,modulo) DO UPDATE SET modo='todas'""",
+                         (env.company_id, modulo, uid))
+        token = C.emitir(env, "Conexão sintética CBS", uid, 7,
+                         modulos_leitura=[modulo], modulos_escrita=[modulo], registro=True)
+        conexao = C.autenticar(env, token)[0]
+        assert modulo not in K.modulos_consulta_ativos(env)
+        assert Q.liberadas(env, conexao) == {}
+        assert E.liberadas(env, conexao) == {}
 
 
 def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):

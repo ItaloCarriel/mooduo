@@ -93,3 +93,6 @@ fictícios, prévia visual aprovada; somente depois discutir ativação.
 PCONT/RAD emissão DARF, IBS CGIBS, split payment e pagamentos são etapas
 separadas, sem implementação aqui.
 
+
+## Exclusão deliberada do MCP
+O módulo `mooduo_rtc_cbs` não publica ferramentas, visões, metadados, credenciais, saldos, tíquetes, arquivos ou auditorias via MCP. O cadastro e as consultas ficam restritos ao serviço de laboratório e ao cofre com ACL/RLS; a instalação do addon não constitui autorização MCP. A lista de módulos revisados reconhece nominalmente esta exceção e testa a ausência de contratos de leitura/escrita e a recusa de concessões legadas/injetadas. O ícone do catálogo Apps é o fiscal nativo.

@@ -73,6 +73,9 @@ ESTADOS_ENTREGA = {
 }
 
 TECNICAS_POR_SLUG = {v[0]: v for vs in TECNICAS.values() for v in vs}
+# Cofre CBS e apuração assistida são dados fiscais privados, sem registro MCP.
+# Não publicar sequer metadados de credenciais, intentos, tíquetes, arquivos ou auditoria.
+MODULOS_PRIVADOS = frozenset({"mooduo_rtc_cbs"})
 TODAS_VISOES = VIEWS | TECNICAS | ESTADOS_ENTREGA
 VISOES_ADMIN = TECNICAS | ESTADOS_ENTREGA
 

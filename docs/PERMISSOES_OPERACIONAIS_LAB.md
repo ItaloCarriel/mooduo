@@ -484,3 +484,8 @@ saídas derivadas de outros módulos; não é autorização para produção.
 ### Consulta de entradas (laboratório)
 
 A lista nativa GET /entrada passa a consultar apenas notas da empresa ativa, usando read() projetado e uma lista explícita de campos de identificação. Busca, filtros e agrupamento recebem somente essa projeção. Valores permanecem restritos inclusive para quem tem direito de custo: os totais JSON ainda não foram revisados. Não há ação de entrada, seleção ou acesso à ficha nessa consulta. Detalhe, modais, POST, XML, relações e exportação continuam negados, sem chamar os serviços de cálculo. A resposta da lista não pode ser armazenada em cache. O comportamento legado não muda. Não constitui liberação operacional completa de Entrada.
+
+
+### DF-e recebidos: fronteira HTTP (laboratório)
+
+A lista de notas recebidas soma valores e permite filtros e agrupamentos por campos econômicos; a ficha interpreta o XML bruto e apresenta os valores. As rotas PDF e XML podem divulgar o documento integral, a geração do PDF pode gravar cache e buscar/manifestar têm efeitos externos fiscais. Enquanto a projeção e os direitos próprios não forem revisados, o roteador /dfe recusa todos esses caminhos antes dos handlers, inclusive com os dois grupos econômicos. A fronteira é exclusiva do modo lab; o comportamento legado, a distribuição fiscal interna e os documentos persistidos não mudam. O teste integrado percorre as rotas reais com IDs fictícios e intercepta serviços externos para provar que não são acionados. Ainda faltam consultas ORM, relações, Studio, API/MCP, exportações, sincronização, outras saídas derivadas e autorização granular de operações; não liberar o lab em produção.

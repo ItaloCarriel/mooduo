@@ -3,7 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from mooduo.orm import AccessError
-from mooduo.orm.custo_entrada_lab import MODELOS, exigir_web
+from mooduo.orm.custo_entrada_lab import MODELOS, exigir_web, modelo_relacionado
 
 
 class Conn:
@@ -35,3 +35,12 @@ def test_entrada_recusa_apenas_em_lab_e_sem_consulta_de_documentos(monkeypatch):
     assert len(env.conn.calls) == len(MODELOS)
     with pytest.raises(AccessError, match="banco de teste"):
         exigir_web(SimpleNamespace(conn=Conn("mooduo_producao")), "entrada.nota")
+
+
+def test_resolve_vinculo_uuid_e_many2one_nativos():
+    from mooduo.addons.mooduo_fatura.models import Movimento, PedidoCompra
+
+    assert modelo_relacionado(PedidoCompra, "nota_entrada_id") == "entrada.nota"
+    assert modelo_relacionado(Movimento, "entrada_nota_id") == "entrada.nota"
+    assert modelo_relacionado(PedidoCompra, "nome") is None
+    assert modelo_relacionado(Movimento, "nao_existe") is None

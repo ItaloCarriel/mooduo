@@ -56,8 +56,10 @@ def test_entrada_rotas_recusadas_antes_do_handler(web_qa, monkeypatch):
                                      follow_redirects=False))
             bloqueado(web_qa.get("/api/relacao", params={
                 "model": "core.produto", "source": "entrada.item", "field": "produto_id"}, follow_redirects=False))
-            # Fonte relacionada no seletor, mesmo fora das telas de entrada.
+            # Fonte relacionada no seletor: UUID legado e Many2one nativo.
             bloqueado(web_qa.get("/selecionar/compra.pedido", params={"sub": "nota_entrada_id"},
+                                 follow_redirects=False))
+            bloqueado(web_qa.get("/selecionar/fin.movimento", params={"sub": "entrada_nota_id"},
                                  follow_redirects=False))
             r = web_qa.post("/api/relacao", json={"model": "entrada.nota", "name": "QA"},
                             follow_redirects=False)

@@ -14,6 +14,13 @@ MODELOS = frozenset({
 MENSAGEM = "Entrada de mercadoria em revisão de permissões neste laboratório."
 
 
+def modelo_relacionado(cls, nome):
+    """A compra guarda o vínculo de entrada como UUID legado, sem comodel."""
+    if cls._name == "compra.pedido" and nome == "nota_entrada_id":
+        return "entrada.nota"
+    return getattr(cls._fields.get(nome), "comodel", None)
+
+
 def exigir_web(env, *modelos):
     if any(model in MODELOS for model in modelos) and modo_lab(env.conn):
         raise AccessError(MENSAGEM)

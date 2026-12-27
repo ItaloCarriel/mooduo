@@ -1859,10 +1859,9 @@ def selecionar_registros(request: Request, model: str, q: str = "", offset: int 
     except KeyError:
         return JSONResponse({"total": 0, "itens": [], "colunas": ["Nome"], "novo": ""}, status_code=404)
     with env_of(ctx) as env:
-        from ..orm.custo_entrada_lab import exigir_web
+        from ..orm.custo_entrada_lab import exigir_web, modelo_relacionado
 
-        subcampo = cls._fields.get(sub)
-        exigir_web(env, model, getattr(subcampo, "comodel", None))
+        exigir_web(env, model, modelo_relacionado(cls, sub))
         lab = modo_lab(env.conn)
         lab_produto = lab and model == "core.produto"
         if lab:

@@ -1483,7 +1483,8 @@ APPS: list[dict] = [
                           ("Servidor de e-mail", "/configuracoes/email/servidores"),
                           ("E-mails enviados", "/configuracoes/email/mensagens"),
                           ("Modelos de e-mail", "/configuracoes/email/modelos"),
-                          ("Descadastros (LGPD)", "/configuracoes/email/descadastros")]),
+                          ("Descadastros (LGPD)", "/configuracoes/email/descadastros"),
+                          ("Leads da campanha", "/leads")]),
          ("Técnico", [("Sequências", "/configuracoes/sequencias"),
                       ("Layout de documentos", "/configuracoes/layout"),
                       ("Modelos", "/configuracoes/tecnico/modelos"),
@@ -2357,6 +2358,7 @@ from .extrato_web import router as _extrato_router  # noqa: E402
 from .grupos_web import router as _grupos_router  # noqa: E402
 from .automacao_web import router as _automacao_router  # noqa: E402
 from .logs_web import router as _logs_router  # noqa: E402
+from ..addons.mooduo_leads.webhook_web import router as _leads_router  # noqa: E402  # leads da campanha (nuvem central)
 from .modulos_empresa_web import router as _modulos_empresa_router  # noqa: E402
 from .devmenu_web import router as _devmenu_router  # noqa: E402
 from .busca_web import router as _busca_router  # noqa: E402
@@ -2392,6 +2394,7 @@ app.include_router(_financeiro_router)
 app.include_router(_contas_router)
 app.include_router(_extrato_router)
 app.include_router(_logs_router)
+app.include_router(_leads_router)
 app.include_router(_modulos_empresa_router)
 app.include_router(_devmenu_router)
 app.include_router(_busca_router)

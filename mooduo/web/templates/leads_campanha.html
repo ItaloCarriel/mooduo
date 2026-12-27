@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Leads da campanha{% endblock %}
+{% block content %}
+<div class="o-control-panel">
+  <div class="o-cp-left">{{ ui.breadcrumbs([('Leads da campanha', None)]) }}</div>
+  <div class="o-cp-right"><span class="o-pager-value">{{ plural(leads|length, 'lead', 'leads') }}</span></div>
+</div>
+<div class="o-content">
+  <p class="o-muted o-intro">Leads recebidos na nuvem central pelo formulário, WhatsApp e HubSpot. Rondônia não entra na campanha.</p>
+  <div class="o-search-col">
+    <a class="o-search-opt {% if not etapa_atual %}on{% endif %}" href="/leads">Todos</a>
+    {% for e in etapas %}
+    <a class="o-search-opt {% if etapa_atual == e %}on{% endif %}" href="/leads?etapa={{ e }}">{{ e|capitalize }} ({{ contagens.get(e, 0) }})</a>
+    {% endfor %}
+  </div>
+  {% if leads %}
+  <table class="o-list">
+    <thead><tr><th>Quando</th><th>Nome</th><th>Empresa</th><th>WhatsApp</th><th>E-mail</th><th>Cidade/UF</th><th>Origem</th><th>Etapa</th></tr></thead>
+    <tbody>
+    {% for lead in leads %}
+      <tr>
+        <td>{{ lead.criado_em.strftime('%d/%m/%Y %H:%M') }}</td>
+        <td>{{ lead.nome }}</td>
+        <td>{{ lead.empresa }}</td>
+        <td>{% if lead.whatsapp %}<a href="https://wa.me/55{{ lead.whatsapp }}" target="_blank" rel="noopener">{{ lead.whatsapp }}</a>{% endif %}</td>
+        <td>{{ lead.email }}</td>
+        <td>{{ lead.cidade }}{% if lead.uf %}/{{ lead.uf }}{% endif %}</td>
+        <td>{{ lead.origem }}</td>
+        <td>
+          <form method="post" action="/leads/{{ lead.id }}/etapa">
+            <select name="etapa" onchange="this.form.submit()">
+              {% for e in etapas %}<option value="{{ e }}" {% if lead.etapa == e %}selected{% endif %}>{{ e|capitalize }}</option>{% endfor %}
+            </select>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="o-muted">Nenhum lead nesta etapa ainda.</p>
+  {% endif %}
+</div>
+{% endblock %}

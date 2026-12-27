@@ -1,0 +1,18 @@
+name: mooduo_leads
+display_name: "Leads da campanha"
+version: "0.1.0"
+mooduo_api: ">=0.1,<1.0"
+license: "Proprietary"
+author: "Mooduo"
+category: "Vendas"
+summary: "Recebimento de leads da campanha na nuvem central: webhook autenticado, fila em /leads, dedup por WhatsApp/e-mail e bloqueio de Rondônia."
+application: true
+countries: [br]
+runtime: cloud_only
+depends: [mooduo_core]
+auto_install: false
+on_demand: true
+models: []
+sync:
+  contract_version: 1
+  publish: []

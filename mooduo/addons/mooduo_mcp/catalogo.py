@@ -39,7 +39,7 @@ def normalizar_operacoes(ops):
 def modulos_geraveis(env):
     linhas = env.conn.execute("""SELECT s.name, f.modo FROM mooduo_module_state s
         LEFT JOIN mcp_modulo_ferramentas f ON f.modulo=s.name AND f.company_id=%s
-        WHERE s.state='installed' AND s.name=ANY(%s)""",(env.company_id,list(REGISTRO_MODULOS | Q.TODAS_VISOES))).fetchall()
+        WHERE s.state='installed' AND s.name=ANY(%s)""",(env.company_id,list(set(REGISTRO_MODULOS | Q.TODAS_VISOES) - Q.MODULOS_PRIVADOS))).fetchall()
     consultas = Q.definidas(env)
     return [(codigo, REGISTRO_MODULOS[codigo][0] if codigo in REGISTRO_MODULOS else "", modo)
             for codigo, modo in linhas if codigo in consultas or
@@ -60,7 +60,7 @@ def aceita_escrita(modulo):
     """Módulos de consulta só têm search e read, exceto os que já têm propostas de criação e edição."""
     from . import registro as R
 
-    return modulo not in Q.TODAS_VISOES or modulo in {E.ETIQUETA.modulo, "mooduo_ecommerce"} or R.gera(modulo)
+    return modulo not in Q.MODULOS_PRIVADOS and (modulo not in Q.TODAS_VISOES or modulo in {E.ETIQUETA.modulo, "mooduo_ecommerce"} or R.gera(modulo))
 
 
 def gerar(env, modulo, modo):

@@ -31,6 +31,8 @@ def test_modulos_com_campos_revisados(make_env, monkeypatch):
 
 
 def test_cbs_privada_nao_gera_nem_libera_ferramentas(make_env, monkeypatch):
+    from psycopg.errors import CheckViolation
+
     from mooduo.addons.mooduo_mcp import escrita as E, registro as R
 
     monkeypatch.setattr(segmentos, "_cache", {})
@@ -56,8 +58,15 @@ def test_cbs_privada_nao_gera_nem_libera_ferramentas(make_env, monkeypatch):
         env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
                 VALUES (%s,%s,'todas',%s) ON CONFLICT (company_id,modulo) DO UPDATE SET modo='todas'""",
                          (env.company_id, modulo, uid))
-        token = C.emitir(env, "Conexão sintética CBS", uid, 7,
+        # A escrita fora da lista explícita já é impossível no banco. Preserve
+        # a CHECK nativa e isole a tentativa em savepoint para testar também
+        # o grant de leitura indevido que ainda é representável na tabela.
+        with pytest.raises(CheckViolation, match="mcp_conexao_escrita_limite"):
+            with env.conn.transaction():
+                C.emitir(env, "Conexão sintética CBS", uid, 7,
                          modulos_leitura=[modulo], modulos_escrita=[modulo], registro=True)
+        token = C.emitir(env, "Conexão sintética CBS", uid, 7,
+                         modulos_leitura=[modulo], registro=True)
         conexao = C.autenticar(env, token)[0]
         assert modulo not in K.modulos_consulta_ativos(env)
         assert Q.liberadas(env, conexao) == {}

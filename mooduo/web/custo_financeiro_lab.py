@@ -5,7 +5,6 @@ from fastapi import Request
 
 from ..orm import AccessError
 from ..orm.operacoes import modo_lab
-from .app import env_of, load_context
 
 MENSAGEM = "Operações financeiras em revisão de permissões neste laboratório."
 
@@ -18,6 +17,9 @@ def exigir(env):
 def revisao_financeira(request: Request):
     # Não abrir outra sessão nem alterar a política legada.
     if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        # app registra os roteadores no import; resolver só durante a requisição.
+        from .app import env_of, load_context
+
         with env_of(load_context(request)) as env:
             exigir(env)
 

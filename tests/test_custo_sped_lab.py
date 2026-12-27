@@ -6,7 +6,7 @@ import pytest
 from mooduo.orm import operacoes as O
 from mooduo.orm import custo_entrada_lab as E
 from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
-from tests.qa_helpers import _admin, env_commit, web_qa  # noqa: F401
+from tests.qa_helpers import _admin, empresa_isolada, env_commit, web_qa  # noqa: F401
 
 
 def test_lab_sped_rotas_e_seletores(web_qa, monkeypatch):  # noqa: F811

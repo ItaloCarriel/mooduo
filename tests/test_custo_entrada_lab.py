@@ -98,3 +98,105 @@ def test_entrada_studio_exportacao_modelos_e_relacoes(make_env, monkeypatch):
         for caminho in ("nota", "nota/chave", "itens", "parcelas"):
             assert not EX.caminho_permitido(env, cls, caminho)
         assert EX.caminho_permitido(env, cls, "nome")
+
+
+def test_entrada_projecao_e_consulta_tipadas_sem_alterar_calculo(make_env, companies, monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.orm import Environment, Filter
+    from mooduo.orm.domain import Raw
+
+    with make_env("A", allowed="AB") as env:
+        u = env["core.user"].create({
+            "nome": "Entrada QA", "login": "lab.entrada." + uuid4().hex[:10],
+            "company_id": companies["A"], "company_ids": [companies["A"], companies["B"]],
+            "nova_senha": "descartavel-entrada-lab",
+        })
+        notas, itens, parcelas, conferencias, contagens = [], [], [], [], []
+        for cid, valor in ((companies["A"], Decimal("123.45")), (companies["B"], Decimal("987.65"))):
+            empresa = env.with_company(cid)
+            chave = f"{uuid4().int:044d}"
+            nota = empresa["entrada.nota"].create({
+                "chave": chave, "numero": "QA", "xml": "<QA>nao-publicar</QA>",
+                "totais": {"nota": str(valor)}, "duplicatas": [], "pagamentos": [], "transporte": {},
+            })
+            item = empresa["entrada.item"].create({
+                "nota_id": nota.id, "n": 1, "descricao": "Mercadoria fictícia", "qtd_comprada": 2,
+                "valor_unitario": valor, "valor_total": valor * 2, "custo_unitario": valor,
+                "margem_varejo": Decimal("23.45"), "impostos": {"qa": str(valor)},
+                "adicionais": {}, "calculo": {"qa": str(valor)},
+            })
+            parcela = empresa["entrada.parcela"].create({
+                "nota_id": nota.id, "chave": chave, "numero": "1", "valor": valor,
+            })
+            conf = empresa["entrada.conferencia"].create({
+                "nota_id": nota.id, "chave": chave, "numero": "QA",
+            })
+            contagem = empresa["entrada.conferencia_item"].create({
+                "conferencia_id": conf.id, "item_id": item.id, "codigo": "QA",
+                "descricao": "Mercadoria fictícia", "qtd_nota": 2, "qtd_contada": 1,
+            })
+            for lista, rec in ((notas, nota), (itens, item), (parcelas, parcela),
+                               (conferencias, conf), (contagens, contagem)):
+                lista.append(rec.id)
+        # Vínculo legado sem check_company: a origem fiscal não corresponde
+        # à empresa da linha. Apenas dados sintéticos em transação de teste.
+        inconsistente = env["entrada.item"].create({
+            "nota_id": notas[1], "n": 2, "descricao": "QA vínculo inconsistente",
+            "valor_unitario": Decimal("999.99"),
+        }).id
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        gids = O.grupos_custo_parcial_do_lab(env.conn)
+        e = Environment(env.conn, user_id=u.id, company_id=companies["A"],
+                        company_ids=[companies["A"], companies["B"]], node_id=env.node_id)
+        e.apply_db_context()
+        N, I, P = e["entrada.nota"], e["entrada.item"], e["entrada.parcela"]
+        records = I.browse(itens)
+        dom = Filter.in_("id", itens)
+        assert set(records.ids) == set(itens)
+        assert all("xml" not in r and "totais" not in r for r in N.browse(notas).read())
+        assert all("valor" not in r for r in P.browse(parcelas).read())
+        assert len(e["entrada.conferencia"].browse(conferencias).read()) == 2
+        assert all(r["qtd_contada"] == 1 for r in e["entrada.conferencia_item"].browse(contagens).read())
+        assert I.sum_of("qtd_comprada", dom) == 4
+
+        def sem_economia():
+            assert all("valor_unitario" not in r and "margem_varejo" not in r for r in records.read())
+            for fn in (
+                lambda: I.sum_of("valor_unitario", dom),
+                lambda: I.search(dom, order="custo_unitario desc"),
+                lambda: I.search_count(Filter.and_(dom, Filter.gt("valor_total", 1))),
+            ):
+                with pytest.raises(AccessError):
+                    fn()
+
+        sem_economia()
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",
+                         (u.id, gids[VER_CUSTO]))
+        rows = {r["id"]: r for r in records.read()}
+        assert rows[itens[0]]["valor_unitario"] == Decimal("123.45")
+        assert "valor_unitario" not in rows[itens[1]] and "margem_varejo" not in rows[itens[0]]
+        assert "calculo" not in rows[itens[0]] and "impostos" not in rows[itens[0]]
+        assert "valor_unitario" not in I.browse(inconsistente).read()[0]
+        assert I.sum_of("valor_unitario", Filter.in_("id", [*itens, inconsistente])) == Decimal("123.45")
+        assert I.sum_of("valor_unitario", dom) == Decimal("123.45")
+        assert I.search(dom, order="valor_unitario desc").ids == [itens[0]]
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",
+                         (u.id, gids[VER_MARGEM]))
+        rows = {r["id"]: r for r in records.read()}
+        assert rows[itens[0]]["margem_varejo"] == Decimal("23.45") and "margem_varejo" not in rows[itens[1]]
+        for fn in (
+            lambda: N.search_count(Filter.not_null("xml")),
+            lambda: I.search(dom, order="varejo_sugerido"),
+            lambda: I.search_count(Filter.and_(dom, Raw("TRUE"))),
+            lambda: P.sum_of("valor", Filter.in_("id", parcelas)),
+        ):
+            with pytest.raises(AccessError):
+                fn()
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s",
+                         (u.id, gids[VER_CUSTO]))
+        sem_economia()  # margem sozinha não concede custo
+        # Sem efeitos fiscais: o mecanismo interno continua lendo a linha
+        # íntegra e não sobrescreve a origem ao projetar.
+        assert next(iter(records)).valor_unitario in (Decimal("123.45"), Decimal("987.65"))
+        assert N.browse(notas[0]).xml == "<QA>nao-publicar</QA>"

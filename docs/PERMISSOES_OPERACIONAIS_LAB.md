@@ -464,3 +464,19 @@ e não pode ser ativado em produção. O teste HTTP integrado percorre
 todas as rotas próprias, inclusive POSTs sem dados operacionais,
 com e sem grupos, exige 403/no-store e recusa os atalhos sem executar
 ações de mercadoria. O teste de ORM/Studio usa apenas base fictícia.
+
+### Entrada: leitura tipada e projeção (laboratório)
+
+A leitura `read()` dos cinco modelos de entrada reconsulta ACL/RLS e entrega
+somente campos nativos enumerados. Consulta comum conserva as empresas
+permitidas; valores escalares de compra/custo do item exigem Ver custo e se
+limitam à empresa ativa e a notas acessíveis dessa empresa (máximo 5 mil
+notas no recorte econômico). Margens exigem também Ver margem. XML, totais e JSON
+fiscais, valores de parcelas financeiras, campos personalizados e preços
+sugeridos continuam excluídos, inclusive com ambos os grupos. Filtros,
+ordenação e soma seguem a mesma fronteira, com exceção explícita de vínculos
+estruturais usados como filtros internos (não serializados). Não há alteração
+do snapshot íntegro usado pelas rotinas de importação/calculadora. Rotas web,
+exportação e Studio continuam fechados conforme recorte anterior. Não cobre
+atributos ORM brutos, SQL, efeitos de escrita, documentos DF-e, faturas ou
+saídas derivadas de outros módulos; não é autorização para produção.

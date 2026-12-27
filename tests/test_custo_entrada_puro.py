@@ -44,3 +44,45 @@ def test_resolve_vinculo_uuid_e_many2one_nativos():
     assert modelo_relacionado(Movimento, "entrada_nota_id") == "entrada.nota"
     assert modelo_relacionado(PedidoCompra, "nome") is None
     assert modelo_relacionado(Movimento, "nao_existe") is None
+
+
+def test_projecao_campo_nativo_direitos_e_empresa(monkeypatch):
+    from decimal import Decimal
+    from uuid import uuid4
+
+    from mooduo.addons.mooduo_entrada.models import Item, Nota
+    from mooduo.orm import Filter
+    from mooduo.orm import custo_entrada_lab as E
+    from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
+
+    a, b, i, j, na, nb = (uuid4() for _ in range(6))
+    direitos = set()
+    monkeypatch.setattr(E, "_direitos", lambda env: direitos)
+    monkeypatch.setattr(E, "_notas_autorizadas", lambda env, ids=None: [na])
+    rows = [
+        {"id": i, "company_id": a, "nota_id": na, "n": 1, "descricao": "QA", "valor_unitario": Decimal("12"),
+         "margem_varejo": Decimal("25"), "calculo": {"valor": 12}, "x_custo": Decimal("12")},
+        {"id": j, "company_id": b, "nota_id": nb, "n": 1, "descricao": "QB", "valor_unitario": Decimal("98")},
+    ]
+    model = SimpleNamespace(_name=Item._name, _fields=Item._fields, ids=[i, j],
+                            env=SimpleNamespace(company_id=a),
+                            _select=lambda *args: rows)
+    assert all("valor_unitario" not in r for r in E.projetar(model))
+    with pytest.raises(AccessError):
+        E.escopar(model, Filter.TRUE, order="valor_unitario")
+    direitos.add(VER_CUSTO)
+    out = E.projetar(model)
+    assert out[0]["valor_unitario"] == 12 and "valor_unitario" not in out[1]
+    assert "margem_varejo" not in out[0] and "calculo" not in out[0] and "x_custo" not in out[0]
+    assert E.escopar(model, Filter.TRUE, order="valor_unitario") == Filter.and_(Filter.eq("company_id", a), Filter.in_("nota_id", [na]))
+    rows[0]["nota_id"] = nb
+    assert "valor_unitario" not in E.projetar(model)[0]
+    rows[0]["nota_id"] = na
+    direitos.add(VER_MARGEM)
+    assert E.projetar(model)[0]["margem_varejo"] == 25
+    direitos.remove(VER_CUSTO)
+    assert "margem_varejo" not in E.projetar(model)[0]
+    assert rows[0]["valor_unitario"] == 12 and rows[0]["calculo"] == {"valor": 12}
+    assert E._requisitos(Nota, "xml") is None
+    assert E._requisitos(Nota, "compra_id", filtro=True) == frozenset()
+    assert E._requisitos(Nota, "compra_id") is None

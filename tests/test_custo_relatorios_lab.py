@@ -81,7 +81,9 @@ def test_lab_relatorios_produto_estoque_pdf_e_revogacao(web_qa, companies, monke
         assert web_qa.get("/vendas?dp=1&dp_metrica=com_cmv&dp_periodo=todos", follow_redirects=False).status_code == 403
         with _admin() as adm:
             adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gids[VER_MARGEM]))
-        assert web_qa.get("/vendas?dp=1&dp_metrica=com_cmv&dp_periodo=todos", follow_redirects=False).status_code == 200
+        # Ainda que os dois grupos estejam ativos, o caminho comercial cruzado
+        # permanece bloqueado até a revisão de todas as fontes e ACLs nativas.
+        negado(web_qa.get("/vendas?dp=1&dp_metrica=com_cmv&dp_periodo=todos", follow_redirects=False))
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
         negado(web_qa.post(base + ".pdf", data={"ids": str(pid)}, follow_redirects=False))

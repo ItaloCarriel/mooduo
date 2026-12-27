@@ -80,3 +80,17 @@ páginas públicas sem sessão, arquivos/mídia e os demais módulos permitidos
 (PDV, restaurante, serviços/petshop, site/e-commerce, entregas, locação,
 ponto e 3D) exigem revisão específica. Não equivale a isolamento completo.
 Não há criação automática de empresa/conta, convite ou acesso público real.
+
+### Custo de avaliação do RLS
+
+O CI do recorte de tabelas de apoio aprovou três grupos, inclusive a prova
+das grades, mas o quarto grupo foi cancelado duas vezes por tempo (40 min),
+aproximadamente na mesma região, sem falha de asserção. Uma causa plausível
+é a autorização adicional avaliada por linha nas tabelas de referência
+volumosas. As migrations seguintes preservam o predicado original e a
+política RESTRICTIVE, usando um subselect não correlacionado e `CASE` para
+resolver o contexto nativo sem empresa de linha uma vez por comando SQL.
+O ramo trial continua com a validação original por empresa; nenhum novo
+acesso é concedido. A prova PG cobre o InitPlan real com uma execução,
+além das mesmas negações e das sessões normais, sem depender do tempo
+de execução do runner. O CI deve confirmar se também resolve o timeout.

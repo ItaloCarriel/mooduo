@@ -109,6 +109,23 @@ def test_apoio_trial_sem_globais_e_grades_cruzadas(conn, companies, monkeypatch)
                     f"SELECT id FROM {t} WHERE id=ANY(%s)", (ids,)).fetchall()}
 
             contexto(normal, b, [b])
+
+            # O ramo sem empresa de linha é avaliado uma única vez por
+            # comando. Sem medir tempo de runner; a prova é o plano real.
+            def nos(plano):
+                yield plano
+                for filho in plano.get("Plans", []):
+                    yield from nos(filho)
+
+            for t in ("core_produto", "fiscal_ncm", "clientes_cidade",
+                      "catalogo_produto_referencia_fornecedor", "clientes_classe_item"):
+                plano = conn.execute(
+                    f"EXPLAIN (ANALYZE, VERBOSE, FORMAT JSON) SELECT count(*) FROM {t}"
+                ).fetchone()[0][0]["Plan"]
+                init = [n for n in nos(plano) if n.get("Parent Relationship") == "InitPlan"
+                        and "core_trial_catalogo_empresa_permitida(NULL::uuid)" in str(n.get("Output", []))]
+                assert init and any(n.get("Actual Loops") == 1 for n in init), t
+
             for t in tabelas:
                 ids = [registros[c][t] for c in (a, b, None)]
                 assert visiveis(t, ids) == set(ids), t

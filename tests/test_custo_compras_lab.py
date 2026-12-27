@@ -96,6 +96,15 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
     with env_commit(cid) as e:
         gids = O.grupos_custo_parcial_do_lab(e.conn)
     try:
+        # O usuário QA nasce sem grupos; o painel nativo exige visibilidade
+        # do app. Prove a negação nativa antes de conceder apenas Compras.
+        assert web_qa.get("/compras/painel", follow_redirects=False).status_code == 404
+        with _admin() as adm:
+            grupo = adm.execute(
+                "SELECT id FROM acesso_grupo WHERE categoria='compras' AND nome='Usuário' AND ativo"
+            ).fetchone()
+            assert grupo is not None, "grupo nativo Compras/Usuário ausente"
+            adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, grupo[0]))
         for grant in (False, True):
             if grant:
                 with _admin() as adm:
@@ -115,4 +124,6 @@ def test_lab_compras_lista_kanban_sem_valores_e_filtros(web_qa, monkeypatch):
         with env_commit(cid) as e:
             assert e["compra.pedido"].browse(ped).total == Decimal("34778.82")
     finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

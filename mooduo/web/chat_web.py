@@ -98,7 +98,7 @@ def _acao(request: Request, volta, fn, ok, erro_volta: str | None = None, canal=
 
 # ------------------------------------------------------------------ tela principal
 def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arquivados: int = 0, *, modo: str = "",
-            busca: str = "", responder: str = ""):
+            busca: str = "", responder: str = "", evo_id=None):
     """``modo``: "" (a conversa), "fixadas", "anexos", "buscar" (dentro do canal) ou "favoritas" (sem canal)."""
     env_of, _fe, load_context, render, _toast = _web()
     CH = _ch()
@@ -162,7 +162,18 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
                       if not u["portal"] and u["id"] != env.user_id]
         from ..addons.mooduo_whatsapp import chat_ponte as WA
 
-        dados = dict(whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
+        from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+        evo = evo_ficha = None
+        try:
+            evo = EVO.resumo(env, q)
+            if evo_id is not None:
+                evo_ficha = EVO.ficha(env, evo_id)
+        except EVO.ChatErro:
+            if modo == "evolution":
+                raise HTTPException(404, "Chat Evolution indisponível") from None
+        dados = dict(evo=evo, evo_ficha=evo_ficha, evo_chave=uuid.uuid4(),
+                     whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
                      hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
@@ -171,7 +182,10 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
                      max_anexos=CH.MAX_ANEXOS, emojis=CH.EMOJIS, emojis_texto=EMOJIS_TEXTO,
                      pessoas_dm=[u for u in usuarios if u["id"] != env.user_id and not (portal and u["portal"])],
                      pessoas_convite=[u for u in usuarios if u["id"] not in ja_no_canal and not u["portal"]])
-    return render(request, "chat.html", ctx, **dados)
+    response = render(request, "chat.html", ctx, **dados)
+    if evo is not None:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 @router.get("/chat", response_class=HTMLResponse)
@@ -403,6 +417,176 @@ async def whatsapp_responder(request: Request, conversa_id: uuid.UUID):
     if aviso:
         toast(request, "warning", aviso)
     return RedirectResponse(f"/chat/whatsapp/{conversa_id}", 303)
+
+
+# ------------------------------------------------------------------ manual Evolution inbox; no automatic sending or history import
+@router.get("/chat/evolution", response_class=HTMLResponse)
+def evolution_chat_home(request: Request, q: str = ""):
+    return _pagina(request, q=q, modo="evolution")
+
+
+@router.get("/chat/evolution/estado")
+def evolution_chat_estado(request: Request, q: str = "", conversa: uuid.UUID | None = None):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            resumo = EVO.resumo(env, q[:100])
+            ficha = EVO.ficha(env, conversa) if conversa else None
+    except EVO.ChatErro:
+        raise HTTPException(404, "Chat Evolution indisponível") from None
+    return JSONResponse({"resumo": resumo, "conversa": ficha}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/vincular")
+async def evolution_chat_vincular(request: Request):
+    from starlette.concurrency import run_in_threadpool
+
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp.cloud_api import WhatsAppErro
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+
+    def vincular():
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.vincular(env, confirmar=form.get("confirmar") == "1")
+        # Commit the account binding before setting the external webhook.
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.configurar_recebimento(env)
+
+    try:
+        await run_in_threadpool(vincular)
+        toast(request, "success", "WhatsApp vinculado e recebimento configurado.")
+    except (EVO.ChatErro, WhatsAppErro) as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse("/chat/evolution", 303)
+
+
+
+@router.post("/chat/evolution/recebimento")
+async def evolution_chat_recebimento(request: Request):
+    from starlette.concurrency import run_in_threadpool
+
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp.cloud_api import WhatsAppErro
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    if form.get("confirmar") != "1":
+        raise HTTPException(422, "Confirme a configuração de recebimento.")
+
+    def configurar():
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.configurar_recebimento(env)
+
+    try:
+        await run_in_threadpool(configurar)
+        toast(request, "success", "Recebimento configurado.")
+    except (EVO.ChatErro, WhatsAppErro) as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse("/chat/evolution", 303)
+
+
+@router.get("/chat/evolution/clientes")
+def evolution_chat_clientes(request: Request, q: str = ""):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            clientes = EVO.buscar_clientes(env, q)
+    except EVO.ChatErro:
+        raise HTTPException(404, "Cadastro indisponível") from None
+    return JSONResponse({"clientes": clientes}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/chat/evolution/clientes/{parceiro}")
+def evolution_chat_cliente_telefones(request: Request, parceiro: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            telefones = EVO.telefones_cliente(env, parceiro)
+    except EVO.ChatErro:
+        raise HTTPException(404, "Cliente ou telefone indisponível") from None
+    return JSONResponse({"telefones": telefones}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/novo")
+async def evolution_chat_novo(request: Request):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            parceiro = form.get("parceiro")
+            numero = str(form.get("numero") or "")
+            campo = str(form.get("campo") or "") or None
+            if parceiro:
+                pid = _uuid(parceiro)
+                if not pid or numero:
+                    raise EVO.ChatErro("Escolha cliente e telefone cadastrado, ou informe um número.")
+                conversa = EVO.iniciar(env, pid, campo)
+            elif campo:
+                raise EVO.ChatErro("Selecione o cliente antes de escolher o telefone.")
+            else:
+                conversa = EVO.iniciar_numero(env, numero)
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+        return RedirectResponse("/chat/evolution", 303)
+    return RedirectResponse(f"/chat/evolution/{conversa}", 303)
+
+
+@router.get("/chat/evolution/{cid}", response_class=HTMLResponse)
+def evolution_chat_conversa(request: Request, cid: uuid.UUID, q: str = ""):
+    return _pagina(request, q=q, modo="evolution", evo_id=cid)
+
+
+@router.post("/chat/evolution/{cid}/mensagens")
+async def evolution_chat_responder(request: Request, cid: uuid.UUID):
+    from starlette.concurrency import run_in_threadpool
+
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    nonce = _uuid(form.get("chave"))
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.ficha(env, cid)
+        if not nonce:
+            raise EVO.ChatErro("Abra a conversa novamente antes de responder.")
+        estado = await run_in_threadpool(EVO.enviar, user_id=ctx["user"]["id"], company_id=ctx["company_id"],
+                                         conversa=cid, nonce=nonce, corpo=str(form.get("corpo") or ""),
+                                         consentimento=form.get("consentimento") == "1")
+        if estado == "aceito":
+            toast(request, "success", "Mensagem aceita pelo WhatsApp.")
+        elif estado == "incerto":
+            toast(request, "warning", EVO.INCERTO)
+        else:
+            toast(request, "error", "A mensagem não foi enviada.")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse(f"/chat/evolution/{cid}", 303)
 
 
 @router.get("/chat/{cid}", response_class=HTMLResponse)

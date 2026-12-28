@@ -246,3 +246,86 @@ def test_arquivos_de_teste_inclui_subpastas_e_sufixo_test(tmp_path):
     for nome in ("tests/test_a.py", "tests/sub/test_b.py", "tests/c_test.py", "tests/qa_helpers.py"):
         (tmp_path / nome).write_text("", encoding="utf-8")
     assert cta.arquivos_de_teste(tmp_path) == ["tests/c_test.py", "tests/sub/test_b.py", "tests/test_a.py"]
+
+
+def _repo_visual(tmp_path, paths):
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, text=True,
+                              capture_output=True).stdout.strip()
+
+    git("init", "-q")
+    git("config", "user.name", "Teste")
+    git("config", "user.email", "teste@example.invalid")
+    git("config", "core.autocrlf", "false")
+    for name, contents in paths.items():
+        p = tmp_path / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(contents, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    return git, git("rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize(("path", "old", "new", "quick"), [
+    ("mooduo/web/static/mooduo.css", "a { color: red; }", "a { color: green; }", True),
+    ("mooduo/web/static/mooduo.css", "a { color: red; }", "a { background: url(https://exemplo.invalid/a); }", False),
+    ("mooduo/web/static/mooduo.css", "a { color: red; }", 'a { color: red; }\n@import "foo.css";', False),
+    ("mooduo/web/templates/icones/apps/caixa.svg", '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1"/></svg>',
+     '<svg xmlns="http://www.w3.org/2000/svg"><rect width="2"/></svg>', True),
+    ("mooduo/web/templates/icones/apps/caixa.svg", "<svg/>", "<svg><script>alert(1)</script></svg>", False),
+    ("mooduo/web/templates/icones/apps/caixa.svg", "<svg/>", "<svg><rect onclick='alert(1)'/></svg>", False),
+    ("mooduo/web/templates/icones/apps/caixa.svg", "<svg/>", "<svg>{{ segredo }}</svg>", False),
+    ("mooduo/web/templates/estoque.html", '<h2 class="o-title">Estoque</h2>',
+     '<h2 class="o-title">Produtos em estoque</h2>', True),
+    ("mooduo/web/templates/estoque.html", "<h2>Estoque</h2>", "<h2>{{ campo }}</h2>", False),
+    ("mooduo/web/templates/estoque.html", "<h2>Estoque</h2>", "<h2 class='novo'>Estoque</h2>", False),
+    ("mooduo/web/templates/estoque.html", "<h2>Estoque</h2>", "<h2>Estoque`</h2>", False),
+    ("mooduo/web/templates/base.html", "<h2>Estoque</h2>", "<h2>Produtos</h2>", False),
+    ("mooduo/web/static/mooduo.js", "let x=1;", "let x=2;", False),
+    ("mooduo/addons/mooduo_fiscal_br/models.py", "X=1", "X=2", False),
+    (".github/workflows/ci.yml", "x: 1", "x: 2", False),
+])
+def test_recorte_visual_com_git_real(tmp_path, path, old, new, quick):
+    git, base = _repo_visual(tmp_path, {path: old})
+    (tmp_path / path).write_text(new, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "alteração")
+    sel = cta.visual_estrito(base, list(cta.VISUAL_TESTES), tmp_path)
+    assert sel == (sorted(set(cta.VISUAL_TESTES)) if quick else None)
+
+
+@pytest.mark.parametrize("kind", ["delete", "add", "mode", "mixed", "missing-base", "missing-test", "empty"])
+def test_visual_falha_fechado(tmp_path, kind):
+    path = "mooduo/web/static/mooduo.css"
+    git, base = _repo_visual(tmp_path, {path: "a { color: red; }", "logica.py": "X=1"})
+    todos = list(cta.VISUAL_TESTES)
+    if kind == "delete":
+        (tmp_path / path).unlink()
+    elif kind == "add":
+        (tmp_path / "mooduo/web/static/novo.css").write_text("a{}", encoding="utf-8")
+    elif kind == "mode":
+        (tmp_path / path).chmod(0o755)
+    elif kind == "mixed":
+        (tmp_path / path).write_text("a { color: green; }", encoding="utf-8")
+        (tmp_path / "logica.py").write_text("X=2", encoding="utf-8")
+    elif kind in {"missing-base", "missing-test"}:
+        (tmp_path / path).write_text("a { color: green; }", encoding="utf-8")
+    if kind != "empty":
+        git("add", ".")
+        git("commit", "-qm", "alteração")
+    if kind == "missing-base":
+        base = "f" * 40
+    if kind == "missing-test":
+        todos.pop()
+    assert cta.visual_estrito(base, todos, tmp_path) is None
+
+
+def test_fast_path_real_sem_reduzir_suite_completa():
+    todos = cta.arquivos_de_teste()
+    assert set(cta.VISUAL_TESTES) <= set(todos)
+    # A suite completa permanece composta por todos os testes, inclusive os críticos.
+    p = cta.plano(None, todos, 4)
+    assert p["modo"] == "tudo"
+    assert p["arquivos"] == len(todos)

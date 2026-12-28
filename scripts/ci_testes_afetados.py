@@ -2,7 +2,7 @@
 
 Heurística: base comum (RODA_TUDO, .github, mooduo/*.py, __init__, migrações, ajudantes de tests/) roda tudo; teste alterado roda ele; documentação roda os testes que a citam; outro arquivo roda os test_<nome>[_*].py do nome dele (num addon, do addon) mais SEMPRE/SEMPRE_TELAS, e tudo se nenhum casar.
 
-Em push para o main (ou execução manual) roda a suíte inteira. Os arquivos escolhidos são divididos em grupos de peso
+Push para main roda tudo, exceto diffs estritamente visuais comprovados. Execução manual e noturna rodam tudo. Os arquivos escolhidos são divididos em grupos de peso
 parecido (peso = funções ``def test_`` do arquivo), um job do CI por grupo, cada um com o seu banco.
 
 Uso:
@@ -14,6 +14,8 @@ Uso:
 from __future__ import annotations
 
 import argparse
+import difflib
+import xml.etree.ElementTree as ET
 import json
 import re
 import subprocess
@@ -66,6 +68,109 @@ SEMPRE_TELAS = (
     "tests/test_icones_v2.py",
     "tests/test_typography.py",
 )
+
+# Recorte pequeno, deliberado e obrigatório. CSS/ícones/títulos podem afetar todas as telas, por isso
+# não basta um teste do arquivo. Inclui navegação mobile, estados, acesso e rejeições do cliente web.
+VISUAL_TESTES = (
+    *SEMPRE, *SEMPRE_TELAS,
+    "tests/test_fix_css_mobile.py",
+    "tests/test_home_logo_mobile.py",
+    "tests/test_icones_v2_modulos.py",
+    "tests/test_mobile.py",
+    "tests/test_kanban_contato_css.py",
+    "tests/test_config_tela_menu.py",
+    "tests/test_settings.py",
+    "tests/test_qa_web_app.py",
+)
+_CSS_VISUAL = re.compile(r"(?:mooduo/web/static|mooduo_design(?:/tokens)?)/[a-zA-Z0-9_-]+\.css")
+_SVG_VISUAL = re.compile(r"mooduo/web/templates/icones/(?:apps|glifos)/[a-zA-Z0-9_-]+\.svg")
+_TEMPLATE_VISUAL = re.compile(r"mooduo/web/templates/(?!base\.html)[a-zA-Z0-9][a-zA-Z0-9_-]*\.html")
+_TITULO = re.compile(r'([ \t]*<h([1-6])(?: class="[a-zA-Z0-9_ -]+")?>)([\w .,;:!?()–—-]+)(</h\2>[ \t]*)')
+# Não acelerar adições de referências externas/código oculto em CSS. Alterações desconhecidas rodam tudo.
+_CSS_RISCO = re.compile(r"@import|url\s*\(|expression\s*\(|javascript:|behavior\s*:|[\\]", re.IGNORECASE)
+_SVG_TAGS = {"svg", "g", "path", "rect", "circle", "ellipse", "line", "polygon", "polyline", "title", "desc"}
+_SVG_ATTRS = {"viewBox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r",
+              "rx", "ry", "d", "points", "fill", "fill-opacity", "fill-rule", "stroke", "stroke-width",
+              "stroke-linecap", "stroke-linejoin", "stroke-opacity", "stroke-dasharray", "clip-rule",
+              "opacity", "transform", "preserveAspectRatio", "role", "aria-hidden", "aria-label"}
+_SVG_NS = "{http://www.w3.org/2000/svg}"
+
+
+def _somente_titulos(antes: str, depois: str) -> bool:
+    """Apenas textos literais de headings em linhas completas; nenhum atributo, HTML ou Jinja muda."""
+    a, b = antes.splitlines(), depois.splitlines()
+    mudou = False
+    for op, ai, af, bi, bf in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
+        if op == "equal":
+            continue
+        if op != "replace" or af - ai != bf - bi:
+            return False
+        for old, new in zip(a[ai:af], b[bi:bf], strict=True):
+            x, y = _TITULO.fullmatch(old), _TITULO.fullmatch(new)
+            if not x or not y or x.group(1, 4) != y.group(1, 4):
+                return False
+        mudou = True
+    return mudou
+
+
+def _svg_sem_codigo(texto: str) -> bool:
+    """SVG inline deve ser desenho passivo, sem links, eventos, Jinja, DTD ou CSS."""
+    if any(v in texto for v in ("<!", "<?", "{{", "{%", "{#")):
+        return False
+    try:
+        root = ET.fromstring(texto)
+    except ET.ParseError:
+        return False
+    if root.tag.removeprefix(_SVG_NS) != "svg":
+        return False
+    for e in root.iter():
+        if not isinstance(e.tag, str) or e.tag.removeprefix(_SVG_NS) not in _SVG_TAGS:
+            return False
+        if any(k not in _SVG_ATTRS or re.search(r"url\s*\(|javascript:|https?://|[{}]", v, re.I)
+               for k, v in e.attrib.items()):
+            return False
+        if e.tag.removeprefix(_SVG_NS) not in {"title", "desc"} and (e.text or "").strip():
+            return False
+    return True
+
+
+def visual_estrito(base: str, todos: list[str], raiz: Path = RAIZ) -> list[str] | None:
+    """Fail-closed: ambos os endpoints Git precisam existir e todos os arquivos precisam ser alterações passivas.
+    Mudança de modo, adição, exclusão, rename, arquivos inesperados ou controle de CI implicam suíte completa.
+    """
+    try:
+        subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=raiz, check=True,
+                       capture_output=True)
+        raw = subprocess.run(["git", "diff", "--raw", "-z", "--no-renames", base, "HEAD"],
+                             cwd=raiz, check=True, capture_output=True).stdout
+        partes = raw.split(b"\0")
+        if not raw or partes.pop() != b"" or len(partes) % 2:
+            return None
+        if not set(VISUAL_TESTES) <= set(todos):
+            return None
+        for meta, caminho in zip(partes[::2], partes[1::2], strict=True):
+            dados = meta.decode("ascii").split()
+            if len(dados) != 5 or dados[0] != ":100644" or dados[1] != "100644" or dados[-1] != "M":
+                return None
+            path = caminho.decode("utf-8")
+            if not (_CSS_VISUAL.fullmatch(path) or _SVG_VISUAL.fullmatch(path) or _TEMPLATE_VISUAL.fullmatch(path)):
+                return None
+            antes, depois = (subprocess.run(["git", "show", f"{ref}:{path}"], cwd=raiz, check=True,
+                                             capture_output=True).stdout.decode("utf-8")
+                             for ref in (base, "HEAD"))
+            if _CSS_VISUAL.fullmatch(path):
+                linhas = (x[2:] for x in difflib.ndiff(antes.splitlines(), depois.splitlines()) if x.startswith("+ "))
+                if any(_CSS_RISCO.search(x) for x in linhas):
+                    return None
+            elif _SVG_VISUAL.fullmatch(path):
+                if not _svg_sem_codigo(depois):
+                    return None
+            elif not _somente_titulos(antes, depois):
+                return None
+    except (OSError, subprocess.CalledProcessError, UnicodeError, ValueError):
+        return None
+    return sorted(set(VISUAL_TESTES))
+
 
 # Addons cujos testes usam o nome em português (tests/test_restaurante*.py, test_servico*.py, ...).
 ALIAS_ADDON = {"pos_restaurant": "restaurante", "service": "servico", "website": "site", "fiscal_br": "fiscal", "3d": "mooduo_3d"}
@@ -200,13 +305,15 @@ def plano(selecao: list[str] | None, todos: list[str], grupos: int, raiz: Path =
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--tudo", action="store_true", help="suíte inteira (push para o main)")
+    ap.add_argument("--tudo", action="store_true", help="suíte inteira")
+    ap.add_argument("--visual-ou-tudo", action="store_true", help="push: só acelera diff estritamente visual")
     ap.add_argument("--base", default="origin/main", help="ref de comparação do diff (padrão: origin/main)")
     ap.add_argument("--grupos", type=int, default=4)
     ap.add_argument("--github-output", action="store_true", help="imprime modo=... e grupos=... para $GITHUB_OUTPUT")
     args = ap.parse_args(argv)
 
     todos = arquivos_de_teste()
+    visual = False
     if args.tudo:
         selecao, alterados = None, []
     else:
@@ -216,8 +323,16 @@ def main(argv: list[str] | None = None) -> int:
             print(f"git diff contra {args.base} falhou ({exc}); rodando a suíte inteira.", file=sys.stderr)
             selecao, alterados = None, []
         else:
-            selecao = selecionar(alterados, todos)
-    p = plano(selecao, todos, args.grupos)
+            selecao = visual_estrito(args.base, todos)
+            visual = selecao is not None
+            if not visual:
+                selecao = None if args.visual_ou_tudo or any(
+                    p.startswith(("mooduo/web/templates/", "mooduo/web/static/", "mooduo_design/"))
+                    for p in alterados
+                ) else selecionar(alterados, todos)
+    p = plano(selecao, todos, min(2, args.grupos) if visual else args.grupos)
+    if visual:
+        p["modo"] = "visual"
 
     print(f"{len(alterados)} arquivo(s) alterado(s); modo {p['modo']}: {p['arquivos']} arquivo(s) de teste "
           f"em {len(p['grupos'])} grupo(s).", file=sys.stderr)

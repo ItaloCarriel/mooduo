@@ -87,15 +87,22 @@ def empresa_do_token(token):
     return UUID(hex=m[1]) if m else None
 
 
-def autenticar(env, token):
+def autenticar(env, token, *, recurso_oauth=None):
     if empresa_do_token(token) != env.company_id or not habilitado(env):
+        return None
+    oauth = token.startswith("mooduo_oauth.")
+    if oauth and not recurso_oauth:
         return None
     return env.conn.execute("""SELECT k.id,k.user_id,k.escopo FROM mcp_conexao k
         JOIN core_user u ON u.id=k.user_id AND u.ativo
         JOIN core_company c ON c.id=k.company_id AND c.ativo
         JOIN core_user_company uc ON uc.user_id=u.id AND uc.company_id=c.id
         WHERE k.company_id=%s AND k.segredo_digest=%s AND k.revogado_em IS NULL AND k.expira_em>now()
-        FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token))).fetchone()
+          AND (NOT %s OR EXISTS (
+            SELECT 1 FROM mcp_oauth_renovacao r
+            WHERE r.conexao_id=k.id AND r.company_id=k.company_id AND r.recurso=%s
+          ))
+        FOR NO KEY UPDATE OF k""", (env.company_id,_digest(token),oauth,recurso_oauth)).fetchone()
 
 
 def registrar_uso(env, conexao, metodo, resultado, ferramenta=None, duracao_ms=None):

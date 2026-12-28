@@ -1,0 +1,364 @@
+"""Manual, explicitly scoped Evolution Chat ledger.
+
+This service has no public route or worker. A caller must enforce CSRF/session and
+supply fresh transaction contexts; never call delivery from an enclosing DB transaction.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import re
+from dataclasses import dataclass
+from uuid import UUID
+
+from mooduo import db
+from mooduo.config import settings
+from mooduo.orm.domain import Filter
+from mooduo.uuid7 import uuid7
+
+from ..mooduo_core import segmentos
+from . import cloud_api, credenciais
+from . import evolution_chat_transport as provider
+from .envio_wa import modulo_instalado
+
+
+class ChatErro(ValueError):
+    pass
+
+
+INCERTO = "Tentativa sem confirmação. Não reenvie até conferir a resposta."
+INDISPONIVEL = "Chat Evolution indisponível para esta empresa."
+
+
+def _config(env):
+    cid = env.company_id
+    if (not cid or cid not in env.company_ids
+            or str(cid) != os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY")
+            or not modulo_instalado(env.conn)
+            or "mooduo_whatsapp" in segmentos.desligados(env.conn, cid)):
+        raise ChatErro(INDISPONIVEL)
+    values = dict(env.conn.execute(
+        """SELECT key,value #>> '{}' FROM settings_value WHERE company_id=%s AND deleted_at IS NULL
+           AND key IN ('servicos.wa_provedor','servicos.wa_url','servicos.wa_instancia')""",
+        (cid,)).fetchall())
+    url, inst = values.get("servicos.wa_url"), values.get("servicos.wa_instancia")
+    try:
+        if (values.get("servicos.wa_provedor") != "evolution" or not inst
+                or inst != os.getenv("MOODUO_WA_EVOLUTION_CHAT_INSTANCE")
+                or provider.origin(url) != os.getenv("MOODUO_WA_EVOLUTION_CHAT_ORIGIN")):
+            raise ChatErro(INDISPONIVEL)
+    except provider.ContratoErro:
+        raise ChatErro(INDISPONIVEL) from None
+    key = credenciais.evolution_chave(env)
+    if not key:
+        raise ChatErro(INDISPONIVEL)
+    return url, key, inst
+
+
+def _admin(env):
+    if not env.user_id or not env.company_id or not env.acesso.e_super():
+        raise ChatErro("Acesso ao Chat indisponível.")
+    if not env.conn.execute(
+        """SELECT 1 FROM core_user u WHERE u.id=%s AND u.ativo AND u.is_admin
+           AND (u.company_id=%s OR EXISTS(SELECT 1 FROM core_user_company c
+             WHERE c.user_id=u.id AND c.company_id=%s))""",
+        (env.user_id, env.company_id, env.company_id)).fetchone():
+        raise ChatErro("Acesso ao Chat indisponível.")
+
+
+def _identidade(env):
+    url, key, inst = _config(env)
+    return provider.verificar(url, key, inst), key
+
+
+def _conta(env, *, lock=False):
+    return env.conn.execute(
+        """SELECT id,conta_ref,owner_ref,instancia FROM wa_evo_conta
+            WHERE company_id=%s AND ativo AND origin=%s AND instancia=%s""" + (" FOR UPDATE" if lock else ""),
+        (env.company_id, os.getenv("MOODUO_WA_EVOLUTION_CHAT_ORIGIN"),
+         os.getenv("MOODUO_WA_EVOLUTION_CHAT_INSTANCE"))).fetchone()
+
+
+def vincular(env, *, confirmar: bool):
+    """Explicit bind. Different identities must not inherit any previous conversations."""
+    _admin(env)
+    if confirmar is not True:
+        raise ChatErro("Confirme a conta antes de vincular.")
+    identity, _ = _identidade(env)
+    current = _conta(env, lock=True)
+    if current:
+        if current[1] != identity.conta_ref:
+            raise ChatErro("A conta mudou. O vínculo anterior precisa ser revisto.")
+        return current[0]
+    rid = uuid7()
+    env.conn.execute(
+        """INSERT INTO wa_evo_conta (id,company_id,conta_ref,origin,instancia,provider_id,owner_ref,vinculado_por)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""",
+        (rid, env.company_id, identity.conta_ref, identity.origin, identity.instancia,
+         identity.provider_id, identity.owner_ref, env.user_id))
+    return rid
+
+
+def telefone(value):
+    if not isinstance(value, str) or not re.fullmatch(r"\+?[0-9 ()-]{10,30}", value):
+        raise ChatErro("O telefone do cliente é inválido.")
+    try:
+        digits = cloud_api.normalizar_numero(value)
+    except cloud_api.WhatsAppErro:
+        raise ChatErro("O telefone do cliente é inválido.") from None
+    if not provider.JID.fullmatch(digits + "@s.whatsapp.net"):
+        raise ChatErro("O telefone do cliente é inválido.")
+    return digits
+
+
+def _parceiro(env, parceiro):
+    model = env["core.parceiro"]
+    if not {"ativo", "eh_cliente"} <= set(model._fields):
+        raise ChatErro("Cadastro de clientes indisponível.")
+    p = model.search(Filter.and_(
+        Filter.eq("id", parceiro), Filter.eq("company_id", env.company_id),
+        Filter.eq("ativo", True), Filter.eq("eh_cliente", True)), limit=1)
+    if not p:
+        raise ChatErro("Selecione um cliente ativo desta empresa.")
+    return telefone(p.telefone)
+
+
+def iniciar(env, parceiro: UUID):
+    _admin(env)
+    _config(env)
+    account = _conta(env, lock=True)
+    if not account:
+        raise ChatErro(INDISPONIVEL)
+    number = _parceiro(env, parceiro)
+    cid, aid = env.company_id, account[0]
+    rid = uuid7()
+    env.conn.execute(
+        """INSERT INTO wa_evo_conversa(id,company_id,conta_id,contato,parceiro_id)
+           VALUES (%s,%s,%s,%s,%s) ON CONFLICT(company_id,conta_id,contato) DO NOTHING""",
+        (rid, cid, aid, number, parceiro))
+    row = env.conn.execute(
+        """SELECT id,parceiro_id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s
+           AND contato=%s FOR UPDATE""", (cid, aid, number)).fetchone()
+    if row[1] and row[1] != parceiro:
+        raise ChatErro("Esse número já tem outro vínculo. Revise o cadastro.")
+    if not row[1]:
+        env.conn.execute("UPDATE wa_evo_conversa SET parceiro_id=%s WHERE company_id=%s AND id=%s",
+                         (parceiro, cid, row[0]))
+    return row[0]
+
+
+def _conversa(env, conversa, account, *, lock=False):
+    return env.conn.execute(
+        """SELECT contato,parceiro_id,consentido_em FROM wa_evo_conversa
+           WHERE company_id=%s AND conta_id=%s AND id=%s""" + (" FOR UPDATE" if lock else ""),
+        (env.company_id, account, conversa)).fetchone()
+
+
+def listar(env):
+    _admin(env)
+    _config(env)
+    account = _conta(env)
+    if not account:
+        return []
+    return env.conn.execute(
+        """SELECT id,contato,parceiro_id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s
+           ORDER BY criada_em DESC,id DESC LIMIT 100""", (env.company_id, account[0])).fetchall()
+
+
+def ler(env, conversa):
+    _admin(env)
+    _config(env)
+    account = _conta(env)
+    if not account or not _conversa(env, conversa, account[0]):
+        raise ChatErro("Conversa indisponível.")
+    return env.conn.execute(
+        """SELECT direcao,corpo,criada_em,envio_estado FROM wa_evo_item
+           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
+           ORDER BY criada_em DESC,id DESC LIMIT 100""",
+        (env.company_id, account[0], conversa)).fetchall()
+
+
+def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: bool):
+    _admin(env)
+    _config(env)
+    if not cloud_api.envio_real() or not isinstance(nonce, UUID):
+        raise ChatErro(INDISPONIVEL)
+    if not isinstance(corpo, str) or not 1 <= len(corpo.strip()) <= 4096 or "\x00" in corpo:
+        raise ChatErro("Informe uma mensagem de até 4096 caracteres.")
+    corpo = corpo.strip()
+    # Account lock serializes concurrent nonces across conversations.
+    acc = _conta(env, lock=True)
+    if not acc:
+        raise ChatErro(INDISPONIVEL)
+    cid, aid = env.company_id, acc[0]
+    cv = _conversa(env, conversa, aid, lock=True)
+    if not cv or not cv[1] or _parceiro(env, cv[1]) != cv[0]:
+        raise ChatErro("Vínculo com o cliente não está confirmado.")
+    prev = env.conn.execute(
+        """SELECT conversa_id,corpo,autor,envio_estado FROM wa_evo_item
+           WHERE company_id=%s AND conta_id=%s AND direcao='saida' AND chave=%s""",
+        (cid, aid, str(nonce))).fetchone()
+    if prev:
+        if prev[:3] != (conversa, corpo, env.user_id):
+            raise ChatErro("Identificador de tentativa já utilizado.")
+        return None, prev[3]
+    if env.conn.execute(
+        """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
+           AND envio_estado='incerto' LIMIT 1""", (cid, aid, conversa)).fetchone():
+        raise ChatErro(INCERTO)
+    if cv[2] is None:
+        if consentimento is not True:
+            raise ChatErro("Confirme a autorização do cliente antes de iniciar o contato.")
+        env.conn.execute(
+            "UPDATE wa_evo_conversa SET consentido_por=%s,consentido_em=now() WHERE company_id=%s AND id=%s",
+            (env.user_id, cid, conversa))
+    rid = uuid7()
+    env.conn.execute(
+        """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,autor,envio_estado)
+           VALUES (%s,%s,%s,%s,'saida',%s,%s,%s,'incerto')""",
+        (rid, cid, aid, conversa, str(nonce), corpo, env.user_id))
+    return rid, "incerto"
+
+
+@dataclass(frozen=True, repr=False)
+class Claim:
+    identity: provider.Identidade
+    key: str
+    number: str
+    body: str
+
+
+def _claim(env, conversa, rid):
+    _admin(env)
+    account = _conta(env, lock=True)
+    if not account:
+        return None
+    cv = _conversa(env, conversa, account[0], lock=True)
+    cid = env.company_id
+    if not cv:
+        return None
+    row = env.conn.execute(
+        """UPDATE wa_evo_item SET disparada_em=now() WHERE company_id=%s AND conta_id=%s
+           AND id=%s AND conversa_id=%s AND autor=%s AND direcao='saida'
+           AND envio_estado='incerto' AND disparada_em IS NULL RETURNING corpo""",
+        (cid, account[0], rid, conversa, env.user_id)).fetchone()
+    if not row:
+        return None
+    try:
+        if not cloud_api.envio_real() or not cv[2] or _parceiro(env, cv[1]) != cv[0]:
+            raise ChatErro(INDISPONIVEL)
+        identity, key = _identidade(env)
+        if identity.conta_ref != account[1]:
+            raise ChatErro(INDISPONIVEL)
+    except (ChatErro, cloud_api.WhatsAppErro):
+        _finalizar(env, rid, "nao_enviado")
+        return None
+    return Claim(identity, key, cv[0], row[0])
+
+
+def _finalizar(env, rid, estado, mid=None):
+    _admin(env)
+    env.conn.execute(
+        """UPDATE wa_evo_item SET envio_estado=%s,id_externo=%s WHERE company_id=%s AND id=%s
+           AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL""",
+        (estado, mid, env.company_id, rid, env.user_id))
+
+
+def _enviar(env_factory, conversa, nonce, corpo, *, consentimento):
+    """Each factory context MUST commit and exit before the next stage, including the POST."""
+    with env_factory() as env:
+        rid, estado = reservar(env, conversa, nonce, corpo, consentimento=consentimento)
+    if not rid:
+        return estado
+    with env_factory() as env:
+        claim = _claim(env, conversa, rid)
+    if not claim:
+        return "incerto"
+    try:
+        mid = provider.enviar(claim.identity, claim.key, claim.number, claim.body)
+    except Exception:  # noqa: BLE001 — a network error is not proof of non-delivery
+        return "incerto"
+    try:
+        with env_factory() as env:
+            _finalizar(env, rid, "aceito", mid)
+    except Exception:  # noqa: BLE001 — no repeat POST after ambiguous DB commit
+        return "incerto"
+    return "aceito"
+
+
+def enviar(*, user_id, company_id, conversa, nonce, corpo, consentimento):
+    """Use three independent transactions, scoped to one company; no request DB handle."""
+    def fresh():
+        return db.pooled_env(user_id=user_id, company_id=company_id, company_ids=[company_id])
+    return _enviar(fresh, conversa, nonce, corpo, consentimento=consentimento)
+
+
+def _secret(cid, account):
+    return hmac.new(settings.secret_key.encode(), f"evo-chat:v1:{cid}:{account}".encode(), hashlib.sha256).hexdigest()
+
+
+def segredo_webhook(env):
+    """May be returned only to explicit tenant admin configuration; never log the value."""
+    _admin(env)
+    _config(env)
+    account = _conta(env)
+    if not account:
+        raise ChatErro(INDISPONIVEL)
+    return _secret(env.company_id, account[0])
+
+
+def receber(env, account_id, supplied: str, payload) -> bool:
+    """Trusted caller sets exact company-only RLS context; no scans or quarantines.
+    Require instance + owner sender proof, exact inbound text contract and dedup.
+    No public endpoint is registered by this service.
+    """
+    if (env.user_id is not None or tuple(env.company_ids) != (env.company_id,)
+            or not isinstance(supplied, str) or not re.fullmatch(r"[0-9a-f]{64}", supplied)
+            or not hmac.compare_digest(supplied, _secret(env.company_id, account_id))):
+        return False
+    try:
+        _config(env)
+    except ChatErro:
+        return False
+    account = _conta(env, lock=True)
+    if not account or account[0] != account_id or not isinstance(payload, dict):
+        return False
+    if (payload.get("event") != "messages.upsert" or payload.get("instance") != account[3]
+            or provider.owner_ref(payload.get("sender")) != account[2]):
+        return False
+    # Reject a stale event after a re-pair even with the previously valid webhook secret.
+    try:
+        identity, _ = _identidade(env)
+    except (ChatErro, cloud_api.WhatsAppErro):
+        return False
+    if identity.conta_ref != account[1]:
+        return False
+    data = payload.get("data")
+    if not isinstance(data, dict) or data.get("messageType") != "conversation":
+        return False
+    key, message = data.get("key"), data.get("message")
+    if not isinstance(key, dict) or key.get("fromMe") is not False or not isinstance(message, dict):
+        return False
+    jid, mid, body = key.get("remoteJid"), key.get("id"), message.get("conversation")
+    number = provider.JID.fullmatch(jid) if isinstance(jid, str) else None
+    if (not number or not isinstance(mid, str) or not provider.MSG_ID.fullmatch(mid)
+            or not isinstance(body, str) or not 1 <= len(body.strip()) <= 4096 or "\x00" in body):
+        return False
+    cid = env.company_id
+    if env.conn.execute(
+        """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s
+           AND direcao='entrada' AND chave=%s""", (cid, account_id, mid)).fetchone():
+        return True
+    env.conn.execute(
+        """INSERT INTO wa_evo_conversa(id,company_id,conta_id,contato)
+           VALUES (%s,%s,%s,%s) ON CONFLICT(company_id,conta_id,contato) DO NOTHING""",
+        (uuid7(), cid, account_id, number[1]))
+    conversa = env.conn.execute(
+        "SELECT id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND contato=%s",
+        (cid, account_id, number[1])).fetchone()[0]
+    env.conn.execute(
+        """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,id_externo)
+           VALUES (%s,%s,%s,%s,'entrada',%s,%s,%s)""",
+        (uuid7(), cid, account_id, conversa, mid, body.strip(), mid))
+    return True

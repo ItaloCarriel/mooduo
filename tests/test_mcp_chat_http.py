@@ -78,7 +78,7 @@ def test_painel_oauth_chat_permissoes_entrega_interna(empresa_isolada, monkeypat
         env = como(sys, qa.user_id)
         canal = CH.criar_canal(env, "Canal MCP QA", privado=False).id
         CH.postar(env, canal, "conteúdo sintético não autorizado inicialmente")
-        antigo = C.emitir(env, "Chave manual QA", qa.user_id, 1)
+        antigo = C.emitir(env, "Chave manual QA", qa.user_id, 7)
     opts = {"base_url": O.ISSUER, "follow_redirects": False}
     with TestClient(W.app, **opts) as browser, TestClient(W.app, **opts) as api:
         assert browser.post("/login", data={"login": qa.login, "senha": qa.senha}).status_code == 303

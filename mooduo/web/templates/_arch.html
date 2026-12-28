@@ -256,7 +256,9 @@
       <span{% if help %} class="o-has-legend"{% endif %}>{{ label }}</span></label>
   </div>
 {% else %}
-  <div class="o-field {% if el.get('nolabel') == '1' %}o-field-full{% endif %}">
+  {% set empresas_usuario = R.cls._name == "core.user" and f.name == "company_ids" %}
+  {% set empresa_padrao = R.cls._name == "core.user" and f.name == "company_id" %}
+  <div class="o-field{% if el.get('nolabel') == '1' or empresas_usuario %} o-field-full{% endif %}{% if empresas_usuario %} o-field-user-companies{% elif empresa_padrao %} o-field-user-company-default{% endif %}">
     {% if el.get('nolabel') != '1' %}{% if R.readonly(el) %}<span class="o-label{% if help %} o-has-legend{% endif %}"{% if help %} data-context-help-title title="{{ help }}"{% endif %}>{{ label }}</span>{% else %}<label for="f-{{ f.name }}"{% if help %} data-context-help-title title="{{ help }}"{% endif %}>{% if help %}<span class="o-has-legend">{{ label }}</span>{% else %}{{ label }}{% endif %}{% if R.required(el) %} <span class="o-req" aria-hidden="true">*</span>{% endif %}{% if f.company_dependent %} <small class="o-scope" title="Cada empresa tem o seu valor">por empresa</small>{% endif %}</label>{% endif %}{% endif %}
     <div class="o-field-widget">{{ widget(el, f, R) }}</div>
   </div>

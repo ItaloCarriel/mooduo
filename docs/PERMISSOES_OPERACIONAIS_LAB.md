@@ -659,3 +659,21 @@ exportação reutilizam a fronteira conservadora de documentos.
 O recorte não prova cobertura de tabelas de tarifa, posições, anexos,
 atributos ORM brutos, sync ou todas as integrações, nem deve ser
 ativado em produção. Nenhum serviço externo foi chamado.
+
+
+## Tabelas de tarifa comercial de frete
+
+Dois modelos adicionais de laboratório: frete.tabela e frete.tabela_linha.
+Somente vigência/ativo e UF de destino (além dos identificadores de
+registro/empresa) entram na projeção. Nome livre, contratante, observações,
+relações e valores fixo/kg/km/mínimo não são serializados nem filtráveis
+por caminhos públicos de UI/Studio/exports. O vínculo técnico tabela_id
+permanece no domínio usado pelo serviço de cálculo. A linha exige ACL/RLS
+da tabela; o contratante opcional aceita NULL, parceiro da empresa ativa
+ou parceiro explicitamente compartilhado e legível. Um vínculo legado
+exclusivo de outra empresa fica fora. A consulta de parceiros mantém
+limite conservador de 5000 e ACL/RLS nativas. Serviço interno de cálculo
+continua usando atributos completos; rota de cotação já bloqueada no lab.
+Não constitui autorização de comercialização nem cobertura do ORM bruto,
+rastreio, sync e outras integrações. Praças e tarifas públicas de pedágio
+permanecem fora deste recorte. Sem alterações no legado ou produção.

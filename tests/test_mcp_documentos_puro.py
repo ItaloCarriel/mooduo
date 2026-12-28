@@ -29,7 +29,7 @@ class Conn:
 
 def test_mcp_projecoes_fixadas_respeitam_fronteira_de_documentos(monkeypatch):
     mods = {"mooduo_fatura", "mooduo_entrada", "mooduo_dfe", "mooduo_clientes", "mooduo_infinitepay",
-            "mooduo_fiscal_br", "mooduo_escrituracao"}
+            "mooduo_fiscal_br", "mooduo_escrituracao", "mooduo_frete"}
     conn = Conn(sorted(mods))
     env = SimpleNamespace(conn=conn, company_id=uuid4(), user_id=uuid4(),
                           acesso=SimpleNamespace(pode=lambda *_: True))
@@ -37,7 +37,7 @@ def test_mcp_projecoes_fixadas_respeitam_fronteira_de_documentos(monkeypatch):
     cid = uuid4()
     pendentes = {f"{op}_{slug}" for op in ("buscar", "ler")
                  for slug in ("compras", "faturas", "notas_entrada", "documentos_recebidos",
-                              "cobrancas_infinitepay", "documentos_emitidos", "geracoes_sped")}
+                              "cobrancas_infinitepay", "documentos_emitidos", "geracoes_sped", "tabelas_frete")}
     comuns = {f"{op}_{slug}" for op in ("buscar", "ler") for slug in ("vendas", "clientes")}
     monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
     assert Q.liberadas(env, cid).keys() == pendentes | comuns

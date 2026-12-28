@@ -38,8 +38,10 @@ MODELOS_FISCAL_EMITIDO = frozenset({
 MODELOS_FRETE = frozenset({
     "frete.viagem", "frete.viagem_doc", "frete.conhecimento", "frete.conhecimento_doc", "frete.vale_pedagio",
 })
+MODELOS_TARIFAS_FRETE = frozenset({"frete.tabela", "frete.tabela_linha"})
 MODELOS_FINANCEIROS_RESTRITOS = (
     MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO | MODELOS_FISCAL_EMITIDO | MODELOS_FRETE
+    | MODELOS_TARIFAS_FRETE
 )
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
 MENSAGEM_FRETE = "Documentos de frete em revisão de permissões neste laboratório."
@@ -60,7 +62,7 @@ def modelo_relacionado(cls, nome):
 
 
 def mensagem(*modelos):
-    if any(m in MODELOS_FRETE for m in modelos):
+    if any(m in MODELOS_FRETE | MODELOS_TARIFAS_FRETE for m in modelos):
         return MENSAGEM_FRETE
     if any(m in MODELOS_FISCAL_EMITIDO for m in modelos):
         return MENSAGEM_FISCAL_EMITIDO
@@ -83,6 +85,8 @@ def exigir_web(env, *modelos):
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
     # Frete: nenhum valor, chave, documento pessoal, texto livre ou link.
+    "frete.tabela": frozenset({"vigencia_ini", "vigencia_fim", "ativo"}),
+    "frete.tabela_linha": frozenset({"destino_uf"}),
     "frete.viagem": frozenset({"estado", "tp_emit", "tp_transp", "inicio_viagem", "uf_ini", "uf_fim"}),
     "frete.viagem_doc": frozenset({"sequencia", "tipo"}),
     "frete.conhecimento": frozenset({"estado", "tomador", "unidade"}),
@@ -140,6 +144,7 @@ _COMUNS = {
 }
 # Somente vínculos estruturais usados por serviços nativos. Não os serializar.
 _FILTROS_INTERNOS = {
+    "frete.tabela_linha": frozenset({"tabela_id"}),
     # O rastreador autenticado procura viagem em andamento pela placa.
     # O identificador não é serializado nem exposto nos filtros da UI.
     "frete.viagem": frozenset({"veiculo_id"}),
@@ -210,7 +215,12 @@ def _notas_autorizadas(env, ids=None):
 def _ids_financeiros(env, modelo):
     # _select aplica ACL e RLS do ator; não usar search aqui, pois carregar
     # extras da fatura dispara buscas de filhos e causaria recursão.
-    rows = env[modelo]._select(Filter.eq("company_id", env.company_id), "id", 5001, None)
+    dom = Filter.eq("company_id", env.company_id)
+    # Contratante compartilhado é legítimo no cadastro nativo de parceiros.
+    # Nunca aceitar um parceiro exclusivo de outra empresa permitida.
+    if modelo == "core.parceiro":
+        dom = Filter.or_(dom, Filter.is_null("company_id"))
+    rows = env[modelo]._select(dom, "id", 5001, None)
     if len(rows) > 5000:
         raise AccessError("Recorte financeiro excede 5000 documentos autorizados.")
     return [r["id"] for r in rows]
@@ -220,6 +230,8 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "frete.tabela": (("contratante_id", "core.parceiro", True),),
+    "frete.tabela_linha": (("tabela_id", "frete.tabela", False),),
     "frete.viagem_doc": (("viagem_id", "frete.viagem", False),
                           ("emitido_id", "fiscal.emitido", True)),
     "frete.conhecimento": (("movimento_id", "fin.movimento", True),

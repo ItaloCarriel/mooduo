@@ -3,6 +3,7 @@ import re
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_mcp import conexoes as C
@@ -52,7 +53,10 @@ def test_mcp_oauth_retorno_localhost_de_app_nativo(monkeypatch):
         assert O._retorno("x") is None
 
 
-def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
+@pytest.mark.parametrize("base", [BASE, "https://homologacao.mooduo.com.br"])
+def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch,base):
+    monkeypatch.setattr(O,"ISSUER",base)
+    recurso = base + "/mcp"
     monkeypatch.setattr(M,"_JANELAS",{})
     nome = "sintetico oauth "+uuid4().hex
     with make_env("A",rollback=False) as a:
@@ -68,14 +72,17 @@ def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
     chave = None
     cliente_id = None
     try:
-        with TestClient(W.app,base_url=BASE,follow_redirects=False) as browser, \
-                TestClient(W.app,base_url=BASE,follow_redirects=False) as maquina:
+        with TestClient(W.app,base_url=base,follow_redirects=False) as browser, \
+                TestClient(W.app,base_url=base,follow_redirects=False) as maquina:
+            assert maquina.get(O.METADATA).json()["resource"] == recurso
+            assert maquina.get("/.well-known/oauth-authorization-server").json()["issuer"] == base
+            assert f'resource_metadata="{base}{O.METADATA}"' in maquina.post("/mcp",json={}).headers["www-authenticate"]
             registro = maquina.post(PATH+"/register",json={"redirect_uris":[CALLBACK]})
             assert registro.status_code == 201
             cliente_id = registro.json()["client_id"]
             verifier = "a"*55
             params = {"client_id":cliente_id,"redirect_uri":CALLBACK,"response_type":"code",
-                      "scope":O.ESCOPO,"resource":RECURSO,"state":"correlacao",
+                      "scope":O.ESCOPO,"resource":recurso,"state":"correlacao",
                       "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
             assert browser.get(PATH+"/authorize",params=params).status_code == 200
             browser.post("/login",data={"login":"admin","senha":ADMIN_PASSWORD})
@@ -92,10 +99,10 @@ def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
             callback = urlsplit(autorizado.headers["location"])
             assert f"{callback.scheme}://{callback.netloc}{callback.path}" == CALLBACK
             q = parse_qs(callback.query)
-            assert q["state"] == ["correlacao"] and q["iss"] == [BASE]
+            assert q["state"] == ["correlacao"] and q["iss"] == [base]
             troca = {"grant_type":"authorization_code","code":q["code"][0],"client_id":cliente_id,
-                     "code_verifier":verifier,"redirect_uri":CALLBACK,"resource":RECURSO}
-            assert maquina.post(PATH+"/token",data={**troca,"resource":BASE+"/outro"}).json()["error"]=="invalid_target"
+                     "code_verifier":verifier,"redirect_uri":CALLBACK,"resource":recurso}
+            assert maquina.post(PATH+"/token",data={**troca,"resource":base+"/outro"}).json()["error"]=="invalid_target"
             assert maquina.post(PATH+"/token",data={**troca,"code_verifier":"b"*55}).json()["error"]=="invalid_grant"
             resposta = maquina.post(PATH+"/token",data=troca)
             assert resposta.status_code == 200,resposta.text
@@ -112,8 +119,18 @@ def test_mcp_oauth_pkce_isolamento_revogacao(make_env,monkeypatch):
             assert "autorizado" in chamada.text and "outra empresa" not in chamada.text
             assert maquina.post("https://example.test/mcp",json=args,
                                 headers={"Authorization":"Bearer "+chave}).status_code == 404
+            # Mesmo se o banco e a chave de sessão fossem copiados, token e
+            # client_id originados neste domínio não valem no outro.
+            diferente = "https://cliente.mooduo.com.br"
+            with monkeypatch.context() as outro:
+                outro.setattr(O,"ISSUER",diferente)
+                assert O._retorno(cliente_id) is None
+                assert maquina.get(base+O.METADATA).status_code == 404
+                assert maquina.get(diferente+O.METADATA).json()["resource"] == diferente+"/mcp"
+                assert maquina.post(diferente+"/mcp",json=args,
+                                    headers={"Authorization":"Bearer "+chave}).status_code == 401
             troca2 = {"client_id":cliente_id,"grant_type":"refresh_token",
-                      "refresh_token":tokens["refresh_token"],"resource":RECURSO}
+                      "refresh_token":tokens["refresh_token"],"resource":recurso}
             nova = maquina.post(PATH+"/token",data=troca2)
             assert nova.status_code == 200,nova.text
             assert maquina.post(PATH+"/token",data=troca2).json()["error"] == "invalid_grant"

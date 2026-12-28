@@ -173,7 +173,7 @@ def _processar(token, corpo, versao):
     if not empresa:
         return _sem_chave()
     with db.pooled_env(user_id=None,company_id=empresa,company_ids=[empresa]) as anonimo:
-        principal = C.autenticar(anonimo,token)
+        principal = C.autenticar(anonimo,token,recurso_oauth=oauth._recurso())
         if not principal:
             return _sem_chave()
         conexao, usuario, escopo = principal
@@ -763,7 +763,7 @@ def testar_chave(request: Request, chave: str=Form(""), mcp_csrf: str=Form("")):
     with _admin_env(ctx) as env:
         _exigir(env)
         if C.empresa_do_token(chave) == env.company_id:
-            principal = C.autenticar(env,chave)
+            principal = C.autenticar(env,chave,recurso_oauth=oauth._recurso())
         else:
             principal = None
         disponiveis = None

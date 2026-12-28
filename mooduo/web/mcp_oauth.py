@@ -64,7 +64,7 @@ def _operacoes_catalogo(env):
 
 def _snapshot(env, escopos, admin):
     """Opcoes exatas desta empresa/usuario, limitadas pelo pedido do cliente."""
-    base = {"leitura": ["search"], "escrita": [], "modulos": [], "consultas": [], "reg_leitura": [], "reg_escrita": []}
+    base = {"leitura": ["search"], "escrita": [], "modulos": [], "consultas": [], "reg_leitura": [], "reg_escrita": [], "chat_versoes": {}, "chat_corpo": False}
     if not admin:
         return base
     efetivas = _operacoes_catalogo(env)
@@ -75,6 +75,12 @@ def _snapshot(env, escopos, admin):
         if op != "read" and escopos.intersection({ESCRITA, P.ESCOPO_OP.get(op, K.SCOPE)})
     ]
     for f in R.disponiveis_do_usuario(env):
+        if f["modelo"] == R.CH_MCP.MODELO:
+            versao = R.CH_MCP.versao(env, f["nome"])
+            if versao is not None:
+                base["chat_versoes"][f["nome"]] = versao
+                if f["operacao"] == "read" and LEITURA in escopos:
+                    base["chat_corpo"] = bool(f["campos"].get("corpo", (False, False))[0])
         if f["operacao"] in ("search", "read"):
             if LEITURA in escopos:
                 base["reg_leitura"].append(f["nome"])
@@ -272,18 +278,18 @@ def _troca(dados):
                   AND a.desafio=%s AND a.usado_em IS NULL AND a.expira_em>now()
                   AND c.id=a.company_id AND c.ativo AND u.id=a.user_id AND u.ativo
                   AND uc.company_id=c.id AND uc.user_id=u.id
-                RETURNING a.user_id,a.operacoes,a.modulos_leitura,a.ferramentas_oauth,a.escopos_oauth""",
+                RETURNING a.user_id,a.operacoes,a.modulos_leitura,a.ferramentas_oauth,a.escopos_oauth,a.chat_versoes""",
                 (empresa,_hash(chave),cliente,retorno,recurso,_desafio(verifier))).fetchone()
             if not linha:
                 return _erro("invalid_grant")
-            operacoes, modulos_leitura, ferramentas_oauth, escopos_oauth = linha[1:]
+            operacoes, modulos_leitura, ferramentas_oauth, escopos_oauth, chat_versoes = linha[1:]
             if escopos_oauth is not None and dados.get("scope") and _escopos(dados["scope"]) != set(escopos_oauth):
                 return _erro("invalid_scope")
             id_conexao = uuid4()
             conn.execute("""INSERT INTO mcp_conexao
-               (id,company_id,user_id,nome,segredo_digest,escopo,expira_em,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth)
-               VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour',%s,%s,%s,%s)""",
-               (id_conexao,empresa,linha[0],"OAuth · "+urlsplit(retorno).hostname[:65],_hash(acesso),ESCOPO,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth))
+               (id,company_id,user_id,nome,segredo_digest,escopo,expira_em,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth,chat_versoes)
+               VALUES (%s,%s,%s,%s,%s,%s,now()+interval '1 hour',%s,%s,%s,%s,%s::jsonb)""",
+               (id_conexao,empresa,linha[0],"OAuth · "+urlsplit(retorno).hostname[:65],_hash(acesso),ESCOPO,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth,json.dumps(chat_versoes)))
 
             conn.execute("""INSERT INTO mcp_oauth_renovacao(conexao_id,company_id,digest,cliente,recurso,expira_em)
                VALUES (%s,%s,%s,%s,%s,now()+interval '30 days')""",
@@ -444,7 +450,10 @@ def instalar_rotas(router):
             "rid": rid, "ate": int(time.time()) + 300,
         }
         return _pagina(request, ctx, "mcp_oauth_consentimento.html", destino=urlsplit(retorno).hostname,
-                       empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]), rid=rid)
+                       empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]),
+                       chat_leitura=any(n in snapshot["chat_versoes"] for n in snapshot["reg_leitura"]),
+                       chat_corpo=snapshot["chat_corpo"],
+                       chat_envio=R.nome_da(R.CH_MCP.MODELO, "create") in snapshot["reg_escrita"], rid=rid)
 
     @router.post(PREFIXO+"/consent",include_in_schema=False)
     async def consentir(request: Request):
@@ -484,11 +493,12 @@ def instalar_rotas(router):
                 env.conn.execute("DELETE FROM mcp_oauth_codigo WHERE company_id=%s AND expira_em<now()",(empresa,))
                 codigo = _novo("mooduo_code",empresa)
                 linha = env.conn.execute("""INSERT INTO mcp_oauth_codigo
-                     (id,company_id,user_id,digest,cliente,retorno,recurso,desafio,expira_em,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth)
-                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes',%s,%s,%s,%s)
+                     (id,company_id,user_id,digest,cliente,retorno,recurso,desafio,expira_em,operacoes,modulos_leitura,ferramentas_oauth,escopos_oauth,chat_versoes)
+                     VALUES (%s,%s,%s,%s,%s,%s,%s,%s,now()+interval '5 minutes',%s,%s,%s,%s,%s::jsonb)
                      ON CONFLICT (id) DO NOTHING RETURNING id""",
                      (pend["rid"],empresa,usuario,_hash(codigo),pend["cliente"],
-                      pend["retorno"],_recurso(),pend["desafio"],ops,modulos,nomes,concedidas)).fetchone()
+                      pend["retorno"],_recurso(),pend["desafio"],ops,modulos,nomes,concedidas,
+                      json.dumps({n: v for n, v in snapshot["chat_versoes"].items() if n in nomes}))).fetchone()
                 return codigo if linha else None
 
         codigo = await run_in_threadpool(gerar)

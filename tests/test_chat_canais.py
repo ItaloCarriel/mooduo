@@ -440,11 +440,16 @@ def test_app_chat_nativo_sem_configuracao_e_com_linha_legada(web_qa):
         adm = usuario(env, f"admmod{uuid.uuid4().hex[:6]}", cid, admin=True)
         login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
     try:
-        assert 'href="/chat"' in web_qa.get("/").text
+        home = web_qa.get("/").text
+        assert 'href="/chat"' in home
+        assert 'data-chat-recentes' in home and 'aria-label="Mensagens"' in home
+        assert 'data-chat-nova>Nova mensagem' in home
         assert web_qa.get("/chat").status_code == 200
         assert web_qa.get("/chat/novo").status_code == 200
         _ligar_http(cid, False)
-        assert web_qa.get("/chat").status_code == 200 and 'href="/chat"' in web_qa.get("/").text
+        assert web_qa.get("/chat").status_code == 200
+        home = web_qa.get("/").text
+        assert 'href="/chat"' in home and 'data-chat-recentes' in home and 'data-chat-nova' in home
         c = _logar(login_adm)
         try:
             tela = c.get(f"/configuracoes/modulos-empresa?empresa={cid}")

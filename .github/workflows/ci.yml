@@ -1,8 +1,8 @@
 # CI do Mooduo (docs/PADROES.md › Fluxo de trabalho). Roda em todo push e PR para o main.
 # lint: ruff com as regras do ruff.toml (erros reais, sem formatação).
 # testes: num PostgreSQL 16 do próprio GitHub, com as bibliotecas do PDF (weasyprint) e fontes, dividida em grupos
-#   paralelos (scripts/ci_testes_afetados.py). Push para o main e execução manual rodam a suíte inteira; PR roda só
-#   os testes afetados pelo diff (base comum como conftest, db, orm, seed, dependências ou .github roda tudo).
+#   paralelos. Diffs estritamente visuais têm suíte dirigida; push não visual, execução manual e noturna
+#   rodam tudo. PR não visual mantém a seleção de testes afetados, base comum roda tudo.
 #   Cada grupo é um job com o seu runner, o seu Postgres e o seu banco (mooduo_test_g<N>). O job "testes" junta
 #   os relatórios JUnit num resumo só e fica vermelho se algum grupo falhar.
 #
@@ -16,9 +16,11 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * *"  # suíte completa diária; horário UTC
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'schedule' && 'noturno' || 'normal' }}
   cancel-in-progress: true
 
 permissions:
@@ -55,6 +57,7 @@ jobs:
     outputs:
       grupos: ${{ steps.plano.outputs.grupos }}
       arquivos: ${{ steps.plano.outputs.arquivos }}
+      modo: ${{ steps.plano.outputs.modo }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -63,9 +66,15 @@ jobs:
         id: plano
         env:
           EVENTO: ${{ github.event_name }}
+          ANTES: ${{ github.event.before }}
         run: |
-          if [ "$EVENTO" = pull_request ]; then args="--base HEAD^1"; else args="--tudo"; fi
-          python3 scripts/ci_testes_afetados.py $args --grupos 4 --github-output >> "$GITHUB_OUTPUT"
+          args=(--tudo)
+          if [ "$EVENTO" = pull_request ]; then
+            args=(--base HEAD^1)
+          elif [ "$EVENTO" = push ] && [[ "$ANTES" =~ ^[0-9a-f]{40}$ ]] && [ "$ANTES" != "0000000000000000000000000000000000000000" ]; then
+            args=(--base "$ANTES" --visual-ou-tudo)
+          fi
+          python3 scripts/ci_testes_afetados.py "${args[@]}" --grupos 4 --github-output >> "$GITHUB_OUTPUT"
 
   testes_grupo:
     needs: planejar
@@ -100,6 +109,7 @@ jobs:
       TZ: America/Manaus
       PGTZ: UTC
       ARQUIVOS: ${{ matrix.arquivos }}
+      MODO: ${{ needs.planejar.outputs.modo }}
     steps:
       - name: Nenhum teste afetado
         if: matrix.arquivos == ''
@@ -137,8 +147,12 @@ jobs:
           # $ARQUIVOS sem aspas de propósito: lista de caminhos tests/test_*.py separados por espaço
           python -m pytest -q -p no:cacheprovider -rfE --junitxml=pytest-junit.xml $ARQUIVOS || status=$?
           if [ "$status" -eq 5 ]; then
-            echo "::warning::Nenhum teste coletado neste grupo."
-            status=0
+            if [ "$MODO" = visual ]; then
+              echo "::error::Nenhum teste coletado no grupo visual obrigatório."
+            else
+              echo "::warning::Nenhum teste coletado neste grupo."
+              status=0
+            fi
           fi
           exit $status
       - name: Relatório JUnit
@@ -167,7 +181,10 @@ jobs:
         env:
           ARQUIVOS: ${{ needs.planejar.outputs.arquivos }}
           GRUPOS: ${{ needs.planejar.outputs.grupos }}
+          MODO: ${{ needs.planejar.outputs.modo }}
         run: |
+          echo "Modo de validação: **$MODO**" >> "$GITHUB_STEP_SUMMARY"
+          echo >> "$GITHUB_STEP_SUMMARY"
           if [ -z "$GRUPOS" ]; then
             printf '## Testes (pytest)\n\nO job **planejar** falhou (escolha dos testes): nenhum grupo rodou. Veja o log dele.\n' >> "$GITHUB_STEP_SUMMARY"
           elif [ "$ARQUIVOS" = 0 ]; then

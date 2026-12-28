@@ -626,3 +626,18 @@ recuperação offline nem serviços de emissão automática; estes canais ainda
 exigem revisão e o modo experimental não pode ser ativado em produção.
 Testes HTTP sintéticos incluem terminal autorizado, ambos grants, query
 emitir/imprimir e testemunhas contra emissão, leitura e fila.
+
+
+## Fronteira de operações próprias de frete
+
+No laboratório, as 14 rotas próprias de frete e três de logística
+(estimativa/compra de pedágio e cotação) recusam a requisição antes do
+handler. Incluem GETs que criam ficha de CT-e, formulários que exibem
+chave, emissão/cancelamento/encerramento, CIOT e sugestões. Os
+botões de viagem/ficha não consultam XML nem geram links com chave
+durante este recorte; os demais botões de fatura/carrinho permanecem.
+A coleta de posições com token e roteirização sem cotação não mudam.
+A política está restrita ao laboratório, sem efeitos no legado,
+nem alteração das rotinas internas. Não constitui cobertura de
+CRUD, modelos de frete, rastreador, relações, Studio, MCP ou API
+genérica; cada canal exige análise própria antes de ativação.

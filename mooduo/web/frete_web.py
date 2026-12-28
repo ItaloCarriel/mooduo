@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_frete import models as _models  # noqa: F401  (registra os modelos no ORM)
 from ..addons.mooduo_fiscal_br import models as _fiscal_models  # noqa: F401
+from .custo_frete_lab import em_revisao_registro, revisao_frete
 from .records import CONFIG, _fin, _routes
 
 router = APIRouter()
@@ -40,7 +41,7 @@ def _web():
 
 def botao_imprimir(rec, chave, rotulo: str) -> dict | None:
     """Botão do documento auxiliar (DAMDFE, DACTE) do documento já autorizado, aberto no PDF do Fiscal."""
-    if not chave:
+    if not chave or em_revisao_registro(rec):
         return None
     from ..orm import Filter
 
@@ -51,7 +52,7 @@ def botao_imprimir(rec, chave, rotulo: str) -> dict | None:
 
 
 def botoes(rec) -> list[dict]:
-    if not rec or not rec.id:
+    if not rec or not rec.id or em_revisao_registro(rec):
         return []
     base = f"/frete/viagens/{rec.id}"
     out = []
@@ -88,7 +89,7 @@ def botoes_com_logistica(rec) -> list[dict]:
     from ..orm import Filter
 
     out = botoes(rec)
-    if not rec or not rec.id or rec.estado not in ("rascunho", "emitida"):
+    if not rec or not rec.id or em_revisao_registro(rec) or rec.estado not in ("rascunho", "emitida"):
         return out
     base = f"/frete/viagens/{rec.id}"
     if rec.env["frete.viagem_praca"].search_count(Filter.eq("viagem_id", rec.id)):
@@ -131,7 +132,7 @@ def _executar(request: Request, rid, fn, ok: str, *, volta: str | None = None, m
     return RedirectResponse(destino, status_code=303)
 
 
-@router.post("/frete/viagens/{rid}/emitir-mdfe")
+@router.post("/frete/viagens/{rid}/emitir-mdfe", dependencies=[Depends(revisao_frete)])
 def emitir_mdfe(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fiscal_br import servico as fiscal
     from ..addons.mooduo_frete import servico as frete
@@ -159,7 +160,7 @@ def _pagina(request: Request, rid, *, titulo: str, rotulo: str, acao: str, campo
                   lista="Fichas de frete (CT-e)" if cte else "Viagens")
 
 
-@router.get("/frete/viagens/{rid}/encerrar", response_class=HTMLResponse)
+@router.get("/frete/viagens/{rid}/encerrar", response_class=HTMLResponse, dependencies=[Depends(revisao_frete)])
 def encerrar_form(request: Request, rid: uuid.UUID):
     return _pagina(request, rid, titulo="Encerrar a viagem", rotulo="Encerrar MDF-e", acao="encerrar",
                    aviso="O encerramento é definitivo. Informe onde a viagem terminou; em branco, vale o município da "
@@ -168,7 +169,7 @@ def encerrar_form(request: Request, rid: uuid.UUID):
                             "dica": "7 números (opcional)", "tipo": "text"}])
 
 
-@router.post("/frete/viagens/{rid}/encerrar")
+@router.post("/frete/viagens/{rid}/encerrar", dependencies=[Depends(revisao_frete)])
 async def encerrar(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_frete import servico as frete
 
@@ -178,7 +179,7 @@ async def encerrar(request: Request, rid: uuid.UUID):
                      "MDF-e encerrado. A viagem foi concluída.")
 
 
-@router.get("/frete/viagens/{rid}/cancelar", response_class=HTMLResponse)
+@router.get("/frete/viagens/{rid}/cancelar", response_class=HTMLResponse, dependencies=[Depends(revisao_frete)])
 def cancelar_form(request: Request, rid: uuid.UUID):
     return _pagina(request, rid, titulo="Cancelar o MDF-e", rotulo="Cancelar MDF-e", acao="cancelar",
                    aviso="O cancelamento só é aceito pela SEFAZ no prazo legal (até 24 h da autorização) e sem "
@@ -187,7 +188,7 @@ def cancelar_form(request: Request, rid: uuid.UUID):
                             "obrigatorio": True}])
 
 
-@router.post("/frete/viagens/{rid}/cancelar")
+@router.post("/frete/viagens/{rid}/cancelar", dependencies=[Depends(revisao_frete)])
 async def cancelar(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_frete import servico as frete
 
@@ -206,7 +207,7 @@ _routes("frete.conhecimento", "/frete/conhecimentos")
 
 
 def botoes_ficha(rec) -> list[dict]:
-    if not rec or not rec.id:
+    if not rec or not rec.id or em_revisao_registro(rec):
         return []
     base = f"/frete/conhecimentos/{rec.id}"
     out = []
@@ -231,7 +232,7 @@ def botoes_ficha(rec) -> list[dict]:
 CONFIG["frete.conhecimento"]["flow_buttons"] = botoes_ficha
 
 
-@router.get("/frete/fatura/{rid}")
+@router.get("/frete/fatura/{rid}", dependencies=[Depends(revisao_frete)])
 def ficha_da_fatura(request: Request, rid: uuid.UUID):
     """Abre (ou cria, já com os dados da fatura) a ficha de frete do CT-e."""
     from ..addons.mooduo_frete.servico import FreteErro, ficha_da_fatura as abrir
@@ -248,7 +249,7 @@ def ficha_da_fatura(request: Request, rid: uuid.UUID):
     return RedirectResponse(destino, status_code=303)
 
 
-@router.get("/frete/carrinho/{rid}")
+@router.get("/frete/carrinho/{rid}", dependencies=[Depends(revisao_frete)])
 def ficha_do_carrinho(request: Request, rid: uuid.UUID):
     """Abre (ou cria, já com os dados do carrinho) a ficha de frete do CT-e."""
     from ..addons.mooduo_frete.servico import FreteErro, ficha_do_carrinho as abrir
@@ -265,7 +266,7 @@ def ficha_do_carrinho(request: Request, rid: uuid.UUID):
     return RedirectResponse(destino, status_code=303)
 
 
-@router.post("/frete/conhecimentos/{rid}/emitir-cte")
+@router.post("/frete/conhecimentos/{rid}/emitir-cte", dependencies=[Depends(revisao_frete)])
 def emitir_cte(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_fiscal_br import servico as fiscal
     from ..addons.mooduo_frete import servico as frete
@@ -276,7 +277,7 @@ def emitir_cte(request: Request, rid: uuid.UUID):
     return _executar(request, rid, fn, "CT-e autorizado.", modelo="frete.conhecimento", base="/frete/conhecimentos")
 
 
-@router.get("/frete/conhecimentos/{rid}/cancelar", response_class=HTMLResponse)
+@router.get("/frete/conhecimentos/{rid}/cancelar", response_class=HTMLResponse, dependencies=[Depends(revisao_frete)])
 def cancelar_cte_form(request: Request, rid: uuid.UUID):
     return _pagina(request, rid, titulo="Cancelar o CT-e", rotulo="Cancelar CT-e", acao="cancelar", cte=True,
                    aviso="O cancelamento só é aceito pela SEFAZ no prazo e nas condições legais. Não dá para desfazer.",
@@ -284,7 +285,7 @@ def cancelar_cte_form(request: Request, rid: uuid.UUID):
                             "obrigatorio": True}])
 
 
-@router.post("/frete/conhecimentos/{rid}/cancelar")
+@router.post("/frete/conhecimentos/{rid}/cancelar", dependencies=[Depends(revisao_frete)])
 async def cancelar_cte(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_frete import servico as frete
 
@@ -302,6 +303,8 @@ _botoes_fatura = CONFIG["fin.movimento"].get("flow_buttons")
 
 def _botoes_fatura_com_cte(rec):
     out = list(_botoes_fatura(rec)) if _botoes_fatura else []
+    if rec and em_revisao_registro(rec):
+        return out
     try:
         from .app import installed_modules
 
@@ -330,12 +333,12 @@ def _ciot_acao(request: Request, rid, fn_nome: str, ok: str, **kw):
     return _executar(request, rid, fn, ok)
 
 
-@router.post("/frete/viagens/{rid}/declarar-ciot")
+@router.post("/frete/viagens/{rid}/declarar-ciot", dependencies=[Depends(revisao_frete)])
 def declarar_ciot(request: Request, rid: uuid.UUID):
     return _ciot_acao(request, rid, "declarar_ciot", "CIOT declarado à ANTT.")
 
 
-@router.post("/frete/viagens/{rid}/encerrar-ciot")
+@router.post("/frete/viagens/{rid}/encerrar-ciot", dependencies=[Depends(revisao_frete)])
 def encerrar_ciot(request: Request, rid: uuid.UUID):
     return _ciot_acao(request, rid, "encerrar_ciot", "CIOT encerrado na ANTT.")
 
@@ -346,6 +349,8 @@ _botoes_carrinho = CONFIG["ped.carrinho"].get("flow_buttons")
 
 def _botoes_carrinho_com_cte(rec):
     out = list(_botoes_carrinho(rec)) if _botoes_carrinho else []
+    if rec and em_revisao_registro(rec):
+        return out
     try:
         if rec and rec.id and rec.tipo == "entrega" and rec.estado != "cancelado" and rec.frete_modalidade != "9":
             from ..addons.mooduo_fiscal_br import servico as fiscal
@@ -360,7 +365,7 @@ def _botoes_carrinho_com_cte(rec):
 CONFIG["ped.carrinho"]["flow_buttons"] = _botoes_carrinho_com_cte
 
 
-@router.post("/frete/viagens/{rid}/gerar-ciot")
+@router.post("/frete/viagens/{rid}/gerar-ciot", dependencies=[Depends(revisao_frete)])
 def gerar_ciot(request: Request, rid: uuid.UUID):
     from ..addons.mooduo_frete import servico as frete
 
@@ -368,7 +373,7 @@ def gerar_ciot(request: Request, rid: uuid.UUID):
                      "CIOT gerado pela ANTT. Informe os dados da operação e use Declarar CIOT.")
 
 
-@router.post("/frete/api/preencher")
+@router.post("/frete/api/preencher", dependencies=[Depends(revisao_frete)])
 async def api_preencher(request: Request):
     """Sugestões para o formulário quando um campo é escolhido (ver static/frete.js). Não grava nada."""
     from fastapi.responses import JSONResponse

@@ -507,3 +507,62 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   .ch-grade-app { grid-template-columns: 1fr; }
   .ch-tela .ch-conversa-tela { background-image: none !important; }
 }
+
+
+/* Ação primária do mensageiro e seletor contextual de destinatário. */
+.ch-lista-titulo .ch-nova-acao { flex: none; display: inline-flex; align-items: center; gap: 5px;
+  white-space: nowrap; padding: 8px 10px; font-size: 12px; color: var(--mooduo-on-primary);
+  background: var(--mooduo-primary); border-radius: 6px; }
+.ch-nova-acao .ch-icone { width: 15px; height: 15px; }
+.ch-lista-titulo .ch-menu summary { width: 32px; height: 36px; }
+.ch-nova-dialog { color: var(--ch-texto); background: var(--ch-painel); border: 1px solid var(--ch-linha);
+  border-radius: 9px; padding: 24px; width: min(440px, calc(100vw - 28px)); max-width: none;
+  max-height: calc(100dvh - 36px); overflow-y: auto; box-sizing: border-box; }
+.ch-nova-dialog::backdrop { background: rgba(12, 20, 24, .48); }
+.ch-nova-dialog [hidden] { display: none !important; }
+.ch-nova-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ch-nova-head h2 { font-size: 22px; margin: 0; color: var(--ch-texto); }
+.ch-nova-fechar { border: 0; background: transparent; color: var(--ch-muted); cursor: pointer;
+  font-size: 25px; padding: 2px 7px; line-height: 1; }
+.ch-nova-canal { color: var(--ch-muted); font-weight: 600; font-size: 13px; margin: 7px 0 12px; }
+.ch-nova-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 18px; }
+.ch-nova-abas button { border: 1px solid var(--ch-linha); border-radius: 6px; background: var(--ch-campo);
+  color: var(--ch-texto); font: inherit; font-size: 13px; font-weight: 600; padding: 11px 5px; cursor: pointer; }
+.ch-nova-abas button[aria-selected="true"] { background: var(--ch-ativo-fundo); color: var(--ch-acao);
+  border-color: var(--ch-acao); }
+.ch-nova-dialog .o-label { display: block; margin: 10px 0 6px; color: var(--ch-texto); font-weight: 600; }
+.ch-nova-dialog :is(input[type="search"], input[type="tel"], select) { box-sizing: border-box; width: 100%;
+  height: 42px; padding: 8px 10px; border: 1px solid var(--ch-linha); border-radius: 6px;
+  background: var(--ch-campo); color: var(--ch-texto); font: inherit; }
+.ch-nova-dialog :is(input, select)::placeholder { color: var(--ch-muted); }
+.ch-nova-dialog :is(button, a, input, select):focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
+.ch-nova-dialog :is(button, select):disabled { opacity: .55; cursor: not-allowed; }
+.ch-nova-resultados { display: grid; gap: 4px; max-height: 174px; overflow: auto; margin-top: 6px; }
+.ch-nova-resultados button { text-align: start; border: 1px solid var(--ch-linha); border-radius: 6px;
+  background: var(--ch-painel); color: var(--ch-texto); font: inherit; padding: 10px 12px; cursor: pointer; }
+.ch-nova-resultados button:is(:hover,[aria-pressed="true"]) { background: var(--ch-ativo-fundo);
+  color: var(--ch-acao); border-color: var(--ch-acao); }
+.ch-nova-erro { font-size: 13px; margin: 8px 0; color: var(--ch-muted); }
+.ch-nova-erro[data-error="true"] { color: var(--mooduo-danger, #c33c3c); font-weight: 600; }
+.ch-nova-label { display: flex; align-items: baseline; gap: 6px; }
+.ch-nova-ajuda { display: inline-flex; position: relative; }
+.ch-nova-ajuda button { width: 18px; height: 18px; border: 1px solid var(--ch-muted); border-radius: 50%;
+  color: var(--ch-muted); background: transparent; font: inherit; font-size: 12px; line-height: 1; padding: 0; cursor: help; }
+.ch-nova-ajuda [role="tooltip"] { display: none; position: absolute; left: 0; top: 22px; z-index: 1;
+  width: min(220px, 62vw); border: 1px solid var(--ch-linha); border-radius: 5px; background: var(--ch-painel);
+  color: var(--ch-texto); box-shadow: 0 3px 12px #0003; font-size: 12px; padding: 9px; }
+.ch-nova-ajuda:is(:hover,:focus-within) [role="tooltip"],
+.ch-nova-ajuda button[aria-expanded="true"] + [role="tooltip"] { display: block; }
+.ch-nova-acoes { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; margin-top: 20px; }
+.ch-nova-secundarias { margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--ch-linha);
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+.ch-nova-secundarias :is(button,a) { color: var(--ch-acao); font: inherit; font-size: 13px; font-weight: 600;
+  text-decoration: none; cursor: pointer; border: 0; background: none; padding: 4px 0; }
+.ch-nova-secundarias :is(button,a):hover { text-decoration: underline; }
+@media (max-width: 480px) {
+  .ch-lista-titulo h1 { font-size: 20px; }
+  .ch-lista-titulo .ch-nova-acao { padding-inline: 8px; }
+  .ch-nova-dialog { padding: 18px; }
+  .ch-nova-head h2 { font-size: 20px; }
+  .ch-nova-abas button { font-size: 12px; }
+}

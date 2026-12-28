@@ -7,8 +7,11 @@ Ligadas ao roteador de mensagens do Serviços (``mooduo/web/mensagens_web.py``),
 
 from __future__ import annotations
 
+import hmac
 import json
 import logging
+import os
+from uuid import UUID
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -99,3 +102,36 @@ async def evolution_evento(request: Request):
     if not resumo.pop("autorizado", False):
         return JSONResponse({"ok": False}, status_code=403)
     return JSONResponse({"ok": True, **resumo})
+
+
+@router.post("/webhooks/whatsapp/evolution-chat/{company_id}/{account_id}")
+async def evolution_chat_evento(request: Request, company_id: UUID, account_id: UUID):
+    """Separate pilot endpoint. No scans, quarantine, raw request logs or Central bypass."""
+    from starlette.concurrency import run_in_threadpool
+
+    from mooduo import db
+
+    from . import evolution_chat as C
+
+    if str(company_id) != os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY"):
+        return JSONResponse({"ok": False}, status_code=404)
+    segredo = request.headers.get("x-mooduo-segredo", "")
+    if not segredo.isascii() or not hmac.compare_digest(segredo, C._secret(company_id, account_id)):
+        return JSONResponse({"ok": False}, status_code=403)
+    corpo = bytearray()
+    async for bloco in request.stream():
+        if len(corpo) + len(bloco) > 65536:
+            return JSONResponse({"ok": False}, status_code=413)
+        corpo.extend(bloco)
+    try:
+        payload = json.loads(corpo)
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse({"ok": False}, status_code=400)
+
+    def receber():
+        with db.pooled_env(user_id=None, company_id=company_id, company_ids=[company_id]) as env:
+            return C.receber(env, account_id, segredo, payload)
+
+    aceito = await run_in_threadpool(receber)
+    return JSONResponse({"ok": bool(aceito)}, status_code=200 if aceito else 403,
+                        headers={"Cache-Control": "no-store"})

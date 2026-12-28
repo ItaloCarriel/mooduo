@@ -1,0 +1,69 @@
+# Piloto Chat Evolution — homologação
+
+Escopo: texto individual novo, recebido pelo webhook dedicado e enviado manualmente pelo Chat nativo.
+Não há importação do histórico, mensagens em massa, fila de disparo, automação de resposta,
+sincronização de mídia, grupo, status de leitura ou eco de mensagens externas. Meta e Chat interno permanecem independentes.
+Uma tentativa aceita é confirmação de aceitação pelo provedor, não entrega/leitura. Tentativa sem confirmação
+bloqueia novo envio da conversa até análise humana (não há botão de repetir).
+
+## Habilitação controlada
+
+A única empresa previamente observada conectada na homologação é **Empresa A · Empório Central**,
+instância **mooduo-hml-emp-a-teste**. Não confundir com outra empresa selecionada na interface.
+Confirme o UUID e a origem HTTPS diretamente no banco/metadados da homologação, sem acessar segredos:
+
+```sql
+SELECT id, nome_fantasia, razao_social FROM core_company
+WHERE ativo AND (nome_fantasia ILIKE '%Empório Central%' OR razao_social ILIKE '%Empório Central%');
+-- Execute somente com o UUID encontrado, no contexto RLS dessa empresa:
+SELECT key, value #>> '{}' AS valor FROM settings_value
+WHERE company_id = :uuid_empresa AND deleted_at IS NULL
+AND key IN ('servicos.wa_provedor','servicos.wa_url','servicos.wa_instancia');
+```
+
+Exija resposta única e valores próprios da empresa; nenhum fallback de matriz nem credencial nas consultas acima.
+O host exato da Evolution deve ser conferido antes de habilitar; não adivinhar nem aceitar URL fornecida pelo navegador.
+Em ambiente isolado, com CI PostgreSQL/HTTP verdes e revisão do piloto:
+
+```dotenv
+MOODUO_WA_EVOLUTION_CHAT_COMPANY=<UUID da Empresa A · Empório Central confirmado>
+MOODUO_WA_EVOLUTION_CHAT_ORIGIN=<origem HTTPS exata da Evolution, sem barra final>
+MOODUO_WA_EVOLUTION_CHAT_INSTANCE=mooduo-hml-emp-a-teste
+MOODUO_WA_EVOLUTION_CHAT_CALLBACK_ORIGIN=https://homologacao.mooduo.com.br
+MOODUO_WHATSAPP_ENVIO_REAL=1
+MOODUO_WA_CENTRAL=0
+MOODUO_WA_CHAT_ENVIO_REAL=0
+```
+
+A credencial Evolution continua cifrada exclusivamente no cadastro próprio da empresa. Não definir chave em URL,
+log, formulário Chat, código ou variável documentada. A origem, a instância e a empresa devem ser os três pins;
+não publicar configuração compartilhada/multi-cliente. Evolution v2.3.7 possui relatos de isolamento de fetchInstances:
+não usar credencial global para o piloto em servidores compartilhados. O binding só é aceito se o fetch filtrado
+responder com exatamente uma instância aberta e identidade verificável. Não re-parear durante envios.
+
+## Teste pelo administrador
+
+1. Na empresa correta, conecte o dispositivo QR pelo WhatsApp Evolution instalado; aguarde estado conectado.
+2. Abra Chat pelo cabeçalho. No menu de nova mensagem, escolha WhatsApp Evolution; confirme Vincular WhatsApp.
+   Isso confirma primeiro o vínculo no banco; uma segunda etapa configura automaticamente o webhook
+   da instância para apenas MESSAGES_UPSERT. O endpoint é fixado pela origem de homologação, empresa
+   e conta; segredo exclusivo no cabeçalho, gerado pelo servidor. Nenhum segredo é exibido.
+3. O servidor lê a configuração existente pelo endpoint filtrado e não sobrescreve webhook de outro destino,
+   mesmo desabilitado. Se outro hook existir, a tela apresenta rejeição acionável: revisar a instância
+   com o operador antes de mudar a configuração. O menu do Chat permite reaplicar somente se a configuração
+   estiver vazia ou já corresponder exatamente. Nenhuma alteração automática no webhook legado.
+4. Abra **Nova mensagem**. Escolha **Cliente cadastrado** (busque o nome; selecione um dos telefones válidos
+   do próprio cadastro, explicitamente se houver mais de um), ou **Número de telefone** (DDD brasileiro ou
+   +código do país). Não exige cadastro ERP nem cria clientes automaticamente. Confirme a autorização do
+   destinatário antes do primeiro envio. Mensagem interna e Criar canal continuam como opções secundárias.
+5. Use um telefone de teste próprio, autorizado. A mensagem recebida deve aparecer na lista e nos balões
+   automaticamente via polling a cada 6 s enquanto a aba está visível. Teste repetição de webhook e rejeição
+   de mensagens antigas, segredo errado ou conta divergente somente com dados sintéticos no CI.
+6. Não liberar outro cliente ou produção antes da revisão do isolamento, configuração exclusiva,
+   verificação da versão instalada e teste manual pelo administrador. Eventos de mídia, grupos e mensagens
+   enviadas externamente pelo celular são deliberadamente ignorados no piloto; a conversa mostra texto novo
+   recebido e saídas iniciadas dentro do Mooduo. Nenhum histórico existente é lido.
+
+O provedor pode variar formato de webhook/retorno conforme versão. O contrato fechado não aceita resultado ambíguo,
+não deduz que o envio/recebimento foi entregue e não repete POST desconhecido. Não relaxar a identidade nem
+utilizar o endpoint central legado como atalho.

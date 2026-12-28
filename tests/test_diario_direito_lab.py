@@ -119,16 +119,29 @@ def test_fatura_cria_diario_sem_grupo_de_renomear(empresa_isolada, monkeypatch):
 
     cid, uid = empresa_isolada.id, empresa_isolada.user_id
     with env_commit(cid) as env:
-        _grupo(env, uid)
-        actor = _ator(env, uid, cid, [cid])
-        assert not actor["fin.diario"].search(Filter.eq("tipo", "venda"))
-        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
-        dia = S.diario(actor, "venda")
-        assert dia and dia.company_id == cid and dia.tipo == "venda"
-        assert S.diario(actor, "venda").id == dia.id
-        with pytest.raises(AccessError):
-            dia.write({"nome": "QA sem direito"})
+        # ACLs não têm company_id: a limpeza da empresa isolada não remove
+        # grupos/permissões globais. O savepoint deve desfazer esses registros
+        # e o diário criado, mesmo quando o cenário termina com sucesso.
+        acl_antes = {r[0] for r in env.conn.execute(
+            "SELECT id FROM acesso_permissao WHERE model='fin.diario'").fetchall()}
+        with env.conn.transaction(force_rollback=True):
+            gid = _grupo(env, uid)
+            actor = _ator(env, uid, cid, [cid])
+            assert not actor["fin.diario"].search(Filter.eq("tipo", "venda"))
+            monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+            dia = S.diario(actor, "venda")
+            assert dia and dia.company_id == cid and dia.tipo == "venda"
+            assert S.diario(actor, "venda").id == dia.id
+            with pytest.raises(AccessError):
+                dia.write({"nome": "QA sem direito"})
+            env.apply_db_context()
         env.apply_db_context()
+        assert env.conn.execute("SELECT id FROM acesso_grupo WHERE id=%s", (gid,)).fetchone() is None
+        assert env.conn.execute("SELECT id FROM acesso_permissao WHERE grupo_id=%s", (gid,)).fetchone() is None
+        assert env.conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE grupo_id=%s", (gid,)).fetchone() is None
+        assert {r[0] for r in env.conn.execute(
+            "SELECT id FROM acesso_permissao WHERE model='fin.diario'").fetchall()} == acl_antes
+        assert not env["fin.diario"].browse([dia.id])
 
 
 def test_sincronizacao_legada_real_sem_permitir_write_generico(make_env, companies, monkeypatch):

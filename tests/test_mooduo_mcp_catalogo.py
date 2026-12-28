@@ -163,6 +163,8 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
                     (SELECT conexao_id FROM mcp_oauth_renovacao WHERE company_id=%s AND cliente=%s)""",(empresa,empresa,cl))
             a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s AND modulo=%s",
                            (empresa,"mooduo_catalogo"))
+            a.conn.execute("DELETE FROM mcp_ferramenta WHERE company_id=%s AND modelo=ANY(%s)",
+                           (empresa, ["catalogo.marca", "catalogo.linha", "catalogo.categoria"]))
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND id=%s",(empresa,id_antigo))
             a.conn.execute("UPDATE core_produto SET ativo=false WHERE company_id=%s AND sku=ANY(%s)",
                            (empresa,[sku,sku_new]))

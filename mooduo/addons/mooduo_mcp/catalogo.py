@@ -17,7 +17,8 @@ NOMES = {"search":"buscar_produtos","read":"ler_produto","create":"propor_criaca
 SCOPE = "produtos.catalogo"
 # A lista é ampliada a cada módulo que fornece um contrato de ferramentas revisado.
 # Não introspectar tabelas, campos nem métodos de módulos arbitrários.
-REGISTRO_MODULOS = {"mooduo_catalogo": ("Produtos (Catálogo)", MODELO, ("search","read","create","write"))}
+REGISTRO_MODULOS = {"mooduo_catalogo": ("Produtos (Catálogo)", MODELO, ("search","read","create","write")),
+                    "mooduo_mensagens": ("Mensagens e Chat", "msg.canal", ("search","read","create"))}
 MODOS = {"leitura":("search","read"),"todas":("search","read","create","write")}
 REFS = {"categoria_id":"catalogo.categoria","marca_id":"catalogo.marca",
         "linha_id":"catalogo.linha","sublinha_id":"catalogo.sublinha"}
@@ -76,7 +77,10 @@ def gerar(env, modulo, modo):
     anterior = antes[0] if antes else None
     env.conn.execute("""INSERT INTO mcp_modulo_ferramentas(company_id,modulo,modo,alterado_por)
         VALUES (%s,%s,%s,%s) ON CONFLICT (company_id,modulo) DO UPDATE
-        SET modo=EXCLUDED.modo,alterado_por=EXCLUDED.alterado_por,alterado_em=now()""",
+        SET modo=EXCLUDED.modo,alterado_por=EXCLUDED.alterado_por,
+            alterado_em=CASE WHEN mcp_modulo_ferramentas.modo=EXCLUDED.modo
+              THEN mcp_modulo_ferramentas.alterado_em ELSE GREATEST(clock_timestamp(),
+              mcp_modulo_ferramentas.alterado_em+interval '1 microsecond') END""",
         (env.company_id,modulo,modo,env.user_id))
     acao = "gerou" if anterior is None else "regerou" if anterior == modo else "alterou"
     # clock_timestamp(): duas gerações na mesma transação não empatam e o histórico mantém a ordem real.

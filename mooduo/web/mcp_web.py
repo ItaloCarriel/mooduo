@@ -261,7 +261,7 @@ def _processar(token, corpo, versao):
                 try:
                     with anonimo.conn.transaction():
                         registrada = R.ferramenta(env, nome) if R.conexao_do_usuario(env, conexao) else None
-                        if registrada is None:
+                        if registrada is None or not R.autorizada_conexao(env, registrada, conexao):
                             raise AccessError("Ferramenta indisponivel.")
                         resposta = _texto(R.executar(env, registrada, params.get("arguments", {})))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
@@ -555,8 +555,8 @@ def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form("")
             if not any(codigo == modulo and not motivo for codigo, _, motivo in opcoes):
                 raise ValueError("Este módulo não está disponível para gerar ferramentas MCP nesta empresa.")
             K.gerar(env,modulo,modo)
-            if modo == "todas" and R.gera(modulo):
-                R.gerar_modulo(env,modulo)
+            if R.gera(modulo) and (modo == "todas" or modulo in R.CAD.MODULOS):
+                R.gerar_modulo(env,modulo,modo)
         except ValueError as exc:
             resposta = _pagina(request,ctx,"mcp_servidor.html",gerado=False,erro_mcp=str(exc),**_servidor_dados(env))
             resposta.status_code = 400

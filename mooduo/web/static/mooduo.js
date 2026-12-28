@@ -883,6 +883,13 @@
     if (dlg.open) dlg.close();
     dlg.showModal(); carregar(); q.focus();
   }
+  function rotuloRelacao(box, rec) {
+    if (box.dataset.model === "core.company" && box.dataset.source === "core.user" &&
+        ["company_ids", "company_id"].indexOf(box.dataset.field) >= 0 && typeof rec.label_fantasia === "string") {
+      return rec.label_fantasia;
+    }
+    return rec.label;
+  }
   function relPesquisar(box, q) {
     relFechar();
     var input = $(".o-rel-input", box), hid = box.querySelector("input[type=hidden]");
@@ -893,8 +900,8 @@
       url: function (texto, offset) { return relUrl(box, texto, offset, 40); },
       ja: function (id) { return box.dataset.rel === "many2many" && relIds(box).indexOf(String(id)) >= 0; },
       onOk: function (lista) {
-        if (box.dataset.rel === "many2many") lista.forEach(function (it) { relDefinir(box, it.id, it.label, it.ibge); });
-        else if (lista[0]) relDefinir(box, lista[0].id, lista[0].label, lista[0].ibge);
+        if (box.dataset.rel === "many2many") lista.forEach(function (it) { relDefinir(box, it.id, rotuloRelacao(box, it), it.ibge); });
+        else if (lista[0]) relDefinir(box, lista[0].id, rotuloRelacao(box, lista[0]), lista[0].ibge);
       }
     });
   }
@@ -965,7 +972,7 @@
     var alvo = menuBox, q = (($(".o-rel-input", alvo) || {}).value || "").trim();
     if (hit.dataset.relPick) relDefinir(alvo, hit.dataset.relPick, hit.dataset.label || "", hit.dataset.ibge || "", hit.dataset.cor);
     else if (hit.dataset.relAction === "criar") relCriar(alvo, q);
-    else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rec.label, rec.ibge); }); }
+    else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rotuloRelacao(alvo, rec), rec.ibge); }); }
     else if (hit.dataset.relAction === "mais") relPesquisar(alvo, q);
   });
   document.addEventListener("change", function (ev) {

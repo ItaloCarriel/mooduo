@@ -362,6 +362,11 @@ def _rubrica_do_canvas(rotulo: str, data_uri: str) -> bytes:
     return dados
 
 
+def nome_empresa_curto(rec) -> str:
+    """Rótulo de empresa na ficha de usuário, sem documento; preserva o nome cadastrado."""
+    return (rec.nome_fantasia or "").strip() or (rec.razao_social or "").strip()
+
+
 class ViewHelper:
     """Base comum de form/list/kanban."""
 
@@ -406,7 +411,7 @@ class ViewHelper:
             emp = filtro_empresa(f, type(co), (getattr(self, "values", None) or {}).get("company_id"), self.env)
             extra = Filter.and_(extra, dominio_do_ramo(self.env, f.comodel))
             recs = co.search(Filter.and_(base, extra, emp), limit=300)
-            opts = [(r.id, r.display_name) for r in recs]
+            opts = [(r.id, self._ref_display(f.comodel, r)) for r in recs]
             cur = (getattr(self, "values", None) or {}).get(name)
             for rid in (cur if isinstance(cur, list) else [cur] if cur else []):
                 if rid not in {o[0] for o in opts}:
@@ -434,6 +439,11 @@ class ViewHelper:
         return [(titulo, [(rid, lbl) for _, lbl, rid in sorted(itens, key=lambda x: (x[0], x[1].lower()))])
                 for titulo, itens in sorted(grupos.items(), key=lambda kv: kv[0].lower())]
 
+    def _ref_display(self, comodel: str, rec) -> str:
+        if self.cls._name == "core.user" and comodel == "core.company":
+            return nome_empresa_curto(rec)
+        return rec.display_name
+
     def ref_label(self, comodel: str, rid) -> str:
         if not _id_ok(rid):
             return ""
@@ -445,7 +455,7 @@ class ViewHelper:
                 self._labels[key] = ""
                 return ""
             rec = self.env[comodel].browse([rid])
-            self._labels[key] = rec.display_name if rec else "(sem acesso)"
+            self._labels[key] = self._ref_display(comodel, rec) if rec else "(sem acesso)"
         return self._labels[key]
 
     def ref_cor(self, comodel: str, rid) -> int | None:

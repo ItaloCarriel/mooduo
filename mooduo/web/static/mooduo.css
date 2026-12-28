@@ -673,6 +673,15 @@ a.o-kanban-record:hover { text-decoration: none; border-color: color-mix(in srgb
 .o-rel-tag { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; margin: 2px 0; padding: 1px 2px 1px 8px; border-radius: var(--mooduo-radius-pill); background: var(--mooduo-primary-soft); color: var(--mooduo-text); font-size: 13px; }
 .o-rel-x { border: 0; background: none; cursor: pointer; color: inherit; font-size: 15px; line-height: 1; padding: 0 4px; }
 .o-rel-x:hover { color: var(--mooduo-danger); }
+/* Ficha de usuário: etiquetas na largura da coluna e busca sempre em linha própria. */
+.o-field-user-companies { gap: 4px; align-items: start; }
+.o-field-user-companies .o-rel-input { flex: 1 0 calc(100% - 48px); min-width: 0; }
+.o-field-user-companies .o-rel-tag { min-width: 0; }
+.o-field-user-companies .o-rel-tag-link { min-width: 0; overflow-wrap: anywhere; }
+.o-field-user-companies .o-rel-x { flex-shrink: 0; }
+@media (min-width: 701px) {
+  .o-field-user-company-default { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+}
 .o-rel-menu { position: fixed; z-index: 250; min-width: 220px; max-height: 320px; overflow: auto; padding: 4px 0; background: var(--mooduo-surface); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-md); box-shadow: var(--mooduo-shadow-lg); }
 .o-rel-item, .o-rel-action { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 12px; cursor: pointer; font: inherit; color: var(--mooduo-text); }
 .o-rel-action { color: var(--mooduo-link); }

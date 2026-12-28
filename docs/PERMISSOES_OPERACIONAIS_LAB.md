@@ -677,3 +677,31 @@ continua usando atributos completos; rota de cotação já bloqueada no lab.
 Não constitui autorização de comercialização nem cobertura do ORM bruto,
 rastreio, sync e outras integrações. Praças e tarifas públicas de pedágio
 permanecem fora deste recorte. Sem alterações no legado ou produção.
+
+
+## Configuração contábil e rótulos relacionais
+
+Inventário de risco: fin.analitica tem nome composto por sequência ET e
+nome do cliente, vínculo opcional venda_id e uma cadeia de referências em
+venda/item e faturamento/linha. A sequência usa a leitura íntegra do
+nome (incluindo fallback de 5000 registros); não a substituir por
+projeção sem validar a emissão e a numeração. fin.diario tem código,
+nome e vínculos conta padrão/conta bancária; lookup por código é usado
+em PDV, fatura, conciliação e pagamento online. fin.conta e
+fin.grupo_conta são compartilháveis (NULL legítimo), com regras por
+prefixo e cálculo de grupo. fin.regra_contabil define conta débito/crédito
+por regime, inclui justificativa livre; resolução por código/regime e
+cache são usados em lançamentos. Não aplicar filtro company_id obrigatório
+aos cadastros compartilháveis ou alterar a rotina contábil sem prova.
+Esses cinco cadastros continuam pendentes de regras operacionais próprias.
+
+Há uma saída transversal adicional dos modelos já restritos: o
+renderizador usa diretamente display_name e _records para opções de
+relações, campos de escolha a partir de tabela e grids de filhos. Em
+laboratório somente, não consultar nem reaproveitar esses rótulos,
+cores, opções ou linhas de modelos financeiros/documentais em revisão,
+inclusive cache preenchido anteriormente. O rótulo relacional informa
+"(em revisão)". Cadastros fora da fronteira, modo legado, serviços
+internos e o layout normal mantêm o comportamento. Não equivale
+a remover registros nem cobrir toda serialização de objetos, anexos
+ou sync. Validar com o CI completo antes de próximo recorte.

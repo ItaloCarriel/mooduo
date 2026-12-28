@@ -44,8 +44,14 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
                 actor[modelo].create({"nome": "QA criação negada", **campos})
             with pytest.raises(AccessError):
                 rec.write({"nome": "QA edição negada"})
-            with pytest.raises(AccessError):
-                rec.archive()
+            if modelo == "fin.diario":
+                # Diário não possui soft delete nem campo ativo. A ACL não deve
+                # inventar arquivamento onde o ORM nativo o proíbe.
+                with pytest.raises(ValueError, match="fin.diario não suporta arquivamento"):
+                    rec.archive()
+            else:
+                with pytest.raises(AccessError):
+                    rec.archive()
             assert chamados == []
             assert actor[modelo].browse([conta.id]).nome == "QA ACL antes de efeitos"
             env.apply_db_context()
@@ -56,6 +62,18 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
             rec = actor[modelo].browse([conta.id])
             rec.write({"nome": "QA edição permitida"})
             assert chamados and rec.nome == "QA edição permitida"
+            if modelo == "fin.diario":
+                # Nem uma permissão explícita de exclusão cria o recurso ausente.
+                env.apply_db_context()
+                env.conn.execute("UPDATE acesso_permissao SET perm_unlink=true WHERE grupo_id=%s AND model=%s",
+                                 (gid, modelo))
+                actor = Environment(env.conn, user_id=user.id, company_id=a, company_ids=[a], node_id=env.node_id)
+                actor.apply_db_context()
+                rec = actor[modelo].browse([conta.id])
+                n = len(chamados)
+                with pytest.raises(ValueError, match="fin.diario não suporta arquivamento"):
+                    rec.archive()
+                assert len(chamados) == n and rec.nome == "QA edição permitida"
         finally:
             pre_write_hooks.remove(testemunha)
             env.apply_db_context()

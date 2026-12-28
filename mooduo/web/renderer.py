@@ -457,7 +457,7 @@ class ViewHelper:
                 for titulo, itens in sorted(grupos.items(), key=lambda kv: kv[0].lower())]
 
     def _ref_display(self, comodel: str, rec) -> str:
-        if self.cls._name == "core.user" and comodel == "core.company":
+        if comodel == "core.company" and getattr(self.cls, "_name", None) == "core.user":
             return nome_empresa_curto(rec)
         return rec.display_name
 

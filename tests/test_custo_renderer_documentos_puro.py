@@ -66,3 +66,31 @@ def test_renderizador_preserva_rotulo_de_cadastro_comum_no_laboratorio(monkeypat
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     helper = ViewHelper(CadastroEnv(), None, names={}, active_company="QA")
     assert helper.ref_label("core.parceiro", uuid4()) == "QA cliente"
+
+
+
+@pytest.mark.parametrize("lab", [False, True])
+@pytest.mark.parametrize(("modelo_origem", "fantasia", "esperado"), [
+    ("core.user", "QA fantasia", "QA fantasia"),
+    ("core.user", " ", "QA razão social"),
+    ("core.parceiro", "QA fantasia", "QA rótulo cadastral"),
+    (None, "QA fantasia", "QA rótulo cadastral"),
+])
+def test_renderizador_rotulo_curto_apenas_empresa_no_usuario(monkeypatch, lab, modelo_origem, fantasia, esperado):
+    class EmpresaEnv(Env):
+        def __contains__(self, model):
+            return model == "core.company"
+
+        def __getitem__(self, model):
+            assert model == "core.company"
+            empresa = SimpleNamespace(nome_fantasia=fantasia, razao_social="QA razão social",
+                                      display_name="QA rótulo cadastral")
+            return SimpleNamespace(browse=lambda _ids: empresa)
+
+    if lab:
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    else:
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    cls = SimpleNamespace(_name=modelo_origem) if modelo_origem else None
+    helper = ViewHelper(EmpresaEnv(), cls, names={}, active_company="QA")
+    assert helper.ref_label("core.company", uuid4()) == esperado

@@ -1,0 +1,97 @@
+"""HTTP tests of the native pilot; real external connections are impossible in this fixture."""
+import re
+import time
+
+from mooduo import db
+from mooduo.addons.mooduo_core import segmentos
+from mooduo.addons.mooduo_settings import models as S
+from mooduo.addons.mooduo_whatsapp import evolution_chat as C
+from mooduo.addons.mooduo_whatsapp import evolution_chat_transport as T
+from tests.qa_helpers import env_commit, empresa_isolada, web_qa  # noqa: F401
+from tests.test_evolution_chat_transport import DEST, ORIGIN, ROW, Response
+
+
+def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", str(cid))
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_ORIGIN", ORIGIN)
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_INSTANCE", "pilot")
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_CALLBACK_ORIGIN", "https://callback.example.invalid")
+    monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
+    ident = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    monkeypatch.setattr(T, "verificar", lambda *_a, **_k: ident)
+    hooks, sends = [], []
+    monkeypatch.setattr(T, "configurar_recebimento", lambda *a: hooks.append(a[2]))
+
+    def send(*args):
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE disparada_em IS NOT NULL AND envio_estado='incerto'").fetchone()[0] == 1
+        sends.append(args[2:])
+        return "mock-send"
+
+    monkeypatch.setattr(T, "enviar", send)
+    with env_commit(cid) as env:
+        segmentos._gravar(env.conn, cid, "mooduo_whatsapp", True, "manual")
+        segmentos.limpar_cache()
+        S.set_values(env, {"servicos.wa_provedor": "evolution", "servicos.wa_url": ORIGIN,
+                           "servicos.wa_instancia": "pilot", "servicos.wa_chave": "mock"})
+    assert web_qa.get("/chat/evolution/estado").status_code == 404
+    assert web_qa.post("/chat/evolution/novo", data={"numero": DEST}, follow_redirects=False).status_code == 303
+    with env_commit(cid) as env:
+        env.conn.execute("UPDATE core_user SET is_admin=true WHERE id=%s", (uid,))
+    web_qa.sem_csrf_auto = True
+    try:
+        r = web_qa.post("/chat/evolution/vincular", data={"confirmar": "1"}, follow_redirects=False)
+        assert r.status_code == 403 and not hooks
+    finally:
+        web_qa.sem_csrf_auto = False
+    assert web_qa.post("/chat/evolution/vincular", data={"confirmar": "1"}, follow_redirects=False).status_code == 303
+    assert len(hooks) == 1
+    with env_commit(cid) as env:
+        customer = env["core.parceiro"].create({"nome": "Cliente escolha sintético", "company_id": cid,
+                                                "eh_cliente": True, "telefone": DEST,
+                                                "telefone_2": "+1 415 555 0102"}).id
+    listed = web_qa.get("/chat/evolution/clientes?q=escolha")
+    assert listed.status_code == 200 and listed.json()["clientes"] == [
+        {"id": str(customer), "nome": "Cliente escolha sintético"}]
+    phones = web_qa.get(f"/chat/evolution/clientes/{customer}")
+    assert phones.status_code == 200 and len(phones.json()["telefones"]) == 2
+    invalid = web_qa.post("/chat/evolution/novo", data={"parceiro": str(customer), "campo": "telefone",
+                                                      "numero": "+14155550199"}, follow_redirects=False)
+    assert invalid.headers["location"] == "/chat/evolution"
+    chosen = web_qa.post("/chat/evolution/novo", data={"parceiro": str(customer), "campo": "telefone_2"},
+                         follow_redirects=False)
+    assert chosen.status_code == 303
+    assert "+14155550102" in web_qa.get(chosen.headers["location"]).text
+    r = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550100"}, follow_redirects=False)
+    assert r.status_code == 303
+    link = r.headers["location"]
+    assert link.startswith("/chat/evolution/")
+    page = web_qa.get(link)
+    assert page.status_code == 200 and "evo-composer" in page.text and "Autorização do destinatário" in page.text
+    nonce = re.search(r'name="chave" value="([0-9a-f-]{36})"', page.text)[1]
+    r = web_qa.post(link + "/mensagens", data={"chave": nonce, "corpo": "manual"}, follow_redirects=False)
+    assert r.status_code == 303 and not sends
+    r = web_qa.post(link + "/mensagens", data={"chave": nonce, "corpo": "manual", "consentimento": "1"}, follow_redirects=False)
+    assert r.status_code == 303 and sends == [("14155550100", "manual")]
+    web_qa.post(link + "/mensagens", data={"chave": nonce, "corpo": "manual"}, follow_redirects=False)
+    assert len(sends) == 1
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        secret = C.segredo_webhook(env)
+    webhook = hooks[0].split(".invalid", 1)[1]
+    payload = {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
+               "data": {"messageType": "conversation", "messageTimestamp": int(time.time()),
+                        "key": {"fromMe": False, "id": "incoming", "remoteJid": DEST + "@s.whatsapp.net"},
+                        "message": {"conversation": "Nova mensagem"}}}
+    # No unauthenticated writes; duplicate receipt is idempotent.
+    assert web_qa.post(webhook, json=payload, headers={"x-mooduo-segredo": "0" * 64}).status_code == 403
+    assert web_qa.post(webhook, json=payload, headers={"x-mooduo-segredo": secret}).status_code == 200
+    assert web_qa.post(webhook, json=payload, headers={"x-mooduo-segredo": secret}).status_code == 200
+    poll = web_qa.get("/chat/evolution/estado")
+    assert poll.status_code == 200 and "no-store" in poll.headers["cache-control"]
+    rows = poll.json()["resumo"]["conversas"]
+    assert len(rows) == 3
+    found = next(row for row in rows if row["numero"] == "+" + DEST)
+    detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
+    assert len(detail["conversa"]["mensagens"]) == 1
+    assert detail["conversa"]["mensagens"][0]["corpo"] == "Nova mensagem"

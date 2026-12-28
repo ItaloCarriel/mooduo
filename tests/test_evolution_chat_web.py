@@ -108,3 +108,21 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
     assert len(state["resumo"]["conversas"]) == 3
     assert [m["corpo"] for m in state["conversa"]["mensagens"]] == ["manual", "Resposta sintética"]
+
+    # Text sent from the connected phone appears in the same view, without operator/ack inference.
+    phone_send = {**reply, "data": {**reply["data"], "key": {**reply["data"]["key"],
+                   "fromMe": True, "id": "phone-send"},
+                   "message": {"extendedTextMessage": {"text": "Mensagem celular sintética"}}}}
+    assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
+    assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
+    # The provider echo of the accepted Mooduo send is not another visible message.
+    ack_echo = {**phone_send, "data": {**phone_send["data"], "key": {**phone_send["data"]["key"],
+                "id": "mock-send"}, "message": {"extendedTextMessage": {"text": "manual"}}}}
+    assert web_qa.post(webhook, json=ack_echo, headers={"x-mooduo-segredo": secret}).status_code == 200
+    state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
+    messages = state["conversa"]["mensagens"]
+    assert len(messages) == 3
+    external = next(m for m in messages if m["corpo"] == "Mensagem celular sintética")
+    assert external["direcao"] == "saida" and external["origem"] == "whatsapp" and not external["estado"]
+    assert [m["quando"] for m in messages] == sorted(m["quando"] for m in messages)
+    assert "Mensagem celular sintética" in web_qa.get(link).text

@@ -216,7 +216,8 @@ def test_ack_lid_so_com_alt_pn_exato(monkeypatch):
             T.enviar(ident, "mock", DEST, "hello", abrir=lambda *_a, **_k: Response({"key": invalid}))
 
 
-def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch):
+@pytest.mark.parametrize(("from_me", "direction"), [(False, "entrada"), (True, "saida_externa")])
+def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch, from_me, direction):
     ident = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
     cid, aid, existing = uuid4(), uuid4(), uuid4()
     now = datetime.now(timezone.utc)
@@ -232,8 +233,9 @@ def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch):
             self.items = []
 
         def execute(self, sql, args):
-            if "SELECT 1 FROM wa_evo_item" in sql:
-                return SimpleNamespace(fetchone=lambda: (1,) if self.items else None)
+            if "SELECT c.contato FROM wa_evo_item" in sql:
+                assert args == (cid, aid, "mock-lid-reply", direction, direction)
+                return SimpleNamespace(fetchall=lambda: [(DEST,)] if self.items else [])
             if "INSERT INTO wa_evo_conversa" in sql:
                 assert args[1:] == (cid, aid, DEST)
                 return None
@@ -250,9 +252,28 @@ def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch):
     env = SimpleNamespace(user_id=None, company_id=cid, company_ids=[cid], conn=conn)
     payload = {"event": "messages.upsert", "instance": "pilot", "sender": OWNER,
                "data": {"messageType": "extendedTextMessage", "messageTimestamp": int(now.timestamp()),
-                        "key": {"fromMe": False, "id": "mock-lid-reply",
+                        "key": {"fromMe": from_me, "id": "mock-lid-reply",
                                 "remoteJid": "123456789012345@lid", "remoteJidAlt": DEST + "@s.whatsapp.net"},
                         "message": {"extendedTextMessage": {"text": "resposta sintética"}}}}
     assert C.receber(env, aid, secret, payload)
     assert C.receber(env, aid, secret, {**payload, "sender": OWNER.replace("@", ":17@")})
-    assert conn.items == [("mock-lid-reply", "resposta sintética", "mock-lid-reply")]
+    assert conn.items == [(direction, "mock-lid-reply", "resposta sintética", "mock-lid-reply", int(now.timestamp()))]
+
+
+def test_ficha_saida_externa_preserva_origem_sem_status_de_entrega(monkeypatch):
+    now = datetime.now(timezone.utc)
+    cid, aid, cv = uuid4(), uuid4(), uuid4()
+    monkeypatch.setattr(C, "_admin", lambda *_a: None)
+    monkeypatch.setattr(C, "_config", lambda *_a: None)
+    monkeypatch.setattr(C, "_conta", lambda *_a: (aid,))
+    monkeypatch.setattr(C, "_conversa", lambda *_a: (DEST, None, now))
+    monkeypatch.setattr(C, "ler", lambda *_a: [
+        ("saida_externa", "do telefone", now, None), ("saida", "do ERP", now, "aceito"),
+    ])
+    monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
+    env = SimpleNamespace(company_id=cid, conn=SimpleNamespace(
+        execute=lambda *_a: SimpleNamespace(fetchone=lambda: None)))
+    m = C.ficha(env, cv)["mensagens"]
+    assert [(x["direcao"], x["origem"], x["estado"]) for x in m] == [
+        ("saida", "mooduo", "aceito"), ("saida", "whatsapp", ""),
+    ]

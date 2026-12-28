@@ -1,10 +1,15 @@
 # Piloto Chat Evolution — homologação
 
-Escopo: texto individual novo, recebido pelo webhook dedicado e enviado manualmente pelo Chat nativo.
+Escopo: texto individual novo, recebido pelo webhook dedicado, enviado manualmente pelo Chat nativo
+ou observado como envio da própria conta conectada (fromMe) pelo mesmo webhook.
 Não há importação do histórico, mensagens em massa, fila de disparo, automação de resposta,
-sincronização de mídia, grupo, status de leitura ou eco de mensagens externas. Meta e Chat interno permanecem independentes.
+sincronização de mídia, grupo ou status de leitura. Meta e Chat interno permanecem independentes.
 Uma tentativa aceita é confirmação de aceitação pelo provedor, não entrega/leitura. Tentativa sem confirmação
 bloqueia novo envio da conversa até análise humana (não há botão de repetir).
+Evento fromMe autenticado é uma saída observada do WhatsApp, não prova de entrega ao destinatário.
+Mantém autoria externa, sem inventar usuário ERP nem alterar uma tentativa incerta.
+Só oculta eco duplicado se houver aceite Mooduo com o mesmo ID externo, conta e conversa exatos;
+não deduz igualdade por texto, horário, DDD/nono dígito ou LID sem PN alternativo.
 
 ## Habilitação controlada
 
@@ -59,10 +64,13 @@ responder com exatamente uma instância aberta e identidade verificável. Não r
 5. Use um telefone de teste próprio, autorizado. A mensagem recebida deve aparecer na lista e nos balões
    automaticamente via polling a cada 6 s enquanto a aba está visível. Teste repetição de webhook e rejeição
    de mensagens antigas, segredo errado ou conta divergente somente com dados sintéticos no CI.
+   Envie também um texto individual pelo próprio celular/WhatsApp Web: deve aparecer como saída,
+   sem status de entrega/lida presumido. Um eco de ID já aceito pelo Mooduo não gera outra bolha.
 6. Não liberar outro cliente ou produção antes da revisão do isolamento, configuração exclusiva,
-   verificação da versão instalada e teste manual pelo administrador. Eventos de mídia, grupos e mensagens
-   enviadas externamente pelo celular são deliberadamente ignorados no piloto; a conversa mostra texto novo
-   recebido e saídas iniciadas dentro do Mooduo. Nenhum histórico existente é lido.
+   verificação da versão instalada e teste manual pelo administrador. Eventos de mídia e grupos permanecem
+   fora do piloto. A conversa mostra texto individual novo recebido e saídas próprias observadas depois
+   do vínculo; nenhum histórico existente é lido. Eventos novos ordenam pelo horário validado do provedor,
+   com desempate pela ordem local de registro dentro do segundo.
 
 O provedor pode variar formato de webhook/retorno conforme versão. O contrato fechado não aceita resultado ambíguo,
 não deduz que o envio/recebimento foi entregue e não repete POST desconhecido. Não relaxar a identidade nem

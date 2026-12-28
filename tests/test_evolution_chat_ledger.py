@@ -101,3 +101,108 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         b.apply_db_context()
         assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 0
         assert not C.receber(b, account, secret, payload)
+
+
+def test_echo_externo_corrida_ack_ordenacao_e_isolamento(make_env, companies, monkeypatch):
+    from mooduo.orm import Environment
+
+    cid = companies["A"]
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", str(cid))
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_ORIGIN", ORIGIN)
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_INSTANCE", "pilot")
+    monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
+    ident = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    monkeypatch.setattr(T, "verificar", lambda *_a, **_k: ident)
+    with make_env("A", allowed="AB") as env:
+        S.set_values(env, {"servicos.wa_provedor": "evolution", "servicos.wa_url": ORIGIN,
+                           "servicos.wa_instancia": "pilot", "servicos.wa_chave": "mock"})
+        admin = usuario(env, "evo.echo.admin", cid, admin=True)
+        comum = usuario(env, "evo.echo.normal", cid)
+        e = como(env, admin)
+        aid = C.vincular(e, confirmar=True)
+        # Only a synthetic fixture: allow delayed delivery inside the validated binding window.
+        env.conn.execute("UPDATE wa_evo_conta SET vinculado_em=now()-interval '10 minutes' WHERE id=%s", (aid,))
+        cv = C.iniciar_numero(e, DEST)
+        secret = C.segredo_webhook(e)
+        now = int(datetime.now(timezone.utc).timestamp())
+
+        def evento(mid, corpo, ts, numero=DEST, *, from_me=True):
+            return {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
+                    "data": {"messageType": "conversation", "messageTimestamp": ts,
+                             "key": {"fromMe": from_me, "id": mid, "remoteJid": numero + "@s.whatsapp.net"},
+                             "message": {"conversation": corpo}}}
+
+        def receber(payload, supplied=secret):
+            incoming = Environment(env.conn, user_id=None, company_id=cid, company_ids=[cid])
+            incoming.apply_db_context()
+            try:
+                return C.receber(incoming, aid, supplied, payload)
+            finally:
+                e.apply_db_context()
+
+        rid, _ = C.reservar(e, cv, uuid4(), "ACK primeiro", consentimento=True)
+        assert C._claim(e, cv, rid)
+        C._finalizar(e, rid, "aceito", "ack-first")
+        assert receber(evento("ack-first", "ACK primeiro", now))
+        assert receber(evento("ack-first", "ACK primeiro", now))
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE id_externo='ack-first'").fetchone()[0] == 1
+
+        rid, _ = C.reservar(e, cv, uuid4(), "mesmo texto", consentimento=False)
+        assert C._claim(e, cv, rid)
+        assert receber(evento("echo-first", "mesmo texto", now + 1))
+        assert receber(evento("external-distinct", "mesmo texto", now + 2))
+        assert C.ficha(e, cv)["bloqueado"]
+        assert len([m for m in C.ficha(e, cv)["mensagens"] if m["corpo"] == "mesmo texto"]) == 3
+        C._finalizar(e, rid, "aceito", "echo-first")
+        assert receber(evento("echo-first", "mesmo texto", now + 1))
+        same = [m for m in C.ficha(e, cv)["mensagens"] if m["corpo"] == "mesmo texto"]
+        assert len(same) == 2 and {m["origem"] for m in same} == {"mooduo", "whatsapp"}
+        assert {m["estado"] for m in same} == {"aceito", ""}
+        assert not C.ficha(e, cv)["bloqueado"]
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE id_externo='echo-first'").fetchone()[0] == 2
+        external = env.conn.execute(
+            "SELECT autor,envio_estado,disparada_em FROM wa_evo_item WHERE direcao='saida_externa'"
+        ).fetchall()
+        assert external == [(None, None, None), (None, None, None)]
+
+        # A truly distinct event with the same body and near timestamp is not evidence of the uncertain dispatch.
+        uncertain, _ = C.reservar(e, cv, uuid4(), "incerto independente", consentimento=False)
+        assert C._claim(e, cv, uncertain)
+        assert receber(evento("not-ack", "incerto independente", now + 3))
+        assert env.conn.execute("SELECT envio_estado,id_externo FROM wa_evo_item WHERE id=%s",
+                                (uncertain,)).fetchone() == ("incerto", None)
+        assert C.ficha(e, cv)["bloqueado"]
+
+        # Provider event time, not arrival order, determines chronology and preview.
+        latest = evento("late", "mais recente", now + 120)
+        delayed = evento("delayed", "mais antiga", now - 30)
+        assert receber(latest) and receber(delayed)
+        timeline = C.ficha(e, cv)["mensagens"]
+        dates = [m["quando"] for m in timeline]
+        assert dates == sorted(dates)
+        assert timeline[0]["corpo"] == "mais antiga" and timeline[-1]["corpo"] == "mais recente"
+        assert C.resumo(e)["conversas"][0]["previa"] == "mais recente"
+        assert timeline[-1]["direcao"] == "saida" and timeline[-1]["estado"] == ""
+
+        # No inferred BR ninth-digit alias: exact numbers remain distinct conversations.
+        alternate = DEST[:4] + DEST[5:]
+        assert alternate != DEST
+        assert not receber(evento("ack-first", "conflito", now, alternate))
+        assert receber(evento("another-number", "outro número", now + 121, alternate))
+        rows = C.resumo(e)["conversas"]
+        assert {c["numero"] for c in rows} == {"+" + DEST, "+" + alternate}
+        assert all(m["corpo"] != "outro número" for m in C.ficha(e, cv)["mensagens"])
+        assert not receber(evento("auth-bad", "não salvar", now), "0" * 64)
+        assert not receber(evento("old", "não salvar", 1))
+        assert not receber(evento("invalid", "não salvar", now, from_me=1))
+        bad = evento("bad-lid", "não salvar", now)
+        bad["data"]["key"]["remoteJid"] = "123456789012345@lid"
+        assert not receber(bad)
+        assert not receber({**evento("bad-owner", "não salvar", now), "sender": DEST + "@s.whatsapp.net"})
+
+        with pytest.raises(C.ChatErro):
+            C.ficha(como(env, comum), cv)
+        b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
+        b.apply_db_context()
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE direcao='saida_externa'").fetchone()[0] == 0
+        assert not C.receber(b, aid, secret, latest)

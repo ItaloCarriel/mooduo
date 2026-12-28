@@ -38,5 +38,42 @@ def test_legado_nao_antecipa_acl(monkeypatch):
     monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
     actor = SimpleNamespace(_name="qa.modelo", _fields={}, _records=[{}],
                             env=SimpleNamespace(conn=None))
+    actor._write_vals_impl = lambda vals, **kw: Model._write_vals_impl(actor, vals, **kw)
     with pytest.raises(ValueError, match="campo"):
         Model._write_vals(actor, {"inexistente": 1})
+
+
+def test_preflight_usa_regra_de_mutacao_e_rejeita_lote_parcial():
+    from uuid import uuid4
+
+    from mooduo.orm import Filter
+
+    a, b = uuid4(), uuid4()
+    chamadas = []
+
+    class Cursor:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, query, params):
+            chamadas.append((query.as_string(), params))
+
+        def fetchall(self):
+            return [{"id": a}]
+
+    def regra(perm):
+        assert perm == "unlink"
+        return Filter.eq("nome", "Permitido")
+
+    actor = SimpleNamespace(_name="fin.grupo_conta", _table="fin_grupo_conta", ids=[a, b],
+                            _regra_final=regra, _column_types=lambda: {"id": "uuid", "nome": "text"},
+                            env=SimpleNamespace(conn=SimpleNamespace(cursor=lambda **kw: Cursor())))
+    with pytest.raises(AccessError, match="arquivamento"):
+        Model._travar_regra_mutacao_lab(actor, "unlink")
+    query, params = chamadas[0]
+    assert "SELECT t.id" in query and "FOR UPDATE OF t" in query
+    assert "Permitido" in params
+    assert any(isinstance(v, (list, tuple)) and set(v) == {a, b} for v in params)

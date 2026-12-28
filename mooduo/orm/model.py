@@ -34,6 +34,7 @@ _BITS_INTEIRO = {"smallint": 16, "integer": 32, "bigint": 64}
 
 _VAZIO_E_NULO = frozenset({"integer", "float", "numeric", "monetary", "date", "datetime", "many2one", "uuid"})
 _SYNC_COLUMNS = ("origin_node_id", "version", "hlc", "sync_status", "local_created_at", "local_updated_at")
+_CONFIG_CONTABIL_LAB = frozenset({"fin.conta", "fin.grupo_conta", "fin.diario", "fin.regra_contabil"})
 
 
 def computed(*depends: str):
@@ -629,6 +630,13 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name in _CONFIG_CONTABIL_LAB:
+                with self.env.conn.transaction():
+                    self._travar_regra_mutacao_lab("write")
+                    return self._write_vals_impl(vals, custo_lab=custo_lab)
+        return self._write_vals_impl(vals, custo_lab=custo_lab)
+
+    def _write_vals_impl(self, vals, *, custo_lab=False):
         vals = dict(vals)
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
@@ -757,7 +765,34 @@ class Model:
         # Também cobre archive e chamadas internas diretas: não tocar
         # ganchos, filhos ou relações antes da ACL nativa de mutação.
         if modo_lab(self.env.conn):
-            self.env.acesso.exigir(self._name, "unlink" if action == "arquivado" else "write")
+            perm = "unlink" if action == "arquivado" else "write"
+            self.env.acesso.exigir(self._name, perm)
+            if self._name in _CONFIG_CONTABIL_LAB:
+                with self.env.conn.transaction():
+                    self._travar_regra_mutacao_lab(perm)
+                    return self._do_write_impl(dict(vals), action)
+        return self._do_write_impl(vals, action)
+
+    def _travar_regra_mutacao_lab(self, perm):
+        """Recorte contábil: trave apenas os IDs autorizados pela regra nativa e RLS.
+
+        O chamador mantém a transação até concluir os efeitos e UPDATE final.
+        Não substitui a checagem final nem autoriza registros compartilhados
+        além das regras existentes.
+        """
+        ids = self.ids
+        where, params = compile_domain(
+            Filter.and_(self._regra_final(perm), Filter.in_("id", ids)), self._column_types())
+        q = sql.SQL("SELECT t.id FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(where)
+        q += sql.SQL(" ORDER BY t.id FOR UPDATE OF t")
+        with self.env.conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(q, params)
+            autorizados = {row["id"] for row in cur.fetchall()}
+        if autorizados != set(ids):
+            verbo = "arquivamento" if perm == "unlink" else "alteração"
+            raise AccessError(f"{self._name}: registros inacessíveis para {verbo}")
+
+    def _do_write_impl(self, vals: dict, action: str) -> "Model":
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})

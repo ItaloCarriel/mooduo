@@ -754,3 +754,18 @@ checagem final e o comportamento normal fora do lab. Nenhum direito é
 concedido, nenhum menu/layout é alterado. Isto não resolve a validação
 prévia de regras de registro/escopo da linha, concorrência ou todas as
 mutações por SQL/serviços e não conecta `financeiro.configurar_contas`.
+
+
+### Pré-validação de regras de registro: configuração contábil (28/12)
+
+Somente em laboratório, para `fin.grupo_conta`, `fin.conta`,
+`fin.diario` e `fin.regra_contabil`, `_write_vals` e `_do_write`
+envolvem cada mutação em transação/savepoint e verificam os IDs pela
+mesma regra de mutação do ORM e RLS, com bloqueio ordenado da linha
+(`SELECT ... FOR UPDATE`) antes dos efeitos. A recusa de qualquer ID
+nega o lote inteiro; a checagem final continua valendo. Se um efeito
+SQL tornar a linha inelegível antes do UPDATE, o savepoint reverte
+o efeito. Não muda ACL, compartilhamento, regra de negócio, leitura
+ou semeadura, e não é proteção universal para dependências externas,
+revogação concorrente de ACL em cache ou efeitos fora da transação.
+Não conecta o direito `financeiro.configurar_contas`.

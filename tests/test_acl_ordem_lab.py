@@ -52,3 +52,67 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
         finally:
             pre_write_hooks.remove(testemunha)
             env.apply_db_context()
+
+
+def test_regra_registro_contabil_antes_de_hooks_e_rollback(make_env, companies, monkeypatch):
+    import json
+
+    with make_env("A", allowed="A") as env:
+        a = companies["A"]
+        M = env["fin.grupo_conta"]
+        permitido = M.create({"nome": "QA permitido", "prefixo_inicial": "9.97"})
+        negado = M.create({"nome": "QA bloqueado", "prefixo_inicial": "9.98"})
+        user = env["core.user"].create({"nome": "QA Regra", "login": "lab.regra." + uuid4().hex[:10],
+                                        "company_id": a, "company_ids": [a],
+                                        "nova_senha": "descartavel-regra-lab"})
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (user.id,))
+        gid = uuid4()
+        env.conn.execute("INSERT INTO acesso_grupo(id,nome,categoria,nivel,ativo) VALUES (%s,%s,%s,10,true)",
+                         (gid, "QA Regra", "qa-regra-" + uuid4().hex[:8]))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (user.id, gid))
+        env.conn.execute(
+            "INSERT INTO acesso_permissao(id,grupo_id,model,perm_read,perm_write,perm_unlink) "
+            "VALUES (%s,%s,%s,true,true,true)", (uuid4(), gid, "fin.grupo_conta"))
+        env.conn.execute(
+            "INSERT INTO acesso_regra(id,nome,model,grupo_id,dominio,perm_read,perm_create,perm_write,perm_unlink) "
+            "VALUES (%s,%s,%s,%s,%s,false,false,true,true)",
+            (uuid4(), "QA regra", "fin.grupo_conta", gid, json.dumps([["nome", "!=", "QA bloqueado"]])))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        chamados = []
+        mudar_regra_tarde = False
+
+        def testemunha(records, vals):
+            if records._name != "fin.grupo_conta":
+                return
+            chamados.append(records.ids)
+            if mudar_regra_tarde:
+                # Simula um efeito interno que torna o próprio registro inelegível.
+                # A checagem do UPDATE final deve falhar e reverter a transação.
+                records.env.conn.execute("UPDATE fin_grupo_conta SET nome=%s WHERE id=%s",
+                                         ("QA bloqueado", permitido.id))
+
+        pre_write_hooks.append(testemunha)
+        try:
+            actor = Environment(env.conn, user_id=user.id, company_id=a, company_ids=[a], node_id=env.node_id)
+            actor.apply_db_context()
+            grupo = actor["fin.grupo_conta"]
+            lote = grupo.browse([permitido.id, negado.id])
+            assert set(lote.ids) == {permitido.id, negado.id}
+            with pytest.raises(AccessError):
+                lote.write({"nome": "QA lote não autorizado"})
+            with pytest.raises(AccessError):
+                lote.archive()
+            assert chamados == []
+            assert grupo.browse([permitido.id]).nome == "QA permitido"
+            assert grupo.browse([negado.id]).nome == "QA bloqueado"
+            mudar_regra_tarde = True
+            with pytest.raises(AccessError):
+                grupo.browse([permitido.id]).write({"nome": "QA não deve gravar"})
+            assert chamados
+            assert grupo.browse([permitido.id]).nome == "QA permitido"
+            mudar_regra_tarde = False
+            grupo.browse([permitido.id]).write({"nome": "QA editado"})
+            assert grupo.browse([permitido.id]).nome == "QA editado"
+        finally:
+            pre_write_hooks.remove(testemunha)
+            env.apply_db_context()

@@ -233,9 +233,9 @@ def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch, from_me
             self.items = []
 
         def execute(self, sql, args):
-            if "SELECT c.contato FROM wa_evo_item" in sql:
+            if "SELECT c.contato,i.id,i.direcao,c.id FROM wa_evo_item" in sql:
                 assert args == (cid, aid, "mock-lid-reply", direction, direction)
-                return SimpleNamespace(fetchall=lambda: [(DEST,)] if self.items else [])
+                return SimpleNamespace(fetchall=lambda: [(DEST, uuid4(), direction, existing)] if self.items else [])
             if "INSERT INTO wa_evo_conversa" in sql:
                 assert args[1:] == (cid, aid, DEST)
                 return None
@@ -268,7 +268,8 @@ def test_ficha_saida_externa_preserva_origem_sem_status_de_entrega(monkeypatch):
     monkeypatch.setattr(C, "_conta", lambda *_a: (aid,))
     monkeypatch.setattr(C, "_conversa", lambda *_a: (DEST, None, now))
     monkeypatch.setattr(C, "ler", lambda *_a: [
-        ("saida_externa", "do telefone", now, None), ("saida", "do ERP", now, "aceito"),
+        ("saida_externa", "do telefone", now, None, uuid4(), None, None),
+        ("saida", "do ERP", now, "aceito", uuid4(), None, None),
     ])
     monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
     env = SimpleNamespace(company_id=cid, conn=SimpleNamespace(

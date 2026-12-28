@@ -45,6 +45,48 @@
     if (composer) for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
     if (block) block.hidden = !value;
   }
+  function messageSignature(row) {
+    return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
+      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null]);
+  }
+  function addMedia(bubble, row) {
+    if (!row.midia) return;
+    const m = row.midia, image = m.tipo === "imagem";
+    const title = image ? "Imagem" : "Áudio";
+    const expected = "/chat/evolution/" + selected + "/midia/" + row.id;
+    if (m.estado !== "disponivel" || m.url !== expected || !["imagem", "audio"].includes(m.tipo)) {
+      bubble.append(elem("div", "cv-corpo", title + (m.estado === "rejeitada" ? (image ? " rejeitada" : " rejeitado") : " indisponível")));
+      return;
+    }
+    const ul = elem("ul", "ch-anexos"), li = elem("li", "ch-anexo ch-anexo-" + m.tipo);
+    if (image) {
+      const a = elem("a"); a.href = expected; a.target = "_blank"; a.rel = "noopener";
+      const img = elem("img"); img.src = expected; img.loading = "lazy"; img.alt = "Imagem do WhatsApp";
+      a.append(img); li.append(a);
+    } else {
+      const player = elem("audio"); player.src = expected; player.controls = true; player.preload = "none";
+      player.setAttribute("aria-label", "Áudio do WhatsApp");
+      li.append(player);
+    }
+    ul.append(li); bubble.append(ul);
+  }
+  function messageNode(row, signature) {
+    const li = elem("li", "ch-msg " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
+    li.dataset.evoId = row.id; li.dataset.evoSig = signature;
+    const col = elem("div", "ch-balao-col"), bubble = elem("div", "ch-balao");
+    if (row.corpo && (!row.midia || !["Imagem", "Áudio"].includes(row.corpo))) {
+      bubble.append(elem("div", "cv-corpo", row.corpo));
+    }
+    addMedia(bubble, row);
+    const meta = elem("div", "ch-meta"), clock = new Date(row.quando);
+    const time = elem("time", "", Number.isNaN(clock.getTime()) ? "" :
+      clock.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"}));
+    time.dateTime = row.quando; meta.append(time);
+    if (row.estado) meta.append(elem("span", "", row.estado === "aceito" ? "Aceita" :
+      row.estado === "incerto" ? "Sem confirmação" : "Não enviada"));
+    bubble.append(meta); col.append(bubble); li.append(col);
+    return li;
+  }
   function redrawMessages(info) {
     if (!messages || !info || info.id !== selected) return;
     const snapshot = JSON.stringify(info.mensagens);
@@ -52,21 +94,22 @@
       messageKey = snapshot;
       const scroll = messages.parentElement;
       const bottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
-      const fragment = document.createDocumentFragment();
+      // Keep unchanged DOM/audio elements alive while newer messages arrive.
+      const old = new Map(Array.from(messages.children).map((n) => [n.dataset.evoId, n]));
+      let position = 0;
       for (const row of info.mensagens) {
-        const li = elem("li", "ch-msg " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
-        const col = elem("div", "ch-balao-col"), bubble = elem("div", "ch-balao");
-        const body = elem("div", "cv-corpo", row.corpo), meta = elem("div", "ch-meta");
-        const clock = new Date(row.quando);
-        const time = elem("time", "", Number.isNaN(clock.getTime()) ? "" :
-          clock.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"}));
-        time.dateTime = row.quando;
-        meta.append(time);
-        if (row.estado) meta.append(elem("span", "", row.estado === "aceito" ? "Aceita" :
-          row.estado === "incerto" ? "Sem confirmação" : "Não enviada"));
-        bubble.append(body, meta); col.append(bubble); li.append(col); fragment.append(li);
+        if (!/^[0-9a-f-]{36}$/.test(row.id)) continue;
+        const signature = messageSignature(row);
+        const previous = old.get(row.id);
+        let same = false;
+        try { same = !!previous && JSON.stringify(JSON.parse(previous.dataset.evoSig)) === signature; } catch (_) {}
+        const li = same ? previous : messageNode(row, signature);
+        if (previous && !same) previous.replaceWith(li);
+        if (messages.children[position] !== li) messages.insertBefore(li, messages.children[position] || null);
+        old.delete(row.id);
+        position++;
       }
-      messages.replaceChildren(fragment);
+      for (const obsolete of old.values()) obsolete.remove();
       if (bottom) scroll.scrollTop = scroll.scrollHeight;
     }
     setBlocked(info.bloqueado === true);

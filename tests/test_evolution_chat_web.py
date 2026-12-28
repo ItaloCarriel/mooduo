@@ -1,6 +1,7 @@
 """HTTP tests of the native pilot; real external connections are impossible in this fixture."""
 import re
 import time
+from uuid import uuid4
 
 from mooduo import db
 from mooduo.addons.mooduo_core import segmentos
@@ -8,6 +9,7 @@ from mooduo.addons.mooduo_settings import models as S
 from mooduo.addons.mooduo_whatsapp import evolution_chat as C
 from mooduo.addons.mooduo_whatsapp import evolution_chat_transport as T
 from tests.qa_helpers import env_commit, empresa_isolada, web_qa  # noqa: F401
+from tests.test_evolution_chat_media import SILENCE, data, png
 from tests.test_evolution_chat_transport import DEST, ORIGIN, ROW, Response
 
 
@@ -126,3 +128,41 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     assert external["direcao"] == "saida" and external["origem"] == "whatsapp" and not external["estado"]
     assert [m["quando"] for m in messages] == sorted(m["quando"] for m in messages)
     assert "Mensagem celular sintética" in web_qa.get(link).text
+
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "1")
+    headers = {"x-mooduo-segredo": secret}
+    for mid, direction, fixture in [
+        ("img-test", False, data(raw=png())),
+        ("audio-test", True, data("audioMessage", SILENCE, "audio/ogg; codecs=opus")),
+        ("missing-test", False, data()),
+    ]:
+        event = {**reply, "data": {**reply["data"], **fixture,
+                 "key": {**reply["data"]["key"], "fromMe": direction, "id": mid}}}
+        assert web_qa.post(webhook, json=event, headers=headers).status_code == 200
+        assert web_qa.post(webhook, json=event, headers=headers).status_code == 200
+    state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
+    items = [m for m in state["conversa"]["mensagens"] if m["midia"]]
+    assert len(items) == 3
+    picture = next(m for m in items if m["midia"]["tipo"] == "imagem" and m["midia"]["url"])
+    audio = next(m for m in items if m["midia"]["tipo"] == "audio")
+    missing = next(m for m in items if not m["midia"]["url"])
+    assert missing["midia"]["estado"] == "indisponivel" and audio["origem"] == "whatsapp"
+    assert "base64" not in str(items) and "never.example" not in str(items)
+    url = picture["midia"]["url"]
+    image = web_qa.get(url)
+    assert image.status_code == 200 and image.content == png()
+    assert image.headers["x-content-type-options"] == "nosniff"
+    assert "no-store" in image.headers["cache-control"] and "sandbox" in image.headers["content-security-policy"]
+    head = web_qa.head(url)
+    assert head.status_code == 200 and int(head.headers["content-length"]) == len(png())
+    audio_url = audio["midia"]["url"]
+    part = web_qa.get(audio_url, headers={"Range": "bytes=0-7"})
+    assert part.status_code == 206 and part.content == SILENCE[:8]
+    assert web_qa.get(audio_url, headers={"Range": "bytes=999999-"}).status_code == 416
+    assert web_qa.get(url.rsplit("/", 1)[0] + "/" + str(uuid4())).status_code == 404
+    rendered = web_qa.get(link).text
+    assert "<audio " in rendered and "preload=\"none\"" in rendered and url in rendered
+    assert web_qa.post(webhook, content=b"{}", headers={"x-mooduo-segredo": "0" * 64, "Content-Length": "99999999"}).status_code == 403
+    assert web_qa.post(webhook, content=b"{}", headers={**headers, "Content-Length": "99999999"}).status_code == 413
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "0")
+    assert web_qa.get(url).status_code == 404

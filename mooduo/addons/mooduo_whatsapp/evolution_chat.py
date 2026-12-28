@@ -20,6 +20,7 @@ from mooduo.uuid7 import uuid7
 
 from ..mooduo_core import segmentos
 from . import cloud_api, credenciais
+from . import evolution_chat_media as media
 from . import evolution_chat_transport as provider
 from .envio_wa import modulo_instalado
 
@@ -304,7 +305,11 @@ def ficha(env, conversa):
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
             "mensagens": [{"direcao": "saida" if r[0] == "saida_externa" else r[0],
                            "origem": "mooduo" if r[0] == "saida" else "whatsapp",
-                           "corpo": r[1], "quando": r[2].isoformat(), "estado": r[3] or ""}
+                           "id": str(r[4]), "corpo": r[1], "quando": r[2].isoformat(), "estado": r[3] or "",
+                           "midia": {"tipo": r[5], "estado": r[6] if media.habilitado() else "indisponivel",
+                                     "url": f"/chat/evolution/{conversa}/midia/{r[4]}"
+                                     if r[6] == "disponivel" and media.habilitado() else ""}
+                           if r[5] else None}
                           for r in reversed(rows)]}
 
 
@@ -315,7 +320,9 @@ def ler(env, conversa):
     if not account or not _conversa(env, conversa, account[0]):
         raise ChatErro("Conversa indisponível.")
     return env.conn.execute(
-        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado FROM wa_evo_item i
+        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado,i.id,m.tipo,m.estado
+           FROM wa_evo_item i LEFT JOIN wa_evo_media m
+             ON m.company_id=i.company_id AND m.conta_id=i.conta_id AND m.conversa_id=i.conversa_id AND m.item_id=i.id
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
@@ -323,6 +330,43 @@ def ler(env, conversa):
                  AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
            ORDER BY date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 100""",
         (env.company_id, account[0], conversa)).fetchall()
+
+
+def arquivo_midia(env, conversa, item):
+    """Read only the currently authenticated account/company and exact conversation."""
+    _exigir_conta(env)
+    if not media.habilitado():
+        raise ChatErro("Mídia indisponível.")
+    account = _conta(env)
+    if not _conversa(env, conversa, account[0]):
+        raise ChatErro("Mídia indisponível.")
+    row = env.conn.execute(
+        """SELECT mime,dados,tipo FROM wa_evo_media
+           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND item_id=%s AND estado='disponivel'""",
+        (env.company_id, account[0], conversa, item)).fetchone()
+    if not row or not row[1] or len(row[1]) > media.MAX_BYTES:
+        raise ChatErro("Mídia indisponível.")
+    return row[0], bytes(row[1]), row[2]
+
+
+def _gravar_midia(env, aid, conversa, item, attachment):
+    """Account row is locked by receber; quota and insert share its transaction."""
+    cid = env.company_id
+    estado, mime, dados = attachment.estado, attachment.mime, attachment.dados
+    if dados is not None:
+        usado = env.conn.execute(
+            """SELECT coalesce(sum(octet_length(dados)),0) FROM wa_evo_media
+               WHERE company_id=%s AND conta_id=%s""", (cid, aid)).fetchone()[0]
+        if usado + len(dados) > media.MAX_ACCOUNT:
+            estado, mime, dados = "indisponivel", None, None
+    env.conn.execute(
+        """INSERT INTO wa_evo_media (item_id,company_id,conta_id,conversa_id,tipo,estado,mime,dados)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s)
+           ON CONFLICT (item_id) DO UPDATE SET estado=EXCLUDED.estado,mime=EXCLUDED.mime,dados=EXCLUDED.dados
+           WHERE wa_evo_media.company_id=EXCLUDED.company_id AND wa_evo_media.conta_id=EXCLUDED.conta_id
+             AND wa_evo_media.conversa_id=EXCLUDED.conversa_id AND wa_evo_media.tipo=EXCLUDED.tipo
+             AND wa_evo_media.estado='indisponivel' AND EXCLUDED.estado='disponivel'""",
+        (item, cid, aid, conversa, attachment.tipo, estado, mime, dados))
 
 
 def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: bool):
@@ -462,7 +506,10 @@ def configurar_recebimento(env):
     except provider.ContratoErro:
         raise ChatErro("O endereço de recebimento ainda não foi configurado neste ambiente.") from None
     target = f"{callback}/webhooks/whatsapp/evolution-chat/{env.company_id}/{account[0]}"
-    provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]))
+    if media.habilitado():
+        provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]), midia=True)
+    else:
+        provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]))
 
 
 def segredo_webhook(env):
@@ -504,7 +551,7 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     if identity.conta_ref != account[1]:
         return False
     data = payload.get("data")
-    if not isinstance(data, dict) or data.get("messageType") not in ("conversation", "extendedTextMessage"):
+    if not isinstance(data, dict) or data.get("messageType") not in ("conversation", "extendedTextMessage", *media.TYPES):
         return False
     stamp = data.get("messageTimestamp")
     if isinstance(stamp, str) and re.fullmatch(r"[0-9]{1,12}", stamp):
@@ -516,12 +563,15 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     if not isinstance(key, dict) or type(key.get("fromMe")) is not bool or not isinstance(message, dict):
         return False
     mid = key.get("id")
-    extended = message.get("extendedTextMessage")
-    body = (message.get("conversation") if data["messageType"] == "conversation"
-            else extended.get("text") if isinstance(extended, dict) else None)
     number = provider.numero_entrada(key)
-    if (not number or not isinstance(mid, str) or not provider.MSG_ID.fullmatch(mid)
-            or not isinstance(body, str) or not 1 <= len(body.strip()) <= 4096 or "\x00" in body):
+    if not number or not isinstance(mid, str) or not provider.MSG_ID.fullmatch(mid):
+        return False
+    attachment = media.interpretar(data)
+    extended = message.get("extendedTextMessage")
+    body = attachment.corpo if attachment else (
+        message.get("conversation") if data["messageType"] == "conversation"
+        else extended.get("text") if isinstance(extended, dict) else None)
+    if not isinstance(body, str) or not 1 <= len(body.strip()) <= 4096 or "\x00" in body:
         return False
     cid = env.company_id
     direction = "saida_externa" if key["fromMe"] else "entrada"
@@ -530,13 +580,24 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     # external event independently. A later ACK makes the duplicate invisible at
     # read time, never updating the echo or guessing the reservation by body/time.
     seen = env.conn.execute(
-        """SELECT c.contato FROM wa_evo_item i JOIN wa_evo_conversa c
+        """SELECT c.contato,i.id,i.direcao,c.id FROM wa_evo_item i JOIN wa_evo_conversa c
            ON c.company_id=i.company_id AND c.conta_id=i.conta_id AND c.id=i.conversa_id
            WHERE i.company_id=%s AND i.conta_id=%s AND i.id_externo=%s
              AND (i.direcao=%s OR (%s='saida_externa' AND i.direcao='saida' AND i.envio_estado='aceito'))""",
         (cid, account_id, mid, direction, direction)).fetchall()
     if seen:
-        return all(row[0] == number for row in seen)
+        if not all(row[0] == number for row in seen):
+            return False
+        # Only fill an existing attachment placeholder for this exact event; never
+        # attach media to a different item or overwrite already accepted bytes.
+        if attachment and attachment.estado == "disponivel":
+            for row in seen:
+                if row[2] == direction and env.conn.execute(
+                    """SELECT 1 FROM wa_evo_media WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
+                       AND item_id=%s AND tipo=%s AND estado='indisponivel'""",
+                    (cid, account_id, row[3], row[1], attachment.tipo)).fetchone():
+                    _gravar_midia(env, account_id, row[3], row[1], attachment)
+        return True
     env.conn.execute(
         """INSERT INTO wa_evo_conversa(id,company_id,conta_id,contato)
            VALUES (%s,%s,%s,%s) ON CONFLICT(company_id,conta_id,contato) DO NOTHING""",
@@ -544,8 +605,11 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     conversa = env.conn.execute(
         "SELECT id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND contato=%s",
         (cid, account_id, number)).fetchone()[0]
+    item = uuid7()
     env.conn.execute(
         """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,id_externo,criada_em)
            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s))""",
-        (uuid7(), cid, account_id, conversa, direction, mid, body.strip(), mid, stamp))
+        (item, cid, account_id, conversa, direction, mid, body.strip(), mid, stamp))
+    if attachment:
+        _gravar_midia(env, account_id, conversa, item, attachment)
     return True

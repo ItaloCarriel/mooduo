@@ -152,7 +152,7 @@ def enviar(identidade: Identidade, chave: str, numero: str, texto: str, *, abrir
     return mid
 
 
-def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None):
+def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, midia=False):
     """Single isolated hook; verify exact configuration before overwriting anything.
     The caller supplies a callback derived only from a pinned deployment origin.
     """
@@ -161,20 +161,23 @@ def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None):
     if not INSTANCIA.fullmatch(inst) or not re.fullmatch(r"[0-9a-f]{64}", segredo):
         raise ContratoErro("Configuração de recebimento inválida.")
     headers = {"x-mooduo-segredo": segredo}
-    data = {"enabled": True, "url": destino, "webhookByEvents": False, "webhookBase64": False,
+    data = {"enabled": True, "url": destino, "webhookByEvents": False, "webhookBase64": midia is True,
             "events": ["MESSAGES_UPSERT"], "headers": headers}
     find = base + "/webhook/find/" + inst
 
-    def confirmado(row):
+    def confirmado(row, *, base64_esperado=midia is True):
         return (isinstance(row, dict) and row.get("enabled") is True
                 and row.get("url") == destino and row.get("webhookByEvents") is False
-                and row.get("webhookBase64") is False and row.get("events") == ["MESSAGES_UPSERT"]
+                and row.get("webhookBase64") is base64_esperado and row.get("events") == ["MESSAGES_UPSERT"]
                 and row.get("headers") == headers)
 
     existente = _json("GET", find, chave, abrir=abrir)
     if confirmado(existente):
         return
-    if existente is not None:
+    # Explicitly enable base64 only when this exact authenticated hook is already
+    # ours; never replace a different URL, secret, event set or enabled status.
+    upgrade = midia is True and confirmado(existente, base64_esperado=False)
+    if existente is not None and not upgrade:
         # Never take over an existing active or previously configured webhook.
         if (not isinstance(existente, dict) or existente.get("url") not in (None, "")
                 or existente.get("enabled") is not False or existente.get("events") not in (None, [])

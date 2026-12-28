@@ -10,7 +10,7 @@ application: true
 runtime: both
 depends: [mooduo_core, mooduo_sync, mooduo_settings]
 auto_install: false
-on_demand: true
+on_demand: false   # ERP de clientes: base nativa; instalar não publica site
 models:
   - site.site
   - site.pagina

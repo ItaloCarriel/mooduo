@@ -705,3 +705,19 @@ inclusive cache preenchido anteriormente. O rótulo relacional informa
 internos e o layout normal mantêm o comportamento. Não equivale
 a remover registros nem cobrir toda serialização de objetos, anexos
 ou sync. Validar com o CI completo antes de próximo recorte.
+
+
+## Conta analítica e sequência interna
+
+No laboratório, fin.analitica pertence à fronteira documental: somente
+metadados de identidade/ativo da empresa ativa, sem nome que inclui o
+cliente e sem venda_id. A venda opcional deve ser nula ou legível na
+empresa ativa. Rótulos, grids e seletores usam a proteção já implementada.
+O contador interno ET tem uma consulta escalar própria exclusivamente no
+laboratório, observando RLS e empresa explícita (como _livre da sequência
+nativa), para não reutilizar números de contas que o operador não lê.
+Extrai só o maior prefixo ET com seis dígitos, não nomes nem IDs. O fallback
+normal de produção permanece inalterado. Teste sintético A/B inclui vínculo
+legado cruzado, revogação de ACL da venda e preservação do contador; não
+confirma venda nem gera fatura real. Isso não libera acesso à configuração
+contábil e não prova a sequência em concorrência ou todo fluxo de venda.

@@ -39,9 +39,10 @@ MODELOS_FRETE = frozenset({
     "frete.viagem", "frete.viagem_doc", "frete.conhecimento", "frete.conhecimento_doc", "frete.vale_pedagio",
 })
 MODELOS_TARIFAS_FRETE = frozenset({"frete.tabela", "frete.tabela_linha"})
+MODELOS_ANALITICA = frozenset({"fin.analitica"})
 MODELOS_FINANCEIROS_RESTRITOS = (
     MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO | MODELOS_FISCAL_EMITIDO | MODELOS_FRETE
-    | MODELOS_TARIFAS_FRETE
+    | MODELOS_TARIFAS_FRETE | MODELOS_ANALITICA
 )
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
 MENSAGEM_FRETE = "Documentos de frete em revisão de permissões neste laboratório."
@@ -84,6 +85,7 @@ def exigir_web(env, *modelos):
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    "fin.analitica": frozenset({"ativo"}),
     # Frete: nenhum valor, chave, documento pessoal, texto livre ou link.
     "frete.tabela": frozenset({"vigencia_ini", "vigencia_fim", "ativo"}),
     "frete.tabela_linha": frozenset({"destino_uf"}),
@@ -230,6 +232,7 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "fin.analitica": (("venda_id", "venda.pedido", True),),
     "frete.tabela": (("contratante_id", "core.parceiro", True),),
     "frete.tabela_linha": (("tabela_id", "frete.tabela", False),),
     "frete.viagem_doc": (("viagem_id", "frete.viagem", False),

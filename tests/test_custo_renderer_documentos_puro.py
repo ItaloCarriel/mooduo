@@ -23,7 +23,7 @@ class Env:
         pytest.fail("Não deve consultar o registro em revisão.")
 
 
-@pytest.mark.parametrize("modelo", ["fin.movimento", "fiscal.emitido", "frete.tabela", "frete.vale_pedagio"])
+@pytest.mark.parametrize("modelo", ["fin.movimento", "fiscal.emitido", "frete.tabela", "frete.vale_pedagio", "fin.analitica"])
 def test_renderizador_nao_expoe_rotulos_opcoes_ou_grades(monkeypatch, modelo):
     rid = uuid4()
     campo = SimpleNamespace(comodel=modelo)

@@ -157,3 +157,16 @@ def test_hook_config_single_post_verified_and_no_override():
     with pytest.raises(T.ContratoErro):
         T.configurar_recebimento(ident, "mock", target, secret, abrir=other)
     assert calls == ["GET"]
+
+
+def test_eligible_phone_fields_deduplicate_and_ignore_invalid():
+    class Partner:
+        _fields = {"telefone", "telefone_2"}
+        telefone = "+55 69 99999-0002"
+        telefone_2 = "(69) 99999-0002"
+
+    assert list(C._telefones_validos(Partner)) == ["telefone"]
+    Partner.telefone_2 = "+1 415 555 0101"
+    assert list(C._telefones_validos(Partner)) == ["telefone", "telefone_2"]
+    Partner.telefone = "not-a-phone"
+    assert list(C._telefones_validos(Partner)) == ["telefone_2"]

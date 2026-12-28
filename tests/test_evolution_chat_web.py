@@ -47,6 +47,22 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         web_qa.sem_csrf_auto = False
     assert web_qa.post("/chat/evolution/vincular", data={"confirmar": "1"}, follow_redirects=False).status_code == 303
     assert len(hooks) == 1
+    with env_commit(cid) as env:
+        customer = env["core.parceiro"].create({"nome": "Cliente escolha sintético", "company_id": cid,
+                                                "eh_cliente": True, "telefone": DEST,
+                                                "telefone_2": "+1 415 555 0102"}).id
+    listed = web_qa.get("/chat/evolution/clientes?q=escolha")
+    assert listed.status_code == 200 and listed.json()["clientes"] == [
+        {"id": str(customer), "nome": "Cliente escolha sintético"}]
+    phones = web_qa.get(f"/chat/evolution/clientes/{customer}")
+    assert phones.status_code == 200 and len(phones.json()["telefones"]) == 2
+    invalid = web_qa.post("/chat/evolution/novo", data={"parceiro": str(customer), "campo": "telefone",
+                                                      "numero": "+14155550199"}, follow_redirects=False)
+    assert invalid.headers["location"] == "/chat/evolution"
+    chosen = web_qa.post("/chat/evolution/novo", data={"parceiro": str(customer), "campo": "telefone_2"},
+                         follow_redirects=False)
+    assert chosen.status_code == 303
+    assert "+14155550102" in web_qa.get(chosen.headers["location"]).text
     r = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550100"}, follow_redirects=False)
     assert r.status_code == 303
     link = r.headers["location"]
@@ -74,7 +90,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     poll = web_qa.get("/chat/evolution/estado")
     assert poll.status_code == 200 and "no-store" in poll.headers["cache-control"]
     rows = poll.json()["resumo"]["conversas"]
-    assert len(rows) == 2
+    assert len(rows) == 3
     found = next(row for row in rows if row["numero"] == "+" + DEST)
     detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
     assert len(detail["conversa"]["mensagens"]) == 1

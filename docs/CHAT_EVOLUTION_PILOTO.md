@@ -52,8 +52,10 @@ responder com exatamente uma instância aberta e identidade verificável. Não r
    mesmo desabilitado. Se outro hook existir, a tela apresenta rejeição acionável: revisar a instância
    com o operador antes de mudar a configuração. O menu do Chat permite reaplicar somente se a configuração
    estiver vazia ou já corresponder exatamente. Nenhuma alteração automática no webhook legado.
-4. Nova mensagem > WhatsApp: telefone com DDD brasileiro ou +código do país. Não exige cadastro ERP nem cria
-   clientes automaticamente. Confirme a autorização do destinatário antes do primeiro envio.
+4. Abra **Nova mensagem**. Escolha **Cliente cadastrado** (busque o nome; selecione um dos telefones válidos
+   do próprio cadastro, explicitamente se houver mais de um), ou **Número de telefone** (DDD brasileiro ou
+   +código do país). Não exige cadastro ERP nem cria clientes automaticamente. Confirme a autorização do
+   destinatário antes do primeiro envio. Mensagem interna e Criar canal continuam como opções secundárias.
 5. Use um telefone de teste próprio, autorizado. A mensagem recebida deve aparecer na lista e nos balões
    automaticamente via polling a cada 6 s enquanto a aba está visível. Teste repetição de webhook e rejeição
    de mensagens antigas, segredo errado ou conta divergente somente com dados sintéticos no CI.

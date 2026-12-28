@@ -32,7 +32,7 @@
       avatar.append(w);
       const body = elem("span", "ch-conversa-corpo");
       const top = elem("span", "ch-conversa-topo");
-      top.append(elem("span", "ch-nome", row.numero));
+      top.append(elem("span", "ch-nome", row.nome || row.numero));
       const below = elem("span", "ch-conversa-baixo");
       below.append(elem("span", "ch-previa", row.previa || "Sem mensagens"));
       body.append(top, below); a.append(avatar, body); li.append(a); fragment.append(li);

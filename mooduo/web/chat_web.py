@@ -496,6 +496,36 @@ async def evolution_chat_recebimento(request: Request):
     return RedirectResponse("/chat/evolution", 303)
 
 
+@router.get("/chat/evolution/clientes")
+def evolution_chat_clientes(request: Request, q: str = ""):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            clientes = EVO.buscar_clientes(env, q)
+    except EVO.ChatErro:
+        raise HTTPException(404, "Cadastro indisponível") from None
+    return JSONResponse({"clientes": clientes}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/chat/evolution/clientes/{parceiro}")
+def evolution_chat_cliente_telefones(request: Request, parceiro: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            telefones = EVO.telefones_cliente(env, parceiro)
+    except EVO.ChatErro:
+        raise HTTPException(404, "Cliente ou telefone indisponível") from None
+    return JSONResponse({"telefones": telefones}, headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/chat/evolution/novo")
 async def evolution_chat_novo(request: Request):
     from ..addons.mooduo_whatsapp import evolution_chat as EVO
@@ -506,7 +536,18 @@ async def evolution_chat_novo(request: Request):
     try:
         with env_of(ctx) as env:
             _exigir_chat(env)
-            conversa = EVO.iniciar_numero(env, str(form.get("numero") or ""))
+            parceiro = form.get("parceiro")
+            numero = str(form.get("numero") or "")
+            campo = str(form.get("campo") or "") or None
+            if parceiro:
+                pid = _uuid(parceiro)
+                if not pid or numero:
+                    raise EVO.ChatErro("Escolha cliente e telefone cadastrado, ou informe um número.")
+                conversa = EVO.iniciar(env, pid, campo)
+            elif campo:
+                raise EVO.ChatErro("Selecione o cliente antes de escolher o telefone.")
+            else:
+                conversa = EVO.iniciar_numero(env, numero)
     except EVO.ChatErro as exc:
         toast(request, "error", str(exc))
         return RedirectResponse("/chat/evolution", 303)

@@ -163,30 +163,7 @@
     {% if not portal %}
     <header class="ch-lista-cab">
       <div class="ch-lista-titulo"><h1>Conversas</h1>
-        <details class="ch-menu ch-nova-menu"><summary aria-label="Nova mensagem" title="Nova mensagem">{{ icone('nova') }}</summary>
-          <div class="ch-menu-lista">
-            <form class="ch-direto-novo" method="post" action="/chat/direto">
-              <label class="o-label" for="ch-direto-pessoa">Mandar mensagem para</label>
-              <div class="ch-direto-linha">
-                <select id="ch-direto-pessoa" name="usuario" required>
-                  <option value="">Escolha uma pessoa…</option>
-                  {% for u in pessoas_dm %}<option value="{{ u.id }}">{{ u.nome }}{% if u.portal %} (portal){% endif %}</option>{% endfor %}
-                </select>
-                <button class="o-btn o-btn-primary" type="submit">Conversar</button>
-              </div>
-            </form>
-            {% if evo and evo.vinculada %}
-            <form class="ch-direto-novo" method="post" action="/chat/evolution/novo">
-              {{ csrf_campo() }}
-              <label class="o-label" for="evo-numero">WhatsApp</label>
-              <div class="ch-direto-linha">
-                <input id="evo-numero" name="numero" type="tel" required maxlength="30" placeholder="Ex.: +55 69 99999-0000">
-                <button class="o-btn o-btn-primary" type="submit">Conversar</button>
-              </div>
-            </form>
-            {% elif evo %}<a href="/chat/evolution">WhatsApp Evolution</a>{% endif %}
-          </div>
-        </details>
+        <button type="button" class="o-btn o-btn-primary ch-nova-acao" data-ch-nova aria-label="Nova mensagem" aria-haspopup="dialog" aria-controls="ch-nova-dialog">{{ icone('mais') }} <span>Nova mensagem</span></button>
         <details class="ch-menu"><summary aria-label="Opções do chat" title="Opções do chat">{{ icone('pontos') }}</summary>
           <div class="ch-menu-lista"><a href="/chat/novo">Novo canal</a>
             {% if atual %}<a href="/chat/{{ atual.id }}">Atualizar conversa</a>{% endif %}
@@ -218,7 +195,7 @@
       <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>
         <span class="ch-avatar-wrap"><span class="ch-avatar" aria-hidden="true">W</span></span>
         <span class="ch-conversa-corpo">
-          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.numero }}</span></span>
+          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome or wa.numero }}</span></span>
           <span class="ch-conversa-baixo"><span class="ch-previa">{{ wa.previa or 'Sem mensagens' }}</span></span>
         </span>
       </a></li>
@@ -325,7 +302,7 @@
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
       <span class="ch-avatar" aria-hidden="true">W</span>
-      <div class="ch-cab-texto"><h1>{{ evo_ficha.numero }}</h1><p>WhatsApp</p></div>
+      <div class="ch-cab-texto"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>{% if evo_ficha.nome %}{{ evo_ficha.numero }} · {% endif %}WhatsApp</p></div>
     </header>
     <div class="ch-rolagem" data-ch-rolagem>
       <ol class="ch-fio" id="evo-mensagens">
@@ -348,7 +325,7 @@
       <label><input type="checkbox" name="consentimento" value="1" required> Autorização do destinatário confirmada</label>
       {% endif %}
       <div class="ch-composer-linha">
-        <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
+        <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
         <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>Envio indisponível. Confira a última tentativa ou a configuração da conta.</p>
@@ -540,7 +517,76 @@
     {% endif %}
   </section>
 </div>
+{% if not portal %}
+<dialog class="ch-nova-dialog" id="ch-nova-dialog" aria-labelledby="ch-nova-title">
+  <div class="ch-nova-head">
+    <h2 id="ch-nova-title">Nova mensagem</h2>
+    <button type="button" data-ch-nova-fechar class="ch-nova-fechar" aria-label="Fechar">×</button>
+  </div>
+  {% if evo and evo.vinculada %}
+  <p class="ch-nova-canal">WhatsApp</p>
+  <div class="ch-nova-abas" role="tablist" aria-label="Destinatário WhatsApp">
+    <button id="ch-nova-cliente-tab" type="button" role="tab" aria-selected="true" aria-controls="ch-nova-cliente" data-ch-nova-tab="cliente">Cliente cadastrado</button>
+    <button id="ch-nova-numero-tab" type="button" role="tab" aria-selected="false" aria-controls="ch-nova-numero" tabindex="-1" data-ch-nova-tab="numero">Número de telefone</button>
+  </div>
+  <section id="ch-nova-cliente" role="tabpanel" aria-labelledby="ch-nova-cliente-tab" data-ch-nova-panel="cliente">
+    <form method="post" action="/chat/evolution/novo" data-ch-nova-cliente data-loading>
+      {{ csrf_campo() }}
+      <label class="o-label" for="ch-nova-buscar">Cliente</label>
+      <input id="ch-nova-buscar" type="search" autocomplete="off" maxlength="80" placeholder="Ex.: Nome do cliente" aria-controls="ch-nova-resultados">
+      <input type="hidden" name="parceiro" value="">
+      <div class="ch-nova-resultados" id="ch-nova-resultados" aria-label="Clientes encontrados"></div>
+      <p class="ch-nova-erro" role="status" data-ch-nova-erro hidden></p>
+      <label class="o-label" for="ch-nova-telefone">Número WhatsApp</label>
+      <select id="ch-nova-telefone" name="campo" required disabled>
+        <option value="">Escolha o cliente</option>
+      </select>
+      <div class="ch-nova-acoes">
+        <button type="button" class="o-btn o-btn-secondary" data-ch-nova-fechar>Cancelar</button>
+        <button type="submit" class="o-btn o-btn-primary" disabled>Abrir conversa</button>
+      </div>
+    </form>
+  </section>
+  <section id="ch-nova-numero" role="tabpanel" aria-labelledby="ch-nova-numero-tab" data-ch-nova-panel="numero" hidden>
+    <form method="post" action="/chat/evolution/novo" data-loading>
+      {{ csrf_campo() }}
+      <div class="ch-nova-label">
+        <label class="o-label" for="evo-numero">Número de telefone</label>
+        <span class="ch-nova-ajuda">
+          <button type="button" data-ch-nova-ajuda aria-label="Ajuda sobre número de telefone" aria-expanded="false" aria-describedby="ch-nova-ajuda-numero">?</button>
+          <span role="tooltip" id="ch-nova-ajuda-numero">Informe o DDD brasileiro ou +código do país. A conversa pode ser aberta sem cadastro do cliente.</span>
+        </span>
+      </div>
+      <input id="evo-numero" type="tel" name="numero" required maxlength="30" autocomplete="off" placeholder="Ex.: +55 (69) 99999-0000">
+      <div class="ch-nova-acoes">
+        <button type="button" class="o-btn o-btn-secondary" data-ch-nova-fechar>Cancelar</button>
+        <button type="submit" class="o-btn o-btn-primary">Abrir conversa</button>
+      </div>
+    </form>
+  </section>
+  {% endif %}
+  <section id="ch-nova-interno" data-ch-nova-panel="interno"{% if evo and evo.vinculada %} hidden{% endif %}>
+    <form class="ch-direto-novo" method="post" action="/chat/direto">
+      {{ csrf_campo() }}
+      <label class="o-label" for="ch-direto-pessoa">Mensagem interna</label>
+      <select id="ch-direto-pessoa" name="usuario" required>
+        <option value="">Escolha uma pessoa…</option>
+        {% for u in pessoas_dm %}<option value="{{ u.id }}">{{ u.nome }}{% if u.portal %} (portal){% endif %}</option>{% endfor %}
+      </select>
+      <div class="ch-nova-acoes">
+        <button type="button" class="o-btn o-btn-secondary" data-ch-nova-fechar>Cancelar</button>
+        <button type="submit" class="o-btn o-btn-primary">Abrir conversa</button>
+      </div>
+    </form>
+  </section>
+  <nav class="ch-nova-secundarias" aria-label="Outras opções">
+    {% if evo and evo.vinculada %}<button type="button" data-ch-nova-interna>Mensagem interna</button>{% elif evo %}<a href="/chat/evolution">Vincular WhatsApp</a>{% endif %}
+    <a href="/chat/novo">Criar canal</a>
+  </nav>
+</dialog>
+{% endif %}
 </div>
 <script src="/static/chat.js?v={{ version }}" defer></script>
+{% if not portal %}<script src="/static/chat_nova.js?v={{ version }}" defer></script>{% endif %}
 {% if evo and evo.vinculada %}<script src="/static/chat_evolution.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

@@ -19,7 +19,7 @@ def test_registro_junta_secoes_de_todos_os_modulos():
     assert {"pdv", "restaurante", "servicos", "fiscal", "financeiro"} <= set(keys)
     by = {s.key: s for s in secs}
     assert by["catalogo"].installed and by["sincronizacao"].installed
-    assert not by["fiscal"].installed and not by["pdv"].installed   # aparecem como "Em breve"
+    assert not by["fiscal"].installed and not by["pdv"].installed   # registro mantém os módulos não instalados
     defs = S.definitions(secs)
     assert defs["fiscal.ambiente"].options[0][0] == "homologacao"
     assert "acesso" not in by and by["site"].label == "Site"          # Google mora na seção Site
@@ -149,10 +149,18 @@ def test_tela_de_configuracoes_e_permissoes(web):
     web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
     assert "Configurações" in web.get("/").text
     page = web.get("/configuracoes").text
-    for label in ["Geral", "Catálogo", "Clientes", "Sincronização", "Fiscal", "PDV Varejo", "Usuários e acesso",
+    for label in ["Geral", "Catálogo", "Clientes", "Sincronização", "Fiscal", "Usuários e acesso",
                   "Exigir CPF ou CNPJ", "Série da NFC-e"]:
         assert label in page, label
-    assert 'name="fiscal.serie_nfce"' in page and "disabled" in page      # Fiscal agora é módulo instalado; "disabled" vem dos planejados (PDV etc.)
+    assert 'name="fiscal.serie_nfce"' in page   # Fiscal instalado
+    from mooduo import db
+    from mooduo.web.app import installed_modules
+    with db.init_pool().connection() as conn:
+        secs = S.load_registry(settings.addons_path, installed_modules(conn))
+    assert set(re.findall(r'data-settings-tab="([^"]+)"', page)) == {
+        s.key for s in secs if s.installed and s.key != "whatsapp"
+    }
+    assert "Em breve" not in re.search(r'<nav class="o-settings-tabs".*?</nav>', page, re.S).group(0)
     r = web.post("/configuracoes", data={"__keys": ["sync.lote"], "sync.lote": "0"})
     assert "entre 1 e 500" in r.text and "Não foi salvo" in r.text
     r = web.post("/configuracoes", data={"__keys": ["contatos.compartilhar_padrao", "catalogo.unidade_padrao",

@@ -116,22 +116,87 @@ def telefone(value):
     return digits
 
 
-def _parceiro(env, parceiro):
+def _clientes_model(env):
     model = env["core.parceiro"]
-    if not {"ativo", "eh_cliente"} <= set(model._fields):
+    if not {"ativo", "eh_cliente", "telefone"} <= set(model._fields) or not env.conn.execute(
+        "SELECT 1 FROM mooduo_module_state WHERE name='mooduo_clientes' AND state='installed'"
+    ).fetchone():
         raise ChatErro("Cadastro de clientes indisponível.")
-    p = model.search(Filter.and_(
-        Filter.eq("id", parceiro), Filter.eq("company_id", env.company_id),
-        Filter.eq("ativo", True), Filter.eq("eh_cliente", True)), limit=1)
+    return model
+
+
+def _clientes_dominio(env):
+    return (Filter.eq("company_id", env.company_id), Filter.eq("ativo", True), Filter.eq("eh_cliente", True))
+
+
+def _telefones_validos(record):
+    """Only explicit fields of the selected record; deduplicate equivalent numbers."""
+    choices = {}
+    for field, label in (("telefone", "Telefone principal"), ("telefone_2", "Segundo telefone")):
+        if field not in record._fields:
+            continue
+        try:
+            digits = telefone(getattr(record, field))
+        except ChatErro:
+            continue
+        if digits not in (v["numero"] for v in choices.values()):
+            choices[field] = {"campo": field, "rotulo": label, "numero": digits}
+    return choices
+
+
+def _cadastro(env, parceiro):
+    p = _clientes_model(env).search(Filter.and_(Filter.eq("id", parceiro), *_clientes_dominio(env)), limit=1)
     if not p:
         raise ChatErro("Selecione um cliente ativo desta empresa.")
-    return telefone(p.telefone)
+    return p
 
 
-def iniciar(env, parceiro: UUID):
-    """Explicitly link a registered active customer (optional)."""
+def _exigir_conta(env):
     _admin(env)
-    return _iniciar(env, _parceiro(env, parceiro), parceiro)
+    _config(env)
+    if not _conta(env):
+        raise ChatErro(INDISPONIVEL)
+
+
+def buscar_clientes(env, q):
+    """Bounded customer picker; divulge only id and name, no phone until explicitly selected."""
+    _exigir_conta(env)
+    q = q.strip() if isinstance(q, str) else ""
+    if not 2 <= len(q) <= 80 or sum(c.isalnum() for c in q) < 2 or any(c in q for c in ("%","_","\\")):
+        return []
+    p = _clientes_model(env).search(Filter.and_(*_clientes_dominio(env), Filter.ilike("nome", q)), order="nome", limit=20)
+    return [{"id": str(r.id), "nome": r.nome} for r in p if _telefones_validos(r)]
+
+
+def telefones_cliente(env, parceiro):
+    _exigir_conta(env)
+    p = _cadastro(env, parceiro)
+    choices = _telefones_validos(p)
+    if not choices:
+        raise ChatErro("O cliente não tem telefone válido.")
+    return [{"campo": item["campo"], "rotulo": item["rotulo"], "numero": "+" + item["numero"]}
+            for item in choices.values()]
+
+
+def _parceiro(env, parceiro, campo=None):
+    choices = _telefones_validos(_cadastro(env, parceiro))
+    if not choices:
+        raise ChatErro("O cliente não tem telefone válido.")
+    if campo is None and len(choices) == 1:
+        return next(iter(choices.values()))["numero"]
+    if not isinstance(campo, str) or campo not in choices:
+        raise ChatErro("Escolha o telefone do cliente.")
+    return choices[campo]["numero"]
+
+
+def _vinculo_valido(env, parceiro, number):
+    return number in {item["numero"] for item in _telefones_validos(_cadastro(env, parceiro)).values()}
+
+
+def iniciar(env, parceiro: UUID, campo=None):
+    """Explicitly link an active registered customer, never trust a posted phone."""
+    _exigir_conta(env)
+    return _iniciar(env, _parceiro(env, parceiro, campo), parceiro)
 
 
 def iniciar_numero(env, numero: str):
@@ -198,10 +263,19 @@ def resumo(env, q=""):
            WHERE c.company_id=%s AND c.conta_id=%s
            ORDER BY coalesce(m.criada_em,c.criada_em) DESC,c.id DESC LIMIT 100""",
         (env.company_id, account[0])).fetchall()
+    names = {}
+    partners = [r[2] for r in rows if r[2]]
+    if partners:
+        try:
+            model = _clientes_model(env)
+            names = {p.id: p.nome for p in model.search(Filter.and_(*_clientes_dominio(env), Filter.in_("id", partners)))}
+        except ChatErro:
+            pass
     digits = re.sub(r"\D", "", q) if q and re.fullmatch(r"[+0-9 ()-]+", q) else ""
-    conversas = [{"id": str(r[0]), "numero": "+" + r[1], "previa": (r[3] or "")[:120],
-                  "quando": r[4].isoformat() if r[4] else ""} for r in rows
-                 if not q or (digits and digits in r[1])]
+    term = q.casefold() if q else ""
+    conversas = [{"id": str(r[0]), "numero": "+" + r[1], "nome": names.get(r[2], ""),
+                  "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else ""} for r in rows
+                 if not q or (digits and digits in r[1]) or term in names.get(r[2], "").casefold()]
     return {"vinculada": True, "conversas": conversas}
 
 
@@ -216,7 +290,13 @@ def ficha(env, conversa):
     incerto = env.conn.execute(
         """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
            AND envio_estado='incerto' LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
-    return {"id": str(conversa), "numero": "+" + cv[0], "consentido": bool(cv[2]),
+    nome = ""
+    if cv[1]:
+        try:
+            nome = _cadastro(env, cv[1]).nome
+        except ChatErro:
+            pass
+    return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome, "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
             "mensagens": [{"direcao": r[0], "corpo": r[1], "quando": r[2].isoformat(),
                            "estado": r[3] or ""} for r in reversed(rows)]}
@@ -249,7 +329,7 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
         raise ChatErro(INDISPONIVEL)
     cid, aid = env.company_id, acc[0]
     cv = _conversa(env, conversa, aid, lock=True)
-    if not cv or (cv[1] and _parceiro(env, cv[1]) != cv[0]):
+    if not cv or (cv[1] and not _vinculo_valido(env, cv[1], cv[0])):
         raise ChatErro("Vínculo com o cliente não está confirmado.")
     prev = env.conn.execute(
         """SELECT conversa_id,corpo,autor,envio_estado FROM wa_evo_item
@@ -302,7 +382,7 @@ def _claim(env, conversa, rid):
     if not row:
         return None
     try:
-        if not cloud_api.envio_real() or not cv[2] or (cv[1] and _parceiro(env, cv[1]) != cv[0]):
+        if not cloud_api.envio_real() or not cv[2] or (cv[1] and not _vinculo_valido(env, cv[1], cv[0])):
             raise ChatErro(INDISPONIVEL)
         identity, key = _identidade(env)
         if identity.conta_ref != account[1]:

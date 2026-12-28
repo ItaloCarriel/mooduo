@@ -24,7 +24,7 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         admin = usuario(env, "evo.lab.admin", companies["A"], admin=True)
         common = usuario(env, "evo.lab.common", companies["A"])
         partner = env["core.parceiro"].create({"nome": "Cliente sintético", "company_id": companies["A"],
-                                               "eh_cliente": True, "telefone": DEST}).id
+                                               "eh_cliente": True, "telefone": DEST, "telefone_2": "+1 415 555 0101"}).id
         other = env["core.parceiro"].create({"nome": "Outra empresa", "company_id": companies["B"],
                                              "eh_cliente": True, "telefone": DEST}).id
         e = como(env, common)
@@ -35,7 +35,20 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         assert C.vincular(e, confirmar=True) == account
         with pytest.raises(C.ChatErro):
             C.iniciar(e, other)
-        cv = C.iniciar(e, partner)
+        assert C.buscar_clientes(e, "Cliente sintético") == [{"id": str(partner), "nome": "Cliente sintético"}]
+        assert C.buscar_clientes(e, "%_") == []
+        with pytest.raises(C.ChatErro):
+            C.telefones_cliente(e, other)
+        options = C.telefones_cliente(e, partner)
+        assert {x["campo"] for x in options} == {"telefone", "telefone_2"}
+        with pytest.raises(C.ChatErro):
+            C.iniciar(e, partner)
+        with pytest.raises(C.ChatErro):
+            C.iniciar(e, partner, "+14155550100")
+        cv = C.iniciar(e, partner, "telefone")
+        secondary = C.iniciar(e, partner, "telefone_2")
+        assert secondary != cv
+        assert C.ficha(e, secondary)["numero"] == "+14155550101"
         nonce = uuid4()
         with pytest.raises(C.ChatErro):
             C.reservar(e, cv, nonce, "hello", consentimento=False)

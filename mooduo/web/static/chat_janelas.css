@@ -33,8 +33,8 @@
 
 /* fundo da conversa: o mesmo pontilhado da tela do Chat */
 .o-chat-janela-corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px; background: var(--mooduo-bg);
-  background-image: radial-gradient(color-mix(in srgb, var(--mooduo-border) 55%, transparent) 1px, transparent 1.1px);
-  background-size: 22px 22px; }
+  background-image: url("/static/chat-wallpaper-dark.svg");
+  background-size: 528px 528px; }
 .o-chat-janela-aviso:empty { display: none; }
 .o-chat-janela-aviso { margin: 8px 0; text-align: center; font-size: 13px; color: var(--mooduo-text-muted); }
 .o-chat-janela-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -116,4 +116,9 @@
   .o-chat-dock { right: 8px; left: 8px; bottom: 8px; gap: 0; }
   .o-chat-janela { width: 100%; height: min(75vh, 560px); }
   .o-chat-janela:not(:first-child) { display: none; }      /* no celular, só a mais nova */
+}
+
+:root[data-theme="light"] .o-chat-janela:not([data-id="nova"]) .o-chat-janela-corpo { background-image: url("/static/chat-wallpaper-light.svg"); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .o-chat-janela:not([data-id="nova"]) .o-chat-janela-corpo { background-image: url("/static/chat-wallpaper-light.svg"); }
 }

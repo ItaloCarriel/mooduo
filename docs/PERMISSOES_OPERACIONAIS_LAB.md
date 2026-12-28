@@ -613,3 +613,16 @@ reutilizam a fronteira restritiva, sem novo grant funcional.
 A etapa não libera operações ou assegura atributos brutos, vínculos transitivos,
 PDV, serviços internos nem canais ainda não revisados. Política legada intacta;
 não ativar em produção, não emitir nem consultar SEFAZ/ADN reais.
+
+### Cupom do PDV e emissão manual (laboratório)
+
+O GET do cupom não é somente leitura: pode emitir com emitir=1 e também
+acionar fila de contingência, além de extrair XML, chave e QR por atributos
+brutos. Em laboratório, a rota do cupom e as duas rotas de emissão manual
+recebem a mesma dependência de revisão fiscal antes do handler; a função
+que extrai os dados fiscais exige a fronteira antes de ler qualquer venda.
+Não se altera o legado, o terminal, a venda, meios de pagamento, o fluxo de
+recuperação offline nem serviços de emissão automática; estes canais ainda
+exigem revisão e o modo experimental não pode ser ativado em produção.
+Testes HTTP sintéticos incluem terminal autorizado, ambos grants, query
+emitir/imprimir e testemunhas contra emissão, leitura e fila.

@@ -18,6 +18,7 @@ from ..addons.mooduo_pos_retail import servico as S
 from ..addons.mooduo_pos_base import terminal as _T
 from ..orm import Filter
 from . import pdv_terminal as _terminal
+from .custo_fiscal_emitidos_lab import revisao_fiscal
 
 # cada computador abre só o caixa vinculado a ele (pdv_terminal.guarda)
 router = APIRouter(dependencies=[Depends(_terminal.guarda)])
@@ -594,7 +595,7 @@ async def finalizar(request: Request, caixa_id: str):
     return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1&emitir=1" if r else f"/pdv/caixa/{caixa_id}")
 
 
-@router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse)
+@router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse, dependencies=[Depends(revisao_fiscal)])
 def cupom(request: Request, venda_id: str):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)

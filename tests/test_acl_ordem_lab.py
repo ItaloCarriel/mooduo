@@ -7,10 +7,15 @@ from mooduo.orm import AccessError, Environment
 from mooduo.orm.registry import pre_write_hooks
 
 
-def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatch):
+@pytest.mark.parametrize(("modelo", "campos"), [
+    ("fin.grupo_conta", {"prefixo_inicial": "9.99"}),
+    ("fin.conta", {"codigo": "9.99.90.991", "tipo": "asset_current"}),
+    ("fin.diario", {"codigo": "QAACL", "tipo": "geral"}),
+])
+def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatch, modelo, campos):
     with make_env("A", allowed="A") as env:
         a = companies["A"]
-        conta = env["fin.grupo_conta"].create({"nome": "QA ACL antes de efeitos", "prefixo_inicial": "9.99"})
+        conta = env[modelo].create({"nome": "QA ACL antes de efeitos", **campos})
         user = env["core.user"].create({"nome": "QA ACL ordem", "login": "lab.ordem." + uuid4().hex[:10],
                                         "company_id": a, "company_ids": [a],
                                         "nova_senha": "descartavel-ordem-acl"})
@@ -20,12 +25,12 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
                          (gid, "QA ACL ordem", "qa-ordem-" + uuid4().hex[:8]))
         env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (user.id, gid))
         env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read) VALUES (%s,%s,%s,true)",
-                         (uuid4(), gid, "fin.grupo_conta"))
+                         (uuid4(), gid, modelo))
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         chamados = []
 
         def testemunha(records, vals):
-            if records._name == "fin.grupo_conta":
+            if records._name == modelo:
                 chamados.append(dict(vals))
 
         # Testemunha apenas observa; nenhum efeito externo.
@@ -33,20 +38,22 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
         try:
             actor = Environment(env.conn, user_id=user.id, company_id=a, company_ids=[a], node_id=env.node_id)
             actor.apply_db_context()
-            rec = actor["fin.grupo_conta"].browse([conta.id])
+            rec = actor[modelo].browse([conta.id])
             assert rec
+            with pytest.raises(AccessError):
+                actor[modelo].create({"nome": "QA criação negada", **campos})
             with pytest.raises(AccessError):
                 rec.write({"nome": "QA edição negada"})
             with pytest.raises(AccessError):
                 rec.archive()
             assert chamados == []
-            assert actor["fin.grupo_conta"].browse([conta.id]).nome == "QA ACL antes de efeitos"
+            assert actor[modelo].browse([conta.id]).nome == "QA ACL antes de efeitos"
             env.apply_db_context()
             env.conn.execute("UPDATE acesso_permissao SET perm_write=true WHERE grupo_id=%s AND model=%s",
-                             (gid, "fin.grupo_conta"))
+                             (gid, modelo))
             actor = Environment(env.conn, user_id=user.id, company_id=a, company_ids=[a], node_id=env.node_id)
             actor.apply_db_context()
-            rec = actor["fin.grupo_conta"].browse([conta.id])
+            rec = actor[modelo].browse([conta.id])
             rec.write({"nome": "QA edição permitida"})
             assert chamados and rec.nome == "QA edição permitida"
         finally:

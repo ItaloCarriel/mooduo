@@ -20,6 +20,9 @@ TIMEOUT = 12
 INSTANCIA = re.compile(r"[A-Za-z0-9_-]{1,80}")
 PROVIDER_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
 JID = re.compile(r"([1-9][0-9]{6,14})@s\.whatsapp\.net")
+# A device suffix is part of the transport JID, not the phone number.
+PN_JID = re.compile(r"([1-9][0-9]{6,14})(?::[0-9]{1,5})?@s\.whatsapp\.net")
+LID_JID = re.compile(r"[1-9][0-9]{5,23}(?::[0-9]{1,5})?@lid")
 MSG_ID = re.compile(r"[A-Za-z0-9_-]{1,256}")
 
 
@@ -88,17 +91,46 @@ def verificar(url: str, chave: str, instancia: str, *, abrir=None) -> Identidade
         raise ContratoErro("Não foi possível confirmar a conta Evolution.")
     row = r[0]
     # v2 fetchInstances format: flat list; intentionally reject unknown response shapes.
-    provider_id, owner = row.get("id"), row.get("ownerJid")
+    provider_id, owner = row.get("id"), _pn_canonico(row.get("ownerJid"))
     if (row.get("name") != instancia or row.get("connectionStatus") != "open"
             or not isinstance(provider_id, str) or not PROVIDER_ID.fullmatch(provider_id)
-            or not isinstance(owner, str) or not JID.fullmatch(owner)):
+            or owner is None):
         raise ContratoErro("A identidade da conta Evolution não está confirmada.")
     owner_ref = _digest(owner)
     return Identidade(base, instancia, provider_id, owner_ref, _digest(base, instancia, provider_id, owner))
 
 
+def _pn_canonico(jid) -> str | None:
+    match = PN_JID.fullmatch(jid) if isinstance(jid, str) else None
+    return match[1] + "@s.whatsapp.net" if match else None
+
+
 def owner_ref(jid: str) -> str | None:
-    return _digest(jid) if isinstance(jid, str) and JID.fullmatch(jid) else None
+    canonico = _pn_canonico(jid)
+    return _digest(canonico) if canonico else None
+
+
+def numero_entrada(key: dict) -> str | None:
+    """Resolve only an individual PN from the authenticated Evolution message key.
+
+    Baileys v7 supplies remoteJidAlt for a direct message whose main address is
+    an LID. The LID itself is NOT a telephone. Never use participant/participantAlt
+    or infer a number from a group, a malformed address or conflicting PNs.
+    """
+    if not isinstance(key, dict):
+        return None
+    primary, alternative = key.get("remoteJid"), key.get("remoteJidAlt")
+    pn = _pn_canonico(primary)
+    alt_pn = _pn_canonico(alternative)
+    primary_lid = isinstance(primary, str) and LID_JID.fullmatch(primary)
+    alt_lid = isinstance(alternative, str) and LID_JID.fullmatch(alternative)
+    if pn:
+        if (alt_pn and pn != alt_pn) or (alternative not in (None, "") and not alt_pn and not alt_lid):
+            return None
+        return pn.split("@", 1)[0]
+    if primary_lid and alt_pn:
+        return alt_pn.split("@", 1)[0]
+    return None
 
 
 def enviar(identidade: Identidade, chave: str, numero: str, texto: str, *, abrir=None) -> str:
@@ -115,7 +147,7 @@ def enviar(identidade: Identidade, chave: str, numero: str, texto: str, *, abrir
     k = r.get("key") if isinstance(r, dict) else None
     mid = k.get("id") if isinstance(k, dict) else None
     if (not isinstance(mid, str) or not MSG_ID.fullmatch(mid) or k.get("fromMe") is not True
-            or k.get("remoteJid") != numero + "@s.whatsapp.net"):
+            or numero_entrada(k) != numero):
         raise ContratoErro("Resposta Evolution não confirmada.")
     return mid
 

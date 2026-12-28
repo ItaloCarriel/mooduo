@@ -503,11 +503,11 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     key, message = data.get("key"), data.get("message")
     if not isinstance(key, dict) or key.get("fromMe") is not False or not isinstance(message, dict):
         return False
-    jid, mid = key.get("remoteJid"), key.get("id")
+    mid = key.get("id")
     extended = message.get("extendedTextMessage")
     body = (message.get("conversation") if data["messageType"] == "conversation"
             else extended.get("text") if isinstance(extended, dict) else None)
-    number = provider.JID.fullmatch(jid) if isinstance(jid, str) else None
+    number = provider.numero_entrada(key)
     if (not number or not isinstance(mid, str) or not provider.MSG_ID.fullmatch(mid)
             or not isinstance(body, str) or not 1 <= len(body.strip()) <= 4096 or "\x00" in body):
         return False
@@ -519,10 +519,10 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     env.conn.execute(
         """INSERT INTO wa_evo_conversa(id,company_id,conta_id,contato)
            VALUES (%s,%s,%s,%s) ON CONFLICT(company_id,conta_id,contato) DO NOTHING""",
-        (uuid7(), cid, account_id, number[1]))
+        (uuid7(), cid, account_id, number))
     conversa = env.conn.execute(
         "SELECT id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND contato=%s",
-        (cid, account_id, number[1])).fetchone()[0]
+        (cid, account_id, number)).fetchone()[0]
     env.conn.execute(
         """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,id_externo)
            VALUES (%s,%s,%s,%s,'entrada',%s,%s,%s)""",

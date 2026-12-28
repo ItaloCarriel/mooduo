@@ -641,3 +641,21 @@ A política está restrita ao laboratório, sem efeitos no legado,
 nem alteração das rotinas internas. Não constitui cobertura de
 CRUD, modelos de frete, rastreador, relações, Studio, MCP ou API
 genérica; cada canal exige análise própria antes de ativação.
+
+
+## Metadados de viagem, ficha CT-e, documentos e vale-pedágio
+
+Cinco modelos em revisão no laboratório: somente metadados escalares
+enumerados na empresa ativa. Chaves fiscais, valores, textos livres,
+dados pessoais, identificadores dos documentos e comprovantes ficam
+fora da projeção mesmo com os dois grupos de custo/margem. Os filhos
+exigem pai com ACL/RLS; vínculos opcionais com fiscal.emitido, fatura e
+carrinho aceitam somente NULL ou registro autorizado na empresa ativa.
+Vínculos usados internamente para filtros não são serializados. O
+filtro veículo + estado do rastreio permanece, com teste de consulta
+sintética em A/B; não alteramos coleta de posições, cadastros de
+frota/condutores e roteirização. Vias genéricas, relações, Studio e
+exportação reutilizam a fronteira conservadora de documentos.
+O recorte não prova cobertura de tabelas de tarifa, posições, anexos,
+atributos ORM brutos, sync ou todas as integrações, nem deve ser
+ativado em produção. Nenhum serviço externo foi chamado.

@@ -35,10 +35,14 @@ MODELOS_ESCRITURACAO = frozenset({
 MODELOS_FISCAL_EMITIDO = frozenset({
     "fiscal.emitido", "fiscal.evento", "fiscal.tentativa", "fiscal.fila_nfce",
 })
+MODELOS_FRETE = frozenset({
+    "frete.viagem", "frete.viagem_doc", "frete.conhecimento", "frete.conhecimento_doc", "frete.vale_pedagio",
+})
 MODELOS_FINANCEIROS_RESTRITOS = (
-    MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO | MODELOS_FISCAL_EMITIDO
+    MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO | MODELOS_FISCAL_EMITIDO | MODELOS_FRETE
 )
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
+MENSAGEM_FRETE = "Documentos de frete em revisão de permissões neste laboratório."
 MENSAGEM_FISCAL_EMITIDO = "Documentos fiscais emitidos em revisão de permissões neste laboratório."
 MENSAGEM_ESCRITURACAO = "Escrituração em revisão de permissões neste laboratório."
 MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
@@ -56,6 +60,8 @@ def modelo_relacionado(cls, nome):
 
 
 def mensagem(*modelos):
+    if any(m in MODELOS_FRETE for m in modelos):
+        return MENSAGEM_FRETE
     if any(m in MODELOS_FISCAL_EMITIDO for m in modelos):
         return MENSAGEM_FISCAL_EMITIDO
     if any(m in MODELOS_ESCRITURACAO for m in modelos):
@@ -76,6 +82,12 @@ def exigir_web(env, *modelos):
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    # Frete: nenhum valor, chave, documento pessoal, texto livre ou link.
+    "frete.viagem": frozenset({"estado", "tp_emit", "tp_transp", "inicio_viagem", "uf_ini", "uf_fim"}),
+    "frete.viagem_doc": frozenset({"sequencia", "tipo"}),
+    "frete.conhecimento": frozenset({"estado", "tomador", "unidade"}),
+    "frete.conhecimento_doc": frozenset({"sequencia", "tipo"}),
+    "frete.vale_pedagio": frozenset({"situacao"}),
     # Emitidos: metadados enumerados; sem chave, XML, motivos, protocolo,
     # identificador de origem ou justificativa de cancelamento.
     "fiscal.emitido": frozenset({"documento", "modelo", "ambiente", "serie", "numero",
@@ -128,6 +140,13 @@ _COMUNS = {
 }
 # Somente vínculos estruturais usados por serviços nativos. Não os serializar.
 _FILTROS_INTERNOS = {
+    # O rastreador autenticado procura viagem em andamento pela placa.
+    # O identificador não é serializado nem exposto nos filtros da UI.
+    "frete.viagem": frozenset({"veiculo_id"}),
+    "frete.viagem_doc": frozenset({"viagem_id"}),
+    "frete.conhecimento": frozenset({"movimento_id", "carrinho_id"}),
+    "frete.conhecimento_doc": frozenset({"conhecimento_id"}),
+    "frete.vale_pedagio": frozenset({"viagem_id"}),
     "infinitepay.cobranca": frozenset({"linha_id", "pagamento_id"}),
     "fin.conexao_bancaria": frozenset({"conta_bancaria_id"}),
     "fin.cobranca_pix": frozenset({"conexao_id", "parcela_id"}),
@@ -201,6 +220,13 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "frete.viagem_doc": (("viagem_id", "frete.viagem", False),
+                          ("emitido_id", "fiscal.emitido", True)),
+    "frete.conhecimento": (("movimento_id", "fin.movimento", True),
+                           ("carrinho_id", "ped.carrinho", True)),
+    "frete.conhecimento_doc": (("conhecimento_id", "frete.conhecimento", False),
+                                ("emitido_id", "fiscal.emitido", True)),
+    "frete.vale_pedagio": (("viagem_id", "frete.viagem", False),),
     "fiscal.fila_nfce": (("emitido_id", "fiscal.emitido", False),
                          ("normal_emitido_id", "fiscal.emitido", True)),
     "escrituracao.registro": (("geracao_id", "escrituracao.geracao", False),),

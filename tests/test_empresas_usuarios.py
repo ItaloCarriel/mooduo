@@ -191,6 +191,42 @@ def web():
         yield c
 
 
+def test_ficha_usuario_empresa_nome_fantasia_sem_cnpj(web, conn, companies):
+    from html import escape
+
+    assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
+    uid = conn.execute("SELECT id FROM core_user WHERE login='admin'").fetchone()[0]
+    r = web.get(f"/configuracoes/usuarios/{uid}")
+    assert r.status_code == 200
+    html = r.text
+    assert "o-field-user-companies" in html and "o-field-user-company-default" in html
+    for cid in (companies["A"], companies["B"], companies["C"]):
+        fantasia = conn.execute("SELECT nome_fantasia FROM core_company WHERE id=%s", (cid,)).fetchone()[0]
+        assert f'>{escape(fantasia)}</a>' in html
+        assert f'name="company_ids" value="{cid}"' in html
+    assert re.search(r'id="f-company_id"\s+value="' + re.escape(escape(
+        conn.execute("SELECT nome_fantasia FROM core_company WHERE id=%s", (companies["A"],)).fetchone()[0])) + '"', html)
+    # A busca rápida e Pesquisar mais usam o mesmo rótulo, com o UUID original.
+    fantasia = conn.execute("SELECT nome_fantasia FROM core_company WHERE id=%s", (companies["A"],)).fetchone()[0]
+    for field in ("company_ids", "company_id"):
+        params = {"model": "core.company", "source": "core.user", "field": field, "q": fantasia}
+        resposta = web.get("/api/relacao", params=params).json()
+        assert any(i["id"] == str(companies["A"]) and i["label"] == fantasia for i in resposta["itens"])
+        assert any(c["n"] == "nome_fantasia" for c in resposta["campos"])
+    normal = web.get("/api/relacao", params={"model": "core.company", "q": "Empório"}).json()
+    assert any(i["id"] == str(companies["A"]) and i["label"].startswith(fantasia + " (")
+               for i in normal["itens"])
+
+
+def test_nome_empresa_sem_fantasia_usa_razao_sem_documento():
+    from types import SimpleNamespace
+
+    from mooduo.web.renderer import nome_empresa_curto
+
+    assert nome_empresa_curto(SimpleNamespace(nome_fantasia="  ", razao_social="Comércio Ltda")) == "Comércio Ltda"
+    assert nome_empresa_curto(SimpleNamespace(nome_fantasia="Loja Norte", razao_social="Comércio Ltda")) == "Loja Norte"
+
+
 def test_telas_de_empresas_e_usuarios(web, companies):
     web.post("/login", data={"login": "ana", "senha": "mooduo"})
     r = web.get("/configuracoes/empresas")

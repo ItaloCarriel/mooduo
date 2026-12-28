@@ -731,6 +731,21 @@ def _apps_dentro_de_outro(apps: list[dict]) -> list[dict]:
     return saida
 
 
+def _whatsapp_admin_nav(apps: list[dict], provedor) -> list[dict]:
+    """O WhatsApp instalado tem um único app administrativo e ambos os canais no menu."""
+    legado = next((a for a in apps if a["key"] == "whatsapp" and a.get("ready")), None)
+    central = next((a for a in apps if a["key"] == "whatsapp_meta" and a.get("ready")), None)
+    if legado is None or central is None:
+        return apps
+    unificado = {**central,
+                 "href": "/whatsapp/evolution" if provedor == "evolution" else central["href"],
+                 "prefixes": (*central["prefixes"], *legado["prefixes"]),
+                 "menus": [("Meta API", list(central["menus"])),
+                           ("Evolution API", "/whatsapp/evolution"),
+                           ("Configurações", "/whatsapp/configuracoes")]}
+    return [unificado if a is central else a for a in apps if a is not legado]
+
+
 def apps_visiveis(ctx: dict) -> list:
     """Apps que a pessoa vê na grade e na barra: módulos instalados, ramo da empresa, grupos de acesso, papel e
     ``dentro_de``. Usado por ``render()`` em toda tela e pela busca de apps e menus (``/busca/menus``)."""
@@ -771,6 +786,8 @@ def apps_visiveis(ctx: dict) -> list:
         _restringir_vendas_da_loja(conn, ctx["user"]["id"], apps)
         if "mooduo_entregas" in installed_modules(conn) and "mooduo_entregas" not in _fora:
             apps = _entregas_assume_carrinhos(apps, conn, ctx)
+    if ctx["user"].get("is_admin") and any(a["key"] == "whatsapp_meta" and a.get("ready") for a in apps):
+        apps = _whatsapp_admin_nav(apps, company_setting(ctx, "servicos.wa_provedor"))
     if company_setting(ctx, "entrada.habilitar_conferencia") is False:
         for a in apps:
             if a["key"] == "entrada":

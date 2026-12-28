@@ -2,8 +2,7 @@
 um mensageiro (WhatsApp); no celular, lista e conversa em telas separadas, com voltar.
 
 Rotas sob demanda do ``mooduo_mensagens`` (``ROTAS_SOB_DEMANDA`` em ``app.py``). Toda rota responde 404 quando o módulo
-não está instalado ou o "Chat interno" está desligado em Módulos por empresa (a guarda ``guarda_modulos`` também barra
-o prefixo ``/chat``). Canal privado (e mensagem direta) de que a pessoa não é membro, mesmo o administrador: 404, como
+não está instalado ou não há empresa ativa. Antigas opções por ramo não desligam o Chat nativo. Canal privado (e mensagem direta) de que a pessoa não é membro, mesmo o administrador: 404, como
 se não existisse (a regra de registro do ``msg.canal`` já o esconde). A conversa atualiza ao recarregar a página; a
 presença ("online") é atualizada por um aviso periódico da própria tela (sem websocket nesta fase)."""
 
@@ -45,9 +44,9 @@ def _ch():
 
 
 def _exigir_chat(env) -> None:
-    """404 sem o módulo ou com o chat desligado na empresa (o app não existe para ela)."""
+    """404 quando o módulo nativo ou a empresa ativa não está disponível."""
     if not _ch().chat_ligado(env):
-        raise HTTPException(404, "Chat não ligado")
+        raise HTTPException(404, "Chat indisponível")
 
 
 def _canal_ou_404(env, canal_id):

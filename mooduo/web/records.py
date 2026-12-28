@@ -27,7 +27,7 @@ from . import custo_compras_lista_lab as COMPRAS_LISTA
 from . import custo_compras_form_lab as COMPRAS_FORM
 from .app import (PAGE_SIZE, company_label, company_setting, eh_celular, env_of, friendly_error, load_context,
                   neighbours, only_digits, pick_view, plural, record_log, render, templates, toast, url_with)
-from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, perfil_do_env, podar_grupos
+from .renderer import FormHelper, ListHelper, SearchSpec, image_type, nested_fields, nome_empresa_curto, perfil_do_env, podar_grupos
 from . import busca_avancada as BUSCA
 from . import regras_venda as REGRAS_VENDA
 
@@ -605,19 +605,19 @@ BUSCA_RELACAO_CAMPOS = ("nome", "razao_social", "name", "codigo", "sku", "gtin",
                         "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
 
 
-def campos_busca_relacao(cls, *, lab_produto=False) -> list[dict]:
+def campos_busca_relacao(cls, *, lab_produto=False, extras=()) -> list[dict]:
     """Campos de texto em que a janela de busca pode procurar (as opções "Buscar <campo> para: x")."""
-    return [{"n": n, "l": cls._fields[n].string or n} for n in BUSCA_RELACAO_CAMPOS
+    return [{"n": n, "l": cls._fields[n].string or n} for n in (*BUSCA_RELACAO_CAMPOS, *extras)
             if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)
             and (not lab_produto or (n in CUSTO.BUSCA_PRODUTO and CUSTO.nativo(cls, n)))]
 
 
-def dominio_busca_relacao(cls, q: str, gerais, pares, *, lab_produto=False):
+def dominio_busca_relacao(cls, q: str, gerais, pares, *, lab_produto=False, extras=()):
     """Texto digitado e facetas da janela de busca: cada texto geral procura em todos os campos (OU entre campos);
     cada ``campo:texto`` restringe aquele campo. Tudo se soma (E), como as facetas de uma lista."""
     if lab_produto:
         CUSTO.validar_facetas(cls, pares)
-    nomes = [c["n"] for c in campos_busca_relacao(cls, lab_produto=lab_produto)]
+    nomes = [c["n"] for c in campos_busca_relacao(cls, lab_produto=lab_produto, extras=extras)]
     nos = []
     for texto in [q] + list(gerais or []):
         texto = (texto or "").strip()
@@ -795,6 +795,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     cls = registry.get(model)
     lab_produto = model == "core.produto" and modo_lab(env.conn)
     filtro_estoque_lab = f
+    empresa_usuario = model == "core.company" and source == "core.user" and field in ("company_ids", "company_id")
+    busca_extra = ("nome_fantasia",) if empresa_usuario else ()
     nome = _nome_campo(cls) or getattr(cls, "_rec_name", "nome")
     extras = []
     for n in ("codigo", "sku", "codigo_ibge", "sigla"):
@@ -806,7 +808,7 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     if model == "core.produto":
         colunas = _colunas_produto(chaves)
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
-            "campos": campos_busca_relacao(cls, lab_produto=lab_produto)}
+            "campos": campos_busca_relacao(cls, lab_produto=lab_produto, extras=busca_extra)}
     dom = Filter.TRUE
     if (model == "fin.conta" and source == "fin.regra_contabil"
             and field in {"conta_debito_id", "conta_credito_id"} and modo_lab(env.conn)):
@@ -837,7 +839,8 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     if texto and not lab_produto:
         partes = [Filter.ilike(n, texto) for n in
                   ("nome", "razao_social", "name", "codigo", "sku", "codigo_ibge", "login", "descricao",
-                   "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie")
+                   "gtin", "codigo_empresa", "codigo_original", "codigo_fornecedor", "placa", "numero_serie",
+                   *busca_extra)
                   if (f := cls._fields.get(n)) and f.column and isinstance(f, F.Char)]
         digitos = "".join(ch for ch in texto if ch.isdigit())
         if digitos and digitos != texto and (f := cls._fields.get("codigo")) and f.column and isinstance(f, F.Char):
@@ -845,7 +848,7 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
         if partes:
             dom = Filter.and_(dom, Filter.or_(*partes))
     dom = Filter.and_(dom, dominio_busca_relacao(cls, texto if lab_produto else "", g, s,
-                                               lab_produto=lab_produto))
+                                               lab_produto=lab_produto, extras=busca_extra))
     if lab_produto:
         f = filtro_estoque_lab
     if model == "core.produto" and _dom_estoque(env, f) is not None:
@@ -857,7 +860,7 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     itens = []
     for r in recs:
         row = r._records[0]
-        item = {"id": str(r.id), "label": r.display_name}
+        item = {"id": str(r.id), "label": nome_empresa_curto(r) if empresa_usuario else r.display_name}
         if "codigo_ibge" in cls._fields:
             item["ibge"] = row.get("codigo_ibge") or ""
         if isinstance(cls._fields.get("cor"), F.Integer):   # etiqueta: o chip sai com a cor do cadastro
@@ -1304,6 +1307,27 @@ def estoque_do_produto(env, produto_id) -> dict:
             "qtd_vendida": E.vendido(env, produto_id)}
 
 
+def _portal_cliente_url(env, ctx, model, rec):
+    """O portal é uma ação opcional: os modelos Python existem mesmo sem o módulo Website instalado."""
+    if (model != "core.parceiro" or not rec or not ctx["user"].get("is_admin")
+            or not env.company_id or rec.company_id != env.company_id or "site.site" not in env):
+        return None
+
+    from ..addons.mooduo_core import segmentos
+    from ..modules.installer import instalados
+
+    if ("mooduo_website" not in instalados(env.conn)
+            or "mooduo_website" in segmentos.desligados(env.conn, env.company_id)):
+        return None
+    # Em instalações incompletas, a ação opcional não pode impedir a abertura de Clientes.
+    if not env.conn.execute("SELECT to_regclass('site_site') IS NOT NULL").fetchone()[0]:
+        return None
+    # Não emprestar o site de outra empresa em uma sessão multiempresa.
+    if env["site.site"].search(Filter.eq("company_id", env.company_id), limit=1):
+        return f"/site/portal/{rec.id}"
+    return None
+
+
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "", incluir_foto_ponto: bool = True) -> dict:
     cfg = cfg_do_ramo(env, config_for(model), model)
@@ -1417,12 +1441,9 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
         if custo_lab:
             return data
         data["log"] = record_log(env, model, rec.id, names)
-        if (model == "core.parceiro" and ctx["user"].get("is_admin") and "site.site" in env
-                and rec.company_id == env.company_id):
-            from ..addons.mooduo_website.servico import site_da_empresa
-
-            if site_da_empresa(env):
-                data["portal_cliente_url"] = f"/site/portal/{rec.id}"
+        portal_url = _portal_cliente_url(env, ctx, model, rec)
+        if portal_url:
+            data["portal_cliente_url"] = portal_url
         from .conversa_web import aba_do_formulario     # aba "Conversa e atividades" do painel (só com acesso ao registro)
         data.update(aba_do_formulario(env, model, rec.id) or {})
     return data
@@ -1461,8 +1482,11 @@ def _com_embed(url: str | None, embed: bool) -> str | None:
     return url + ("&" if "?" in url else "?") + "embed=1"
 
 
-def _resposta_embed(rid, label) -> HTMLResponse:
-    payload = json.dumps({"id": str(rid), "label": label or ""}).replace("<", "\\u003c")
+def _resposta_embed(rid, label, *, label_fantasia=None) -> HTMLResponse:
+    dados = {"id": str(rid), "label": label or ""}
+    if label_fantasia is not None:
+        dados["label_fantasia"] = label_fantasia
+    payload = json.dumps(dados).replace("<", "\\u003c")
     return HTMLResponse(
         "<!doctype html><meta charset='utf-8'><title>Salvo</title><script>"
         f"parent.postMessage({{mooduoRel:{payload}}}, location.origin);</script>")
@@ -1620,6 +1644,7 @@ async def form_create(request: Request, model: str):
                 rec = env[model].browse([rec.id])
                 REGRAS_VENDA.limpar_usuario_interno(env, {}, rec)
             label, rid = rec.display_name, rec.id
+            label_fantasia = nome_empresa_curto(rec) if model == "core.company" else None
             cfg_r = cfg_do_ramo(env, cfg, model)
             one = cfg_r["one"]                                 # no pet shop: "Pet Rex salvo", não "Ativo do cliente"
             fem = bool(cfg_r.get("female", cfg.get("female")))  # "Viagem … salva", "Ficha de frete … salva"
@@ -1642,7 +1667,7 @@ async def form_create(request: Request, model: str):
                 return _render_form(request, "rel_embed.html", ctx, **data)
             return _render_form(request, "record_form.html", ctx, **data)
     if embed:
-        return _resposta_embed(rid, label)
+        return _resposta_embed(rid, label, label_fantasia=label_fantasia)
     if model == "core.company" and _aviso_modulos(request, f"{cfg['one'].capitalize()} {label} salvo."):
         return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{one.capitalize()} {label} {'salva' if fem else 'salvo'}.")
@@ -1723,6 +1748,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
             if changed:
                 rec.write(changed)
             label = rec.display_name
+            label_fantasia = nome_empresa_curto(rec) if model == "core.company" else None
             cfg_r = cfg_do_ramo(env, cfg, model)
             one = cfg_r["one"]
             fem = bool(cfg_r.get("female", cfg.get("female")))
@@ -1745,7 +1771,7 @@ async def form_save(request: Request, model: str, rid: uuid.UUID):
                 return _render_form(request, "rel_embed.html", ctx, **data)
             return _render_form(request, "record_form.html", ctx, **data)
     if embed:                                           # na janela: avisa a tela de trás e fecha, sem recarregar a página
-        return _resposta_embed(rid, label)
+        return _resposta_embed(rid, label, label_fantasia=label_fantasia)
     if model == "core.company" and changed and _aviso_modulos(request, f"{label} salvo."):
         return RedirectResponse(f"{cfg['base']}/{rid}{_tab_qs(form)}", status_code=303)
     toast(request, "success", f"{label} {'salva' if fem else 'salvo'}." if changed

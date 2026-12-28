@@ -200,12 +200,13 @@ def test_tiles_nao_dependem_de_modulo_opcional(web):
                 assert _href_do_tile(html, chave) == href, chave    # tile pronto, não "Em breve"
 
 
-def test_sem_o_financeiro_instalado_o_tile_nao_leva_a_tela(web):
+def test_sem_o_financeiro_instalado_o_tile_nao_aparece(web):
     assert web.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 200
     with _instalados(lambda s: s - {"mooduo_financeiro"}):
         html = web.get("/").text
         for chave in TILES:
-            assert _href_do_tile(html, chave) != TILES[chave], chave   # sem o módulo, vira "Em breve" como o Financeiro
+            assert _href_do_tile(html, chave) is None, chave
+        assert '<span class="o-soon">' not in html.split('class="o-apps"', 1)[1]
 
 
 def test_usuario_sem_acesso_ao_financeiro_nao_ve_os_tiles_nem_as_telas(financeiro_da_ana):

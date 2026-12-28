@@ -24,7 +24,7 @@ log = logging.getLogger("mooduo.segmentos")
 BASE = (
     "mooduo_core", "mooduo_sync", "mooduo_settings", "mooduo_studio", "mooduo_catalogo", "mooduo_clientes",
     "mooduo_financeiro", "mooduo_fatura", "mooduo_fiscal_br", "mooduo_dfe", "mooduo_entrada", "mooduo_estoque",
-    "mooduo_escrituracao", "mooduo_pos_base",
+    "mooduo_escrituracao", "mooduo_pos_base", "mooduo_mensagens", "mooduo_website",
 )
 
 # Módulos opcionais: ligados por ramo ou à mão. ``depende``: outros opcionais que precisam estar ligados junto.
@@ -40,7 +40,6 @@ OPCIONAIS: dict[str, dict] = {
                        "depende": ["mooduo_service"]},
     "mooduo_loja_roupas": {"rotulo": "Loja de roupas", "descricao": "Grade de cores e tamanhos e variações com SKU e estoque próprios."},
     "mooduo_frete": {"rotulo": "Frete", "descricao": "Frota, condutores, MDF-e e CT-e (transporte de carga)."},
-    "mooduo_website": {"rotulo": "Site", "descricao": "Site da empresa sem código, com modelo por ramo."},
     "mooduo_entregas": {"rotulo": "Entregas", "descricao": "Entregas ao cliente e recebimentos do fornecedor: painel, "
                                                            "atrasados, transportadora e registro por item."},
     # Locação (fase 1, sem cobrança): contrato com bens e datas, retirada e devolução com estoque. ``dados``: as tabelas
@@ -58,13 +57,6 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_refrigeracao": {"rotulo": "Refrigeração",
                             "descricao": "Equipamento do cliente (geladeira, freezer, ar-condicionado), checklist do conserto e grupos de peças na ordem de serviço.",
                             "depende": ["mooduo_service"]},
-    # Chat interno: o módulo Mensagens vem em toda instalação (chatter da OS, atividades); por empresa só liga ou
-    # desliga o app Chat (canais). Nenhum ramo liga sozinho e ``so_a_mao`` o deixa desligado até na empresa ainda não
-    # configurada: só o administrador liga. O uso é medido só pelos canais (``dados``), não pelas notas da OS.
-    "mooduo_mensagens": {"rotulo": "Chat interno",
-                         "descricao": "Canais de conversa da equipe, com anexos, áudio e menções. A conversa e as atividades "
-                                      "da ordem de serviço continuam valendo com o chat desligado.",
-                         "dados": ["msg_canal"], "so_a_mao": True},
     "mooduo_mcp": {"rotulo": "Conexões MCP",
                    "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
                    "so_a_mao": True},

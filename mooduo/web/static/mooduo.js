@@ -883,6 +883,13 @@
     if (dlg.open) dlg.close();
     dlg.showModal(); carregar(); q.focus();
   }
+  function rotuloRelacao(box, rec) {
+    if (box.dataset.model === "core.company" && box.dataset.source === "core.user" &&
+        ["company_ids", "company_id"].indexOf(box.dataset.field) >= 0 && typeof rec.label_fantasia === "string") {
+      return rec.label_fantasia;
+    }
+    return rec.label;
+  }
   function relPesquisar(box, q) {
     relFechar();
     var input = $(".o-rel-input", box), hid = box.querySelector("input[type=hidden]");
@@ -893,8 +900,8 @@
       url: function (texto, offset) { return relUrl(box, texto, offset, 40); },
       ja: function (id) { return box.dataset.rel === "many2many" && relIds(box).indexOf(String(id)) >= 0; },
       onOk: function (lista) {
-        if (box.dataset.rel === "many2many") lista.forEach(function (it) { relDefinir(box, it.id, it.label, it.ibge); });
-        else if (lista[0]) relDefinir(box, lista[0].id, lista[0].label, lista[0].ibge);
+        if (box.dataset.rel === "many2many") lista.forEach(function (it) { relDefinir(box, it.id, rotuloRelacao(box, it), it.ibge); });
+        else if (lista[0]) relDefinir(box, lista[0].id, rotuloRelacao(box, lista[0]), lista[0].ibge);
       }
     });
   }
@@ -965,7 +972,7 @@
     var alvo = menuBox, q = (($(".o-rel-input", alvo) || {}).value || "").trim();
     if (hit.dataset.relPick) relDefinir(alvo, hit.dataset.relPick, hit.dataset.label || "", hit.dataset.ibge || "", hit.dataset.cor);
     else if (hit.dataset.relAction === "criar") relCriar(alvo, q);
-    else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rec.label, rec.ibge); }); }
+    else if (hit.dataset.relAction === "editar") { relFechar(); abrirNovo(alvo.dataset.novo, q, function (rec) { relDefinir(alvo, rec.id, rotuloRelacao(alvo, rec), rec.ibge); }); }
     else if (hit.dataset.relAction === "mais") relPesquisar(alvo, q);
   });
   document.addEventListener("change", function (ev) {
@@ -1606,26 +1613,48 @@
   var sSearch = $("[data-settings-search]");
   if (sSearch) {
     var norm = function (t) { return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); };
-    var boxes = $$(".o-setting-box");
+    var boxes = $$(".o-setting-box, [data-settings-search-item]");
+    var tabs = $$("[data-settings-tab]");
+    var sections = $$("[data-settings-section]");
+    var setActive = function (key) {
+      tabs.forEach(function (t) {
+        var on = !t.hidden && t.dataset.settingsTab === key;
+        t.classList.toggle("active", on);
+        if (on) t.setAttribute("aria-current", "location"); else t.removeAttribute("aria-current");
+      });
+    };
     sSearch.addEventListener("input", function () {
       var q = norm(sSearch.value.trim()), any = false;
-      boxes.forEach(function (b) { b.hidden = !!q && norm(b.dataset.search).indexOf(q) < 0; });
-      $$("[data-settings-group]").forEach(function (g) { g.hidden = !$$(".o-setting-box", g).some(function (b) { return !b.hidden; }); });
-      $$("[data-settings-section]").forEach(function (s) {
-        var vis = $$("[data-settings-group]", s).some(function (g) { return !g.hidden; });
+      boxes.forEach(function (b) {
+        // Never hide validation errors while the user searches.
+        b.hidden = !!q && !b.classList.contains("has-error") && norm(b.dataset.search).indexOf(q) < 0;
+      });
+      $$("[data-settings-group]").forEach(function (g) {
+        // A group can contain only actions (e.g. no users), not just setting boxes.
+        g.hidden = !!q && !$$(".o-setting-box, [data-settings-search-item]", g).some(function (b) { return !b.hidden; });
+      });
+      sections.forEach(function (s) {
+        var vis = !q || $$("[data-settings-group]", s).some(function (g) { return !g.hidden; });
         s.hidden = !vis; any = any || vis;
         var tab = $("[data-settings-tab='" + s.dataset.settingsSection + "']"); if (tab) tab.hidden = !vis;
       });
-      var empty = $("[data-settings-empty]"); if (empty) empty.hidden = any;
+      var empty = $("[data-settings-empty]"); if (empty) empty.hidden = !q || any;
+      var selected = tabs.find(function (t) { return !t.hidden && t.classList.contains("active"); });
+      if (!selected) {
+        var first = tabs.find(function (t) { return !t.hidden; });
+        setActive(first ? first.dataset.settingsTab : null);
+      }
     });
-    var tabs = $$("[data-settings-tab]");
-    var setActive = function (key) { tabs.forEach(function (t) { t.classList.toggle("active", t.dataset.settingsTab === key); }); };
     tabs.forEach(function (t) { t.addEventListener("click", function () { setActive(t.dataset.settingsTab); }); });
     if ("IntersectionObserver" in window) {
       var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { if (e.isIntersecting) setActive(e.target.dataset.settingsSection); });
+        var visible = entries.filter(function (e) { return e.isIntersecting && !e.target.hidden; });
+        if (visible.length) {
+          visible.sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });
+          setActive(visible[0].target.dataset.settingsSection);
+        }
       }, { rootMargin: "-120px 0px -60% 0px" });
-      $$("[data-settings-section]").forEach(function (s) { io.observe(s); });
+      sections.forEach(function (s) { io.observe(s); });
     }
   }
 

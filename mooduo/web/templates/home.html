@@ -6,19 +6,11 @@
   <h1 class="sr-only">Olá, {{ ctx.user.nome.split(' ')[0] }}. Escolha um app.</h1>
   <div class="o-apps">
     {% set whatsapp_oficial = apps|selectattr('key', 'equalto', 'whatsapp_meta')|selectattr('ready')|first %}
-    {% for a in apps if a.key != "whatsapp" or not whatsapp_oficial %}
-      {% if a.ready %}
+    {% for a in apps if a.ready and (a.key != "whatsapp" or not whatsapp_oficial) %}
       <a class="o-app" href="{{ a.href }}" data-app="{{ a.key }}">
         {% if a.custom %}{{ ui.custom_icon(a.icon, a.color, 72) }}{% else %}{{ ui.app_icon(a.key, 72) }}{% endif %}
         <span class="o-caption">{{ a.name }}</span>
       </a>
-      {% else %}
-      <a class="o-app is-soon" href="/modulos?f=em_breve" title="{{ a.name }}: em breve. Veja o que está planejado em Apps." data-app="{{ a.key }}">
-        {{ ui.app_icon(a.key, 72) }}
-        <span class="o-caption">{{ a.name }}</span>
-        <span class="o-soon">Em breve</span>
-      </a>
-      {% endif %}
     {% endfor %}
   </div>
   <style>

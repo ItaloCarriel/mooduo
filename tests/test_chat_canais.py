@@ -1,7 +1,6 @@
 """Chat interno, fase 1 (canais da equipe no módulo Mensagens): criação, privado só para membros (no serviço e na rota,
 inclusive para o administrador), mensagem com menção, editar e apagar só pelo autor ("Mensagem apagada" no lugar),
-não lidas, arquivar, anexos (imagem, vídeo, áudio, documento), isolamento entre empresas e o app que some com o
-"Chat interno" desligado em Módulos por empresa."""
+não lidas, arquivar, anexos (imagem, vídeo, áudio, documento), isolamento entre empresas e o app nativo que não depende de ativação por ramo."""
 
 from __future__ import annotations
 
@@ -18,7 +17,7 @@ from tests.qa_helpers import web_qa as _web_qa  # noqa: F401
 
 
 def _ligar(env, valor=True):
-    """Liga ou desliga o "Chat interno" da empresa ativa em Módulos por empresa (core_company_module)."""
+    """Simula a opção legada para assegurar compatibilidade com bases antigas."""
     from mooduo.addons.mooduo_core import segmentos
 
     segmentos._gravar(env.conn, env.company_id, CH.MODULO, valor, "manual")
@@ -199,31 +198,23 @@ def test_isolamento_entre_empresas(make_env, companies):
         voltar(env)
 
 
-def test_desligado_recusa(make_env):
+def test_chat_nativo_ignora_desativacao_legada(make_env):
     from mooduo.addons.mooduo_core import segmentos
 
     assert segmentos.validar_mapa() == []
-    assert CH.MODULO in segmentos.OPCIONAIS and CH.MODULO not in segmentos.BASE
-    assert all(CH.MODULO not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)     # nenhum ramo liga sozinho
+    assert CH.MODULO in segmentos.BASE and CH.MODULO not in segmentos.OPCIONAIS
+    assert all(CH.MODULO not in mods for _c, _r, mods, _s in segmentos.ATIVIDADES)
     with make_env("A") as env:
-        _ligar(env)
-        canal = CH.criar_canal(env, "Antes de desligar")
         _ligar(env, False)
-        assert CH.chat_ligado(env) is False
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.criar_canal(env, "Qualquer")
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.listar(env)
-        with pytest.raises(AccessError, match="não está ligado"):
-            CH.mensagens(env, canal.id)
-        assert segmentos.tem_dados(env.conn, env.company_id, CH.MODULO)                   # o canal conta como uso
-        _ligar(env)
-        assert CH.chat_ligado(env) is True and [c["nome"] for c in CH.listar(env)] == ["Antes de desligar"]
-        # empresa ainda não configurada vê os opcionais instalados, menos o chat (só o administrador liga)
+        assert CH.chat_ligado(env) and CH.MODULO not in segmentos.desligados(env.conn, env.company_id)
+        canal = CH.criar_canal(env, "Chat nativo")
+        assert canal.id in [c["id"] for c in CH.listar(env)]
+        # Remover configuração legada não muda o comportamento do chat.
         env.conn.execute("DELETE FROM core_company_module WHERE company_id = %s", (env.company_id,))
         segmentos.limpar_cache()
-        assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env) is False
-        assert CH.MODULO in segmentos.desligados(env.conn, env.company_id)
+        assert segmentos.estado(env.conn, env.company_id) is None and CH.chat_ligado(env)
+        assert CH.MODULO not in segmentos.desligados(env.conn, env.company_id)
+        assert canal.id in [c["id"] for c in CH.listar(env)]
         segmentos.limpar_cache()
 
 
@@ -440,35 +431,35 @@ def _limpar_usuarios(ids):
         adm.close()
 
 
-def test_app_some_com_chat_desligado(web_qa):
+def test_app_chat_nativo_sem_configuracao_e_com_linha_legada(web_qa):
     from mooduo.addons.mooduo_core import segmentos
 
     cid = web_qa.empresa.id
-    with env_commit(cid) as env:                                                         # empresa ainda não configurada:
-        assert segmentos.estado(env.conn, cid) is None                                    # vê os opcionais instalados,
-        adm = usuario(env, f"admmod{uuid.uuid4().hex[:6]}", cid, admin=True)              # mas não o chat (so_a_mao)
+    with env_commit(cid) as env:
+        assert segmentos.estado(env.conn, cid) is None
+        adm = usuario(env, f"admmod{uuid.uuid4().hex[:6]}", cid, admin=True)
         login_adm = env.conn.execute("SELECT login FROM core_user WHERE id = %s", (adm,)).fetchone()[0]
     try:
-        assert 'href="/chat"' not in web_qa.get("/").text
-        assert web_qa.get("/chat").status_code == 404
-        assert web_qa.get("/chat/novo").status_code == 404
-        c = _logar(login_adm)                                         # o administrador liga em Módulos por empresa
+        home = web_qa.get("/").text
+        assert 'href="/chat"' in home
+        assert 'data-chat-recentes' in home and 'aria-label="Mensagens"' in home
+        assert 'data-chat-nova>Nova mensagem' in home
+        assert web_qa.get("/chat").status_code == 200
+        assert web_qa.get("/chat/novo").status_code == 200
+        _ligar_http(cid, False)
+        assert web_qa.get("/chat").status_code == 200
+        home = web_qa.get("/").text
+        assert 'href="/chat"' in home and 'data-chat-recentes' in home and 'data-chat-nova' in home
+        c = _logar(login_adm)
         try:
             tela = c.get(f"/configuracoes/modulos-empresa?empresa={cid}")
-            assert tela.status_code == 200 and "Chat interno" in tela.text
-            r = c.post("/configuracoes/modulos-empresa", data={"empresa": str(cid), "acao": "salvar",
-                                                                "ligado": [CH.MODULO]}, follow_redirects=False)
-            assert r.status_code == 303
+            assert tela.status_code == 200
+            assert 'value="mooduo_mensagens"' not in tela.text
         finally:
             c.__exit__(None, None, None)
     finally:
         _limpar_usuarios([adm])
-    segmentos.limpar_cache()
-    assert 'href="/chat"' in web_qa.get("/").text
-    r = web_qa.get("/chat")
-    assert r.status_code == 200 and "Novo canal" in r.text
-    _ligar_http(cid, False)
-    assert web_qa.get("/chat").status_code == 404 and 'href="/chat"' not in web_qa.get("/").text
+        segmentos.limpar_cache()
 
 
 def test_rota_do_canal_privado_so_para_membros(web_qa):

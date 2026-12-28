@@ -24,6 +24,10 @@ def test_ajuste_regras_contabeis_grupo_empresa_e_seed(make_env, companies, monke
         cb = eb["fin.conta"].create({"codigo": "9.99.90.002", "nome": "QA conta B", "tipo": "asset_current"})
         cg = ea["fin.conta"].create({"codigo": "9.99.90.003", "nome": "QA conta global", "tipo": "asset_current",
                                     "shared": True})
+        co = ea["fin.conta"].create({"codigo": "9.99.90.004", "nome": "QA conta obsoleta", "tipo": "asset_current",
+                                    "obsoleta": True})
+        cx = ea["fin.conta"].create({"codigo": "9.99.90.005", "nome": "QA conta arquivada", "tipo": "asset_current"})
+        cx.archive()
         user = env["core.user"].create({"nome": "QA Regra Contábil", "login": "lab.ctb." + uuid4().hex[:10],
                                         "company_id": a, "company_ids": [a, b],
                                         "nova_senha": "descartavel-regra-contabil"})
@@ -66,7 +70,19 @@ def test_ajuste_regras_contabeis_grupo_empresa_e_seed(make_env, companies, monke
         actor = Environment(env.conn, user_id=user.id, company_id=a, company_ids=[a, b], node_id=env.node_id)
         actor.apply_db_context()
         M = actor["fin.regra_contabil"]
-        for vals in ({"company_id": b}, {"regime": "normal"}, {"conta_debito_id": cb.id}):
+        from mooduo.web.records import buscar_relacao
+
+        for campo in ("conta_debito_id", "conta_credito_id"):
+            opcoes = buscar_relacao(actor, "fin.conta", q="QA conta", limit=80,
+                                   source="fin.regra_contabil", field=campo)
+            ids = {i["id"] for i in opcoes["itens"]}
+            assert {str(ca.id), str(cg.id)} <= ids
+            assert not ({str(cb.id), str(co.id), str(cx.id)} & ids)
+        # Cadastro geral mantém sua leitura permitida do plano, não herda o recorte da ficha.
+        geral = buscar_relacao(actor, "fin.conta", q="QA conta", limit=80)
+        assert str(co.id) in {i["id"] for i in geral["itens"]}
+        for vals in ({"company_id": b}, {"regime": "normal"}, {"conta_debito_id": cb.id},
+                     {"conta_debito_id": co.id}, {"conta_credito_id": cx.id}):
             with pytest.raises((AccessError, ValueError)):
                 M.browse([ra.id]).write(vals)
         with pytest.raises(AccessError):

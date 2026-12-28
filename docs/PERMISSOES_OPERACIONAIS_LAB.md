@@ -807,3 +807,11 @@ quanto no relatório de importação; evitam sugerir troca indevida de empresa
 quando falta a liberação, sem revelar a existência de conta inacessível.
 Não modifica o formulário nem libera a operação no catálogo de UI; falta
 validar a rota HTTP e o seletor no navegador.
+
+### Seletor de conta da regra contábil (28/12)
+
+No seletor nativo de débito/crédito da ficha de regra contábil, somente no
+lab, o domínio da conta é o mesmo da validação de gravação (empresa ativa
+ou compartilhada, não obsoleta/não arquivada), com ACL de leitura da regra
+e ACL/RLS da conta. A busca geral de contas não recebe esse recorte. Uma
+requisição adulterada ainda é recusada pelo ORM; nenhuma liberação nova.

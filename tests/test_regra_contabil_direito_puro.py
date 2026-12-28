@@ -43,3 +43,14 @@ def test_direito_nao_autoriza_alteracao_estrutural_nem_outra_empresa(monkeypatch
     model.ids = [uuid4()]
     with pytest.raises(AccessError):
         R.validar_mutacao(model, {"justificativa": "QA"}, "write")
+
+def test_dominio_de_contas_na_empresa_ativa():
+    from mooduo.orm.domain import compile_domain
+
+    a = uuid4()
+    tipos = {"company_id": "uuid", "deleted_at": "timestamptz", "obsoleta": "boolean"}
+    sql, params = compile_domain(R.dominio_contas(SimpleNamespace(company_id=a)), tipos)
+    assert "company_id" in sql and "IS NULL" in sql and "deleted_at" in sql and "obsoleta" in sql
+    assert params == [a, False]
+    negado, params = compile_domain(R.dominio_contas(SimpleNamespace(company_id=None)), tipos)
+    assert "NOT" in negado and not params

@@ -14,6 +14,8 @@ def test_formulario_e_importacao_regra_contabil(web_qa, monkeypatch):  # noqa: F
         direito = O.grupos_regras_contabeis_parcial_do_lab(env.conn)["financeiro.ajustar_regra_contabil"]
         conta = env["fin.conta"].create({"codigo": "9.99.91.001", "nome": "QA conta form",
                                         "tipo": "asset_current"}).id
+        obsoleta = env["fin.conta"].create({"codigo": "9.99.91.002", "nome": "QA conta form obsoleta",
+                                           "tipo": "asset_current", "obsoleta": True}).id
         regra = env["fin.regra_contabil"].create({"codigo": "QA_" + uuid4().hex[:12],
                                                 "nome": "QA regra form", "regime": "todos",
                                                 "lancamento": "configurada"}).id
@@ -52,7 +54,10 @@ def test_formulario_e_importacao_regra_contabil(web_qa, monkeypatch):  # noqa: F
         opts = web_qa.get("/api/relacao", params={"model": "fin.conta", "q": "QA conta form",
                                                 "source": "fin.regra_contabil", "field": "conta_debito_id"})
         assert opts.status_code == 200
-        assert str(conta) in {i["id"] for i in opts.json()["itens"]}
+        ids = {i["id"] for i in opts.json()["itens"]}
+        assert str(conta) in ids and str(obsoleta) not in ids
+        geral = web_qa.get("/api/relacao", params={"model": "fin.conta", "q": "QA conta form"})
+        assert geral.status_code == 200 and str(obsoleta) in {i["id"] for i in geral.json()["itens"]}
         r = web_qa.post(url, data=campos, follow_redirects=False)
         assert r.status_code == 200
         assert "permissão para ajustar esta regra" in r.text
@@ -67,6 +72,9 @@ def test_formulario_e_importacao_regra_contabil(web_qa, monkeypatch):  # noqa: F
         assert r.status_code == 303
         assert estado()[0] == conta
         antes = estado()
+        r = web_qa.post(url, data={**campos, "conta_debito_id": str(obsoleta)}, follow_redirects=False)
+        assert r.status_code == 200 and "permissão para usar a conta informada" in r.text
+        assert estado() == antes
         r = web_qa.post(url, data={**campos, "ativo": ""}, follow_redirects=False)
         assert r.status_code == 200
         assert "alterar a estrutura" in r.text

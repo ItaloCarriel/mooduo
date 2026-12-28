@@ -70,6 +70,20 @@ def validar_mutacao(model, vals, perm):
         _validar_contas(env, vals)
 
 
+def dominio_contas(env):
+    """Mesmo recorte de elegibilidade no seletor e na validação de gravação.
+
+    A ACL, RLS e o bloqueio da conta continuam sendo aplicados pelo chamador.
+    """
+    if not env.company_id:
+        return Filter.not_(Filter.TRUE)
+    return Filter.and_(
+        Filter.or_(Filter.eq("company_id", env.company_id), Filter.is_null("company_id")),
+        Filter.is_null("deleted_at"),
+        Filter.eq("obsoleta", False),
+    )
+
+
 def _validar_contas(env, vals):
     try:
         ids = {UUID(str(vals[k])) for k in ("conta_debito_id", "conta_credito_id") if vals.get(k)}
@@ -82,9 +96,7 @@ def _validar_contas(env, vals):
     dom = Filter.and_(
         contas._regra_final("read"),
         Filter.in_("id", ids),
-        Filter.or_(Filter.eq("company_id", env.company_id), Filter.is_null("company_id")),
-        Filter.is_null("deleted_at"),
-        Filter.eq("obsoleta", False),
+        dominio_contas(env),
     )
     where, params = compile_domain(dom, contas._column_types())
     q = sql.SQL("SELECT t.id FROM fin_conta t WHERE ") + sql.SQL(where)

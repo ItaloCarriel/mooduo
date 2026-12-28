@@ -808,6 +808,12 @@ def buscar_relacao(env, model: str, q: str = "", offset: int = 0, limit: int = 8
     base = {"total": 0, "itens": [], "colunas": colunas, "criar": _pode_criar(cls), "novo": _novo_de(model),
             "campos": campos_busca_relacao(cls, lab_produto=lab_produto)}
     dom = Filter.TRUE
+    if (model == "fin.conta" and source == "fin.regra_contabil"
+            and field in {"conta_debito_id", "conta_credito_id"} and modo_lab(env.conn)):
+        from ..orm.regra_contabil_lab import dominio_contas
+
+        env.acesso.exigir(source, "read")
+        dom = Filter.and_(dom, dominio_contas(env))
     if model == "clientes.cidade":
         sigla = "".join(ch for ch in (uf or "") if ch.isalpha()).upper()
         if len(sigla) != 2:

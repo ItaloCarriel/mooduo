@@ -9,13 +9,38 @@
   const block = document.getElementById("evo-block");
   const status = document.getElementById("evo-sync");
   const search = document.querySelector("[data-ch-lista-busca]");
-  let busy = false, stopped = false, listKey = "", messageKey = "";
+  const perfil = document.getElementById("evo-perfil"), perfilAvatar = document.getElementById("evo-perfil-avatar");
+  let busy = false, stopped = false, listKey = "", messageKey = "", profileKey = "";
 
   function elem(tag, cls, value) {
     const node = document.createElement(tag);
     if (cls) node.className = cls;
     if (value !== undefined) node.textContent = value;
     return node;
+  }
+  function avatarNode(row) {
+    const expected = "/chat/evolution/" + row.id + "/foto";
+    const name = row.nome || "W";
+    const fallback = elem("span", "ch-avatar", name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase() || "W");
+    fallback.setAttribute("aria-hidden", "true");
+    if (row.foto !== expected) return fallback;
+    const img = elem("img", "ch-avatar");
+    img.src = expected; img.alt = ""; img.loading = "lazy"; img.style.objectFit = "cover";
+    img.addEventListener("error", () => img.replaceWith(fallback), {once:true});
+    return img;
+  }
+  function redrawProfile(info) {
+    if (!perfil || !perfilAvatar || !info || info.id !== selected) return;
+    const snapshot = JSON.stringify([info.nome, info.numero, info.foto]);
+    if (snapshot === profileKey) return;
+    profileKey = snapshot;
+    perfil.querySelector("h1").textContent = info.nome || info.numero;
+    perfil.querySelector("p").textContent = (info.nome ? info.numero + " · " : "") + "WhatsApp";
+    perfilAvatar.replaceChildren(avatarNode(info));
+  }
+  function clearProfile() {
+    if (perfil) perfil.replaceChildren();
+    if (perfilAvatar) perfilAvatar.replaceChildren();
   }
   function redrawList(rows) {
     const snapshot = JSON.stringify(rows);
@@ -27,9 +52,8 @@
       const li = elem("li"), a = elem("a", "ch-conversa");
       a.href = "/chat/evolution/" + row.id;
       if (row.id === selected) a.setAttribute("aria-current", "page");
-      const avatar = elem("span", "ch-avatar-wrap"), w = elem("span", "ch-avatar", "W");
-      w.setAttribute("aria-hidden", "true");
-      avatar.append(w);
+      const avatar = elem("span", "ch-avatar-wrap");
+      avatar.append(avatarNode(row));
       const body = elem("span", "ch-conversa-corpo");
       const top = elem("span", "ch-conversa-topo");
       top.append(elem("span", "ch-nome", row.nome || row.numero));
@@ -126,15 +150,16 @@
         signal: controller.signal, cache: "no-store", credentials: "same-origin", redirect: "error"
       });
       if ([401,403,404].includes(response.status)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); return;
       }
       if (!response.ok) throw new Error("refresh");
       const result = await response.json();
       if (!result.resumo || !result.resumo.vinculada || !Array.isArray(result.resumo.conversas)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); return;
       }
       redrawList(result.resumo.conversas);
       redrawMessages(result.conversa);
+      redrawProfile(result.conversa);
       warning(false);
     } catch (_) { warning(true); }
     finally { clearTimeout(timeout); busy = false; }

@@ -559,6 +559,24 @@ def evolution_chat_conversa(request: Request, cid: uuid.UUID, q: str = ""):
     return _pagina(request, q=q, modo="evolution", evo_id=cid)
 
 
+@router.get("/chat/evolution/{cid}/foto")
+def evolution_chat_foto(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            mime, dados = EVO.foto_cadastro(env, cid)
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Foto indisponível") from None
+    return Response(dados, media_type=mime, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox", "Cross-Origin-Resource-Policy": "same-origin",
+    })
+
+
 @router.api_route("/chat/evolution/{cid}/midia/{item}", methods=["GET", "HEAD"])
 def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     from ..addons.mooduo_whatsapp import evolution_chat as EVO

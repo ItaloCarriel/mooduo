@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import os
 import re
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from uuid import UUID
@@ -246,6 +247,42 @@ def listar(env):
            ORDER BY criada_em DESC,id DESC LIMIT 100""", (env.company_id, account[0])).fetchall()
 
 
+def _nome_whatsapp(value):
+    if not isinstance(value, str) or len(value) > 512:
+        return ""
+    value = unicodedata.normalize("NFC", value)
+    # Strip controls, bidi overrides and invisible format characters. The UI must
+    # still escape all names (they are user-controlled text, never markup).
+    value = "".join(" " if c.isspace() else c for c in value
+                    if not unicodedata.category(c).startswith("C"))
+    return " ".join(value.split())[:80].strip()
+
+
+def _perfil_cadastro(record, number):
+    if not record or number not in {v["numero"] for v in _telefones_validos(record).values()}:
+        return "", None
+    raw = record._records[0].get("foto") if "foto" in record._fields else None
+    if isinstance(raw, (bytes, bytearray, memoryview)) and 0 < len(raw) <= media.MAX_BYTES:
+        raw = bytes(raw)
+        for mime in ("image/png", "image/jpeg", "image/webp"):
+            if media._imagem(mime, raw):
+                return record.nome, (mime, raw)
+    return record.nome, None
+
+
+def foto_cadastro(env, conversa):
+    """Exact linked active contact, company and chat authorization; never fetch a URL."""
+    _exigir_conta(env)
+    account = _conta(env)
+    cv = _conversa(env, conversa, account[0]) if account else None
+    if not cv or not cv[1]:
+        raise ChatErro("Foto indisponível.")
+    _, avatar = _perfil_cadastro(_cadastro(env, cv[1]), cv[0])
+    if not avatar:
+        raise ChatErro("Foto indisponível.")
+    return avatar
+
+
 def resumo(env, q=""):
     """Returns only this active account; polling never calls the provider."""
     _admin(env)
@@ -256,7 +293,7 @@ def resumo(env, q=""):
     if not account:
         return {"vinculada": False, "conversas": []}
     rows = env.conn.execute(
-        """SELECT c.id,c.contato,c.parceiro_id,m.corpo,m.criada_em
+        """SELECT c.id,c.contato,c.parceiro_id,m.corpo,m.criada_em,c.nome_whatsapp
            FROM wa_evo_conversa c
            LEFT JOIN LATERAL (SELECT i.corpo,date_trunc('second',i.criada_em) AS criada_em FROM wa_evo_item i
              WHERE i.company_id=c.company_id AND i.conta_id=c.conta_id AND i.conversa_id=c.id
@@ -273,14 +310,20 @@ def resumo(env, q=""):
     if partners:
         try:
             model = _clientes_model(env)
-            names = {p.id: p.nome for p in model.search(Filter.and_(*_clientes_dominio(env), Filter.in_("id", partners)))}
+            names = {p.id: p for p in model.search(Filter.and_(*_clientes_dominio(env), Filter.in_("id", partners)))}
         except ChatErro:
             pass
     digits = re.sub(r"\D", "", q) if q and re.fullmatch(r"[+0-9 ()-]+", q) else ""
     term = q.casefold() if q else ""
-    conversas = [{"id": str(r[0]), "numero": "+" + r[1], "nome": names.get(r[2], ""),
-                  "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else ""} for r in rows
-                 if not q or (digits and digits in r[1]) or term in names.get(r[2], "").casefold()]
+    conversas = []
+    for r in rows:
+        nome, avatar = _perfil_cadastro(names.get(r[2]), r[1])
+        nome = nome or r[5] or ""
+        if q and not ((digits and digits in r[1]) or term in nome.casefold()):
+            continue
+        conversas.append({"id": str(r[0]), "numero": "+" + r[1], "nome": nome,
+                          "foto": f"/chat/evolution/{r[0]}/foto" if avatar else "",
+                          "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else ""})
     return {"vinculada": True, "conversas": conversas}
 
 
@@ -295,13 +338,19 @@ def ficha(env, conversa):
     incerto = env.conn.execute(
         """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
            AND envio_estado='incerto' LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
-    nome = ""
+    nome, avatar = "", None
     if cv[1]:
         try:
-            nome = _cadastro(env, cv[1]).nome
+            nome, avatar = _perfil_cadastro(_cadastro(env, cv[1]), cv[0])
         except ChatErro:
             pass
-    return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome, "consentido": bool(cv[2]),
+    if not nome:
+        profile = env.conn.execute(
+            "SELECT nome_whatsapp FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND id=%s",
+            (env.company_id, account[0], conversa)).fetchone()
+        nome = profile[0] if profile and profile[0] else ""
+    return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
+            "foto": f"/chat/evolution/{conversa}/foto" if avatar else "", "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
             "mensagens": [{"direcao": "saida" if r[0] == "saida_externa" else r[0],
                            "origem": "mooduo" if r[0] == "saida" else "whatsapp",
@@ -612,4 +661,11 @@ def receber(env, account_id, supplied: str, payload) -> bool:
         (item, cid, account_id, conversa, direction, mid, body.strip(), mid, stamp))
     if attachment:
         _gravar_midia(env, account_id, conversa, item, attachment)
+    nome = _nome_whatsapp(data.get("pushName")) if direction == "entrada" else ""
+    if nome and nome not in (number, "+" + number):
+        env.conn.execute(
+            """UPDATE wa_evo_conversa SET nome_whatsapp=%s,nome_whatsapp_em=to_timestamp(%s)
+               WHERE company_id=%s AND conta_id=%s AND id=%s
+                 AND (nome_whatsapp_em IS NULL OR nome_whatsapp_em < to_timestamp(%s))""",
+            (nome, stamp, cid, account_id, conversa, stamp))
     return True

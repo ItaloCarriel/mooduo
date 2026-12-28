@@ -25,7 +25,7 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         admin = usuario(env, "evo.lab.admin", companies["A"], admin=True)
         common = usuario(env, "evo.lab.common", companies["A"])
         partner = env["core.parceiro"].create({"nome": "Cliente sintético", "company_id": companies["A"],
-                                               "eh_cliente": True, "telefone": DEST, "telefone_2": "+1 415 555 0101"}).id
+                                               "eh_cliente": True, "telefone": DEST, "telefone_2": "+1 415 555 0101", "foto": png()}).id
         other = env["core.parceiro"].create({"nome": "Outra empresa", "company_id": companies["B"],
                                              "eh_cliente": True, "telefone": DEST}).id
         e = como(env, common)
@@ -50,6 +50,11 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         secondary = C.iniciar(e, partner, "telefone_2")
         assert secondary != cv
         assert C.ficha(e, secondary)["numero"] == "+14155550101"
+        assert C.foto_cadastro(e, secondary) == ("image/png", png())
+        assert C.ficha(e, secondary)["foto"] == f"/chat/evolution/{secondary}/foto"
+        with pytest.raises(C.ChatErro):
+            C.foto_cadastro(como(env, common), cv)
+        e.apply_db_context()
         nonce = uuid4()
         with pytest.raises(C.ChatErro):
             C.reservar(e, cv, nonce, "hello", consentimento=False)
@@ -83,7 +88,7 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         incoming = Environment(env.conn, user_id=None, company_id=companies["A"], company_ids=[companies["A"]])
         incoming.apply_db_context()
         payload = {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
-                   "data": {"messageType": "conversation", "messageTimestamp": int(datetime.now(timezone.utc).timestamp()), "key": {"fromMe": False, "id": "mock-in",
+                   "data": {"messageType": "conversation", "pushName": "Nome do WhatsApp", "messageTimestamp": int(datetime.now(timezone.utc).timestamp()), "key": {"fromMe": False, "id": "mock-in",
                             "remoteJid": "123456789012345@lid", "remoteJidAlt": DEST + "@s.whatsapp.net"},
                             "message": {"conversation": "Oi"}}}
         assert not C.receber(incoming, account, "0" * 64, payload)
@@ -97,6 +102,14 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         assert C.receber(incoming, account, secret, payload)
         assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 3
         assert env.conn.execute("SELECT conversa_id FROM wa_evo_item WHERE direcao='entrada' AND chave='mock-in'").fetchone()[0] == cv
+        e.apply_db_context()
+        assert C.ficha(e, cv)["nome"] == "Cliente sintético"
+        assert C.foto_cadastro(e, cv) == ("image/png", png())
+        # The linked customer name/photo disappear when the contact number is no longer eligible.
+        e["core.parceiro"].browse(partner).write({"telefone": "+14155550199"})
+        assert C.ficha(e, cv)["nome"] == "Nome do WhatsApp" and not C.ficha(e, cv)["foto"]
+        with pytest.raises(C.ChatErro):
+            C.foto_cadastro(e, cv)
         # Same table rows cannot be read from the other company's scope.
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()
@@ -203,6 +216,27 @@ def test_echo_externo_corrida_ack_ordenacao_e_isolamento(make_env, companies, mo
 
         with pytest.raises(C.ChatErro):
             C.ficha(como(env, comum), cv)
+
+
+        # Inbound names are authenticated message data, never own phone pushName or replay.
+        named = evento("named", "nome", now + 122, from_me=False)
+        named["data"]["pushName"] = "  Joana   de Teste  "
+        assert receber(named)
+        assert C.ficha(e, cv)["nome"] == "Joana de Teste"
+        impostor = evento("own-name", "enviado", now + 123)
+        impostor["data"]["pushName"] = "Conta própria"
+        assert receber(impostor)
+        assert C.ficha(e, cv)["nome"] == "Joana de Teste"
+        # Duplicates and late messages do not replace the newer observed name.
+        named["data"]["pushName"] = "replay"
+        assert receber(named)
+        stale = evento("old-name", "antigo", now + 120, from_me=False)
+        stale["data"]["pushName"] = "Nome antigo"
+        assert receber(stale)
+        assert C.ficha(e, cv)["nome"] == "Joana de Teste"
+        assert C.resumo(e, "Joana")["conversas"][0]["id"] == str(cv)
+        with pytest.raises(C.ChatErro):
+            C.foto_cadastro(e, cv)
 
         # Upgrade only an exact placeholder, never replace valid bytes; test the same account lock/quota.
         monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "1")

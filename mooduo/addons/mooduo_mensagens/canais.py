@@ -5,8 +5,7 @@
 * Mensagem direta = canal com ``tipo='direto'``: exatamente 2 membros, sem nome, sempre privado.
 * O acesso vem do registro pai (``acesso.registro``), com o verificador deste arquivo: canal privado só para membros
   (a regra de registro do modelo já esconde o canal), alterar o canal só quem criou ou o administrador.
-* Liga por empresa em Configurações › Módulos por empresa › "Chat interno" (opcional ``mooduo_mensagens`` em
-  ``segmentos.py``; nenhum ramo liga sozinho). Desligado, toda função daqui recusa e as telas respondem 404.
+* Chat nativo para toda empresa (módulo ``mooduo_mensagens`` da base), com membros e ACL.
 * Não lidas: ``msg_seguidor.lido_ate`` de cada membro (abrir o canal marca até a última mensagem). Silenciado
   (``msg_seguidor.silenciado``): sem contador e sem aviso de menção.
 * Reações (``msg_reacao``), favoritas (``msg_favorita``), fixadas (``msg_mensagem.fixada_em``), resposta
@@ -32,7 +31,7 @@ from . import servico as SV
 from .acesso import MensagensErro
 
 MODELO = "msg.canal"
-MODULO = "mooduo_mensagens"               # o opcional de Módulos por empresa que liga o chat
+MODULO = "mooduo_mensagens"               # módulo nativo da base
 POR_PAGINA = 50
 MAX_ANEXOS = 10
 MAX_NOME = 80
@@ -51,19 +50,15 @@ _COLUNAS = """m.id, m.autor_usuario_id, COALESCE(m.autor_nome, ''), m.corpo, m.c
 
 # ------------------------------------------------------------------ ligado por empresa
 def chat_ligado(env) -> bool:
-    if not AC.instalado(env):
-        return False
-    try:
-        from mooduo.addons.mooduo_core import segmentos
-
-        return MODULO not in segmentos.desligados(env.conn, env.company_id)
-    except Exception:  # noqa: BLE001 — sem como saber: fica desligado
-        return False
+    """Chat nativo, não condicionado ao ramo ou a antigas opções por empresa."""
+    # A instalação/modelos ainda precisam existir. As guardas de membro, portal, ACL e RLS
+    # não mudam: tornar o menu nativo não concede acesso aos canais de outra pessoa/empresa.
+    return bool(env.company_id and AC.instalado(env))
 
 
 def exigir_chat(env) -> None:
     if not chat_ligado(env):
-        raise AccessError("O chat interno não está ligado nesta empresa.")
+        raise AccessError("O chat interno não está disponível nesta empresa.")
 
 
 def _uuid(valor) -> uuid.UUID | None:

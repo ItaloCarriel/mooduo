@@ -20,8 +20,21 @@ def _comanda(env, preco="100.00"):
 
 
 def _forma(env, tipo, nome):
-    f = env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", tipo), Filter.eq("ativo", True)), limit=1)
-    return f or env["pgto.forma"].create({"nome": nome, "tipo": tipo})
+    # Other transaction suites may define another active form of the same type.
+    # These tests assert the label selected by the operator, so select the exact fixture.
+    f = env["pgto.forma"].search(Filter.and_(Filter.eq("company_id", env.company_id), Filter.eq("nome", nome)), limit=1)
+    if f:
+        assert f.tipo == tipo and f.ativo
+        return f
+    return env["pgto.forma"].create({"nome": nome, "tipo": tipo})
+
+
+def test_forma_fixture_uses_requested_label(make_env):
+    with make_env("A") as env:
+        first = _forma(env, "pix", "Pix laboratório A")
+        second = _forma(env, "pix", "PIX laboratório B")
+        assert first.id != second.id
+        assert _forma(env, "pix", "PIX laboratório B").id == second.id
 
 
 def _caixa_aberto(env, usuario_id):

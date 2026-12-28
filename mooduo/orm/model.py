@@ -641,6 +641,10 @@ class Model:
                         from .regra_contabil_lab import validar_mutacao
 
                         validar_mutacao(self, vals, "write")
+                    elif self._name == "fin.diario":
+                        from .diario_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, "write", "alterado")
                     return self._write_vals_impl(vals, custo_lab=custo_lab)
         return self._write_vals_impl(vals, custo_lab=custo_lab)
 
@@ -782,6 +786,10 @@ class Model:
                         from .regra_contabil_lab import validar_mutacao
 
                         validar_mutacao(self, vals, perm)
+                    elif self._name == "fin.diario":
+                        from .diario_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, perm, action)
                     return self._do_write_impl(dict(vals), action)
         return self._do_write_impl(vals, action)
 
@@ -812,6 +820,13 @@ class Model:
             with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
                 for hook in pre_write_hooks:
                     hook(self, vals)
+        if self._name == "fin.diario":
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                from .diario_lab import validar_mutacao
+
+                validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

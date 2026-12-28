@@ -8,9 +8,10 @@ from mooduo.orm.catalogo_operacoes import (
 
 
 def test_catalogo_identificadores_distintos_e_ajuda():
-    assert len(OPERACOES) == len(POR_CODIGO) == 128
+    assert len(OPERACOES) == len(POR_CODIGO) == 129
     assert all(op.modulo.startswith("mooduo_") and op.rotulo and op.ajuda for op in OPERACOES)
     assert CONECTADAS_NO_LAB <= set(POR_CODIGO)
+    assert "financeiro.renomear_diario" not in CONECTADAS_NO_LAB
 
 
 def test_so_modulo_instalado_e_ativo():

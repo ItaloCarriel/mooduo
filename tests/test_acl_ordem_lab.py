@@ -27,6 +27,11 @@ def test_acl_modelo_antes_de_hook_e_arquivamento(make_env, companies, monkeypatc
         env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read) VALUES (%s,%s,%s,true)",
                          (uuid4(), gid, modelo))
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        if modelo == "fin.diario":
+            from mooduo.orm.operacoes import grupos_diarios_parcial_do_lab
+
+            direito = grupos_diarios_parcial_do_lab(env.conn)["financeiro.renomear_diario"]
+            env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (user.id, direito))
         chamados = []
 
         def testemunha(records, vals):

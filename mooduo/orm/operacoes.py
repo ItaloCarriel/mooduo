@@ -19,6 +19,7 @@ from .politica_custo import ALTERAR_CUSTO, VER_CUSTO, VER_MARGEM
 _VALORIZACAO = "estoque.valorizacao"
 _INFORMAR_CUSTO = "estoque.informar_custo"
 _AJUSTAR_REGRA = "financeiro.ajustar_regra_contabil"
+_RENOMEAR_DIARIO = "financeiro.renomear_diario"
 
 
 def modo_lab(conn) -> bool:
@@ -61,6 +62,15 @@ def grupos_regras_contabeis_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def ajustar_regra_contabil_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _AJUSTAR_REGRA, frozenset({_AJUSTAR_REGRA}))
+
+
+def grupos_diarios_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Liberação exclusiva de rótulo, não de criação ou estrutura do diário."""
+    return _preparar_grupos(conn, frozenset({_RENOMEAR_DIARIO}))
+
+
+def renomear_diario_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _RENOMEAR_DIARIO, frozenset({_RENOMEAR_DIARIO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

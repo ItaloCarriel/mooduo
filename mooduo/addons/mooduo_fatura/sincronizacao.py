@@ -62,7 +62,12 @@ def garantir(conn) -> None:
     with env_transaction(conn, user_id=None, company_id=ids[0], company_ids=ids) as env:
         for modelo in PUBLICADOS:
             for rec in env[modelo].search(Filter.eq("hlc", ""), limit=1_000_000):
-                rec.write({})
+                if modelo == "fin.diario":
+                    from mooduo.orm.diario_lab import republicar_legado
+
+                    republicar_legado(rec)
+                else:
+                    rec.write({})
                 total += 1
     if total:
         log.info("financeiro: %s registros antigos enfileirados para a nuvem", total)

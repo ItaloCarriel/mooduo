@@ -95,3 +95,16 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
     assert len(detail["conversa"]["mensagens"]) == 1
     assert detail["conversa"]["mensagens"][0]["corpo"] == "Nova mensagem"
+
+    # A reply addressed by LID with alternate PN must land in the existing outgoing conversation, not a duplicate.
+    reply = {**payload, "data": {**payload["data"], "messageType": "extendedTextMessage",
+             "key": {"fromMe": False, "id": "reply-lid", "remoteJid": "123456789012345@lid",
+                     "remoteJidAlt": "14155550100@s.whatsapp.net"},
+             "message": {"extendedTextMessage": {"text": "Resposta sintética"}}}}
+    missing_alt = {**reply, "data": {**reply["data"], "key": {**reply["data"]["key"], "remoteJidAlt": None}}}
+    assert web_qa.post(webhook, json=missing_alt, headers={"x-mooduo-segredo": secret}).status_code == 403
+    assert web_qa.post(webhook, json=reply, headers={"x-mooduo-segredo": secret}).status_code == 200
+    assert web_qa.post(webhook, json=reply, headers={"x-mooduo-segredo": secret}).status_code == 200
+    state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
+    assert len(state["resumo"]["conversas"]) == 3
+    assert [m["corpo"] for m in state["conversa"]["mensagens"]] == ["manual", "Resposta sintética"]

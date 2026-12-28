@@ -1,0 +1,75 @@
+"""Layout do mensageiro: preservar as operações existentes, sem acionar o envio."""
+import shutil
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+import pytest
+from jinja2 import Environment
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = ROOT / "mooduo/web/static"
+
+
+def test_template_preserva_acoes_e_navegacao():
+    template = (ROOT / "mooduo/web/templates/chat.html").read_text(encoding="utf-8")
+    Environment().parse(template)
+    for marker in ('aria-label="Nova mensagem"', 'data-ch-lista-busca', 'data-ch-filtro="nao-lidas"',
+                   'data-ch-filtro="canais"', 'action="/chat/direto"', 'href="/chat/novo"',
+                   'href="/chat?favoritas=1"', 'href="/chat?arquivados=1"', 'data-ch-composer',
+                   'data-ch-arquivos', 'data-ch-audio', 'data-ch-gravar', 'data-ch-emoji',
+                   'aria-describedby="ch-ajuda-compor"', 'ch-voltar'):
+        assert marker in template
+    assert template.count('id="ch-direto-pessoa"') == 1
+
+
+@pytest.mark.parametrize("tema", ["light", "dark"])
+def test_papel_de_parede_local_e_passivo(tema):
+    name = f"chat-wallpaper-{tema}.svg"
+    xml = ET.fromstring((STATIC / name).read_text())
+    assert xml.get("viewBox") == "0 0 528 528"
+    for element in xml.iter():
+        assert element.tag.rsplit("}", 1)[-1] in {"svg", "g", "path"}
+        assert all("href" not in key and not key.startswith("on") for key in element.attrib)
+    for css in ("chat.css", "chat_janelas.css"):
+        assert f'/static/{name}' in (STATIC / css).read_text()
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="sem Node no ambiente")
+def test_filtros_locais_do_js():
+    # Carrega a função de filtros real, com elementos sintéticos, sem browser nem rede.
+    source = (STATIC / "chat.js").read_text()
+    trecho = source.split("// A busca e os filtros locais operam", 1)[1]
+    trecho = trecho[trecho.index("(function"):]
+    js = r"""
+const assert = require("node:assert/strict");
+const elem = (extras={}) => Object.assign({hidden:false, handlers:{}, addEventListener(n,f){this.handlers[n]=f;},
+ setAttribute(k,v){this[k]=v}},extras);
+const input=elem({value:""}), vazio=elem();
+const buttons=["tudo","nao-lidas","canais"].map(chFiltro=>elem({dataset:{chFiltro}}));
+const filtros=elem({hidden:true,querySelectorAll:()=>buttons});
+const row=(nome,previa,unread)=>{const c={querySelector(s){
+  if(s===".ch-nome")return {textContent:nome};
+  if(s===".ch-previa")return {textContent:previa};
+  if(s===".ch-nao-lidas")return unread?{}:null;
+}};return elem({querySelector:()=>c});};
+const ana=row("Ána Exemplo","Pedido",true), bruno=row("Bruno Exemplo","Orçamento",false), canal=row("Comercial","Tarefas",false);
+const grupos=[
+ elem({dataset:{chGrupo:"diretos"},children:[ana,bruno],previousElementSibling:elem({tagName:"H2"})}),
+ elem({dataset:{chGrupo:"canais"},children:[canal],previousElementSibling:elem({tagName:"H2"})})
+];
+global.document={querySelector:s=>({"[data-ch-lista-busca]":input,"[data-ch-lista-filtros]":filtros,
+ "[data-ch-lista-vazia]":vazio}[s]),querySelectorAll:()=>grupos};
+""" + trecho + r"""
+assert.equal(filtros.hidden,false); assert.equal(ana.hidden,false); assert.equal(canal.hidden,false);
+buttons[1].handlers.click(); assert.equal(ana.hidden,false); assert.equal(bruno.hidden,true);
+assert.equal(canal.hidden,true); assert.equal(buttons[1]["aria-pressed"],"true");
+buttons[2].handlers.click(); assert.equal(ana.hidden,true); assert.equal(canal.hidden,false);
+buttons[0].handlers.click(); input.value="ana"; input.handlers.input();
+assert.equal(ana.hidden,false); assert.equal(bruno.hidden,true);
+input.value="orçamento"; input.handlers.input(); assert.equal(bruno.hidden,false);
+input.value="não existe"; input.handlers.input(); assert.equal(vazio.hidden,false);
+input.value=""; input.handlers.input(); assert.equal(vazio.hidden,true);assert.equal(canal.hidden,false);
+"""
+    result = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=15, check=False)
+    assert result.returncode == 0, result.stderr

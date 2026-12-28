@@ -261,3 +261,54 @@
   }
   setInterval(atualizar, 60000);
 })();
+
+// A busca e os filtros locais operam apenas sobre conversas já autorizadas pelo servidor.
+(function () {
+  "use strict";
+  var input = document.querySelector("[data-ch-lista-busca]");
+  var filtros = document.querySelector("[data-ch-lista-filtros]");
+  var vazio = document.querySelector("[data-ch-lista-vazia]");
+  if (!input || !filtros || !vazio) return;
+  var grupos = Array.from(document.querySelectorAll("[data-ch-grupo]"));
+  var botoes = Array.from(filtros.querySelectorAll("[data-ch-filtro]"));
+  var filtro = "tudo";
+  function limpar(t) {
+    return (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
+  }
+  function aplicar() {
+    var termo = limpar(input.value);
+    var total = 0;
+    grupos.forEach(function (grupo) {
+      var n = 0;
+      Array.from(grupo.children).forEach(function (li) {
+        var conversa = li.querySelector(".ch-conversa");
+        if (!conversa) { li.hidden = !!termo || filtro !== "tudo"; return; }
+        var nome = conversa.querySelector(".ch-nome");
+        var previa = conversa.querySelector(".ch-previa");
+        var encontrou = !termo || limpar(nome ? nome.textContent : "").includes(termo) ||
+          limpar(previa ? previa.textContent : "").includes(termo);
+        var selecionada = filtro === "tudo" || (filtro === "canais" && grupo.dataset.chGrupo === "canais") ||
+          (filtro === "nao-lidas" && conversa.querySelector(".ch-nao-lidas"));
+        li.hidden = !(encontrou && selecionada);
+        if (!li.hidden) n++;
+      });
+      var ocultar = n === 0 && (!!termo || filtro !== "tudo");
+      grupo.hidden = ocultar;
+      if (grupo.previousElementSibling && grupo.previousElementSibling.tagName === "H2") {
+        grupo.previousElementSibling.hidden = ocultar;
+      }
+      total += n;
+    });
+    vazio.hidden = total > 0 || (!termo && filtro === "tudo");
+  }
+  botoes.forEach(function (b) {
+    b.addEventListener("click", function () {
+      filtro = b.dataset.chFiltro;
+      botoes.forEach(function (outro) { outro.setAttribute("aria-pressed", String(outro === b)); });
+      aplicar();
+    });
+  });
+  filtros.hidden = false;
+  input.addEventListener("input", aplicar);
+  aplicar();
+})();

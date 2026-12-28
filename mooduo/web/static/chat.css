@@ -58,8 +58,8 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 /* ---------- conversa ---------- */
 .ch-conversa-tela { display: flex; flex-direction: column; min-width: 0; min-height: 0;
   background: var(--mooduo-bg);
-  background-image: radial-gradient(color-mix(in srgb, var(--mooduo-border) 55%, transparent) 1px, transparent 1.1px);
-  background-size: 22px 22px; }
+  background-image: url("/static/chat-wallpaper-dark.svg");
+  background-size: 528px 528px; }
 .ch-cab { flex: none; display: flex; gap: 12px; align-items: center;
   background: var(--mooduo-surface); border-bottom: 1px solid var(--mooduo-border); padding: 8px 16px; }
 .ch-cab .ch-avatar { width: 44px; height: 44px; }
@@ -302,8 +302,8 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   color: #ffffff; background: var(--wa-verde); }
 :root[data-theme="light"] .ch-tela .ch-conversa-tela {
   background-color: var(--wa-fundo);
-  background-image: radial-gradient(rgb(11 20 26 / 4%) 1px, transparent 1.2px);
-  background-size: 26px 26px; }
+  background-image: url("/static/chat-wallpaper-light.svg");
+  background-size: 528px 528px; }
 :root[data-theme="light"] .ch-tela .ch-cab {
   background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
 :root[data-theme="light"] .ch-tela .ch-cab p {
@@ -375,8 +375,8 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
     color: #ffffff; background: var(--wa-verde); }
   :root:not([data-theme]) .ch-tela .ch-conversa-tela {
     background-color: var(--wa-fundo);
-  background-image: radial-gradient(rgb(11 20 26 / 4%) 1px, transparent 1.2px);
-  background-size: 26px 26px; }
+  background-image: url("/static/chat-wallpaper-light.svg");
+  background-size: 528px 528px; }
   :root:not([data-theme]) .ch-tela .ch-cab {
     background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
   :root:not([data-theme]) .ch-tela .ch-cab p {
@@ -418,4 +418,92 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
     background: var(--wa-verde); color: #ffffff; border-radius: 50%; }
   :root:not([data-theme]) .ch-tela .ch-enviar:hover {
     background: var(--wa-verde-escuro); }
+}
+
+/* Conversas: navegação de mensageiro; o shell e as ações nativas permanecem. */
+.ch-tela {
+  --ch-painel: #171d21; --ch-trilho: #20282c; --ch-fundo: #11171b;
+  --ch-campo: #262e33; --ch-ativa: #30383d; --ch-linha: #343d42;
+  --ch-texto: #edf1f3; --ch-muted: #aebbc3; --ch-acao: #21c063;
+  --ch-ativo-fundo: #173d2e; --ch-entrada: #20292e; --ch-saida: #125c49;
+  --ch-papel: url("/static/chat-wallpaper-dark.svg");
+}
+:root[data-theme="light"] .ch-tela {
+  --ch-painel: #fff; --ch-trilho: #f0f2f5; --ch-fundo: #efeae2;
+  --ch-campo: #f0f2f5; --ch-ativa: #e8efeb; --ch-linha: #dce3e1;
+  --ch-texto: #111b21; --ch-muted: #52616a; --ch-acao: #087e66;
+  --ch-ativo-fundo: #dcf3e8; --ch-entrada: #fff; --ch-saida: #d9fdd3;
+  --ch-papel: url("/static/chat-wallpaper-light.svg");
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .ch-tela {
+    --ch-painel: #fff; --ch-trilho: #f0f2f5; --ch-fundo: #efeae2;
+    --ch-campo: #f0f2f5; --ch-ativa: #e8efeb; --ch-linha: #dce3e1;
+    --ch-texto: #111b21; --ch-muted: #52616a; --ch-acao: #087e66;
+    --ch-ativo-fundo: #dcf3e8; --ch-entrada: #fff; --ch-saida: #d9fdd3;
+    --ch-papel: url("/static/chat-wallpaper-light.svg");
+  }
+}
+.ch-grade-app { grid-template-columns: 64px clamp(310px, 28vw, 400px) minmax(0, 1fr); }
+.ch-trilho { display: flex; flex-direction: column; gap: 12px; padding: 14px 9px; align-items: center;
+  background: var(--ch-trilho); border-right: 1px solid var(--ch-linha); }
+.ch-trilho a, .ch-lista-titulo summary { display: grid; place-items: center; width: 44px; height: 44px;
+  border-radius: 50%; color: var(--ch-muted); text-decoration: none; }
+.ch-trilho a:hover, .ch-trilho a[aria-current], .ch-lista-titulo summary:hover { background: var(--ch-ativa); color: var(--ch-acao); }
+.ch-grade-app .ch-lista { background: var(--ch-painel); border-color: var(--ch-linha); min-width: 0; }
+.ch-lista-cab { position: sticky; top: 0; z-index: 5; padding: 14px 14px 10px; background: var(--ch-painel); }
+.ch-lista-titulo { display: flex; align-items: center; gap: 2px; margin-bottom: 12px; }
+.ch-lista-titulo h1 { flex: 1; min-width: 0; font-size: 24px; color: var(--ch-texto); margin: 0; line-height: 1.3; }
+.ch-lista-titulo .ch-nova-menu summary { color: var(--ch-acao); }
+.ch-lista-titulo .ch-nova-menu .ch-menu-lista { width: min(320px, 82vw); }
+.ch-lista-titulo .ch-direto-novo { padding: 8px; }
+.ch-lista-titulo .ch-direto-linha { flex-wrap: wrap; }
+.ch-lista-titulo .ch-direto-linha select { min-width: 140px; }
+.ch-lista-titulo .ch-direto-linha .o-btn { width: auto; color: var(--mooduo-on-primary); background: var(--mooduo-primary); text-align: center; }
+.ch-lista-busca { display: flex; align-items: center; gap: 2px; height: 42px; border: 1px solid transparent;
+  border-radius: 9px; background: var(--ch-campo); color: var(--ch-texto); }
+.ch-lista-busca button, .ch-lista-busca a { width: 40px; height: 40px; display: grid; place-items: center;
+  border: 0; background: none; color: var(--ch-muted); cursor: pointer; flex: none; }
+.ch-lista-busca input { flex: 1; width: 0; min-width: 0; height: 40px; border: 0; background: none; color: var(--ch-texto); font: inherit; outline: none; }
+.ch-lista-busca input::placeholder { color: var(--ch-muted); }
+.ch-lista-busca:focus-within { border-color: var(--ch-acao); }
+.ch-lista-filtros { display: flex; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
+.ch-lista-filtros button { border: 0; border-radius: 18px; padding: 8px 13px; font: inherit;
+  font-size: 13px; color: var(--ch-muted); background: var(--ch-campo); cursor: pointer; }
+.ch-lista-filtros button[aria-pressed="true"] { color: var(--ch-acao); background: var(--ch-ativo-fundo); font-weight: 600; }
+.ch-lista [hidden] { display: none !important; }
+.ch-lista-sem-resultados { color: var(--ch-muted); text-align: center; margin: 20px 12px; }
+.ch-grade-app .ch-conversa { margin-inline: 8px; padding: 10px 8px; border-radius: 8px; color: var(--ch-texto); min-height: 73px; }
+.ch-grade-app .ch-conversa:hover, .ch-grade-app .ch-conversa[aria-current] { background: var(--ch-ativa); }
+.ch-grade-app .ch-conversa-corpo { border-bottom: 1px solid var(--ch-linha); padding-block: 5px 9px; }
+.ch-grade-app .ch-conversa[aria-current] .ch-conversa-corpo { border-bottom-color: transparent; }
+.ch-grade-app .ch-previa, .ch-grade-app .ch-quando, .ch-grade-app .ch-lista h2 { color: var(--ch-muted); }
+.ch-grade-app .ch-avatar { background: var(--ch-ativa); color: var(--ch-texto); }
+.ch-grade-app .ch-nao-lidas { color: #fff; background: #087e66; }
+.ch-grade-app .ch-quando-nova { color: var(--ch-acao); }
+.ch-tela .ch-grade-app .ch-conversa-tela { background: var(--ch-fundo) var(--ch-papel) repeat; background-size: 528px 528px; }
+.ch-grade-app .ch-cab, .ch-grade-app .ch-abas { background: var(--ch-trilho); border-color: var(--ch-linha); color: var(--ch-texto); }
+.ch-grade-app .ch-cab p { color: var(--ch-muted); }
+.ch-grade-app .ch-balao { color: var(--ch-texto); background: var(--ch-entrada); border-color: transparent; }
+.ch-grade-app .ch-meu .ch-balao { background: var(--ch-saida); border-color: transparent; }
+.ch-grade-app .ch-meta { color: var(--ch-muted); }
+.ch-grade-app .ch-meu .ch-meta { color: color-mix(in srgb, var(--ch-texto) 80%, transparent); }
+.ch-grade-app .ch-dia span { color: var(--ch-muted); background: var(--ch-trilho); border-color: transparent; }
+.ch-grade-app .ch-composer { background: var(--ch-fundo); }
+.ch-grade-app .ch-composer-linha { background: var(--ch-campo); border: 1px solid transparent; border-radius: 25px; padding: 3px 9px; }
+.ch-grade-app .ch-composer-linha:focus-within { border-color: var(--ch-acao); }
+.ch-grade-app .ch-composer-linha textarea { color: var(--ch-texto); font-size: 14px; }
+.ch-grade-app .ch-enviar { background: var(--ch-acao); color: #101b16; }
+:root[data-theme="light"] .ch-grade-app .ch-enviar { color: #fff; }
+.ch-grade-app :is(button, a, summary):focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
+@media (max-width: 900px) {
+  .ch-grade-app { grid-template-columns: 1fr; }
+  .ch-trilho { display: none; }
+  .ch-lista-cab { padding: 12px 12px 8px; }
+  .ch-grade-app .ch-lista { border-right: 0; }
+}
+@media print {
+  .ch-trilho { display: none !important; }
+  .ch-grade-app { grid-template-columns: 1fr; }
+  .ch-tela .ch-conversa-tela { background-image: none !important; }
 }

@@ -32,8 +32,14 @@ MODELOS_COBRANCA = frozenset({"infinitepay.cobranca"})
 MODELOS_ESCRITURACAO = frozenset({
     "escrituracao.geracao", "escrituracao.registro", "escrituracao.contabilista",
 })
-MODELOS_FINANCEIROS_RESTRITOS = MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO
+MODELOS_FISCAL_EMITIDO = frozenset({
+    "fiscal.emitido", "fiscal.evento", "fiscal.tentativa", "fiscal.fila_nfce",
+})
+MODELOS_FINANCEIROS_RESTRITOS = (
+    MODELOS_FINANCEIRO | MODELOS_BANCARIOS | MODELOS_COBRANCA | MODELOS_ESCRITURACAO | MODELOS_FISCAL_EMITIDO
+)
 MODELOS = MODELOS_ENTRADA | MODELOS_DFE | MODELOS_FINANCEIROS_RESTRITOS
+MENSAGEM_FISCAL_EMITIDO = "Documentos fiscais emitidos em revisão de permissões neste laboratório."
 MENSAGEM_ESCRITURACAO = "Escrituração em revisão de permissões neste laboratório."
 MENSAGEM_FINANCEIRO = "Documentos financeiros em revisão de permissões neste laboratório."
 MENSAGEM_DFE = "Documentos fiscais recebidos em revisão de permissões neste laboratório."
@@ -50,6 +56,8 @@ def modelo_relacionado(cls, nome):
 
 
 def mensagem(*modelos):
+    if any(m in MODELOS_FISCAL_EMITIDO for m in modelos):
+        return MENSAGEM_FISCAL_EMITIDO
     if any(m in MODELOS_ESCRITURACAO for m in modelos):
         return MENSAGEM_ESCRITURACAO
     if any(m in MODELOS_DFE for m in modelos):
@@ -68,6 +76,16 @@ def exigir_web(env, *modelos):
 # sem revisão separada do canal e da permissão correspondente.
 _IDENTIDADE = frozenset({"id", "company_id"})
 _COMUNS = {
+    # Emitidos: metadados enumerados; sem chave, XML, motivos, protocolo,
+    # identificador de origem ou justificativa de cancelamento.
+    "fiscal.emitido": frozenset({"documento", "modelo", "ambiente", "serie", "numero",
+        "situacao", "cstat", "tp_emis", "data_documento", "data_cancelamento", "criado_em", "atualizado_em"}),
+    "fiscal.evento": frozenset({"documento", "n_seq", "cstat", "momento"}),
+    "fiscal.tentativa": frozenset({"documento", "cstat", "http", "momento"}),
+    "fiscal.fila_nfce": frozenset({"serie", "numero", "dh_emi", "dh_cont", "estado",
+        "tentativas", "ultimo_cstat", "proxima_tentativa_em", "transmitindo_desde", "autorizada_em",
+        "alertado_em", "cancelar_pedido_em", "cancelamento_estado", "normal_conferencia",
+        "normal_conferida_em", "criado_em", "atualizado_em"}),
     # SPED: nenhum TXT, relatório, hash ou dado pessoal do contabilista.
     "escrituracao.geracao": frozenset({"tipo", "dt_ini", "dt_fin", "cod_ver", "finalidade", "status", "criado_em"}),
     "escrituracao.registro": frozenset({"bloco", "codigo", "ordem"}),
@@ -183,6 +201,8 @@ def _ids_financeiros(env, modelo):
 # NULL, nunca o id de um registro sem acesso. A ordem é acíclica:
 # conciliação -> linha -> extrato/conexão -> conta; cobrança -> parcela.
 _PAIS_BANCARIOS = {
+    "fiscal.fila_nfce": (("emitido_id", "fiscal.emitido", False),
+                         ("normal_emitido_id", "fiscal.emitido", True)),
     "escrituracao.registro": (("geracao_id", "escrituracao.geracao", False),),
     "infinitepay.cobranca": (("linha_id", "fin.movimento_linha", False),
                             ("pagamento_id", "fin.movimento", True)),
@@ -200,9 +220,29 @@ _PAIS_BANCARIOS = {
 }
 
 
+def _escopo_evento_emitido(env):
+    # Evento/tentativa não têm FK. Só a chave exata + tipo + empresa
+    # identifica univocamente um emitido (UNIQUE do banco). Não associar
+    # aliases de NFS-e ou tentativas órfãs sem regra fiscal revisada.
+    rows = env["fiscal.emitido"]._select(Filter.eq("company_id", env.company_id), "id", 5001, None)
+    if len(rows) > 5000:
+        raise AccessError("Recorte fiscal excede 5000 documentos autorizados.")
+    chaves = {}
+    for row in rows:
+        if row.get("company_id") == env.company_id and row.get("chave") and row.get("documento"):
+            chaves.setdefault(row["documento"], set()).add(row["chave"])
+    vinculos = [
+        Filter.and_(Filter.eq("documento", tipo), Filter.in_("chave", sorted(ids)))
+        for tipo, ids in sorted(chaves.items())
+    ]
+    return Filter.or_(*vinculos) if vinculos else Filter.in_("id", ())
+
+
 def _escopo_financeiro(model, domain):
     env = model.env
     dom = Filter.and_(domain, Filter.eq("company_id", env.company_id))
+    if model._name in {"fiscal.evento", "fiscal.tentativa"}:
+        return Filter.and_(dom, _escopo_evento_emitido(env))
     for campo, pai, opcional in _PAIS_BANCARIOS.get(model._name, ()):
         vinculo = Filter.in_(campo, _ids_financeiros(env, pai))
         if opcional:

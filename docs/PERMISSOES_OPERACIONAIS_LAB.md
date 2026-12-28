@@ -597,3 +597,19 @@ dos serviços e identificadores fictícios. Não cobre ainda a projeção dos
 quatro modelos fiscal.emitido/evento/tentativa/fila_nfce nem o PDV,
 relatórios genéricos, operações internas e outros canais; não ativar
 em produção e não confundir com autorização fiscal operacional completa.
+
+### Projeção de emitidos, eventos, tentativas e contingência
+
+No banco descartável, as quatro entidades entram na fronteira de documentos
+restritos e retornam metadados escalares enumerados na empresa ativa. Chaves,
+XML, protocolo, motivo, origem, mensagens livres e justificativas não são
+campos expostos nem filtros/ordenação/somas autorizados, mesmo com direitos
+de custo e margem. O vínculo da fila exige ACL/RLS da nota principal e da
+eventual nota normal. Eventos e tentativas só são consultáveis com pai
+inequivocamente identificado por empresa, tipo e chave exata (restrição
+UNIQUE da emissão); aliases de NFS-e, tentativas órfãs e tipos divergentes
+não são liberados neste recorte. O catálogo MCP e os canais genéricos
+reutilizam a fronteira restritiva, sem novo grant funcional.
+A etapa não libera operações ou assegura atributos brutos, vínculos transitivos,
+PDV, serviços internos nem canais ainda não revisados. Política legada intacta;
+não ativar em produção, não emitir nem consultar SEFAZ/ADN reais.

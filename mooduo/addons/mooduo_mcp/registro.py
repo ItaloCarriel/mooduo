@@ -12,7 +12,7 @@ from psycopg import errors as pgerr
 
 from ...orm import Filter
 from ...orm.env import AccessError
-from . import conexoes as C, conhecimento as CONH, consultas as Q
+from . import chat_mcp as CH_MCP, conexoes as C, conhecimento as CONH, consultas as Q
 
 OPERACOES = ("search", "read", "create", "write")
 PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
@@ -48,6 +48,10 @@ class Contrato:
 
 
 CONTRATOS = {
+    CH_MCP.MODELO: Contrato(CH_MCP.MODULO, "Conversas do Chat", "conversas_chat", "nome", {
+        "nome": Campo("Nome do canal ou autor", "texto", (160,)),
+        "corpo": Campo("Conteúdo da mensagem", "texto", (CH_MCP.MAX_CORPO,), multilinha=True, padrao=False),
+    }, ("search", "read", "create"), geradores=(CH_MCP.MODULO,)),
     "core.parceiro": Contrato("mooduo_core", "Clientes e contatos", "parceiros", "nome", {
         "nome": Campo("Nome", "texto", (160,)),
         "email": Campo("E-mail", "texto", (160,), padrao=False, vazio=True),
@@ -145,11 +149,11 @@ def salvar(env, id_, ativa, limite_max, campos, usuarios):
     for uid in usuarios:
         env.conn.execute("""INSERT INTO mcp_ferramenta_permissao(ferramenta_id,company_id,user_id)
             VALUES (%s,%s,%s)""", (id_, env.company_id, uid))
-    env.conn.execute("""UPDATE mcp_ferramenta SET ativa=%s,limite_max=%s,alterado_por=%s,alterado_em=now()
+    env.conn.execute("""UPDATE mcp_ferramenta SET ativa=%s,limite_max=%s,alterado_por=%s,alterado_em=GREATEST(clock_timestamp(),alterado_em+interval '1 microsecond')
         WHERE company_id=%s AND id=%s""", (bool(ativa), limite_max, env.user_id, env.company_id, id_))
 
 
-def gerar_modulo(env, modulo):
+def gerar_modulo(env, modulo, modo="todas"):
     """Registra as ferramentas dos contratos do módulo (idempotente), com os campos não pessoais liberados, liberadas
     só para quem gerou. Campos pessoais e outros usuários ficam para a tela Ferramentas registradas."""
     criadas = []
@@ -159,12 +163,19 @@ def gerar_modulo(env, modulo):
         if modulo not in contrato.geradores:
             continue
         for operacao in contrato.operacoes:
+            if modo == "leitura" and operacao not in ("search", "read"):
+                continue
             try:
                 id_ = registrar(env, modelo, operacao)
             except ErroRegistro:
                 continue  # já registrada: mantém a configuração do administrador
             campos = {campo: (c.padrao, operacao == "create" and c.tipo == "texto" and not c.vazio)
                       for campo, c in contrato.campos.items()}
+            if modelo == CH_MCP.MODELO:
+                # O texto de conversas é dado pessoal: leitura de corpo exige opção no campo.
+                # Modo Todas libera o envio interno, não a leitura automática do conteúdo.
+                campos = {"nome": (operacao in ("search", "read"), False),
+                          "corpo": (operacao == "create", operacao == "create")}
             salvar(env, id_, True, 30, campos, usuarios)
             criadas.append(nome_da(modelo, operacao))
     return criadas
@@ -183,6 +194,9 @@ def _disponivel(env, f):
     if not env.conn.execute("SELECT 1 FROM mooduo_module_state WHERE name=%s AND state='installed'",
                             (c.modulo,)).fetchone():
         return False
+    if f["modelo"] == CH_MCP.MODELO:
+        return (f["operacao"] in c.operacoes and CH_MCP.disponivel(env, f["operacao"])
+                and (f["operacao"] != "create" or f["campos"].get("corpo", (False, False))[0]))
     if c.bruto:
         return f["operacao"] in c.operacoes
     if f["operacao"] in c.operacoes and env.acesso.pode(f["modelo"], ORM_OP[f["operacao"]]):
@@ -206,8 +220,14 @@ def conexao_do_usuario(env, conexao):
              AND revogado_em IS NULL AND expira_em>now() AND (registro OR ferramentas_oauth IS NOT NULL)""", (env.company_id, conexao, env.user_id)).fetchone())
 
 
+def autorizada_conexao(env, f, conexao):
+    if f["modelo"] != CH_MCP.MODELO:
+        return True
+    return CH_MCP.autorizada_conexao(env, conexao, f["nome"], f["operacao"])
+
+
 def disponiveis(env, conexao):
-    return disponiveis_do_usuario(env) if conexao_do_usuario(env, conexao) else []
+    return [f for f in disponiveis_do_usuario(env) if autorizada_conexao(env, f, conexao)] if conexao_do_usuario(env, conexao) else []
 
 
 def disponiveis_do_usuario(env):
@@ -238,6 +258,27 @@ def _propriedade(campo):
 def definicao(f):
     c, op = f["contrato"], f["operacao"]
     props, req = {}, []
+    if f["modelo"] == CH_MCP.MODELO:
+        uuid_prop = {"type": "string", "format": "uuid"}
+        lim = {"type": "integer", "minimum": 1, "maximum": min(f["limite_max"], 30)}
+        if op == "search":
+            props = {"limite": lim}
+            if "nome" in _habilitados(f):
+                props["busca"] = {"type": "string", "maxLength": 120}
+            descricao = "Busca as conversas internas das quais o usuário conectado é membro."
+        elif op == "read":
+            props, req = {"id": uuid_prop, "pagina": {"type": "integer", "minimum": 0, "maximum": 1000},
+                          "limite": lim}, ["id"]
+            descricao = "Lê uma conversa interna autorizada. O corpo depende da liberação do campo."
+        else:
+            props = {"id": uuid_prop, "nonce": uuid_prop, "corpo": {"type": "string", "maxLength": CH_MCP.MAX_CORPO}}
+            req = ["id", "nonce", "corpo"]
+            descricao = "Registra uma mensagem interna na conversa, como o usuário conectado. Não envia WhatsApp. Use nonce único por envio e o mesmo nonce em caso de repetição."
+        return {"name": f["nome"], "description": descricao,
+                "inputSchema": {"type": "object", "properties": props, "required": req, "additionalProperties": False},
+                "annotations": {"readOnlyHint": op in ("search", "read"), "destructiveHint": False,
+                                "idempotentHint": True, "openWorldHint": False}}
+
     if op == "search":
         props = {"limite": {"type": "integer", "minimum": 1, "maximum": f["limite_max"]},
                  "busca": {"type": "string", "minLength": 2, "maxLength": 120}}
@@ -330,6 +371,12 @@ def executar(env, f, args):
         raise AccessError("Ferramenta indisponível.")
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
     habilitados = _habilitados(f)
+    if modelo == CH_MCP.MODELO:
+        if op == "search":
+            return CH_MCP.buscar(env, args, habilitados, min(f["limite_max"], 30))
+        if op == "read":
+            return CH_MCP.ler(env, args, habilitados, f["limite_max"])
+        return CH_MCP.postar(env, args, habilitados)
     if op == "search":
         if set(args) - {"busca", "limite", *(("categoria",) if c.bruto else ())}:
             raise ErroRegistro("Parâmetro inválido.")

@@ -622,6 +622,13 @@ class Model:
         return self._write_vals(vals)
 
     def _write_vals(self, vals, *, custo_lab=False):
+        from .operacoes import modo_lab
+
+        # No laboratório, validar a ACL do modelo antes dos ganchos de
+        # valores, que podem executar como sistema. A regra de registro
+        # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
+        if modo_lab(self.env.conn):
+            self.env.acesso.exigir(self._name, "write")
         vals = dict(vals)
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
@@ -745,6 +752,12 @@ class Model:
     def _do_write(self, vals: dict, action: str) -> "Model":
         if not self._records:
             return self
+        from .operacoes import modo_lab
+
+        # Também cobre archive e chamadas internas diretas: não tocar
+        # ganchos, filhos ou relações antes da ACL nativa de mutação.
+        if modo_lab(self.env.conn):
+            self.env.acesso.exigir(self._name, "unlink" if action == "arquivado" else "write")
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})

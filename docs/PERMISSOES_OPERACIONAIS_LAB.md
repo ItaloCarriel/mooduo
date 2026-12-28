@@ -721,3 +721,36 @@ normal de produção permanece inalterado. Teste sintético A/B inclui vínculo
 legado cruzado, revogação de ACL da venda e preservação do contador; não
 confirma venda nem gera fatura real. Isso não libera acesso à configuração
 contábil e não prova a sequência em concorrência ou todo fluxo de venda.
+
+
+### Ordem das verificações de escrita do ORM (28/12)
+
+A configuração contábil exige revisão distinta da leitura de custo.
+O grupo `Financeiro / Contabilidade` em `acesso_padrao.py` é
+criado com herança do administrador do aplicativo, mas a função
+`_contabilidade` não cria ACL por modelo. Menus/visões ocultos não
+substituem a ACL do servidor. Modelos sem ACL cadastrada continuam abertos
+no comportamento nativo. `financeiro.configurar_contas` permanece apenas
+no catálogo, não é uma liberação conectada.
+
+- `fin.diario`: uso interno e criação sob demanda em caixa/PDV,
+  faturamento e banco; bloquear toda escrita por um direito humano novo
+  quebraria operações legítimas. Separar a criação derivada de diário da
+  alteração interativa, sem liberar escrita arbitrária.
+- `fin.conta` e `fin.grupo_conta`: cadastros compartilháveis (NULL é
+  intencional); a reclassificação e semente padrão executam efeitos internos.
+  A permissão da empresa ativa não pode, por si só, modificar um plano
+  compartilhado nem outra empresa permitida na sessão.
+- `fin.regra_contabil`: a semente idempotente usa `acesso.sistema()`;
+  consulta por código/regime participa da contabilização. Testar primeiro
+  alteração interativa com ACL/RLS, empresa ativa, referências válidas e
+  revogação, sem interferir na semente nem expor dados financeiros.
+
+Achado transversal: `_write_vals` roda hooks de valores e `_do_write`
+roda hooks (com autoridade de sistema) e comandos de linhas antes de
+`_regra_final` conferir a ACL do modelo. O recorte lab antecipa a mesma
+ACL nativa antes desses efeitos (escrita ou arquivamento); mantém a
+checagem final e o comportamento normal fora do lab. Nenhum direito é
+concedido, nenhum menu/layout é alterado. Isto não resolve a validação
+prévia de regras de registro/escopo da linha, concorrência ou todas as
+mutações por SQL/serviços e não conecta `financeiro.configurar_contas`.

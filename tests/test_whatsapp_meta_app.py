@@ -69,7 +69,35 @@ def test_nav_whatsapp_preserva_escopo_de_apps():
     assert W.current_app("/whatsapp/evolution", result)["key"] == "whatsapp_meta"
     assert W.current_app("/whatsapp-meta/contas", result)["key"] == "whatsapp_meta"
     assert ("Evolution API", "/whatsapp/evolution") in central["menus"]
+    assert dict(central["menus"])["Meta API"] == [
+        ("Modelos", "/whatsapp-meta/modelos"), ("Mensagens", "/whatsapp-meta/mensagens"),
+        ("Contas", "/whatsapp-meta/contas"),
+    ]
+    assert dict(central["menus"])["Configurações"] == "/whatsapp/configuracoes"
     assert W._whatsapp_admin_nav(W.apps_for(set()), "evolution") == W.apps_for(set())
     # Autoridade vem do filtro anterior: não reintroduz o app administrativo ausente.
     sem_central = [a for a in apps if a["key"] != "whatsapp_meta"]
     assert W._whatsapp_admin_nav(sem_central, "evolution") == sem_central
+
+
+def test_status_evolution_administrador_empresa_original(monkeypatch, companies):
+    from mooduo.addons.mooduo_whatsapp import evolution_web as E
+
+    dados = {"url": "https://exemplo.invalid", "instancia": "loja-sintetica",
+             "numero": "", "provedor": "evolution", "chave": "segredo-teste"}
+    monkeypatch.setattr(E, "_dados", lambda env: dados)
+    consultas = []
+    monkeypatch.setattr(E, "_estado", lambda cfg: consultas.append(cfg["instancia"]) or "open")
+    monkeypatch.setattr(E, "_chat_disponivel", lambda env: True)
+    with TestClient(W.app, follow_redirects=False) as c:
+        assert c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD}).status_code == 303
+        c.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
+        endpoint = "/whatsapp/evolution/status"
+        r = c.get(endpoint, params={"empresa": str(companies["A"]), "instancia": "loja-sintetica"})
+        assert r.status_code == 200 and r.json() == {"estado": "open", "chat": True}
+        assert "no-store" in r.headers["cache-control"] and "segredo-teste" not in r.text
+        r = c.get(endpoint, params={"empresa": str(companies["B"]), "instancia": "loja-sintetica"})
+        assert r.status_code == 409 and consultas == ["loja-sintetica"]
+        assert c.post("/login", data={"login": "ana", "senha": DEMO_PASSWORD}).status_code == 303
+        r = c.get(endpoint, params={"empresa": str(companies["A"]), "instancia": "loja-sintetica"})
+        assert r.status_code == 403 and consultas == ["loja-sintetica"]

@@ -1,0 +1,24 @@
+/* Conexão Evolution: uma ação por estado, sem alterar o padrão de outros formulários. */
+.o-evolution { background: var(--mooduo-bg); min-height: calc(100vh - var(--o-navbar-h) - 57px); padding: 24px var(--o-gutter) 32px; }
+.o-evolution > .o-evolution-card { width: min(100%, 480px); margin: 0 auto; padding: 30px 24px 16px; text-align: center; }
+.o-evolution-title h1 { font-size: 1.5rem; line-height: 1.25; margin: 0; }
+.o-evolution-title p { margin: 6px 0 22px; color: var(--mooduo-text-muted); font-weight: 500; overflow-wrap: anywhere; }
+.o-evolution-title .o-context-help-label { justify-content: center; }
+.o-evolution-qr { display: block; width: min(224px, 100%); height: auto; aspect-ratio: 1; object-fit: contain; margin: 0 auto 20px; border: 1px solid var(--mooduo-border); background: #fff; border-radius: var(--mooduo-radius-md); padding: 12px; }
+.o-evolution-status { margin: 16px 0 7px; font-size: 17px; font-weight: 600; }
+.o-evolution-status.is-open { color: var(--mooduo-primary); font-size: 21px; }
+.o-evolution-instruction { color: var(--mooduo-text-muted); margin: 0 0 18px; line-height: 1.45; }
+.o-evolution-confirm, .o-evolution-device { width: 100px; height: 100px; border-radius: 50%; background: var(--mooduo-primary-soft); color: var(--mooduo-primary); margin: 24px auto; display: grid; place-items: center; }
+.o-evolution-confirm .o-icon, .o-evolution-device .o-icon { width: 48px; height: 48px; }
+.o-evolution-card form { margin: 8px auto; width: 100%; max-width: 320px; }
+.o-evolution-card .o-evolution-action { display: inline-flex; justify-content: center; width: 100%; max-width: 320px; margin: 0 auto; }
+.o-evolution-code { margin: 20px auto; font-size: 1.6rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.o-evolution-footer { border-top: 1px solid var(--mooduo-border); margin-top: 20px; padding: 12px 0 0; color: var(--mooduo-text-muted); font-size: 12px; text-align: left; }
+.o-evolution-details { margin: 15px auto 0; color: var(--mooduo-text-muted); }
+.o-evolution-details summary { cursor: pointer; }
+.o-evolution-card .o-alert { text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .o-evolution { padding: 16px 10px; }
+  .o-evolution > .o-evolution-card { padding: 20px 16px 14px; }
+  .o-evolution-card .o-btn { min-height: 44px; }
+}

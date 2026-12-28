@@ -740,7 +740,9 @@ def _whatsapp_admin_nav(apps: list[dict], provedor) -> list[dict]:
     unificado = {**central,
                  "href": "/whatsapp/evolution" if provedor == "evolution" else central["href"],
                  "prefixes": (*central["prefixes"], *legado["prefixes"]),
-                 "menus": [*central["menus"], *legado["menus"]]}
+                 "menus": [("Meta API", list(central["menus"])),
+                           ("Evolution API", "/whatsapp/evolution"),
+                           ("Configurações", "/whatsapp/configuracoes")]}
     return [unificado if a is central else a for a in apps if a is not legado]
 
 

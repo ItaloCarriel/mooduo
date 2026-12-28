@@ -56,7 +56,9 @@ def test_criar_empresa_liga_o_ramo_e_trocar_nao_desliga_o_que_tem_dados(conn, co
         ln = _linhas(conn, x.id)
         assert ln["mooduo_petshop"][0] and ln["mooduo_service"][0] and ln["mooduo_pos_retail"][0]
         assert not ln["mooduo_pos_restaurant"][0] and not ln["mooduo_frete"][0]
-        assert S.desligados(conn, x.id) >= {"mooduo_pos_restaurant", "mooduo_frete", "mooduo_website"}
+        assert S.desligados(conn, x.id) >= {"mooduo_pos_restaurant", "mooduo_frete"}
+        assert "mooduo_website" in S.BASE and "mooduo_website" not in S.desligados(conn, x.id)
+        assert "mooduo_website" not in ln
         S.pegar_aviso()
 
         # vira restaurante: liga o restaurante; serviços e pet shop (sem dados) desligam
@@ -88,14 +90,18 @@ def test_ajuste_manual_e_dependencias(conn, companies):
     with conn.transaction(force_rollback=True):
         env = _env(conn, companies["A"], [companies["A"]])
         x = env["core.company"].create(_empresa(cnpj=cnpj_com_dv("998877660002"), atividade="varejo"))
-        res = S.ajustar(conn, x.id, {"mooduo_petshop", "mooduo_website"})     # pet shop puxa Serviços junto
-        assert set(res["ligados"]) >= {"mooduo_petshop", "mooduo_service", "mooduo_website"}
+        res = S.ajustar(conn, x.id, {"mooduo_petshop"})     # pet shop puxa Serviços junto
+        assert set(res["ligados"]) >= {"mooduo_petshop", "mooduo_service"}
         assert "mooduo_pos_retail" in res["desligados"]
         est = S.estado(conn, x.id)
-        assert est["mooduo_service"] and est["mooduo_website"] and not est["mooduo_pos_retail"]
-        # extra ligado à mão sobrevive à troca de ramo
+        assert est["mooduo_service"] and not est["mooduo_pos_retail"]
+        assert "mooduo_website" not in est and "mooduo_website" not in S.desligados(conn, x.id)
+        # Website nativo sobrevive à troca de ramo, inclusive registros legados desligados.
+        S._gravar(conn, x.id, "mooduo_website", False, "manual")
+        S.limpar_cache()
+        assert "mooduo_website" not in S.desligados(conn, x.id)
         x.write({"atividade": "restaurante"})
-        assert S.estado(conn, x.id)["mooduo_website"]
+        assert "mooduo_website" not in S.desligados(conn, x.id)
         S.pegar_aviso()
 
 
@@ -142,6 +148,7 @@ def test_menu_e_rotas_somem_para_a_empresa_e_tela_de_ajuste(web, conn, companies
         assert web.get("/restaurante/painel").status_code == 404
         assert web.get("/frete/viagens").status_code == 404
         assert 'href="/servicos' in home                                 # o do ramo continua no menu
+        assert 'href="/site/sites"' in home                            # Site nativo mesmo sem configurar
         # outra empresa (sem configuração) continua vendo tudo
         web.post("/empresa", data={"company_id": str(companies["A"]), "modo": ""})
         assert web.get("/restaurante/painel").status_code == 200

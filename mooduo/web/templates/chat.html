@@ -307,9 +307,18 @@
     <div class="ch-rolagem" data-ch-rolagem>
       <ol class="ch-fio" id="evo-mensagens">
         {% for m in evo_ficha.mensagens %}
-        <li class="ch-msg {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}">
+        <li class="ch-msg {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}" data-evo-id="{{ m.id }}"
+            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
-            <div class="cv-corpo">{{ m.corpo }}</div>
+            {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
+            {% if m.midia %}
+              {% if m.midia.estado == 'disponivel' and m.midia.url %}
+                <ul class="ch-anexos"><li class="ch-anexo ch-anexo-{{ 'imagem' if m.midia.tipo == 'imagem' else 'audio' }}">
+                {% if m.midia.tipo == 'imagem' %}<a href="{{ m.midia.url }}" target="_blank" rel="noopener"><img src="{{ m.midia.url }}" loading="lazy" alt="Imagem do WhatsApp"></a>
+                {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% endif %}
+                </li></ul>
+              {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
+            {% endif %}
             <div class="ch-meta"><time datetime="{{ m.quando }}">{{ m.quando[11:16] }}</time>
               {% if m.estado == 'aceito' %}<span>Aceita</span>{% elif m.estado == 'incerto' %}<span>Sem confirmação</span>{% elif m.estado %}<span>Não enviada</span>{% endif %}
             </div>

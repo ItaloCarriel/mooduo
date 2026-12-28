@@ -1,6 +1,6 @@
 """PostgreSQL fixture controls; no real HTTP, credentials, contacts or messages."""
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -8,6 +8,7 @@ from mooduo.addons.mooduo_settings import models as S
 from mooduo.addons.mooduo_whatsapp import evolution_chat as C
 from mooduo.addons.mooduo_whatsapp import evolution_chat_transport as T
 from tests.msg_helpers import como, usuario, voltar
+from tests.test_evolution_chat_media import SILENCE, data, png
 from tests.test_evolution_chat_transport import DEST, ORIGIN, ROW, Response
 
 
@@ -202,7 +203,36 @@ def test_echo_externo_corrida_ack_ordenacao_e_isolamento(make_env, companies, mo
 
         with pytest.raises(C.ChatErro):
             C.ficha(como(env, comum), cv)
+
+        # Upgrade only an exact placeholder, never replace valid bytes; test the same account lock/quota.
+        monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "1")
+        def evento_midia(mid, fixture, from_me=False):
+            event = evento(mid, "sintético", now + 122, from_me=from_me)
+            event["data"].update(fixture)
+            return event
+
+        assert receber(evento_midia("image", data()))
+        assert receber(evento_midia("image", data(raw=png())))
+        assert receber(evento_midia("image", data(raw=png(255))))
+        assert receber(evento_midia("audio", data("audioMessage", SILENCE, "audio/ogg"), True))
+        attachments = [m for m in C.ficha(e, cv)["mensagens"] if m["midia"]]
+        assert len(attachments) == 2
+        pic = next(m for m in attachments if m["midia"]["tipo"] == "imagem")
+        audio = next(m for m in attachments if m["midia"]["tipo"] == "audio")
+        assert C.arquivo_midia(e, cv, UUID(pic["id"])) == ("image/png", png(), "imagem")
+        assert C.arquivo_midia(e, cv, UUID(audio["id"])) == ("audio/ogg", SILENCE, "audio")
+        with pytest.raises(C.ChatErro):
+            C.arquivo_midia(e, uuid4(), UUID(pic["id"]))
+        with pytest.raises(C.ChatErro):
+            C.arquivo_midia(como(env, comum), cv, UUID(pic["id"]))
+        e.apply_db_context()
+        monkeypatch.setattr(C.media, "MAX_ACCOUNT", 1)
+        assert receber(evento_midia("quota", data(raw=png())))
+        assert sum(m["midia"]["estado"] == "indisponivel"
+                   for m in C.ficha(e, cv)["mensagens"] if m["midia"]) == 1
+
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()
         assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE direcao='saida_externa'").fetchone()[0] == 0
         assert not C.receber(b, aid, secret, latest)
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_media").fetchone()[0] == 0

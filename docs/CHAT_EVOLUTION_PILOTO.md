@@ -67,11 +67,28 @@ responder com exatamente uma instância aberta e identidade verificável. Não r
    Envie também um texto individual pelo próprio celular/WhatsApp Web: deve aparecer como saída,
    sem status de entrega/lida presumido. Um eco de ID já aceito pelo Mooduo não gera outra bolha.
 6. Não liberar outro cliente ou produção antes da revisão do isolamento, configuração exclusiva,
-   verificação da versão instalada e teste manual pelo administrador. Eventos de mídia e grupos permanecem
-   fora do piloto. A conversa mostra texto individual novo recebido e saídas próprias observadas depois
+   verificação da versão instalada e teste manual pelo administrador. Grupos e histórico permanecem fora do piloto. A conversa mostra texto individual novo recebido e saídas próprias observadas depois
    do vínculo; nenhum histórico existente é lido. Eventos novos ordenam pelo horário validado do provedor,
    com desempate pela ordem local de registro dentro do segundo.
 
 O provedor pode variar formato de webhook/retorno conforme versão. O contrato fechado não aceita resultado ambíguo,
 não deduz que o envio/recebimento foi entregue e não repete POST desconhecido. Não relaxar a identidade nem
 utilizar o endpoint central legado como atalho.
+
+### Recebimento de imagens e áudios (opcional, desativado por padrão)
+
+Após revisão e autorização específica do laboratório, `MOODUO_WA_EVOLUTION_CHAT_MEDIA=1` permite
+receber JPEG/PNG/WebP e Ogg/Opus, MP3, M4A e WebM/Opus em mensagens individuais novas.
+O administrador deve clicar em **Ativar recebimento WhatsApp** para habilitar `webhookBase64`
+apenas no webhook próprio exatamente identificado; não substitui outro recebimento. A versão
+Evolution 2.3.8 emite `message.base64` no MESSAGES_UPSERT quando essa opção está habilitada.
+O Mooduo nunca consulta URLs de mídia, chaves de terceiros ou histórico; conteúdo ausente ou
+rejeitado aparece como placeholder. Arquivos limitados a 4 MiB, envelope a 8 MiB e 128 MiB
+de armazenamento por conta, com isolamento por empresa/conta/conversa. Não há remoção automática.
+A URL local exige permissão e vínculo vigente em cada solicitação, também para HEAD e Range.
+Sem cache compartilhado; tipos ativos e documentos não são suportados. O desativar da flag
+interrompe acesso aos bytes, não apaga os dados nem altera automaticamente o webhook.
+Áudio recebido e observado do próprio WhatsApp usa player nativo, sem autoplay.
+Somente recebimento/espelho, não envio de anexos. A entrega efetiva depende de o provedor
+emitir a mídia no evento e deve ser comprovada em teste autorizado; nenhum acesso real
+ao provedor nem configuração do servidor foi realizado por este recorte.

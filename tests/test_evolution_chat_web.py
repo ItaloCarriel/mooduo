@@ -52,7 +52,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     with env_commit(cid) as env:
         customer = env["core.parceiro"].create({"nome": "Cliente escolha sintético", "company_id": cid,
                                                 "eh_cliente": True, "telefone": DEST,
-                                                "telefone_2": "+1 415 555 0102"}).id
+                                                "telefone_2": "+1 415 555 0102", "foto": png()}).id
     listed = web_qa.get("/chat/evolution/clientes?q=escolha")
     assert listed.status_code == 200 and listed.json()["clientes"] == [
         {"id": str(customer), "nome": "Cliente escolha sintético"}]
@@ -65,6 +65,11 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
                          follow_redirects=False)
     assert chosen.status_code == 303
     assert "+14155550102" in web_qa.get(chosen.headers["location"]).text
+    photo_url = chosen.headers["location"] + "/foto"
+    photo = web_qa.get(photo_url)
+    assert photo.status_code == 200 and photo.content == png()
+    assert "no-store" in photo.headers["cache-control"] and photo.headers["x-content-type-options"] == "nosniff"
+    assert photo_url in web_qa.get(chosen.headers["location"]).text
     r = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550100"}, follow_redirects=False)
     assert r.status_code == 303
     link = r.headers["location"]
@@ -82,7 +87,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         secret = C.segredo_webhook(env)
     webhook = hooks[0].split(".invalid", 1)[1]
     payload = {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
-               "data": {"messageType": "conversation", "messageTimestamp": int(time.time()),
+               "data": {"messageType": "conversation", "pushName": "<Contato sintético>", "messageTimestamp": int(time.time()),
                         "key": {"fromMe": False, "id": "incoming", "remoteJid": DEST + "@s.whatsapp.net"},
                         "message": {"conversation": "Nova mensagem"}}}
     # No unauthenticated writes; duplicate receipt is idempotent.
@@ -97,6 +102,10 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
     assert len(detail["conversa"]["mensagens"]) == 1
     assert detail["conversa"]["mensagens"][0]["corpo"] == "Nova mensagem"
+    assert found["nome"] == "<Contato sintético>" and not found["foto"]
+    assert detail["conversa"]["nome"] == "<Contato sintético>"
+    assert web_qa.get("/chat/evolution/" + found["id"] + "/foto").status_code == 404
+    assert "&lt;Contato sintético&gt;" in web_qa.get("/chat/evolution/" + found["id"]).text
 
     # A reply addressed by LID with alternate PN must land in the existing outgoing conversation, not a duplicate.
     reply = {**payload, "data": {**payload["data"], "messageType": "extendedTextMessage",
@@ -113,7 +122,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
 
     # Text sent from the connected phone appears in the same view, without operator/ack inference.
     phone_send = {**reply, "data": {**reply["data"], "key": {**reply["data"]["key"],
-                   "fromMe": True, "id": "phone-send"},
+                   "fromMe": True, "id": "phone-send"}, "pushName": "Conta própria",
                    "message": {"extendedTextMessage": {"text": "Mensagem celular sintética"}}}}
     assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
     assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
@@ -128,6 +137,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     assert external["direcao"] == "saida" and external["origem"] == "whatsapp" and not external["estado"]
     assert [m["quando"] for m in messages] == sorted(m["quando"] for m in messages)
     assert "Mensagem celular sintética" in web_qa.get(link).text
+    assert state["conversa"]["nome"] == "<Contato sintético>"
 
     monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "1")
     headers = {"x-mooduo-segredo": secret}

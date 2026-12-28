@@ -92,3 +92,19 @@ interrompe acesso aos bytes, não apaga os dados nem altera automaticamente o we
 Somente recebimento/espelho, não envio de anexos. A entrega efetiva depende de o provedor
 emitir a mídia no evento e deve ser comprovada em teste autorizado; nenhum acesso real
 ao provedor nem configuração do servidor foi realizado por este recorte.
+
+### Nome e foto na conversa
+
+O cliente cadastrado e explicitamente vinculado, ativo e ainda titular de um telefone compatível,
+tem prioridade. Caso contrário, o nome opcional observado no campo `pushName` de novas
+mensagens individuais recebidas passa a ser exibido como texto (máximo 80 caracteres, sem
+controles). Eventos do próprio número conectado, duplicatas e eventos com horário anterior
+não substituem este nome. Nenhuma agenda, histórico ou cadastro é importado ou alterado.
+Apenas a foto já existente no cadastro Mooduo, quando o vínculo atual é válido e o usuário
+possui acesso, é apresentada pela rota local protegida e sem cache público. Para outros números,
+fica o avatar nativo com iniciais (ou W) e telefone se faltar nome.
+A Evolution 2.3.8 (`profilePicture` do handler Baileys) devolve apenas `wuid` e
+`profilePictureUrl`/null; não entrega bytes nem um contrato de origem fixa.
+Portanto nenhuma foto externa/URL assinada é consultada ou repassada ao navegador. O suporte
+à foto externa fica condicionado a uma fonte de bytes autenticada, isolada e verificável;
+não há scraping ou busca de agenda.

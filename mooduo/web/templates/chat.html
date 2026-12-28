@@ -193,7 +193,7 @@
     <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
       {% for wa in evo.conversas %}
       <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>
-        <span class="ch-avatar-wrap"><span class="ch-avatar" aria-hidden="true">W</span></span>
+        <span class="ch-avatar-wrap">{% if wa.foto %}<img class="ch-avatar" src="{{ wa.foto }}" alt="" loading="lazy" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (wa.nome or 'W')|initials }}</span>{% endif %}</span>
         <span class="ch-conversa-corpo">
           <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome or wa.numero }}</span></span>
           <span class="ch-conversa-baixo"><span class="ch-previa">{{ wa.previa or 'Sem mensagens' }}</span></span>
@@ -301,8 +301,8 @@
     {% if evo_ficha %}
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
-      <span class="ch-avatar" aria-hidden="true">W</span>
-      <div class="ch-cab-texto"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>{% if evo_ficha.nome %}{{ evo_ficha.numero }} · {% endif %}WhatsApp</p></div>
+      <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (evo_ficha.nome or 'W')|initials }}</span>{% endif %}</span>
+      <div class="ch-cab-texto" id="evo-perfil"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>{% if evo_ficha.nome %}{{ evo_ficha.numero }} · {% endif %}WhatsApp</p></div>
     </header>
     <div class="ch-rolagem" data-ch-rolagem>
       <ol class="ch-fio" id="evo-mensagens">

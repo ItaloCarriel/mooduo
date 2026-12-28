@@ -83,13 +83,19 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         incoming.apply_db_context()
         payload = {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
                    "data": {"messageType": "conversation", "messageTimestamp": int(datetime.now(timezone.utc).timestamp()), "key": {"fromMe": False, "id": "mock-in",
-                            "remoteJid": DEST + "@s.whatsapp.net"}, "message": {"conversation": "Oi"}}}
+                            "remoteJid": "123456789012345@lid", "remoteJidAlt": DEST + "@s.whatsapp.net"},
+                            "message": {"conversation": "Oi"}}}
         assert not C.receber(incoming, account, "0" * 64, payload)
         assert not C.receber(incoming, account, secret, {**payload, "instance": "other"})
         assert not C.receber(incoming, account, secret, {**payload, "data": {**payload["data"], "messageTimestamp": 1}})
+        chave_msg = payload["data"]["key"]
+        for bad in ({**chave_msg, "remoteJidAlt": None}, {**chave_msg, "remoteJid": "123@g.us"},
+                    {**chave_msg, "remoteJid": "+14155550101@s.whatsapp.net"}):
+            assert not C.receber(incoming, account, secret, {**payload, "data": {**payload["data"], "key": bad}})
         assert C.receber(incoming, account, secret, payload)
         assert C.receber(incoming, account, secret, payload)
         assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 3
+        assert env.conn.execute("SELECT conversa_id FROM wa_evo_item WHERE direcao='entrada' AND chave='mock-in'").fetchone()[0] == cv
         # Same table rows cannot be read from the other company's scope.
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()

@@ -1,6 +1,8 @@
 """Synthetic provider responses and transaction doubles; no real traffic."""
 import json
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -170,3 +172,87 @@ def test_eligible_phone_fields_deduplicate_and_ignore_invalid():
     assert list(C._telefones_validos(Partner)) == ["telefone", "telefone_2"]
     Partner.telefone = "not-a-phone"
     assert list(C._telefones_validos(Partner)) == ["telefone_2"]
+
+
+@pytest.mark.parametrize(("key", "expected"), [
+    ({"remoteJid": DEST + "@s.whatsapp.net"}, DEST),
+    ({"remoteJid": DEST + ":17@s.whatsapp.net"}, DEST),
+    ({"remoteJid": "123456789012345@lid", "remoteJidAlt": DEST + "@s.whatsapp.net"}, DEST),
+    ({"remoteJid": "123456789012345:1@lid", "remoteJidAlt": DEST + ":17@s.whatsapp.net"}, DEST),
+    ({"remoteJid": DEST + "@s.whatsapp.net", "remoteJidAlt": "123456789012345@lid"}, DEST),
+    ({"remoteJid": DEST + "@s.whatsapp.net", "remoteJidAlt": DEST + ":1@s.whatsapp.net"}, DEST),
+    ({"remoteJid": "123456789012345@lid"}, None),
+    ({"remoteJid": "123456789012345@lid", "participantAlt": DEST + "@s.whatsapp.net"}, None),
+    ({"remoteJid": "123456789012345@g.us", "remoteJidAlt": DEST + "@s.whatsapp.net"}, None),
+    ({"remoteJid": "status@broadcast", "remoteJidAlt": DEST + "@s.whatsapp.net"}, None),
+    ({"remoteJid": "invalid", "remoteJidAlt": DEST + "@s.whatsapp.net"}, None),
+    ({"remoteJid": DEST + "@s.whatsapp.net", "remoteJidAlt": OWNER}, None),
+    ({"remoteJid": DEST + "@s.whatsapp.net", "remoteJidAlt": "different@g.us"}, None),
+    ({"remoteJidAlt": DEST + "@s.whatsapp.net"}, None),
+])
+def test_receber_normaliza_pn_e_alt_lid_sem_inferir_identidade(key, expected):
+    assert T.numero_entrada(key) == expected
+
+
+def test_owner_ref_preserva_identidade_do_mesmo_numero_multidevice():
+    normal = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    device = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([
+        {**ROW, "ownerJid": OWNER.replace("@", ":17@")}
+    ]))
+    assert normal.conta_ref == device.conta_ref
+    assert normal.owner_ref == T.owner_ref(OWNER.replace("@", ":17@"))
+    assert T.owner_ref("123456789012345@lid") is None
+
+
+def test_ack_lid_so_com_alt_pn_exato(monkeypatch):
+    monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
+    ident = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    key = {"id": "mock-message", "fromMe": True, "remoteJid": "123456789012345@lid",
+           "remoteJidAlt": DEST + "@s.whatsapp.net"}
+    assert T.enviar(ident, "mock", DEST, "hello", abrir=lambda *_a, **_k: Response({"key": key})) == "mock-message"
+    for invalid in ({**key, "remoteJidAlt": OWNER}, {**key, "remoteJidAlt": None},
+                    {**key, "fromMe": False}, {**key, "remoteJid": "123@g.us"}):
+        with pytest.raises(T.ContratoErro):
+            T.enviar(ident, "mock", DEST, "hello", abrir=lambda *_a, **_k: Response({"key": invalid}))
+
+
+def test_reply_lid_entra_na_conversa_ja_aberta_sem_duplicar(monkeypatch):
+    ident = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    cid, aid, existing = uuid4(), uuid4(), uuid4()
+    now = datetime.now(timezone.utc)
+    secret = "a" * 64
+    monkeypatch.setattr(C, "_secret", lambda *_a: secret)
+    monkeypatch.setattr(C, "_config", lambda *_a: None)
+    monkeypatch.setattr(C, "_conta", lambda *_a, **_k: (
+        aid, ident.conta_ref, ident.owner_ref, ident.instancia, now - timedelta(minutes=1)))
+    monkeypatch.setattr(C, "_identidade", lambda *_a: (ident, "mock"))
+
+    class Conn:
+        def __init__(self):
+            self.items = []
+
+        def execute(self, sql, args):
+            if "SELECT 1 FROM wa_evo_item" in sql:
+                return SimpleNamespace(fetchone=lambda: (1,) if self.items else None)
+            if "INSERT INTO wa_evo_conversa" in sql:
+                assert args[1:] == (cid, aid, DEST)
+                return None
+            if "SELECT id FROM wa_evo_conversa" in sql:
+                assert args == (cid, aid, DEST)
+                return SimpleNamespace(fetchone=lambda: (existing,))
+            if "INSERT INTO wa_evo_item" in sql:
+                assert args[1:4] == (cid, aid, existing)
+                self.items.append(args[4:])
+                return None
+            pytest.fail("consulta inesperada")
+
+    conn = Conn()
+    env = SimpleNamespace(user_id=None, company_id=cid, company_ids=[cid], conn=conn)
+    payload = {"event": "messages.upsert", "instance": "pilot", "sender": OWNER,
+               "data": {"messageType": "extendedTextMessage", "messageTimestamp": int(now.timestamp()),
+                        "key": {"fromMe": False, "id": "mock-lid-reply",
+                                "remoteJid": "123456789012345@lid", "remoteJidAlt": DEST + "@s.whatsapp.net"},
+                        "message": {"extendedTextMessage": {"text": "resposta sintética"}}}}
+    assert C.receber(env, aid, secret, payload)
+    assert C.receber(env, aid, secret, {**payload, "sender": OWNER.replace("@", ":17@")})
+    assert conn.items == [("mock-lid-reply", "resposta sintética", "mock-lid-reply")]

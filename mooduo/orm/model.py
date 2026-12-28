@@ -645,6 +645,19 @@ class Model:
                         from .diario_lab import validar_mutacao
 
                         validar_mutacao(self, vals, "write", "alterado")
+                    elif self._name == "fin.conta":
+                        from .conta_nota_lab import editar, precisa_proteger
+
+                        if precisa_proteger(vals):
+                            # O hook da conta deriva valores da linha. Releia sob
+                            # o lock nativo, sem usar uma versão antiga do registro.
+                            atual = self.browse(self.ids)
+                            if set(atual.ids) != set(self.ids):
+                                raise AccessError("Você não tem permissão para editar esta nota da conta.")
+                            with editar(atual, vals):
+                                atual._write_vals_impl(vals, custo_lab=custo_lab)
+                            object.__setattr__(self, "_records", atual._records)
+                            return self
                     return self._write_vals_impl(vals, custo_lab=custo_lab)
         return self._write_vals_impl(vals, custo_lab=custo_lab)
 
@@ -790,6 +803,10 @@ class Model:
                         from .diario_lab import validar_mutacao
 
                         validar_mutacao(self, vals, perm, action)
+                    elif self._name == "fin.conta":
+                        from .conta_nota_lab import validar_saida
+
+                        validar_saida(self, vals, perm, action)
                     return self._do_write_impl(dict(vals), action)
         return self._do_write_impl(vals, action)
 
@@ -827,6 +844,13 @@ class Model:
                 from .diario_lab import validar_mutacao
 
                 validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "fin.conta":
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                from .conta_nota_lab import validar_saida
+
+                validar_saida(self, vals, "unlink" if action == "arquivado" else "write", action)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

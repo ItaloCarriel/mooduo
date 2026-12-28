@@ -20,6 +20,7 @@ _VALORIZACAO = "estoque.valorizacao"
 _INFORMAR_CUSTO = "estoque.informar_custo"
 _AJUSTAR_REGRA = "financeiro.ajustar_regra_contabil"
 _RENOMEAR_DIARIO = "financeiro.renomear_diario"
+_EDITAR_NOTA_CONTA = "financeiro.editar_observacao_conta"
 
 
 def modo_lab(conn) -> bool:
@@ -71,6 +72,15 @@ def grupos_diarios_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def renomear_diario_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _RENOMEAR_DIARIO, frozenset({_RENOMEAR_DIARIO}))
+
+
+def grupos_notas_contabeis_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Direito exclusivo das notas de contas existentes, não de estrutura."""
+    return _preparar_grupos(conn, frozenset({_EDITAR_NOTA_CONTA}))
+
+
+def editar_observacao_conta_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _EDITAR_NOTA_CONTA, frozenset({_EDITAR_NOTA_CONTA}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

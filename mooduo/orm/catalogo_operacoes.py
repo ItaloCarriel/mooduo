@@ -85,6 +85,7 @@ OPERACOES = (
         ("configurar_contas", "Configurar contas e diários", "Modificar plano de contas, grupos, diários e regras contábeis."),
         ("ajustar_regra_contabil", "Ajustar contas de regra contábil", "Ajustar débito, crédito e justificativa de uma regra existente da empresa ativa."),
         ("renomear_diario", "Renomear diário", "Alterar somente o nome de um diário existente da empresa ativa."),
+        ("editar_observacao_conta", "Editar nota interna de conta", "Alterar somente as notas internas de uma conta contábil existente da empresa ativa."),
         ("ver_saldos", "Ver saldos financeiros", "Consultar saldos de contas, bancos e indicadores financeiros."),
         ("lancar", "Confirmar lançamento financeiro", "Confirmar lançamentos e faturas."),
         ("desconto_baixa", "Conceder desconto na baixa", "Conceder abatimento autorizado ao liquidar título."),

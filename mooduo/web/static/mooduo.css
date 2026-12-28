@@ -715,11 +715,14 @@ body.o-login-page::before {
 .o-login-hint { text-align: center; color: var(--mooduo-text-muted); font-size: var(--o-fs-sm); margin: 18px 0 0; }
 
 /* ---------------------------------------------------------------- Configurações (res.config.settings) */
+.o-settings-control-panel { grid-template-columns: minmax(max-content, 1fr) minmax(260px, 460px) minmax(0, 1fr); }
+.o-settings-control-panel .o-breadcrumb { flex-shrink: 0; }
 .o-settings { display: flex; align-items: flex-start; background: var(--mooduo-bg); min-height: calc(100vh - var(--o-navbar-h) - 57px); }
 .o-settings-tabs {
-  position: sticky; top: calc(var(--o-navbar-h) + 57px); flex: 0 0 232px; max-height: calc(100vh - var(--o-navbar-h) - 57px); overflow-y: auto;
-  display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--mooduo-surface); border-right: 1px solid var(--mooduo-border); align-self: stretch;
+  position: sticky; top: calc(var(--o-navbar-h) + 57px); flex: 0 0 232px; height: calc(100vh - var(--o-navbar-h) - 57px); overflow-y: auto;
+  display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; background: var(--mooduo-surface); border-right: 1px solid var(--mooduo-border); align-self: flex-start;
 }
+.o-settings-nav-title { color: var(--mooduo-text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; padding: 6px 10px 8px; }
 .o-settings-tabs a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--mooduo-radius-md); color: var(--mooduo-text); font-weight: 500; }
 .o-settings-tabs a:hover { background: var(--mooduo-bg); text-decoration: none; }
 .o-settings-tabs a.active { background: var(--mooduo-primary-soft); color: var(--mooduo-primary); font-weight: 600; }
@@ -729,7 +732,7 @@ body.o-login-page::before {
 .o-settings-tabs a small { margin-left: auto; white-space: nowrap; flex: none; font-size: 11px; font-weight: 600; color: var(--mooduo-text-muted); background: var(--mooduo-bg); border: 1px solid var(--mooduo-border); border-radius: var(--mooduo-radius-pill); padding: 0 6px; }
 .o-settings-tabs a[hidden] { display: none; }
 .o-settings-pages { flex: 1; min-width: 0; padding: 16px var(--o-gutter) 64px; }
-.o-settings-pages > * { max-width: 1080px; margin-left: auto; margin-right: auto; }
+.o-settings-pages > * { min-width: 0; }
 .o-settings-section { scroll-margin-top: calc(var(--o-navbar-h) + 70px); margin-bottom: 28px; }
 .o-settings-section[hidden] { display: none; }
 .o-settings-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0 12px; }
@@ -739,10 +742,16 @@ body.o-login-page::before {
 .o-setting-group[hidden] { display: none; }
 .o-setting-group > h3 { font: 600 11px/1 var(--mooduo-font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--mooduo-text-muted); padding: 14px 20px 12px; border-bottom: 1px solid var(--mooduo-border); background: color-mix(in srgb, var(--mooduo-bg) 55%, var(--mooduo-surface)); border-radius: var(--mooduo-radius-lg) var(--mooduo-radius-lg) 0 0; }
 .o-setting-group > p { padding: 0 20px 14px; margin: 0; }
-.o-settings-grid { display: grid; grid-template-columns: 1fr 1fr; }
-.o-setting-box { display: flex; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--mooduo-border); min-width: 0; }
-.o-settings-grid .o-setting-box:nth-child(odd) { border-right: 1px solid var(--mooduo-border); }
-.o-settings-grid .o-setting-box:last-child, .o-settings-grid .o-setting-box:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
+.o-settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.o-setting-box { display: flex; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--mooduo-border); min-width: 0; }
+/* Count visible boxes rather than DOM indices: search can hide either column. */
+.o-settings-grid > .o-setting-box:nth-child(odd of :not([hidden])):not(:nth-last-child(1 of :not([hidden]))) { border-right: 1px solid var(--mooduo-border); }
+.o-settings-grid > .o-setting-box:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) { grid-column: 1 / -1; }
+.o-settings-grid > .o-setting-box:nth-last-child(1 of :not([hidden])),
+.o-settings-grid > .o-setting-box:nth-last-child(2 of :not([hidden])):nth-child(odd of :not([hidden])) { border-bottom: 0; }
+.o-settings-grid > .o-setting-box:nth-child(odd of :not([hidden])):nth-last-child(1 of :not([hidden])) .o-setting-control input:not([type=checkbox]):not(.o-input-short):not([type=password]) { max-width: none; }
+.o-settings-group-actions { padding: 0 20px 12px; margin-top: 0; }
+.o-settings-group-actions[hidden] { display: none; }
 .o-setting-box[hidden] { display: none; }
 .o-setting-left { flex: none; padding-top: 2px; }
 .o-setting-right { min-width: 0; flex: 1; }
@@ -773,10 +782,14 @@ body.o-login-page::before {
 .o-search-hit { background: color-mix(in srgb, #F2A53A 35%, transparent); border-radius: 2px; }
 @media (max-width: 1000px) {
   .o-settings { flex-direction: column; }
-  .o-settings-tabs { position: static; flex: none; flex-direction: row; overflow-x: auto; width: 100%; max-height: none; border-right: 0; border-bottom: 1px solid var(--mooduo-border); }
+  .o-settings-tabs { position: static; flex: none; flex-direction: row; overflow-x: auto; width: 100%; height: auto; max-height: none; border-right: 0; border-bottom: 1px solid var(--mooduo-border); }
   .o-settings-tabs a { flex: none; }
+  .o-settings-nav-title { display: none; }
+  .o-settings-control-panel { grid-template-columns: minmax(0, 1fr) auto; }
+  .o-settings-control-panel .o-breadcrumb { flex-shrink: 1; }
   .o-settings-grid { grid-template-columns: 1fr; }
-  .o-settings-grid .o-setting-box:nth-child(odd) { border-right: 0; }
+  .o-settings-grid > .o-setting-box:nth-child(odd of :not([hidden])):not(:nth-last-child(1 of :not([hidden]))) { border-right: 0; }
+  .o-settings-grid > .o-setting-box:nth-last-child(2 of :not([hidden])):nth-child(odd of :not([hidden])) { border-bottom: 1px solid var(--mooduo-border); }
 }
 
 /* ---------------------------------------------------------------- Responsivo (tablet 10" e celular) */

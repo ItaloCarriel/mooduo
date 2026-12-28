@@ -544,6 +544,10 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        if self._name == "fin.regra_contabil":
+            from .regra_contabil_lab import validar_criacao
+
+            validar_criacao(self, rows)
         if self._custo_consulta_no_lab():
             from .custo_escrita_lab import validar_entrada
 
@@ -633,6 +637,10 @@ class Model:
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab("write")
+                    if self._name == "fin.regra_contabil":
+                        from .regra_contabil_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, "write")
                     return self._write_vals_impl(vals, custo_lab=custo_lab)
         return self._write_vals_impl(vals, custo_lab=custo_lab)
 
@@ -770,6 +778,10 @@ class Model:
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab(perm)
+                    if self._name == "fin.regra_contabil":
+                        from .regra_contabil_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, perm)
                     return self._do_write_impl(dict(vals), action)
         return self._do_write_impl(vals, action)
 

@@ -18,6 +18,7 @@ from .politica_custo import ALTERAR_CUSTO, VER_CUSTO, VER_MARGEM
 
 _VALORIZACAO = "estoque.valorizacao"
 _INFORMAR_CUSTO = "estoque.informar_custo"
+_AJUSTAR_REGRA = "financeiro.ajustar_regra_contabil"
 
 
 def modo_lab(conn) -> bool:
@@ -51,6 +52,15 @@ def grupos_do_lab(conn) -> dict[str, uuid.UUID]:
 def grupos_custo_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
     """Liberações econômicas parciais em teste, fora das operações globais."""
     return _preparar_grupos(conn, frozenset({VER_CUSTO, VER_MARGEM, ALTERAR_CUSTO, _VALORIZACAO, _INFORMAR_CUSTO}))
+
+
+def grupos_regras_contabeis_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Direito específico em laboratório; ainda não ofertado na configuração geral."""
+    return _preparar_grupos(conn, frozenset({_AJUSTAR_REGRA}))
+
+
+def ajustar_regra_contabil_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _AJUSTAR_REGRA, frozenset({_AJUSTAR_REGRA}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

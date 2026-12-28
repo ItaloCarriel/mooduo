@@ -769,3 +769,26 @@ o efeito. Não muda ACL, compartilhamento, regra de negócio, leitura
 ou semeadura, e não é proteção universal para dependências externas,
 revogação concorrente de ACL em cache ou efeitos fora da transação.
 Não conecta o direito `financeiro.configurar_contas`.
+
+
+### Direito humano específico: ajustar contas de uma regra existente (28/12)
+
+Novo identificador de laboratório `financeiro.ajustar_regra_contabil`,
+grupo nativo não padrão e sem atribuição automática, preparado apenas
+por helper de laboratório. Não está em `CONECTADAS_NO_LAB` e não torna
+o direito mais amplo `financeiro.configurar_contas` disponível no formulário.
+Só altera débito, crédito e justificativa de regras existentes da empresa
+ativa; bloqueia criação humana, arquivamento, alteração de regime, empresa,
+código, situação técnica ou ativação. Requer a ACL nativa e o direito real
+por grupo ativo/módulo habilitado. Contas selecionadas precisam estar
+legíveis, não obsoletas/não arquivadas e pertencer à empresa ativa ou ser
+globais compartilhadas. O recorte usa preflight e bloqueios da etapa anterior;
+não altera os cadastros de conta/diário nem contabiliza documentos.
+
+`semear_empresa` mantém a criação idempotente e a situação técnica do catálogo
+com contexto privado vinculado ao ambiente, fora do caminho humano; uso genérico
+de `acesso.sistema()` por um ator não concede este direito. Sessões internas
+sem usuário continuam com o comportamento nativo. Especificação parcial,
+sem ativação em produção, UI ou cobertura de SQL direto, sincronização e
+revogação concorrente de ACL em cache. Validar os testes integrados antes de
+oferecer a opção no portal.

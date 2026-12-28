@@ -308,7 +308,7 @@
       <ol class="ch-fio" id="evo-mensagens">
         {% for m in evo_ficha.mensagens %}
         <li class="ch-msg {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}" data-evo-id="{{ m.id }}"
-            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none]|tojson|forceescape }}">
+            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
             {% if m.midia %}
@@ -320,8 +320,17 @@
               {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
             <div class="ch-meta"><time datetime="{{ m.quando }}">{{ m.quando[11:16] }}</time>
-              {% if m.estado == 'aceito' %}<span>Aceita</span>{% elif m.estado == 'incerto' %}<span>Sem confirmação</span>{% elif m.estado %}<span>Não enviada</span>{% endif %}
+              {% if m.estado == 'aceito' %}<span>Aceita</span>{% elif m.estado == 'incerto' %}<span>Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span>Conferida manualmente</span>{% elif m.estado %}<span>Não enviada</span>{% endif %}
             </div>
+            {% if m.conferencia %}
+            <details class="ch-msg-menu">
+              <summary aria-label="Opções da mensagem" title="Opções da mensagem">⌄</summary>
+              <div class="ch-msg-menu-lista">
+                <button type="button" data-evo-review="{{ m.id }}" data-evo-corpo="{{ m.corpo }}"
+                        data-evo-quando="{{ m.quando }}" aria-haspopup="dialog" aria-controls="evo-review-dialog">Registrar conferência</button>
+              </div>
+            </details>
+            {% endif %}
           </div></div>
         </li>
         {% endfor %}
@@ -337,7 +346,7 @@
         <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
         <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
-      <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>Envio indisponível. Confira a última tentativa ou a configuração da conta.</p>
+      <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>
     </form>
     {% elif evo and evo.vinculada %}
     <div class="ch-sem-conversa">{{ vz.vazio('Escolha uma conversa.', 'Inicie uma nova mensagem pelo menu acima.', compacto=True) }}</div>
@@ -527,6 +536,33 @@
   </section>
 </div>
 {% if not portal %}
+{% if evo_ficha %}
+<dialog class="ch-nova-dialog" id="evo-review-dialog" aria-labelledby="evo-review-title">
+  <div class="ch-nova-head">
+    <h2 id="evo-review-title">Registrar conferência</h2>
+    <button type="button" data-evo-review-close class="ch-nova-fechar" aria-label="Fechar">×</button>
+  </div>
+  <form method="post" id="evo-review-form" data-loading>
+    {{ csrf_campo() }}
+    <input type="hidden" name="chave" value="">
+    <p class="ch-nova-canal" id="evo-review-date"></p>
+    <div class="ch-balao"><p class="cv-corpo" id="evo-review-body"></p><span class="ch-meta">Sem confirmação</span></div>
+    <div class="o-alert o-alert-warning" role="note"><div><strong>Este registro não confirma a entrega pela API.</strong><br>A mensagem original não será reenviada.</div></div>
+    <div class="ch-nova-label">
+      <label for="evo-review-confirm"><input id="evo-review-confirm" type="checkbox" name="confirmar" value="1" required>
+        Conferi que este envio foi recebido. Permitir apenas NOVAS mensagens.</label>
+      <span class="ch-nova-ajuda">
+        <button type="button" data-evo-review-help aria-label="Ajuda sobre conferência" aria-expanded="false" aria-describedby="evo-review-tip">?</button>
+        <span role="tooltip" id="evo-review-tip">A conferência registra seu usuário e horário, sem confirmar a entrega pela API e sem reenviar a tentativa.</span>
+      </span>
+    </div>
+    <div class="ch-nova-acoes">
+      <button type="button" class="o-btn o-btn-secondary" data-evo-review-close>Cancelar</button>
+      <button type="submit" class="o-btn o-btn-primary" id="evo-review-submit" disabled>Registrar conferência</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 <dialog class="ch-nova-dialog" id="ch-nova-dialog" aria-labelledby="ch-nova-title">
   <div class="ch-nova-head">
     <h2 id="ch-nova-title">Nova mensagem</h2>

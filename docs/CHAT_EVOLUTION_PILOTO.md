@@ -108,3 +108,25 @@ A Evolution 2.3.8 (`profilePicture` do handler Baileys) devolve apenas `wuid` e
 Portanto nenhuma foto externa/URL assinada é consultada ou repassada ao navegador. O suporte
 à foto externa fica condicionado a uma fonte de bytes autenticada, isolada e verificável;
 não há scraping ou busca de agenda.
+
+### Conferência manual de saída incerta
+
+O administrador de uma conta vinculada pode registrar a declaração explícita de que uma
+mensagem específica foi recebida. Só fica disponível para uma tentativa nova cujo processo
+gravou, com o token de claim exclusivo, o encerramento da chamada única ao provedor.
+A reserva antiga continua `incerto`, sem ID externo inventado. O estado efetivo é
+`resolvido_manual` (“Conferida manualmente”), não entrega/lida/aceite pela API.
+O botão de ação contextual aparece somente se houver prova terminal válida. A interface
+requer checkbox deliberado e mostra data/trecho, motivo, ator e horário registrados em
+ledger append-only com chave exata empresa/conta/conversa/item/token. O mesmo item
+e operador são idempotentes; conflito rejeitado. Nova mensagem usa outro nonce.
+A tentativa original jamais é reenviada, nem manualmente por esta ação nem por automação.
+Se surgir confirmação exata da API posteriormente, o fato aceito pela API prevalece
+na exibição, sem apagar a declaração humana.
+Uma tentativa histórica sem token/registro terminal nunca se torna elegível por idade,
+reinício presumido ou testemunho isolado. Não há backfill, endpoint de forçar liberação,
+ou inferência item→worker por horário. Mesmo para uma tentativa antiga confirmada pelo
+destinatário, permanece bloqueada até procedimento operacional separado que comprove
+o vínculo daquela tentativa ao processo efetivamente encerrado; o piloto não oferece
+esse procedimento administrativo genérico. Crash antes do commit terminal mantém o
+bloqueio. O middleware CSRF, o escopo de administrador e RLS FORCE continuam obrigatórios.

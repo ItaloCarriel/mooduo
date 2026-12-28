@@ -12,7 +12,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from mooduo import db
 from mooduo.config import settings
@@ -336,8 +336,12 @@ def ficha(env, conversa):
         raise ChatErro("Conversa indisponível.")
     rows = ler(env, conversa)
     incerto = env.conn.execute(
-        """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
-           AND envio_estado='incerto' LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
+        """SELECT (i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL)
+           FROM wa_evo_item i WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
+           AND i.envio_estado='incerto' AND NOT EXISTS (
+             SELECT 1 FROM wa_evo_resolucao_manual r
+             WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
+               AND r.item_id=i.id) LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
     nome, avatar = "", None
     if cv[1]:
         try:
@@ -352,9 +356,16 @@ def ficha(env, conversa):
     return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
             "foto": f"/chat/evolution/{conversa}/foto" if avatar else "", "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
+            "bloqueio": ("Envio anterior sem confirmação. Registre a conferência para continuar."
+                         if incerto and incerto[0] else
+                         "Encerramento da tentativa não comprovado. O envio continua bloqueado."
+                         if incerto else "Envio indisponível. Confira a configuração da conta."
+                         if not cloud_api.envio_real() else ""),
             "mensagens": [{"direcao": "saida" if r[0] == "saida_externa" else r[0],
                            "origem": "mooduo" if r[0] == "saida" else "whatsapp",
-                           "id": str(r[4]), "corpo": r[1], "quando": r[2].isoformat(), "estado": r[3] or "",
+                           "id": str(r[4]), "corpo": r[1], "quando": r[2].isoformat(),
+                           "estado": "resolvido_manual" if r[3] == "incerto" and r[7] else r[3] or "",
+                           "conferencia": bool(r[8] and not r[7]),
                            "midia": {"tipo": r[5], "estado": r[6] if media.habilitado() else "indisponivel",
                                      "url": f"/chat/evolution/{conversa}/midia/{r[4]}"
                                      if r[6] == "disponivel" and media.habilitado() else ""}
@@ -368,17 +379,25 @@ def ler(env, conversa):
     account = _conta(env)
     if not account or not _conversa(env, conversa, account[0]):
         raise ChatErro("Conversa indisponível.")
-    return env.conn.execute(
-        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado,i.id,m.tipo,m.estado
+    rows = env.conn.execute(
+        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado,i.id,m.tipo,m.estado,
+                 r.item_id IS NOT NULL,
+                 (i.direcao='saida' AND i.envio_estado='incerto' AND i.id_externo IS NULL
+                   AND i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL)
            FROM wa_evo_item i LEFT JOIN wa_evo_media m
              ON m.company_id=i.company_id AND m.conta_id=i.conta_id AND m.conversa_id=i.conversa_id AND m.item_id=i.id
+           LEFT JOIN wa_evo_resolucao_manual r
+             ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
                WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id AND a.conversa_id=i.conversa_id
                  AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
-           ORDER BY date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 100""",
+           ORDER BY coalesce(i.envio_estado='incerto' AND r.item_id IS NULL,false) DESC,
+                    date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 100""",
         (env.company_id, account[0], conversa)).fetchall()
+    # Keep a still-blocking item visible even after many inbound messages.
+    return sorted(rows, key=lambda r: (r[2], r[4]), reverse=True)
 
 
 def arquivo_midia(env, conversa, item):
@@ -435,16 +454,22 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
     if not cv or (cv[1] and not _vinculo_valido(env, cv[1], cv[0])):
         raise ChatErro("Vínculo com o cliente não está confirmado.")
     prev = env.conn.execute(
-        """SELECT conversa_id,corpo,autor,envio_estado FROM wa_evo_item
-           WHERE company_id=%s AND conta_id=%s AND direcao='saida' AND chave=%s""",
+        """SELECT i.conversa_id,i.corpo,i.autor,
+              CASE WHEN i.envio_estado='incerto' AND r.item_id IS NOT NULL THEN 'resolvido_manual' ELSE i.envio_estado END
+           FROM wa_evo_item i LEFT JOIN wa_evo_resolucao_manual r
+             ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
+           WHERE i.company_id=%s AND i.conta_id=%s AND i.direcao='saida' AND i.chave=%s""",
         (cid, aid, str(nonce))).fetchone()
     if prev:
         if prev[:3] != (conversa, corpo, env.user_id):
             raise ChatErro("Identificador de tentativa já utilizado.")
         return None, prev[3]
     if env.conn.execute(
-        """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
-           AND envio_estado='incerto' LIMIT 1""", (cid, aid, conversa)).fetchone():
+        """SELECT 1 FROM wa_evo_item i WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
+           AND i.envio_estado='incerto' AND NOT EXISTS (
+             SELECT 1 FROM wa_evo_resolucao_manual r
+             WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
+               AND r.item_id=i.id) LIMIT 1""", (cid, aid, conversa)).fetchone():
         raise ChatErro(INCERTO)
     if cv[2] is None:
         if consentimento is not True:
@@ -466,6 +491,7 @@ class Claim:
     key: str
     number: str
     body: str
+    token: UUID
 
 
 def _claim(env, conversa, rid):
@@ -477,11 +503,12 @@ def _claim(env, conversa, rid):
     cid = env.company_id
     if not cv:
         return None
+    token = uuid4()
     row = env.conn.execute(
-        """UPDATE wa_evo_item SET disparada_em=now() WHERE company_id=%s AND conta_id=%s
-           AND id=%s AND conversa_id=%s AND autor=%s AND direcao='saida'
-           AND envio_estado='incerto' AND disparada_em IS NULL RETURNING corpo""",
-        (cid, account[0], rid, conversa, env.user_id)).fetchone()
+        """UPDATE wa_evo_item SET disparada_em=clock_timestamp(),dispatch_token=%s
+           WHERE company_id=%s AND conta_id=%s AND id=%s AND conversa_id=%s AND autor=%s AND direcao='saida'
+           AND envio_estado='incerto' AND disparada_em IS NULL AND dispatch_token IS NULL RETURNING corpo""",
+        (token, cid, account[0], rid, conversa, env.user_id)).fetchone()
     if not row:
         return None
     try:
@@ -491,9 +518,71 @@ def _claim(env, conversa, rid):
         if identity.conta_ref != account[1]:
             raise ChatErro(INDISPONIVEL)
     except (ChatErro, cloud_api.WhatsAppErro):
+        _marcar_terminal(env, conversa, rid, token)
         _finalizar(env, rid, "nao_enviado")
         return "nao_enviado"
-    return Claim(identity, key, cv[0], row[0])
+    return Claim(identity, key, cv[0], row[0], token)
+
+
+def _marcar_terminal(env, conversa, rid, token):
+    """CAS by the actual claim token. Only called after the sole dispatch returns
+    or fails; no elapsed-time inference, administrative endpoint or legacy backfill.
+    A dead worker without a terminal commit remains ineligible.
+    """
+    _admin(env)
+    account = _conta(env, lock=True)
+    if not account or not _conversa(env, conversa, account[0], lock=True):
+        raise ChatErro(INCERTO)
+    row = env.conn.execute(
+        """UPDATE wa_evo_item SET dispatch_terminado_em=coalesce(dispatch_terminado_em,clock_timestamp())
+           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND id=%s AND autor=%s
+             AND direcao='saida' AND disparada_em IS NOT NULL AND dispatch_token=%s
+           RETURNING id""", (env.company_id, account[0], conversa, rid, env.user_id, token)).fetchone()
+    if not row:
+        raise ChatErro(INCERTO)
+
+
+def registrar_conferencia(env, conversa, rid, nonce, *, confirmar):
+    """Record an operator's attestation, not a provider acknowledgement."""
+    _admin(env)
+    _config(env)
+    if confirmar is not True or nonce != rid or not isinstance(rid, UUID):
+        raise ChatErro("Confirme que este envio foi recebido e que deseja permitir somente novas mensagens.")
+    account = _conta(env, lock=True)
+    cv = _conversa(env, conversa, account[0], lock=True) if account else None
+    if not cv or (cv[1] and not _vinculo_valido(env, cv[1], cv[0])):
+        raise ChatErro("Conversa indisponível.")
+    cid, aid = env.company_id, account[0]
+    existing = env.conn.execute(
+        """SELECT autor,nonce FROM wa_evo_resolucao_manual
+           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND item_id=%s""",
+        (cid, aid, conversa, rid)).fetchone()
+    if existing:
+        if existing == (env.user_id, nonce):
+            return False
+        raise ChatErro("Esta tentativa já foi conferida; o registro não pode ser alterado.")
+    row = env.conn.execute(
+        """SELECT dispatch_token FROM wa_evo_item
+           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND id=%s AND direcao='saida'
+             AND envio_estado='incerto' AND id_externo IS NULL AND disparada_em IS NOT NULL
+             AND dispatch_token IS NOT NULL AND dispatch_terminado_em IS NOT NULL FOR UPDATE""",
+        (cid, aid, conversa, rid)).fetchone()
+    if not row:
+        raise ChatErro("Não foi possível comprovar o encerramento da tentativa. O envio continua bloqueado.")
+    # Recheck current connected identity before clearing the guard. The callback is
+    # a read-only verification, never a message send.
+    try:
+        identity, _ = _identidade(env)
+    except cloud_api.WhatsAppErro:
+        raise ChatErro("Não foi possível confirmar a conta conectada.") from None
+    if identity.conta_ref != account[1]:
+        raise ChatErro("A conta mudou. Revise o vínculo antes de continuar.")
+    env.conn.execute(
+        """INSERT INTO wa_evo_resolucao_manual
+           (item_id,company_id,conta_id,conversa_id,autor,nonce,dispatch_token,motivo)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,'destinatario_confirmou')""",
+        (rid, cid, aid, conversa, env.user_id, nonce, row[0]))
+    return True
 
 
 def _finalizar(env, rid, estado, mid=None):
@@ -521,11 +610,25 @@ def _enviar(env_factory, conversa, nonce, corpo, *, consentimento):
     try:
         mid = provider.enviar(claim.identity, claim.key, claim.number, claim.body)
     except Exception:  # noqa: BLE001 — a network error is not proof of non-delivery
+        try:
+            with env_factory() as env:
+                _marcar_terminal(env, conversa, rid, claim.token)
+        except Exception:  # noqa: BLE001 — no terminal commit means manual release stays blocked
+            pass
         return "incerto"
     try:
         with env_factory() as env:
+            _marcar_terminal(env, conversa, rid, claim.token)
             _finalizar(env, rid, "aceito", mid)
     except Exception:  # noqa: BLE001 — no repeat POST after ambiguous DB commit
+        # If the transaction failed, persist terminality independently. This never
+        # changes the provider status or repeats the message. A failed second
+        # commit still leaves review ineligible until separate verified evidence.
+        try:
+            with env_factory() as env:
+                _marcar_terminal(env, conversa, rid, claim.token)
+        except Exception:  # noqa: BLE001
+            pass
         return "incerto"
     return "aceito"
 

@@ -1,7 +1,8 @@
 """HTTP tests of the native pilot; real external connections are impossible in this fixture."""
 import re
 import time
-from uuid import uuid4
+from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID, uuid4
 
 from mooduo import db
 from mooduo.addons.mooduo_core import segmentos
@@ -29,6 +30,8 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
             assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE disparada_em IS NOT NULL AND envio_estado='incerto'").fetchone()[0] == 1
         sends.append(args[2:])
+        if args[3] == "ambíguo sintético":
+            raise RuntimeError("resultado desconhecido sintético")
         return "mock-send"
 
     monkeypatch.setattr(T, "enviar", send)
@@ -176,3 +179,45 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     assert web_qa.post(webhook, content=b"{}", headers={**headers, "Content-Length": "99999999"}).status_code == 413
     monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "0")
     assert web_qa.get(url).status_code == 404
+
+
+    # New prospective timeout: provider mock returns an error, terminal token commits.
+    created = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550109"}, follow_redirects=False)
+    review_link = created.headers["location"]
+    draft_page = web_qa.get(review_link)
+    draft_nonce = re.search(r'name="chave" value="([0-9a-f-]{36})"', draft_page.text)[1]
+    reply = web_qa.post(review_link + "/mensagens",
+                        data={"chave": draft_nonce, "corpo": "ambíguo sintético", "consentimento": "1"},
+                        follow_redirects=False)
+    assert reply.status_code == 303
+    review_id = review_link.rsplit("/", 1)[1]
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    m = state["mensagens"][0]
+    assert state["bloqueado"] and m["estado"] == "incerto" and m["conferencia"]
+    assert "Registrar conferência" in web_qa.get(review_link).text
+    action = review_link + "/mensagens/" + m["id"] + "/conferencia"
+    fields = {"chave": m["id"], "confirmar": "1"}
+    web_qa.sem_csrf_auto = True
+    try:
+        assert web_qa.post(action, data=fields, follow_redirects=False).status_code == 403
+    finally:
+        web_qa.sem_csrf_auto = False
+    assert web_qa.post(action, data={"chave": m["id"]}, follow_redirects=False).status_code == 303
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    assert state["bloqueado"]
+    # Both transactions contend for the same account lock, so only one writes the attestation.
+    def confer(_):
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+            return C.registrar_conferencia(env, UUID(review_id), UUID(m["id"]), UUID(m["id"]), confirmar=True)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(confer, range(2))) == [False, True]
+    assert web_qa.post(action, data=fields, follow_redirects=False).status_code == 303
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    assert not state["bloqueado"] and state["mensagens"][0]["estado"] == "resolvido_manual"
+    assert not state["mensagens"][0]["conferencia"]
+    assert "Conferida manualmente" in web_qa.get(review_link).text
+    # The original form nonce cannot ever call the provider again.
+    assert web_qa.post(review_link + "/mensagens", data={"chave": draft_nonce, "corpo": "ambíguo sintético"},
+                       follow_redirects=False).status_code == 303
+    assert sends.count(("14155550109", "ambíguo sintético")) == 1

@@ -618,6 +618,24 @@ def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     return Response(content=dados, media_type=mime, headers=headers)
 
 
+@router.post("/chat/evolution/{cid}/mensagens/{item}/conferencia")
+async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    nonce = _uuid(form.get("chave"))
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.registrar_conferencia(env, cid, item, nonce, confirmar=form.get("confirmar") == "1")
+        toast(request, "success", "Conferência registrada. A mensagem anterior não será reenviada.")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse(f"/chat/evolution/{cid}", 303)
+
+
 @router.post("/chat/evolution/{cid}/mensagens")
 async def evolution_chat_responder(request: Request, cid: uuid.UUID):
     from starlette.concurrency import run_in_threadpool
@@ -641,6 +659,8 @@ async def evolution_chat_responder(request: Request, cid: uuid.UUID):
             toast(request, "success", "Mensagem aceita pelo WhatsApp.")
         elif estado == "incerto":
             toast(request, "warning", EVO.INCERTO)
+        elif estado == "resolvido_manual":
+            toast(request, "warning", "Tentativa conferida manualmente; não reenviada.")
         else:
             toast(request, "error", "A mensagem não foi enviada.")
     except EVO.ChatErro as exc:

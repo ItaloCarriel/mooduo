@@ -10,6 +10,11 @@
   const status = document.getElementById("evo-sync");
   const search = document.querySelector("[data-ch-lista-busca]");
   const perfil = document.getElementById("evo-perfil"), perfilAvatar = document.getElementById("evo-perfil-avatar");
+  const reviewDialog = document.getElementById("evo-review-dialog");
+  const reviewForm = document.getElementById("evo-review-form");
+  const reviewConfirm = document.getElementById("evo-review-confirm");
+  const reviewSubmit = document.getElementById("evo-review-submit");
+  let reviewing = "";
   let busy = false, stopped = false, listKey = "", messageKey = "", profileKey = "";
 
   function elem(tag, cls, value) {
@@ -65,13 +70,55 @@
     list.replaceChildren(fragment);
     if (search) search.dispatchEvent(new Event("input"));
   }
-  function setBlocked(value) {
+  function setBlocked(value, reason) {
     if (composer) for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
-    if (block) block.hidden = !value;
+    if (block) {
+      block.hidden = !value;
+      if (reason) block.textContent = reason;
+      else if (value) block.textContent = "Envio indisponível. Confira a configuração da conta.";
+    }
+  }
+  function closeReview() {
+    if (reviewDialog && reviewDialog.open) reviewDialog.close();
+    reviewing = "";
+    if (reviewConfirm) reviewConfirm.checked = false;
+    if (reviewSubmit) reviewSubmit.disabled = true;
+  }
+  if (reviewDialog && reviewForm && reviewConfirm && reviewSubmit) {
+    document.addEventListener("click", event => {
+      const button = event.target.closest("[data-evo-review]");
+      if (!button || !messages || !messages.contains(button)) return;
+      const id = button.dataset.evoReview;
+      if (!/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f-]{36}$/.test(selected)) return;
+      const clock = new Date(button.dataset.evoQuando);
+      document.getElementById("evo-review-date").textContent = Number.isNaN(clock.getTime()) ?
+        "Mensagem sem confirmação" : "Mensagem de " + clock.toLocaleString("pt-BR");
+      document.getElementById("evo-review-body").textContent = (button.dataset.evoCorpo || "").slice(0, 240);
+      reviewForm.action = "/chat/evolution/" + selected + "/mensagens/" + id + "/conferencia";
+      reviewForm.elements.chave.value = id;
+      reviewConfirm.checked = false; reviewSubmit.disabled = true; reviewing = id;
+      const menu = button.closest("details"); if (menu) menu.open = false;
+      if (!reviewDialog.open) reviewDialog.showModal();
+      reviewConfirm.focus();
+    });
+    reviewConfirm.addEventListener("change", () => { reviewSubmit.disabled = !reviewConfirm.checked; });
+    reviewForm.addEventListener("submit", event => {
+      if (!reviewing || !reviewConfirm.checked) event.preventDefault();
+    });
+    for (const button of reviewDialog.querySelectorAll("[data-evo-review-close]")) {
+      button.addEventListener("click", closeReview);
+    }
+    reviewDialog.addEventListener("close", () => {
+      reviewing = ""; reviewConfirm.checked = false; reviewSubmit.disabled = true;
+    });
+    const help = reviewDialog.querySelector("[data-evo-review-help]");
+    if (help) help.addEventListener("click", () => {
+      help.setAttribute("aria-expanded", help.getAttribute("aria-expanded") === "true" ? "false" : "true");
+    });
   }
   function messageSignature(row) {
     return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
-      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null]);
+      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true]);
   }
   function addMedia(bubble, row) {
     if (!row.midia) return;
@@ -107,8 +154,19 @@
       clock.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"}));
     time.dateTime = row.quando; meta.append(time);
     if (row.estado) meta.append(elem("span", "", row.estado === "aceito" ? "Aceita" :
-      row.estado === "incerto" ? "Sem confirmação" : "Não enviada"));
-    bubble.append(meta); col.append(bubble); li.append(col);
+      row.estado === "incerto" ? "Sem confirmação" :
+      row.estado === "resolvido_manual" ? "Conferida manualmente" : "Não enviada"));
+    bubble.append(meta);
+    if (row.conferencia === true) {
+      const menu = elem("details", "ch-msg-menu"), summary = elem("summary", "", "⌄");
+      summary.setAttribute("aria-label", "Opções da mensagem"); summary.title = "Opções da mensagem";
+      const box = elem("div", "ch-msg-menu-lista"), button = elem("button", "", "Registrar conferência");
+      button.type = "button"; button.dataset.evoReview = row.id;
+      button.dataset.evoCorpo = row.corpo; button.dataset.evoQuando = row.quando;
+      button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-controls", "evo-review-dialog");
+      box.append(button); menu.append(summary, box); bubble.append(menu);
+    }
+    col.append(bubble); li.append(col);
     return li;
   }
   function redrawMessages(info) {
@@ -136,7 +194,10 @@
       for (const obsolete of old.values()) obsolete.remove();
       if (bottom) scroll.scrollTop = scroll.scrollHeight;
     }
-    setBlocked(info.bloqueado === true);
+    if (typeof reviewing !== "undefined" && reviewing && !info.mensagens.some(row => row.id === reviewing && row.conferencia === true)) {
+      closeReview();
+    }
+    setBlocked(info.bloqueado === true, info.bloqueio);
   }
   function warning(show) { if (status) status.hidden = !show; }
   async function refresh() {
@@ -150,12 +211,12 @@
         signal: controller.signal, cache: "no-store", credentials: "same-origin", redirect: "error"
       });
       if ([401,403,404].includes(response.status)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); return;
       }
       if (!response.ok) throw new Error("refresh");
       const result = await response.json();
       if (!result.resumo || !result.resumo.vinculada || !Array.isArray(result.resumo.conversas)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); return;
       }
       redrawList(result.resumo.conversas);
       redrawMessages(result.conversa);

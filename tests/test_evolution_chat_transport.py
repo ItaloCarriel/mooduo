@@ -90,8 +90,8 @@ def test_phone_rejects_arbitrary_text(number):
 @pytest.mark.parametrize("failure", [None, "reserve", "claim", "post", "finalize"])
 def test_post_only_after_committed_claim(monkeypatch, failure):
     events = []
-    stage = ["reserve", "claim", "finalize"]
-    claim = C.Claim(None, "mock", DEST, "hello")
+    stage = ["reserve", "claim", "finalize", "terminal_retry"]
+    claim = C.Claim(None, "mock", DEST, "hello", uuid4())
 
     @contextmanager
     def factory():
@@ -104,7 +104,11 @@ def test_post_only_after_committed_claim(monkeypatch, failure):
 
     monkeypatch.setattr(C, "reservar", lambda *_a, **_k: (uuid4(), "incerto"))
     monkeypatch.setattr(C, "_claim", lambda *_a: claim)
-    monkeypatch.setattr(C, "_finalizar", lambda *_a: None)
+    monkeypatch.setattr(C, "_finalizar", lambda *_a: events.append("ack"))
+    def terminal(_env, _cv, _rid, token):
+        assert token == claim.token and "post" in events
+        events.append("terminal")
+    monkeypatch.setattr(C, "_marcar_terminal", terminal)
 
     def post(*_):
         assert events[-1] == "commit-claim"
@@ -122,6 +126,11 @@ def test_post_only_after_committed_claim(monkeypatch, failure):
         assert C._enviar(factory, uuid4(), uuid4(), "hello", consentimento=True) == (
             "aceito" if failure is None else "incerto")
         assert events.count("post") == 1
+        assert "terminal" in events
+        if failure == "post":
+            assert "ack" not in events and "commit-finalize" in events
+        if failure == "finalize":
+            assert events.count("terminal") == 2 and "commit-terminal_retry" in events
 
 @pytest.mark.parametrize(("given", "expected"), [
     ("+1 (415) 555-0100", "14155550100"),
@@ -268,8 +277,8 @@ def test_ficha_saida_externa_preserva_origem_sem_status_de_entrega(monkeypatch):
     monkeypatch.setattr(C, "_conta", lambda *_a: (aid,))
     monkeypatch.setattr(C, "_conversa", lambda *_a: (DEST, None, now))
     monkeypatch.setattr(C, "ler", lambda *_a: [
-        ("saida_externa", "do telefone", now, None, uuid4(), None, None),
-        ("saida", "do ERP", now, "aceito", uuid4(), None, None),
+        ("saida_externa", "do telefone", now, None, uuid4(), None, None, False, False),
+        ("saida", "do ERP", now, "aceito", uuid4(), None, None, False, False),
     ])
     monkeypatch.setenv("MOODUO_WHATSAPP_ENVIO_REAL", "1")
     env = SimpleNamespace(company_id=cid, conn=SimpleNamespace(

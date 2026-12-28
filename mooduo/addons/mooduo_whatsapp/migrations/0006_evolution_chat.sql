@@ -19,7 +19,7 @@ CREATE TABLE wa_evo_conversa (
  id uuid PRIMARY KEY,
  company_id uuid NOT NULL,
  conta_id uuid NOT NULL,
- contato text NOT NULL CHECK (contato ~ '^[1-9][0-9]{11,14}$'),
+ contato text NOT NULL CHECK (contato ~ '^[1-9][0-9]{6,14}$'),
  parceiro_id uuid,
  consentido_por uuid REFERENCES core_user(id),
  consentido_em timestamptz,
@@ -27,8 +27,7 @@ CREATE TABLE wa_evo_conversa (
  FOREIGN KEY (company_id,conta_id) REFERENCES wa_evo_conta(company_id,id),
  FOREIGN KEY (company_id,parceiro_id) REFERENCES core_parceiro(company_id,id),
  UNIQUE (company_id,id), UNIQUE (company_id,conta_id,contato), UNIQUE(company_id,conta_id,id),
- CHECK ((consentido_por IS NULL) = (consentido_em IS NULL)),
- CHECK (consentido_por IS NULL OR parceiro_id IS NOT NULL)
+ CHECK ((consentido_por IS NULL) = (consentido_em IS NULL))
 );
 CREATE TABLE wa_evo_item (
  id uuid PRIMARY KEY,

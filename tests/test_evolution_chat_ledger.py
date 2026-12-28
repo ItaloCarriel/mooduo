@@ -49,6 +49,17 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         assert claim.number == DEST and C._claim(e, cv, rid) is None
         C._finalizar(e, rid, "aceito", "mock-send")
         assert C.reservar(e, cv, nonce, "hello", consentimento=False) == (None, "aceito")
+        # Number is not required to belong to any partner and has its own consent.
+        unknown = C.iniciar_numero(e, "+1 415 555 0100")
+        assert C.iniciar_numero(e, "+14155550100") == unknown
+        with pytest.raises(C.ChatErro):
+            C.reservar(e, unknown, uuid4(), "manual", consentimento=False)
+        unknown_rid, unknown_state = C.reservar(e, unknown, uuid4(), "manual", consentimento=True)
+        assert unknown_rid and unknown_state == "incerto"
+        unknown_claim = C._claim(e, unknown, unknown_rid)
+        assert unknown_claim.number == "14155550100"
+        C._finalizar(e, unknown_rid, "aceito", "mock-send-unknown")
+        assert any(r[0] == unknown and r[2] is None for r in C.listar(e))
         secret = C.segredo_webhook(e)
         assert len(C.ler(e, cv)) == 1
         voltar(env)
@@ -63,7 +74,7 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         assert not C.receber(incoming, account, secret, {**payload, "instance": "other"})
         assert C.receber(incoming, account, secret, payload)
         assert C.receber(incoming, account, secret, payload)
-        assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 2
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 3
         # Same table rows cannot be read from the other company's scope.
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()

@@ -19,7 +19,7 @@ LIMITE = 65536
 TIMEOUT = 12
 INSTANCIA = re.compile(r"[A-Za-z0-9_-]{1,80}")
 PROVIDER_ID = re.compile(r"[A-Za-z0-9_-]{1,128}")
-JID = re.compile(r"([1-9][0-9]{11,14})@s\.whatsapp\.net")
+JID = re.compile(r"([1-9][0-9]{6,14})@s\.whatsapp\.net")
 MSG_ID = re.compile(r"[A-Za-z0-9_-]{1,256}")
 
 

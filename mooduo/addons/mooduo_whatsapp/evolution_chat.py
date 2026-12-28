@@ -101,12 +101,15 @@ def vincular(env, *, confirmar: bool):
 
 
 def telefone(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\+?[0-9 ()-]{10,30}", value):
+    if not isinstance(value, str) or not re.fullmatch(r"\+?[0-9 ()-]{7,30}", value.strip()):
         raise ChatErro("O telefone do cliente é inválido.")
-    try:
-        digits = cloud_api.normalizar_numero(value)
-    except cloud_api.WhatsAppErro:
-        raise ChatErro("O telefone do cliente é inválido.") from None
+    value = value.strip()
+    digits = re.sub(r"\D", "", value)
+    if not value.startswith("+"):
+        try:
+            digits = cloud_api.normalizar_numero(value)
+        except cloud_api.WhatsAppErro:
+            raise ChatErro("Informe DDD ou o número internacional com + e código do país.") from None
     if not provider.JID.fullmatch(digits + "@s.whatsapp.net"):
         raise ChatErro("O telefone do cliente é inválido.")
     return digits
@@ -125,12 +128,22 @@ def _parceiro(env, parceiro):
 
 
 def iniciar(env, parceiro: UUID):
+    """Explicitly link a registered active customer (optional)."""
     _admin(env)
+    return _iniciar(env, _parceiro(env, parceiro), parceiro)
+
+
+def iniciar_numero(env, numero: str):
+    """Start/open one explicit destination; no bulk import or automatic customer creation."""
+    _admin(env)
+    return _iniciar(env, telefone(numero), None)
+
+
+def _iniciar(env, number, parceiro):
     _config(env)
     account = _conta(env, lock=True)
     if not account:
         raise ChatErro(INDISPONIVEL)
-    number = _parceiro(env, parceiro)
     cid, aid = env.company_id, account[0]
     rid = uuid7()
     env.conn.execute(
@@ -140,9 +153,9 @@ def iniciar(env, parceiro: UUID):
     row = env.conn.execute(
         """SELECT id,parceiro_id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s
            AND contato=%s FOR UPDATE""", (cid, aid, number)).fetchone()
-    if row[1] and row[1] != parceiro:
+    if parceiro and row[1] and row[1] != parceiro:
         raise ChatErro("Esse número já tem outro vínculo. Revise o cadastro.")
-    if not row[1]:
+    if parceiro and not row[1]:
         env.conn.execute("UPDATE wa_evo_conversa SET parceiro_id=%s WHERE company_id=%s AND id=%s",
                          (parceiro, cid, row[0]))
     return row[0]
@@ -193,7 +206,7 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
         raise ChatErro(INDISPONIVEL)
     cid, aid = env.company_id, acc[0]
     cv = _conversa(env, conversa, aid, lock=True)
-    if not cv or not cv[1] or _parceiro(env, cv[1]) != cv[0]:
+    if not cv or (cv[1] and _parceiro(env, cv[1]) != cv[0]):
         raise ChatErro("Vínculo com o cliente não está confirmado.")
     prev = env.conn.execute(
         """SELECT conversa_id,corpo,autor,envio_estado FROM wa_evo_item
@@ -246,7 +259,7 @@ def _claim(env, conversa, rid):
     if not row:
         return None
     try:
-        if not cloud_api.envio_real() or not cv[2] or _parceiro(env, cv[1]) != cv[0]:
+        if not cloud_api.envio_real() or not cv[2] or (cv[1] and _parceiro(env, cv[1]) != cv[0]):
             raise ChatErro(INDISPONIVEL)
         identity, key = _identidade(env)
         if identity.conta_ref != account[1]:

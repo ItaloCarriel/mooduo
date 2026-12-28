@@ -120,3 +120,12 @@ def test_post_only_after_committed_claim(monkeypatch, failure):
         assert C._enviar(factory, uuid4(), uuid4(), "hello", consentimento=True) == (
             "aceito" if failure is None else "incerto")
         assert events.count("post") == 1
+
+@pytest.mark.parametrize(("given", "expected"), [
+    ("+1 (415) 555-0100", "14155550100"),
+    ("+351 912345678", "351912345678"),
+    ("(69) 99999-0002", DEST),
+    ("+675 1234567", "6751234567"),
+])
+def test_any_number_explicit_country_or_brazil(given, expected):
+    assert C.telefone(given) == expected

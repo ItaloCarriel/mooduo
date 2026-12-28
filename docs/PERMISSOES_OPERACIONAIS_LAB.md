@@ -793,3 +793,17 @@ sem usuário continuam com o comportamento nativo. Especificação parcial,
 sem ativação em produção, UI ou cobertura de SQL direto, sincronização e
 revogação concorrente de ACL em cache. Validar os testes integrados antes de
 oferecer a opção no portal.
+
+
+### Importação e rejeições (28/12)
+
+O importador genérico usa `rec.write`/`create` com o ambiente do usuário e
+savepoint por linha. O teste PostgreSQL exercita ausência/concessão e
+revogação da ACL, atualização de uma regra existente, tentativa de outra
+empresa, criação e edição estrutural junto com justificativa. Valida que
+linhas rejeitadas não persistem alterações. As mensagens da regra usam o
+prefixo nativo de permissão reconhecido por `friendly_error` tanto no form
+quanto no relatório de importação; evitam sugerir troca indevida de empresa
+quando falta a liberação, sem revelar a existência de conta inacessível.
+Não modifica o formulário nem libera a operação no catálogo de UI; falta
+validar a rota HTTP e o seletor no navegador.

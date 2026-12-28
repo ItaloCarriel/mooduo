@@ -15,7 +15,7 @@ from .operacoes import ajustar_regra_contabil_no_lab, modo_lab
 
 _SEMENTE = ContextVar("semente_regra_contabil", default=None)
 _CAMPOS = frozenset({"conta_debito_id", "conta_credito_id", "justificativa"})
-_MENSAGEM = "Ajuste de regra contábil exige liberação específica para a empresa ativa."
+_MENSAGEM = "Você não tem permissão para ajustar esta regra contábil na empresa ativa."
 
 
 @contextmanager
@@ -39,7 +39,8 @@ def validar_criacao(model, rows):
     if not _semente(env) or not env.company_id or any(
         r.get("shared") or r.get("company_id") != env.company_id for r in rows
     ):
-        raise AccessError("As regras contábeis são criadas pela configuração inicial do sistema.")
+        raise AccessError("Você não tem permissão para criar regras manualmente. "
+                          "As regras contábeis são criadas pela configuração inicial do sistema.")
 
 
 def validar_mutacao(model, vals, perm):
@@ -54,7 +55,8 @@ def validar_mutacao(model, vals, perm):
         if env.acesso._sistema or not ajustar_regra_contabil_no_lab(env):
             raise AccessError(_MENSAGEM)
         if perm != "write" or not set(vals) <= _CAMPOS:
-            raise AccessError("Ajuste somente débito, crédito e justificativa de regra existente.")
+            raise AccessError("Você não tem permissão para alterar a estrutura da regra. "
+                              "Ajuste somente débito, crédito e justificativa.")
     if not env.company_id:
         raise AccessError(_MENSAGEM)
     ids = set(model.ids)
@@ -72,7 +74,8 @@ def _validar_contas(env, vals):
     try:
         ids = {UUID(str(vals[k])) for k in ("conta_debito_id", "conta_credito_id") if vals.get(k)}
     except (ValueError, TypeError) as exc:
-        raise AccessError("Selecione contas contábeis válidas.") from exc
+        raise AccessError("Você não tem permissão para usar a conta informada. "
+                          "Selecione uma conta contábil válida.") from exc
     if not ids:
         return
     contas = env["fin.conta"]
@@ -90,4 +93,5 @@ def _validar_contas(env, vals):
         cur.execute(q, params)
         achadas = {r[0] for r in cur.fetchall()}
     if achadas != ids:
-        raise AccessError("Selecione contas ativas e acessíveis da empresa ou do plano compartilhado.")
+        raise AccessError("Você não tem permissão para usar a conta informada. "
+                          "Selecione uma conta ativa e acessível da empresa ou do plano compartilhado.")

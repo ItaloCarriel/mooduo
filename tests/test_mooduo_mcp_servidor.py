@@ -20,6 +20,8 @@ GERAR = SERVIDOR + "/gerar-ferramentas"
 def _limpar(a):
     a.conn.execute("DELETE FROM mcp_modulo_ferramentas WHERE company_id=%s", (a.company_id,))
     a.conn.execute("DELETE FROM mcp_servidor_evento WHERE company_id=%s", (a.company_id,))
+    a.conn.execute("DELETE FROM mcp_ferramenta WHERE company_id=%s AND modelo=ANY(%s)",
+                   (a.company_id, ["catalogo.marca", "catalogo.linha", "catalogo.categoria"]))
 
 
 def test_gerar_registra_eventos_na_ordem_e_isola_empresas(make_env, monkeypatch):
@@ -124,7 +126,7 @@ def test_servidor_mostra_a_lista_das_ferramentas_geradas_e_o_historico_lateral(m
             assert '<span class="o-track-old">Somente leitura</span> → <span class="o-track-new">Todas</span>' in html
             # botões inteligentes com as contagens da empresa
             botoes = re.findall(r'<a class="o-smart"[^>]*href="([^"]+)".*?<b class="num">(\d+)</b>', html, re.S)
-            assert botoes == [("/integracoes/mcp/ferramentas", str(registradas)),
+            assert botoes == [("/integracoes/mcp/ferramentas", str(registradas + 12)),
                               ("/integracoes/mcp/conhecimento", str(conhecimento))]
     finally:
         with make_env("A", rollback=False) as a:

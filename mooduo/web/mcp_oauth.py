@@ -75,11 +75,11 @@ def _snapshot(env, escopos, admin):
         if op != "read" and escopos.intersection({ESCRITA, P.ESCOPO_OP.get(op, K.SCOPE)})
     ]
     for f in R.disponiveis_do_usuario(env):
-        if f["modelo"] == R.CH_MCP.MODELO:
-            versao = R.CH_MCP.versao(env, f["nome"])
+        if R.protegido(f["modelo"]):
+            versao = R.versao_protegida(env, f)
             if versao is not None:
                 base["chat_versoes"][f["nome"]] = versao
-                if f["operacao"] == "read" and LEITURA in escopos:
+                if f["modelo"] == R.CH_MCP.MODELO and f["operacao"] == "read" and LEITURA in escopos:
                     base["chat_corpo"] = bool(f["campos"].get("corpo", (False, False))[0])
         if f["operacao"] in ("search", "read"):
             if LEITURA in escopos:
@@ -451,7 +451,7 @@ def instalar_rotas(router):
         }
         return _pagina(request, ctx, "mcp_oauth_consentimento.html", destino=urlsplit(retorno).hostname,
                        empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]),
-                       chat_leitura=any(n in snapshot["chat_versoes"] for n in snapshot["reg_leitura"]),
+                       chat_leitura=any(R.nome_da(R.CH_MCP.MODELO, op) in snapshot["reg_leitura"] for op in ("search", "read")),
                        chat_corpo=snapshot["chat_corpo"],
                        chat_envio=R.nome_da(R.CH_MCP.MODELO, "create") in snapshot["reg_escrita"], rid=rid)
 

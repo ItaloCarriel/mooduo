@@ -13,6 +13,7 @@ import unicodedata
 import uuid
 
 from mooduo import clock
+from mooduo.modules.presenca import modulo_instalado
 from mooduo.orm import Filter
 from mooduo.uuid7 import uuid7
 
@@ -725,6 +726,9 @@ def versoes(env, pagina):
 
 
 def achar_endereco(conn, chave: str):
+    # Chamado por middleware/rotas públicas mesmo se o addon não está instalado.
+    if not modulo_instalado(conn, "mooduo_website"):
+        return None
     return conn.execute(
         "SELECT company_id, site_id FROM site_endereco WHERE chave = %s",
         ((chave or "").strip().lower(),)).fetchone()

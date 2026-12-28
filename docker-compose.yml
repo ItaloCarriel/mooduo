@@ -75,6 +75,7 @@ services:
       MOODUO_FISCAL_MATRIZ: ${MOODUO_FISCAL_MATRIZ:-}
       # Callbacks OAuth extras do MCP (URLs HTTPS exatas, separadas por vírgula; mooduo/web/mcp_oauth.py). Vazio = só o do ChatGPT.
       MOODUO_MCP_OAUTH_CALLBACKS: ${MOODUO_MCP_OAUTH_CALLBACKS:-}
+      MOODUO_MCP_OAUTH_ISSUER: ${MOODUO_MCP_OAUTH_ISSUER:-}
       MOODUO_NODE_NAME: ${MOODUO_NODE_NAME:-Nó local (Docker)}
       MOODUO_CLOUD_URL: http://cloud:8090
       MOODUO_RELAY_INTERVAL_SECONDS: ${MOODUO_RELAY_INTERVAL_SECONDS:-20}

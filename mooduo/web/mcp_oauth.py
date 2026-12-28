@@ -21,8 +21,9 @@ from ..addons.mooduo_mcp import catalogo as K, conexoes as C
 from ..addons.mooduo_mcp import fotos as F, propostas_lote as P, registro as R
 from ..addons.mooduo_mcp import consultas as Q
 from ..config import settings
+from ..mcp_origin import EMISSOR_LEGADO, resolver_emissor
 
-ISSUER = "https://app.mooduo.com.br"
+ISSUER = resolver_emissor(os.getenv("MOODUO_MCP_OAUTH_ISSUER"))
 ESCOPO = "produtos.ler"
 ESCOPO_MODULOS = "modulos.ler"
 ESCOPOS_ADICIONAIS = frozenset(P.ESCOPO_OP.values())
@@ -163,7 +164,12 @@ def _retorno_aceito(url):
 
 
 def _serializador():
-    return URLSafeSerializer(settings.secret_key,salt="mooduo-mcp-oauth-cliente-v1",
+    # Preserve registros legados no domínio original; novos ambientes não
+    # aceitam client_id assinado para outro emissor, mesmo com chave igual.
+    salt = "mooduo-mcp-oauth-cliente-v1"
+    if ISSUER != EMISSOR_LEGADO:
+        salt += ":" + ISSUER
+    return URLSafeSerializer(settings.secret_key,salt=salt,
                              signer_kwargs={"digest_method":hashlib.sha256})
 
 

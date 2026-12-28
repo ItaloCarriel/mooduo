@@ -27,6 +27,7 @@ from ..addons.mooduo_website.servico import (
     publicar_pagina, publicar_site, registrar_envio, reaplicar_modelo, resolver_publico, reverter, salvar_estrutura,
     salvar_layout, site_da_empresa, versoes, verificar_dominio,
 )
+from ..modules.presenca import modulo_instalado
 
 router = APIRouter()
 _DOMINIOS = {"em": 0.0, "chaves": frozenset()}
@@ -180,7 +181,10 @@ def chave_do_host(host: str) -> str | None:
     if time.monotonic() - _DOMINIOS["em"] > 30:
         try:
             with db.init_pool().connection() as conn:
-                rows = conn.execute("SELECT chave FROM site_endereco WHERE tipo = 'dominio'").fetchall()
+                # O middleware passa por todo host do ERP, inclusive onde
+                # Website não foi instalado e a tabela nunca foi criada.
+                rows = (conn.execute("SELECT chave FROM site_endereco WHERE tipo = 'dominio'").fetchall()
+                        if modulo_instalado(conn, "mooduo_website") else [])
             _DOMINIOS["chaves"] = frozenset(r[0] for r in rows)
         except Exception:
             _DOMINIOS["chaves"] = frozenset()

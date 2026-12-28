@@ -1197,6 +1197,27 @@ def estoque_do_produto(env, produto_id) -> dict:
             "qtd_vendida": E.vendido(env, produto_id)}
 
 
+def _portal_cliente_url(env, ctx, model, rec):
+    """O portal é uma ação opcional: os modelos Python existem mesmo sem o módulo Website instalado."""
+    if (model != "core.parceiro" or not rec or not ctx["user"].get("is_admin")
+            or not env.company_id or rec.company_id != env.company_id or "site.site" not in env):
+        return None
+
+    from ..addons.mooduo_core import segmentos
+    from ..modules.installer import instalados
+
+    if ("mooduo_website" not in instalados(env.conn)
+            or "mooduo_website" in segmentos.desligados(env.conn, env.company_id)):
+        return None
+    # Em instalações incompletas, a ação opcional não pode impedir a abertura de Clientes.
+    if not env.conn.execute("SELECT to_regclass('site_site') IS NOT NULL").fetchone()[0]:
+        return None
+    # Não emprestar o site de outra empresa em uma sessão multiempresa.
+    if env["site.site"].search(Filter.eq("company_id", env.company_id), limit=1):
+        return f"/site/portal/{rec.id}"
+    return None
+
+
 def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None, defaults=None,
               xml_id=None, form_action=None, app_qs: str = "", incluir_foto_ponto: bool = True) -> dict:
     cfg = cfg_do_ramo(env, config_for(model), model)
@@ -1280,12 +1301,9 @@ def _form_ctx(env, ctx, model: str, rec, *, submitted=None, error=None, tab=None
     if rec:
         data["log"] = record_log(env, model, rec.id, names)
         data["nav"] = neighbours(env, model, rec.id)
-        if (model == "core.parceiro" and ctx["user"].get("is_admin") and "site.site" in env
-                and rec.company_id == env.company_id):
-            from ..addons.mooduo_website.servico import site_da_empresa
-
-            if site_da_empresa(env):
-                data["portal_cliente_url"] = f"/site/portal/{rec.id}"
+        portal_url = _portal_cliente_url(env, ctx, model, rec)
+        if portal_url:
+            data["portal_cliente_url"] = portal_url
         from .conversa_web import aba_do_formulario     # aba "Conversa e atividades" do painel (só com acesso ao registro)
         data.update(aba_do_formulario(env, model, rec.id) or {})
     return data

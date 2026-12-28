@@ -555,7 +555,7 @@ def gerar_ferramentas(request: Request, modulo: str=Form(""), modo: str=Form("")
             if not any(codigo == modulo and not motivo for codigo, _, motivo in opcoes):
                 raise ValueError("Este módulo não está disponível para gerar ferramentas MCP nesta empresa.")
             K.gerar(env,modulo,modo)
-            if R.gera(modulo) and (modo == "todas" or modulo == "mooduo_mensagens"):
+            if R.gera(modulo) and (modo == "todas" or modulo in R.CAD.MODULOS):
                 R.gerar_modulo(env,modulo,modo)
         except ValueError as exc:
             resposta = _pagina(request,ctx,"mcp_servidor.html",gerado=False,erro_mcp=str(exc),**_servidor_dados(env))

@@ -24,7 +24,7 @@ def disponivel(env, operacao):
     return bool(row and (row[0] == "todas" or row[0] == "leitura" and operacao in ("search", "read")))
 
 
-def versao(env, nome):
+def versao(env, nome, *, modelo=MODELO, modulo=MODULO):
     # Identidade e revisão do contrato: mudar os campos exige um novo consentimento OAuth.
     row = env.conn.execute(
         """SELECT f.id::text || ':' || extract(epoch from f.alterado_em)::text
@@ -32,12 +32,12 @@ def versao(env, nome):
            FROM mcp_ferramenta f JOIN mcp_modulo_ferramentas m
              ON m.company_id=f.company_id AND m.modulo=%s
            WHERE f.company_id=%s AND f.nome=%s AND f.modelo=%s""",
-        (MODULO, env.company_id, nome, MODELO),
+        (modulo, env.company_id, nome, modelo),
     ).fetchone()
     return row[0] if row else None
 
 
-def autorizada_conexao(env, conexao, nome, operacao):
+def autorizada_conexao(env, conexao, nome, operacao, *, modelo=MODELO, modulo=MODULO):
     """Não ampliar silenciosamente uma conexão antiga ou uma chave de outros cadastros."""
     row = env.conn.execute(
         """SELECT ferramentas_oauth,escopos_oauth,chat_versoes FROM mcp_conexao
@@ -46,7 +46,7 @@ def autorizada_conexao(env, conexao, nome, operacao):
     ).fetchone()
     escopo = "mcp:read" if operacao in ("search", "read") else "mcp:write"
     return bool(row and nome in (row[0] or ()) and escopo in (row[1] or ())
-                and nome in (row[2] or {}) and row[2][nome] == versao(env, nome))
+                and nome in (row[2] or {}) and row[2][nome] == versao(env, nome, modelo=modelo, modulo=modulo))
 
 
 def _uuid(value):

@@ -67,7 +67,7 @@ def test_pdv_de_varejo_instala_a_base_junto(conn, monkeypatch):
         assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail") == ["mooduo_pos_base", "mooduo_pos_retail"]
 
 
-def test_rotas_do_modulo_so_respondem_se_instalado():
+def test_rotas_do_modulo_so_respondem_se_instalado(monkeypatch):
     from fastapi.testclient import TestClient
 
     from mooduo.web import app as W
@@ -76,11 +76,13 @@ def test_rotas_do_modulo_so_respondem_se_instalado():
         c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/restaurante/painel").status_code == 200
         antes = set(W._modulos_ativos or set())
-        try:
-            W._modulos_ativos = antes - {"mooduo_pos_restaurant"}               # como se tivesse sido desinstalado
+        # O middleware relê o banco a cada 5 s. Simule também a releitura para que
+        # o teste não dependa do tempo gasto pelas requisições anteriores.
+        ausentes = antes - {"mooduo_pos_restaurant"}
+        with monkeypatch.context() as mp:
+            mp.setattr(W, "_modulos_ativos", ausentes)
+            mp.setattr(W, "atualizar_modulos_ativos", lambda conn=None: ausentes)
             assert c.get("/restaurante/painel").status_code == 404
-        finally:
-            W._modulos_ativos = antes
 
 
 def test_tela_de_apps_mostra_instalar_e_desinstalar():

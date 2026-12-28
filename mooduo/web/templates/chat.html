@@ -6,7 +6,12 @@
    No celular, lista e conversa são telas separadas, com voltar. Paleta sóbria do Mooduo. #}
 {% macro icone(nome) -%}
 <svg class="o-icon ch-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-{%- if nome == 'clipe' %}<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+{%- if nome == 'conversas' %}<path d="M21 11a8 8 0 0 1-8 8H9l-5 3v-6a8 8 0 0 1-2-5 9 9 0 0 1 9-9h1a9 9 0 0 1 9 9Z"/><path d="M7 9h10M7 13h7"/>
+{%- elif nome == 'nova' %}<path d="M20 14v4H9l-5 4V4h10M17 2v8M13 6h8"/>
+{%- elif nome == 'arquivo' %}<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>
+{%- elif nome == 'estrela' %}<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/>
+{%- elif nome == 'mais' %}<path d="M12 4v16M4 12h16"/>
+{%- elif nome == 'clipe' %}<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
 {%- elif nome == 'microfone' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
 {%- elif nome == 'sorriso' %}<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>
 {%- elif nome == 'pontos' %}<circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/>
@@ -134,23 +139,67 @@
 {% block content %}
 <link rel="stylesheet" href="/static/conversa.css?v={{ version }}">
 <link rel="stylesheet" href="/static/chat.css?v={{ version }}">
-{% set facetas = ([{'kind': 'field', 'label': 'Canal: ' ~ q, 'remove': url_with(request, q=None)}] if q else []) %}
 <div class="ch-tela{% if atual or modo == 'favoritas' %} ch-aberta{% endif %}">
+{% if portal %}
 <div class="o-control-panel">
   <div class="o-cp-left">
     {{ ui.breadcrumbs([('Chat', '/chat')] + ([(atual.nome, None)] if atual else ([('Favoritas', None)] if modo == 'favoritas' else []))) }}
-    {% if not portal %}<div class="o-form-buttons"><a class="o-btn o-btn-primary" href="/chat/novo">Novo canal</a></div>{% endif %}
   </div>
-  {% if not portal %}<div class="o-cp-center">{{ ui.searchview(request.url.path, q, facetas, placeholder='Buscar conversa pelo nome…', custom_filters='<div class="o-search-col"><p class="o-muted">Busque o canal pelo nome.</p></div>'|safe) }}</div>{% endif %}
   <div class="o-cp-right">
     {% if atual %}<a class="o-btn o-btn-secondary" href="/chat/{{ atual.id }}" title="Recarregar a conversa">Atualizar</a>{% endif %}
   </div>
 </div>
 
-<div class="o-content ch-grade">
+{% endif %}
+<div class="o-content ch-grade{% if not portal %} ch-grade-app{% endif %}">
+  {% if not portal %}
+  <nav class="ch-trilho" aria-label="Atalhos do chat">
+    <a href="/chat" aria-label="Conversas" title="Conversas" {% if modo != 'favoritas' and arquivados is none %}aria-current="page"{% endif %}>{{ icone('conversas') }}</a>
+    <a href="/chat?favoritas=1" aria-label="Mensagens favoritas" title="Mensagens favoritas" {% if modo == 'favoritas' %}aria-current="page"{% endif %}>{{ icone('estrela') }}</a>
+    <a href="/chat?arquivados=1" aria-label="Canais arquivados" title="Canais arquivados" {% if arquivados is not none %}aria-current="page"{% endif %}>{{ icone('arquivo') }}</a>
+  </nav>
+  {% endif %}
   <nav class="ch-lista" aria-label="Conversas">
+    {% if not portal %}
+    <header class="ch-lista-cab">
+      <div class="ch-lista-titulo"><h1>Conversas</h1>
+        <details class="ch-menu ch-nova-menu"><summary aria-label="Nova mensagem" title="Nova mensagem">{{ icone('nova') }}</summary>
+          <div class="ch-menu-lista">
+            <form class="ch-direto-novo" method="post" action="/chat/direto">
+              <label class="o-label" for="ch-direto-pessoa">Mandar mensagem para</label>
+              <div class="ch-direto-linha">
+                <select id="ch-direto-pessoa" name="usuario" required>
+                  <option value="">Escolha uma pessoa…</option>
+                  {% for u in pessoas_dm %}<option value="{{ u.id }}">{{ u.nome }}{% if u.portal %} (portal){% endif %}</option>{% endfor %}
+                </select>
+                <button class="o-btn o-btn-primary" type="submit">Conversar</button>
+              </div>
+            </form>
+          </div>
+        </details>
+        <details class="ch-menu"><summary aria-label="Opções do chat" title="Opções do chat">{{ icone('pontos') }}</summary>
+          <div class="ch-menu-lista"><a href="/chat/novo">Novo canal</a>
+            {% if atual %}<a href="/chat/{{ atual.id }}">Atualizar conversa</a>{% endif %}
+          </div>
+        </details>
+      </div>
+      <form class="ch-lista-busca" action="{{ request.url.path }}" method="get" role="search">
+        <label for="ch-lista-q" class="ch-so-leitor">Pesquisar conversas</label>
+        <button type="submit" aria-label="Pesquisar conversas" title="Pesquisar">{{ icone('lupa') }}</button>
+        <input type="search" id="ch-lista-q" data-ch-lista-busca name="q" value="{{ q or '' }}" placeholder="Pesquisar conversas" autocomplete="off">
+        {% if modo == 'favoritas' %}<input type="hidden" name="favoritas" value="1">{% endif %}
+        {% if arquivados is not none %}<input type="hidden" name="arquivados" value="1">{% endif %}
+        {% if q %}<a href="{{ url_with(request, q=None) }}" aria-label="Limpar pesquisa" title="Limpar pesquisa">×</a>{% endif %}
+      </form>
+      <div class="ch-lista-filtros" hidden data-ch-lista-filtros role="group" aria-label="Filtrar conversas">
+        <button type="button" data-ch-filtro="tudo" aria-pressed="true">Tudo</button>
+        <button type="button" data-ch-filtro="nao-lidas" aria-pressed="false">Não lidas</button>
+        <button type="button" data-ch-filtro="canais" aria-pressed="false">Canais</button>
+      </div>
+    </header>
+    {% endif %}
     <h2>{{ 'Suas conversas' if portal else 'Mensagens diretas' }}</h2>
-    <ul>
+    <ul data-ch-grupo="diretos">
       {% for wa in whatsapp %}
       <li><a class="ch-conversa" href="/chat/whatsapp/{{ wa.id }}">
         <span class="ch-avatar-wrap"><span class="ch-avatar" aria-hidden="true">W</span></span>
@@ -191,19 +240,8 @@
       {% endfor %}
     </ul>
     {% else %}
-    <form class="ch-direto-novo" method="post" action="/chat/direto">
-      <label class="o-label" for="ch-direto-pessoa">Mandar mensagem para</label>
-      <div class="ch-direto-linha">
-        <select id="ch-direto-pessoa" name="usuario" required>
-          <option value="">Escolha uma pessoa…</option>
-          {% for u in pessoas_dm %}<option value="{{ u.id }}">{{ u.nome }}{% if u.portal %} (portal){% endif %}</option>{% endfor %}
-        </select>
-        <button class="o-btn o-btn-secondary" type="submit">Conversar</button>
-      </div>
-    </form>
-
     <h2>Meus canais</h2>
-    <ul>
+    <ul data-ch-grupo="canais">
       {% for c in canais %}
       <li><a class="ch-conversa" href="/chat/{{ c.id }}{% if q %}?q={{ q|urlencode }}{% endif %}"{% if atual and atual.id == c.id %} aria-current="page"{% endif %}>
         <span class="ch-avatar ch-avatar-canal" aria-hidden="true">#</span>
@@ -220,7 +258,7 @@
     </ul>
     {% if outros %}
     <h2>Canais públicos</h2>
-    <ul>
+    <ul data-ch-grupo="canais">
       {% for c in outros %}
       <li><a class="ch-conversa" href="/chat/{{ c.id }}{% if q %}?q={{ q|urlencode }}{% endif %}"{% if atual and atual.id == c.id %} aria-current="page"{% endif %}>
         <span class="ch-avatar ch-avatar-canal" aria-hidden="true">#</span>
@@ -233,6 +271,7 @@
     </ul>
     {% endif %}
     {% endif %}
+    <p class="ch-lista-sem-resultados" hidden data-ch-lista-vazia role="status">Nenhuma conversa encontrada.</p>
     <p class="ch-rodape"><a href="/chat?favoritas=1"{% if modo == 'favoritas' %} aria-current="page"{% endif %}>Mensagens favoritas</a></p>
     {% if not portal %}
     {% if arquivados is not none %}
@@ -274,7 +313,7 @@
     </div>
     {% elif not atual %}
     <div class="ch-sem-conversa">
-    {{ vz.vazio('Escolha um canal ou uma conversa.', 'Os canais da equipe e as mensagens diretas ficam à esquerda. Crie um canal público para todos da empresa ou um privado só para os membros.', compacto=True) }}
+    {{ vz.vazio('Escolha uma conversa.', 'Selecione uma conversa ou inicie uma nova mensagem.', compacto=True) }}
     </div>
     {% else %}
     <header class="ch-cab">
@@ -401,6 +440,9 @@
       </div>
       {% endif %}
       <div class="ch-composer-linha">
+        <label class="ch-botao-icone" for="ch-arquivos" aria-label="Anexar arquivos" title="Anexar arquivos (imagem, vídeo, áudio ou documento)">{{ icone('mais') }}</label>
+        <input id="ch-arquivos" class="ch-so-leitor" type="file" name="arquivo" multiple data-ch-arquivos
+               accept="image/*,video/*,audio/*,application/pdf,.txt,.csv,.zip,.xml,.doc,.docx,.xls,.xlsx,.pptx">
         <details class="ch-emojis">
           <summary class="ch-botao-icone" aria-label="Inserir emoji" title="Emoji">{{ icone('sorriso') }}</summary>
           <div class="ch-emojis-painel ch-emojis-cima">
@@ -408,10 +450,7 @@
           </div>
         </details>
         <label class="o-label ch-so-leitor" for="ch-corpo">Mensagem para {% if atual.direto %}{{ atual.nome }}{% else %}# {{ atual.nome }}{% endif %}</label>
-        <textarea id="ch-corpo" name="corpo" rows="1" maxlength="20000" placeholder="Mensagem" data-ch-campo></textarea>
-        <label class="ch-botao-icone" for="ch-arquivos" aria-label="Anexar arquivos" title="Anexar arquivos (imagem, vídeo, áudio ou documento)">{{ icone('clipe') }}</label>
-        <input id="ch-arquivos" class="ch-so-leitor" type="file" name="arquivo" multiple data-ch-arquivos
-               accept="image/*,video/*,audio/*,application/pdf,.txt,.csv,.zip,.xml,.doc,.docx,.xls,.xlsx,.pptx">
+        <textarea id="ch-corpo" name="corpo" rows="1" maxlength="20000" placeholder="Digite uma mensagem" aria-describedby="ch-ajuda-compor" data-ch-campo></textarea>
         <button class="ch-botao-icone" type="button" data-ch-gravar hidden aria-label="Gravar áudio" title="Gravar áudio">{{ icone('microfone') }}</button>
         <button class="ch-enviar" type="submit" data-loading-text="…" aria-label="Enviar mensagem" title="Enviar">{{ ui.icon('send') }}</button>
       </div>
@@ -420,7 +459,7 @@
         <span class="o-muted ch-gravando" data-ch-estado role="status" aria-live="polite"></span>
         <input type="file" name="arquivo" data-ch-audio hidden tabindex="-1" aria-hidden="true">
         <small class="o-muted" data-ch-sem-gravador hidden>Seu navegador não grava áudio aqui: anexe um arquivo de áudio.</small>
-        <small class="o-muted">Enter envia · Shift+Enter quebra a linha · até {{ max_anexos }} arquivos, {{ limite_mb }} MB cada · @nome menciona</small>
+        <span class="ch-so-leitor" id="ch-ajuda-compor">Enter envia; Shift+Enter quebra a linha. Até {{ max_anexos }} arquivos, {{ limite_mb }} MB cada. Use @nome para mencionar.</span>
       </div>
     </form>
     {% else %}

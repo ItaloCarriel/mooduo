@@ -17,6 +17,7 @@ from mooduo.addons.mooduo_settings import relatorio as R
 from mooduo.addons.mooduo_settings import sequencia as SQ
 from mooduo.modules.manifest import ManifestError
 from mooduo.orm import AccessError, Environment, Filter, registry
+from tests.qa_helpers import empresa_isolada, env_commit  # noqa: F401 — fixture de empresa nova
 
 
 def _def(tipo, **kw):
@@ -462,8 +463,12 @@ def test_deve_aceitar_percentual_com_virgula_e_dias_inteiros_na_parcela(make_env
         assert ln.dias == 15 and ln.percentual == D("12.5")
 
 
-def test_deve_criar_formas_e_condicoes_padrao_uma_vez_so_por_empresa(make_env):
-    with make_env("A") as env:
+def test_deve_criar_formas_e_condicoes_padrao_uma_vez_so_por_empresa(make_env, empresa_isolada):
+    # A empresa A de demonstração pode conter formas reais criadas por outras suítes.
+    # Verifica a criação exata dos padrões em empresa nova, sem apagar/prejudicar dados de outros testes.
+    with env_commit(empresa_isolada.id) as env:
+        assert env["pgto.forma"].search_count(Filter.TRUE) == 0
+        assert env["pgto.condicao"].search_count(Filter.TRUE) == 0
         PG.garantir_padroes(env)
         nf, nc = env["pgto.forma"].search_count(Filter.TRUE), env["pgto.condicao"].search_count(Filter.TRUE)
         assert nf == len(PG.FORMAS_PADRAO) and nc == len(PG.CONDICOES_PADRAO)

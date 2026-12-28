@@ -30,9 +30,9 @@
   {% endif %}
 {%- endmacro %}
 {% block content %}
-<div class="o-control-panel">
+<div class="o-control-panel o-settings-control-panel">
   <div class="o-cp-left">
-    {{ ui.breadcrumbs([(settings_title or 'Configurações', None)]) }}
+    {{ ui.breadcrumbs([('Configurações Gerais' if not settings_title or settings_title == 'Configurações' else settings_title, None)]) }}
     {% if can_edit %}
     <div class="o-form-buttons" data-form-buttons>
       <button type="submit" form="settings-form" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
@@ -52,9 +52,10 @@
 
 <div class="o-content o-settings">
   <nav class="o-settings-tabs" aria-label="Seções">
-    {% for s in sections %}
-    <a href="#sec-{{ s.key }}" data-settings-tab="{{ s.key }}" class="{% if loop.first %}active{% endif %} {% if not s.installed %}is-soon{% endif %}">
-      {{ ui.app_icon(s.icon, 28) }}<span>{{ s.label }}</span>{% if not s.installed %}<small>Em breve</small>{% endif %}
+    <span class="o-settings-nav-title">Configurações</span>
+    {% for s in sections if s.installed %}
+    <a href="#sec-{{ s.key }}" data-settings-tab="{{ s.key }}" class="{% if loop.first %}active{% endif %}"{% if loop.first %} aria-current="location"{% endif %}>
+      {{ ui.app_icon(s.icon, 28) }}<span>{{ s.label }}</span>
     </a>
     {% endfor %}
   </nav>
@@ -66,13 +67,13 @@
     {% if errors %}
     <div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }}<div><b>Não foi salvo.</b> Corrija {{ 'o campo marcado' if errors|length == 1 else 'os campos marcados' }} abaixo e salve de novo.</div></div>
     {% endif %}
-    <p class="o-settings-empty" hidden data-settings-empty>Nenhuma configuração encontrada. Tente outra palavra.</p>
+    {% if not sections|selectattr("installed")|list %}<div class="o-alert o-alert-info" role="status">Nenhum módulo com configurações disponíveis está instalado.</div>{% endif %}
+    <p class="o-settings-empty" hidden data-settings-empty role="status">Nenhuma configuração encontrada. Tente outra palavra.</p>
 
-    {% for s in sections %}
-    <section class="o-settings-section {% if not s.installed %}is-soon{% endif %}" id="sec-{{ s.key }}" data-settings-section="{{ s.key }}">
+    {% for s in sections if s.installed %}
+    <section class="o-settings-section" id="sec-{{ s.key }}" data-settings-section="{{ s.key }}">
       <header class="o-settings-head">
         {{ ui.app_icon(s.icon, 32) }}<h2>{{ s.label }}</h2>
-        {% if not s.installed %}<span class="o-badge o-badge-muted">Em breve</span><span class="o-muted small">O módulo ainda não está ativo. Estas opções valem quando ele chegar.</span>{% endif %}
       </header>
 
       {% if s.key == 'geral' and ctx.user.is_developer %}
@@ -100,7 +101,6 @@
           <div class="o-setting-box" data-search="empresa razão social cnpj {{ company.razao_social }} {{ company.cnpj }}">
             <div class="o-setting-right">
               <div class="o-setting-label">{{ company.nome }}</div>
-              <div class="o-setting-help">{{ company.razao_social }}<br><span class="mono">CNPJ {{ company.cnpj }}</span> · {{ company.segmento }} · {{ company.uf }}</div>
               <div class="o-setting-help" data-context-help>Para configurar outra empresa, troque a empresa no topo da tela.</div>
               {% if can_edit %}
               <div class="o-setting-control">
@@ -127,7 +127,8 @@
                 <span class="o-scope" title="{{ 'Vale só para ' ~ ctx.active_company if d.scope == 'company' else 'Vale para todas as empresas deste balcão' }}">{{ ui.icon('building' if d.scope == 'company' else 'layers') }}{{ 'Esta empresa' if d.scope == 'company' else 'Todas as empresas' }}</span>
               </div>
               {% if d.help %}<div class="o-setting-help"{% if d.key in (
-                  'geral.fuso', 'geral.moeda', 'catalogo.unidade_padrao',
+                  'geral.fuso', 'geral.moeda', 'geral.url_publica', 'geral.exigir_justificativa',
+                  'catalogo.unidade_padrao',
                   'servicos.wa_phone_number_id', 'servicos.wa_waba_id',
                   'servicos.wa_api_versao', 'servicos.smtp_remetente', 'servicos.prazo_padrao',
                   'sync.intervalo', 'sync.lote', 'pdv.pedir_cpf', 'restaurante.dividir_conta',
@@ -163,8 +164,8 @@
           </div>
           {% endfor %}
         </div>
-        <p class="o-muted small">{{ plural(users|length, 'usuário tem', 'usuários têm') }} acesso às suas empresas.</p>
-        <div class="o-settings-links" data-search="usuários empresas gerenciar convidar filial matriz">
+        <p class="o-muted small o-settings-user-summary">{{ plural(users|length, 'usuário tem', 'usuários têm') }} acesso às suas empresas.</p>
+        <div class="o-settings-links o-settings-group-actions" data-settings-search-item data-search="usuários empresas gerenciar convidar filial matriz">
           {% if can_edit %}
           <a class="o-btn o-btn-secondary" href="/configuracoes/usuarios">{{ ui.icon('users') }} Gerenciar usuários</a>
           <a class="o-btn o-btn-secondary" href="/configuracoes/empresas">{{ ui.icon('building') }} Gerenciar empresas</a>

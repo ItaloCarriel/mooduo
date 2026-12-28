@@ -257,9 +257,13 @@ def resumo(env, q=""):
     rows = env.conn.execute(
         """SELECT c.id,c.contato,c.parceiro_id,m.corpo,m.criada_em
            FROM wa_evo_conversa c
-           LEFT JOIN LATERAL (SELECT i.corpo,i.criada_em FROM wa_evo_item i
+           LEFT JOIN LATERAL (SELECT i.corpo,date_trunc('second',i.criada_em) AS criada_em FROM wa_evo_item i
              WHERE i.company_id=c.company_id AND i.conta_id=c.conta_id AND i.conversa_id=c.id
-             ORDER BY i.criada_em DESC,i.id DESC LIMIT 1) m ON true
+             AND NOT (i.direcao='saida_externa' AND EXISTS (
+               SELECT 1 FROM wa_evo_item a
+               WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id AND a.conversa_id=i.conversa_id
+                 AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
+             ORDER BY date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 1) m ON true
            WHERE c.company_id=%s AND c.conta_id=%s
            ORDER BY coalesce(m.criada_em,c.criada_em) DESC,c.id DESC LIMIT 100""",
         (env.company_id, account[0])).fetchall()
@@ -298,8 +302,10 @@ def ficha(env, conversa):
             pass
     return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome, "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
-            "mensagens": [{"direcao": r[0], "corpo": r[1], "quando": r[2].isoformat(),
-                           "estado": r[3] or ""} for r in reversed(rows)]}
+            "mensagens": [{"direcao": "saida" if r[0] == "saida_externa" else r[0],
+                           "origem": "mooduo" if r[0] == "saida" else "whatsapp",
+                           "corpo": r[1], "quando": r[2].isoformat(), "estado": r[3] or ""}
+                          for r in reversed(rows)]}
 
 
 def ler(env, conversa):
@@ -309,9 +315,13 @@ def ler(env, conversa):
     if not account or not _conversa(env, conversa, account[0]):
         raise ChatErro("Conversa indisponível.")
     return env.conn.execute(
-        """SELECT direcao,corpo,criada_em,envio_estado FROM wa_evo_item
-           WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
-           ORDER BY criada_em DESC,id DESC LIMIT 100""",
+        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado FROM wa_evo_item i
+           WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
+             AND NOT (i.direcao='saida_externa' AND EXISTS (
+               SELECT 1 FROM wa_evo_item a
+               WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id AND a.conversa_id=i.conversa_id
+                 AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
+           ORDER BY date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 100""",
         (env.company_id, account[0], conversa)).fetchall()
 
 
@@ -397,7 +407,7 @@ def _finalizar(env, rid, estado, mid=None):
     _admin(env)
     row = env.conn.execute(
         """UPDATE wa_evo_item SET envio_estado=%s,id_externo=%s WHERE company_id=%s AND id=%s
-           AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
+           AND direcao='saida' AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
         (estado, mid, env.company_id, rid, env.user_id)).fetchone()
     if not row:
         raise ChatErro(INCERTO)
@@ -467,7 +477,9 @@ def segredo_webhook(env):
 
 def receber(env, account_id, supplied: str, payload) -> bool:
     """Trusted caller sets exact company-only RLS context; no scans or quarantines.
-    Require instance + owner sender proof, exact inbound text contract and dedup.
+    Require instance + owner sender proof, individual text from either direction,
+    and exact provider-id dedup. External sends never impersonate an ERP operator or
+    prove acceptance/delivery/read status of a manual Mooduo reservation.
     No public endpoint is registered by this service.
     """
     if (env.user_id is not None or tuple(env.company_ids) != (env.company_id,)
@@ -501,7 +513,7 @@ def receber(env, account_id, supplied: str, payload) -> bool:
             or stamp > int(datetime.now(timezone.utc).timestamp()) + 300):
         return False
     key, message = data.get("key"), data.get("message")
-    if not isinstance(key, dict) or key.get("fromMe") is not False or not isinstance(message, dict):
+    if not isinstance(key, dict) or type(key.get("fromMe")) is not bool or not isinstance(message, dict):
         return False
     mid = key.get("id")
     extended = message.get("extendedTextMessage")
@@ -512,10 +524,19 @@ def receber(env, account_id, supplied: str, payload) -> bool:
             or not isinstance(body, str) or not 1 <= len(body.strip()) <= 4096 or "\x00" in body):
         return False
     cid = env.company_id
-    if env.conn.execute(
-        """SELECT 1 FROM wa_evo_item WHERE company_id=%s AND conta_id=%s
-           AND direcao='entrada' AND chave=%s""", (cid, account_id, mid)).fetchone():
-        return True
+    direction = "saida_externa" if key["fromMe"] else "entrada"
+    # An external echo matches a Mooduo send only by the provider id AND the exact
+    # canonical contact within this account. If ACK is still unknown, retain the
+    # external event independently. A later ACK makes the duplicate invisible at
+    # read time, never updating the echo or guessing the reservation by body/time.
+    seen = env.conn.execute(
+        """SELECT c.contato FROM wa_evo_item i JOIN wa_evo_conversa c
+           ON c.company_id=i.company_id AND c.conta_id=i.conta_id AND c.id=i.conversa_id
+           WHERE i.company_id=%s AND i.conta_id=%s AND i.id_externo=%s
+             AND (i.direcao=%s OR (%s='saida_externa' AND i.direcao='saida' AND i.envio_estado='aceito'))""",
+        (cid, account_id, mid, direction, direction)).fetchall()
+    if seen:
+        return all(row[0] == number for row in seen)
     env.conn.execute(
         """INSERT INTO wa_evo_conversa(id,company_id,conta_id,contato)
            VALUES (%s,%s,%s,%s) ON CONFLICT(company_id,conta_id,contato) DO NOTHING""",
@@ -524,7 +545,7 @@ def receber(env, account_id, supplied: str, payload) -> bool:
         "SELECT id FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND contato=%s",
         (cid, account_id, number)).fetchone()[0]
     env.conn.execute(
-        """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,id_externo)
-           VALUES (%s,%s,%s,%s,'entrada',%s,%s,%s)""",
-        (uuid7(), cid, account_id, conversa, mid, body.strip(), mid))
+        """INSERT INTO wa_evo_item(id,company_id,conta_id,conversa_id,direcao,chave,corpo,id_externo,criada_em)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,to_timestamp(%s))""",
+        (uuid7(), cid, account_id, conversa, direction, mid, body.strip(), mid, stamp))
     return True

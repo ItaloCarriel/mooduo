@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
 
+from mooduo.modules.presenca import modulo_instalado
 from mooduo.orm import Filter, Model, computed, fields, post_write_hooks
 
 FASES = [("aberta", "Aberta"), ("fechada", "Fechada"), ("cancelada", "Cancelada")]
@@ -782,6 +783,10 @@ _ligar_hook_parceiro()
 def _atendimentos_do_cliente(rec) -> int:
     """Quantos atendimentos (comandas ou OS) a pessoa já teve; o botão da ficha da cliente."""
     if not rec.id or "svc.ordem" not in rec.env:
+        return 0
+    # O campo é registrado no parceiro mesmo em instalações sem Serviços.
+    # Não consultar a tabela opcional ao abrir um usuário ou cliente.
+    if not modulo_instalado(rec.env.conn, "mooduo_service"):
         return 0
     return rec.env["svc.ordem"].search_count(Filter.eq("parceiro_id", rec.id))
 

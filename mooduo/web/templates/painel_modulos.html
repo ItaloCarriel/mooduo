@@ -31,7 +31,7 @@
   </div>
   {% endif %}
   <div class="o-cp-right">
-    {% if kanban_url %}{{ ui.view_switcher('painel', ('list', 'kanban', 'painel'),
+    {% if kanban_url %}{{ ui.view_switcher('painel', ('kanban', 'painel') if kanban_no_celular and request.cookies.get('o_cel') == '1' else ('list', 'kanban', 'painel'),
                                           {'list': lista_url, 'kanban': kanban_url, 'painel': painel_url}) }}
     {% else %}<a class="o-btn o-btn-secondary" href="{{ lista_url }}" data-spa="off">{{ ui.icon('list') }} Ver lista</a>{% endif %}
   </div>

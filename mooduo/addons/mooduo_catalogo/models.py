@@ -1258,3 +1258,7 @@ if "papel_monofasico" not in _Company._fields:
         PAPEIS_MONOFASICO, "Papel no PIS/COFINS monofásico",
         help="Revendedor: produto monofásico sai com CST 04, sem PIS/COFINS, e precisa da natureza da receita. "
              "Fabricante ou importador: sai com CST 02, com a alíquota da lei. Em branco, a regra do NCM fica como está."))
+
+
+# Modelos de campanhas fazem parte do Catálogo; sem dependência dos canais.
+from . import promocoes_models as _promocoes_models  # noqa: F401,E402

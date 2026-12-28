@@ -32,7 +32,8 @@ CONFIG = (
     ("Limites de quantidade", "opcoes"), ("Listas de preços", "listas"), ("Preços por produto", "precos"),
     ("Métodos de entrega", "entregas"), ("Prefixos de CEP", "cep"), ("Formas de pagamento", "pagamentos"),
     ("InfinitePay", "infinitepay"), ("Mercado Pago", "mercado-pago"),
-    ("Tokens de pagamentos", "tokens"),
+    ("Tokens de pagamentos", "tokens"), ("Vínculos comerciais", "vinculos-comerciais"),
+    ("Formas ERP para promoções", "formas-promocionais"),
 )
 
 
@@ -103,7 +104,8 @@ def carrinho_do_cabecalho(request, chave, env, site, *, sessao=None, linhas=None
     sessao = sessao if sessao is not None else _subsessao(request, site, criar=False)
     quantidades = _quantidades(sessao)
     itens, subtotal = linhas if linhas is not None else (
-        S.carrinho(env, site, quantidades) if quantidades else ([], 0)
+        S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token"),
+                   pagamento_cotado_id=_id(sessao.get("pagamento_cotado"))) if quantidades else ([], 0)
     )
     prefixo = _base(request, chave)
     return {
@@ -122,12 +124,13 @@ def _callback_google(request, chave):
 
 
 def _novo_carrinho(sessao):
+    sessao.pop("pagamento_cotado", None)
     sessao.update(chave=str(uuid.uuid4()), codigo_visitante=secrets.token_urlsafe(32))
 
 
 def _logout_loja(env, site, request, sessao):
     A.sair(env, site, sessao.pop("cliente_token", None))
-    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "ultimo_codigo_visitante", "sms_desafio"):
+    for k in ("fretes", "ultimo", "ultimo_chave", "ultimo_cliente", "ultimo_codigo_visitante", "sms_desafio", "cupom_promocao"):
         sessao.pop(k, None)
     sessao["token"] = novo_token()
     _novo_carrinho(sessao)
@@ -210,6 +213,9 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         favoritos = _favoritos(sessao)
         produtos, facetas, proxima = vitrine.listar(env,site,q=q,categoria=categoria,marcas=marcas,
                                                    favoritos=favoritos if apenas_favoritos else None,pagina=pag)
+        from ..addons.mooduo_ecommerce import promocoes
+        from ..addons.mooduo_ecommerce.vinculo_comercial import identidade
+        promocoes.precos_unitarios(env, produtos, identidade=identidade(env, site, sessao.get("cliente_token")))
         for m in facetas:
             m["selecionada"] = m["id"] in marcas
         for p in produtos:
@@ -248,6 +254,12 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         variantes = D.variantes(env,site,produto["grupo_variante"])
         variantes = sorted(S.catalogo(env,site,publicar=True,produtos=variantes,limite=30),
                            key=lambda v: v["rotulo_variante"].casefold()) if variantes else []
+        from ..addons.mooduo_ecommerce import promocoes
+        from ..addons.mooduo_ecommerce.vinculo_comercial import identidade
+        vinculo = identidade(env, site, sessao.get("cliente_token"))
+        promocoes.precos_unitarios(env, [produto], identidade=vinculo)
+        promocoes.precos_unitarios(env, rel, identidade=vinculo)
+        promocoes.precos_unitarios(env, outros, identidade=vinculo)
         faixa = C.opcoes_publicas(env,[pid]).get(pid,{})
         minimo = max(1, faixa.get("minimo", 1))
         loja.update(tela="produto",produto=produto,faixa_visual=C.faixas_publicas(env,[pid]).get(pid),
@@ -279,7 +291,8 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
         if visitante_habilitado and not sessao.get("codigo_visitante"):
             sessao["codigo_visitante"] = secrets.token_urlsafe(32)
             request.session[SESSAO] = sessao
-        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades)
+        linhas_carrinho = itens, subtotal = S.carrinho(env, site, quantidades, sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token"),
+                                                  pagamento_cotado_id=_id(sessao.get("pagamento_cotado")))
         cep = S.cep_valido((dados or {}).get("cep") or request.query_params.get("cep","")[:15])
         dados = dados or {}
         fretes = []
@@ -296,7 +309,25 @@ def render_loja(request, chave, env, site, caminho, *, erro="", codigo=200, dado
             pagamentos = C.pagamentos_disponiveis(env)
         else:
             pagamentos = P.opcoes(env, max((d["total"] for d in entregas), default=subtotal))
+        from ..addons.mooduo_ecommerce import pagamento_promocao as PP
+
+        cotado = _id(sessao.get("pagamento_cotado"))
+        entrega_selecionada = next((d for d in entregas if d["id"] == _id(dados.get("entrega"))),
+                                    entregas[0] if entregas else None)
+        formas_no_total = (C.pagamentos_disponiveis(env) if visitante_habilitado else
+                           P.opcoes(env, entrega_selecionada["total"] if entrega_selecionada else subtotal))
+        if cotado and cotado not in {p["id"] for p in formas_no_total}:
+            # Ex.: desconto deixa total abaixo do mínimo do gateway.
+            sessao.pop("pagamento_cotado", None)
+            request.session[SESSAO] = sessao
+            return render_loja(request, chave, env, site, caminho, dados=dados, codigo=422,
+                               erro="A forma de pagamento não está disponível para este valor. Escolha outra.")
+        pagamentos = [{**p, "requer_cotacao": bool(PP.formas(env, p))} for p in pagamentos]
         loja.update(tela="carrinho",itens=itens,subtotal=subtotal,cep=cep,entregas=entregas,
+                    entrega_selecionada=entrega_selecionada, pagamento_cotado=cotado,
+                    cotar_pagamento=bool(cotado or any(p["requer_cotacao"] for p in pagamentos)),
+                    cupom_promocao=sessao.get("cupom_promocao", ""),
+                    desconto_promocao=sum((i.get("desconto_promocao", 0) for i in itens), 0),
                     visitante_habilitado=visitante_habilitado,
                     frete_online=not visitante_habilitado and bool(F.configuracao(env.company_id)), endereco_cotado=endereco_cotado,
                     pagamentos=pagamentos,indisponivel=len(itens)!=len(quantidades),
@@ -441,6 +472,14 @@ async def acao_publica(request, chave):
                 return _no_cache(RedirectResponse(destino, status_code=303))
             if acao == "remover" and pid:
                 quantidades.pop(pid,None)
+            elif acao == "aplicar_cupom":
+                cupom = form.get("cupom", "").strip()
+                if len(cupom) > 80 or any(ord(c) < 32 for c in cupom):
+                    raise S.LojaErro("Informe um código de cupom válido.")
+                if cupom:
+                    sessao["cupom_promocao"] = cupom
+                else:
+                    sessao.pop("cupom_promocao", None)
             elif acao == "favorito" and pid:
                 if not S.catalogo(env,site,publicar=True,produtos=[pid],limite=1):
                     raise HTTPException(404)
@@ -476,7 +515,8 @@ async def acao_publica(request, chave):
                 elif acao == "guardar":
                     destino = _base(request,chave)+f"/produto/{pid}?adicionado=1"
             elif acao == "cotar_frete":
-                itens, _ = S.carrinho(env,site,quantidades)
+                itens, _ = S.carrinho(env,site,quantidades,sessao.get("cupom_promocao", ""), cliente_token=sessao.get("cliente_token"),
+                                      pagamento_cotado_id=_id(sessao.get("pagamento_cotado")))
                 if not itens or len(itens) != len(quantidades) or not F.configuracao(env.company_id):
                     raise S.LojaErro("Não há itens disponíveis para calcular o frete online.")
                 dados = {k: form.get(k,"")[:254] for k in F.CAMPOS}
@@ -488,6 +528,20 @@ async def acao_publica(request, chave):
                 dados["endereco"] = endereco.texto()
                 msg = "" if sessao["fretes"] else "Nenhuma transportadora respondeu para este endereço. Confira os dados ou escolha outra opção."
                 return render_loja(request,chave,env,site,S.LOJA+"/carrinho",erro=msg,dados=dados)
+            elif acao == "cotar_pagamento":
+                from ..addons.mooduo_ecommerce import pagamento_promocao as PP
+
+                escolhido = _id(form.get("pagamento"))
+                cliente = A.cliente_atual(env, site, sessao.get("cliente_token"))
+                visitante = (not cliente and not sessao.get("cliente_token")
+                             and S.compra_visitante_habilitada(env, site))
+                opcao, _ = PP.cotar(env, escolhido)
+                if not opcao or (not cliente and (not visitante or opcao["tipo"] != "a_combinar")):
+                    raise S.LojaErro("Selecione uma forma de pagamento disponível.")
+                sessao["pagamento_cotado"] = str(escolhido)
+                request.session[SESSAO] = sessao
+                dados = {k:form.get(k, "")[:254] for k in ("nome","email","telefone","endereco","entrega",*F.CAMPOS)}
+                return render_loja(request, chave, env, site, S.LOJA + "/carrinho", dados=dados)
             elif acao == "fechar":
                 cliente = A.cliente_atual(env, site, sessao.get("cliente_token"))
                 visitante = (not cliente and form.get("comprar_visitante") == "1"
@@ -510,8 +564,11 @@ async def acao_publica(request, chave):
                 numero = S.fechar(env,site,chave=uuid.UUID(sessao["chave"]),quantidades=quantidades,dados=dados,
                                   entrega_id=entrega,pagamento_id=_id(form.get("pagamento")),
                                   total_exibido=subtotal+frete, entrega_cotada=cotada,
-                                  cliente_token=sessao.get("cliente_token"), codigo_visitante=codigo_visitante)
+                                  cliente_token=sessao.get("cliente_token"), codigo_visitante=codigo_visitante,
+                                  cupom=sessao.get("cupom_promocao", ""),
+                                  pagamento_cotado_id=_id(sessao.get("pagamento_cotado")))
                 sessao.pop("fretes",None)
+                sessao.pop("cupom_promocao", None)
                 sessao.update(itens={}, ultimo=numero, ultimo_chave=sessao["chave"], token=novo_token(),
                               ultimo_cliente=str(cliente["id"]) if cliente else None,
                               ultimo_codigo_visitante=codigo_visitante)
@@ -885,8 +942,16 @@ def ficha(request: Request, pid: uuid.UUID):
         if not item:
             raise HTTPException(404)
         checkout = P.situacao(env, pid)
+        conciliar = False
+        if (checkout and checkout["provedor"] == "Mercado Pago" and checkout["reembolsado_centavos"]
+                and checkout["reembolsado_centavos"] == checkout["centavos"]
+                and checkout["financeiro"] == "pendente" and item["estado"] == "pago" and item["venda_id"]):
+            from ..addons.mooduo_fatura.promocoes import _historico
+
+            hist = _historico(env, "ecommerce", pid)
+            conciliar = bool(hist and hist[0] == "confirmado")
     return render(request, "ecommerce_pedido_ficha.html", ctx, item=item, checkout=checkout,
-                  rotulos=ROTULOS, tons=TONS_PEDIDOS)
+                  conciliar=conciliar, rotulos=ROTULOS, tons=TONS_PEDIDOS)
 
 
 @router.post("/pedidos/{pid:uuid}/encaminhar")
@@ -902,6 +967,155 @@ def situacao(request: Request, pid: uuid.UUID, estado: str = Form(...)):
         S.situacao(env,site,pid,estado)
 
     return _salvar(request,f"/site/ecommerce/pedidos/{pid}",salvar)
+
+
+@router.post("/pedidos/{pid:uuid}/conciliar-reembolso")
+def conciliar_reembolso(request: Request, pid: uuid.UUID):
+    return _salvar(request,f"/site/ecommerce/pedidos/{pid}",lambda env,site:S.conciliar_reembolso(env,site,pid))
+
+
+_VINCULOS = "/site/ecommerce/config/vinculos-comerciais"
+
+
+@router.get("/config/vinculos-comerciais")
+def vinculos_comerciais(request: Request, q: str = Query("", max_length=120),
+                        f: list[str] = Query(default=[]), view: str = "list",
+                        offset: int = Query(0, ge=0, le=500000)):
+    from .app import eh_celular, url_with
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    view = view if view in ("list", "kanban", "painel") else "list"
+    if eh_celular(request) and view == "list":
+        view = "kanban"
+    filtros = [("vinculado", "vinculo", "Com vínculo"), ("sem_vinculo", "vinculo", "Sem vínculo")]
+    ativos = [v for v, _, _ in filtros if v in f]
+    estado = ativos[0] if len(ativos) == 1 else ""
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, offset=None)}] if q else [])
+    facets += [{"kind": "filter", "label": label, "remove": url_with(request, f=[x for x in ativos if x != v], offset=None)}
+               for v, _, label in filtros if v in ativos]
+    with env_of(ctx) as env:
+        site = _site(env)
+        _, total = V.contas(env, site, q=q, estado=estado, limite=0)
+        offset = min(offset // 30, max(0, total - 1) // 30) * 30
+        linhas, total = V.contas(env, site, q=q, estado=estado, offset=offset)
+        cards = [{"label": "Contas", "valor": total, "href": url_with(request, view="list", offset=None)}]
+        for v, _, label in filtros:
+            if estado and estado != v:
+                continue
+            _, n = V.contas(env, site, q=q, estado=v, limite=0)
+            cards.append({"label": label, "valor": n, "href": url_with(request, view="list", f=[v], offset=None)})
+    return _no_cache(render(request, "ecommerce_config_lista.html", ctx, titulo="Vínculos comerciais",
+                  campos=(("nome", "Conta da loja", "texto"), ("email", "E-mail", "texto"),
+                          ("parceiro", "Cliente ERP", "texto"), ("grupo", "Grupo", "texto")),
+                  linhas=linhas, q=q, total=total, offset=offset, limite=30, filtros=ativos, facets=facets,
+                  filter_options=filtros, view=view, cards=cards, caminho_override=_VINCULOS, secao="vinculos-comerciais",
+                  pai=None, ajuda="", no_new=True, kanban_no_celular=True))
+
+
+@router.get("/config/vinculos-comerciais/{rid:uuid}")
+def ficha_vinculo_comercial(request: Request, rid: uuid.UUID, busca: str = Query("", max_length=120)):
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        site = _site(env)
+        linhas, _ = V.contas(env, site, rid=rid, limite=1)
+        if not linhas:
+            raise HTTPException(404)
+        registro = linhas[0]
+        candidatos = V.candidatos(env, q=busca, atual=registro["parceiro_id"])
+    return _no_cache(render(request, "ecommerce_vinculo_comercial.html", ctx, caminho=_VINCULOS,
+                             registro=registro, candidatos=candidatos, busca=busca))
+
+
+@router.post("/config/vinculos-comerciais/{rid:uuid}")
+def salvar_vinculo_comercial(request: Request, rid: uuid.UUID, parceiro_id: str = Form("")):
+    from ..addons.mooduo_ecommerce import vinculo_comercial as V
+
+    def salvar(env, site):
+        parceiro = _id(parceiro_id)
+        if parceiro_id and parceiro is None:
+            raise S.LojaErro("Selecione um cadastro válido.")
+        V.vincular(env, site, rid, parceiro)
+
+    return _salvar(request, f"{_VINCULOS}/{rid}", salvar)
+
+
+_FORMAS_PROMOCIONAIS = "/site/ecommerce/config/formas-promocionais"
+
+
+@router.get("/config/formas-promocionais")
+def formas_promocionais(request: Request, q: str = Query("", max_length=120),
+                       f: list[str] = Query(default=[]), view: str = "list",
+                       offset: int = Query(0, ge=0, le=500000)):
+    from .app import eh_celular, url_with
+    from ..addons.mooduo_ecommerce import pagamento_promocao as PP
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    view = view if view in ("list", "kanban", "painel") else "list"
+    if eh_celular(request) and view == "list":
+        view = "kanban"
+    filtros = [("vinculado", "vinculo", "Mapeamento completo"), ("sem_vinculo", "vinculo", "Incompleto")]
+    ativos = [v for v, _, _ in filtros if v in f]
+    facets = ([{"kind": "search", "label": q, "remove": url_with(request, q=None, offset=None)}] if q else [])
+    facets += [{"kind": "filter", "label": label, "remove": url_with(request, f=[x for x in ativos if x != v], offset=None)}
+               for v, _, label in filtros if v in ativos]
+    with env_of(ctx) as env:
+        _site(env)
+        linhas = PP.cadastros(env)
+    linhas = [r for r in linhas if q.casefold() in (r["nome"] + " " + r["vinculos"]).casefold()]
+    if len(ativos) == 1:
+        linhas = [r for r in linhas if r["ativo"] == (ativos[0] == "vinculado")]
+    total = len(linhas)
+    offset = min(offset // 30, max(0, total - 1) // 30) * 30
+    cards = [{"label": "Opções", "valor": total, "href": url_with(request, view="list", offset=None)}]
+    cards += [{"label": label, "valor": sum(r["ativo"] == (v == "vinculado") for r in linhas),
+               "href": url_with(request, view="list", f=[v], offset=None)}
+              for v, _, label in filtros if len(ativos) != 1 or v in ativos]
+    return _no_cache(render(request, "ecommerce_config_lista.html", ctx, titulo="Formas ERP para promoções",
+                  campos=(("nome", "Opção da loja", "texto"), ("meios", "Meios", "texto"),
+                          ("vinculos", "Formas ERP", "texto")),
+                  linhas=linhas[offset:offset+30], q=q, total=total, offset=offset, limite=30, filtros=ativos,
+                  facets=facets, filter_options=filtros, view=view, cards=cards, caminho_override=_FORMAS_PROMOCIONAIS,
+                  secao="formas-promocionais", pai=None, ajuda="", no_new=True, kanban_no_celular=True,
+                  status_rotulos=("Completo", "Incompleto")))
+
+
+@router.get("/config/formas-promocionais/{rid:uuid}")
+def ficha_forma_promocional(request: Request, rid: uuid.UUID):
+    from ..addons.mooduo_ecommerce import pagamento_promocao as PP
+
+    env_of, _, render, _ = _web()
+    ctx = contexto_admin(request)
+    with env_of(ctx) as env:
+        _site(env)
+        registro = PP.ficha(env, rid)
+        if not registro:
+            raise HTTPException(404)
+    return _no_cache(render(request, "ecommerce_forma_promocional.html", ctx,
+                             caminho=_FORMAS_PROMOCIONAIS, registro=registro))
+
+
+@router.post("/config/formas-promocionais/{rid:uuid}")
+def salvar_forma_promocional(request: Request, rid: uuid.UUID, manual: str = Form(""),
+                            pix: str = Form(""), cartao_credito: str = Form("")):
+    from ..addons.mooduo_ecommerce import pagamento_promocao as PP
+
+    def salvar(env, site):
+        ficha = PP.ficha(env, rid)
+        if not ficha:
+            raise S.LojaErro("Opção indisponível.")
+        valores = {"manual": manual, "pix": pix, "cartao_credito": cartao_credito}
+        validos = {c["codigo"] for c in ficha["componentes"]}
+        if any(v and (_id(v) is None or c not in validos) for c, v in valores.items()):
+            raise S.LojaErro("Selecione formas válidas para esta opção.")
+        PP.salvar(env, rid, {c: _id(valores[c]) for c in validos})
+
+    return _salvar(request, f"{_FORMAS_PROMOCIONAIS}/{rid}", salvar)
 
 
 @router.get("/config/visitante")

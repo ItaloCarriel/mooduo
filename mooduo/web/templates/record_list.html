@@ -61,7 +61,7 @@
   <div class="o-cp-right">
     {% if not groups %}{{ ui.pager(offset, limit, total) }}{% endif %}
     {% if painel_url %}{{ ui.view_switcher(view, ('kanban', 'painel') if cfg.kanban_no_celular and request.cookies.get('o_cel') == '1' else ('list', 'kanban', 'painel'), {'painel': painel_url}) }}
-    {% else %}{{ ui.view_switcher(view, cfg.visoes or ('list', 'kanban')) }}{% endif %}
+    {% else %}{{ ui.view_switcher(view, ('kanban',) if cfg.kanban_no_celular and request.cookies.get('o_cel') == '1' else (cfg.visoes or ('list', 'kanban'))) }}{% endif %}
   </div>
 </div>
 

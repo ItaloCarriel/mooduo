@@ -9,7 +9,7 @@ summary: "Cadastro de produto completo: preço, tributação (ICMS, PIS/COFINS/I
 application: false
 countries: [br]
 runtime: both
-depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro]
+depends: [mooduo_core, mooduo_sync, mooduo_settings, mooduo_financeiro, mooduo_clientes]
 auto_install: false
 models:
   - fiscal.ncm
@@ -30,8 +30,12 @@ models:
   - catalogo.produto_semelhante
   - catalogo.produto_preco_filial
   - catalogo.produto_referencia_fornecedor
+  - catalogo.promocao
+  - catalogo.promocao_regra
+  - catalogo.promocao_faixa
+  - catalogo.promocao_uso
 multi_company:
-  transactional_models: []
+  transactional_models: [catalogo.promocao, catalogo.promocao_regra, catalogo.promocao_faixa, catalogo.promocao_uso]
   shared_models_allowed: [fiscal.ncm, fiscal.cest, fiscal.grupo_tributacao, catalogo.categoria, catalogo.fabricante,
                           catalogo.marca, catalogo.linha, catalogo.sublinha, catalogo.tipo_produto]
   company_field: company_id

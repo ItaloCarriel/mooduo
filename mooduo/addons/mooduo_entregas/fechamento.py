@@ -340,7 +340,7 @@ def finalizar(env, pedido_id, *, forma_pagamento_id: str = "", condicao_id: str 
             raise FechamentoErro("Escolha a forma de pagamento para finalizar a compra.")
         if vals:
             pedido.write(vals)
-        pedido = FAT.confirmar_venda(env, env["venda.pedido"].browse([pedido.id]))
+        pedido = FAT.confirmar_venda(env, env["venda.pedido"].browse([pedido.id]), preco_congelado=True)
     elif vals and pedido.estado == "confirmado" and not pagamento_externo:
         pedido.write(vals)
 

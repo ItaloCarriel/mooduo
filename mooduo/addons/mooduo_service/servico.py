@@ -1104,7 +1104,7 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
         "comissao_percentual": _comissao_percentual(itens, total),
         "item_ids": [("create", ln) for ln in linhas],
     })
-    pedido = confirmar_venda(env, pedido)
+    pedido = confirmar_venda(env, pedido, preco_congelado=True)
     mov = faturar_venda(env, pedido)
     nota = _narracao(env["svc.ordem"].browse([ordem.id]))
     if nota:

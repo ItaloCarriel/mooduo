@@ -88,6 +88,7 @@
         </section>
         <section class="pdv-pag-resumo" aria-label="Resumo do pagamento">
           <h3>Resumo da venda</h3>
+          <label id="pagto-cupom-campo" {% if not d.promocoes_ativas|default(false) %}hidden{% endif %}>Cupom <input id="pagto-cupom" name="cupom" maxlength="80" placeholder="Ex.: NATAL10" autocomplete="off"></label>
           <div class="pdv-pag-total"><span>Total da venda</span><strong id="pagto-total-texto">{{ total|brl }}</strong></div>
           <div class="pdv-pag-linha"><span>Total informado</span><strong id="pagto-pago">R$ 0,00</strong></div>
           <div class="pdv-pag-linha pdv-pag-saldo"><span>Saldo a pagar</span><strong id="pagto-restante">{{ total|brl }}</strong></div>
@@ -311,6 +312,7 @@
   var restanteTexto = el('pagto-restante'), lista = el('pagto-lista'), ocultos = el('pagto-ocultos');
   var erroPag = el('pagto-erro');
   var formaNome = '', tipoAtual = '', totalAtual = 0, linhas = [];
+  var cotando = false, erroCotacao = false, revisaoCotacao = 0;
   // Trabalha em centavos inteiros: não aceita entradas parciais, negativos ou arredondamentos implícitos.
   function centavosPagamento(s) {
     var t = String(s == null ? '' : s).trim();
@@ -352,7 +354,7 @@
       var b = document.createElement('button');
       b.type = 'button'; b.className = 'o-btn o-btn-secondary'; b.textContent = 'Remover';
       b.setAttribute('aria-label', 'Remover ' + l.nome);
-      b.addEventListener('click', function () { linhas.splice(i, 1); resetaEscolha(); valorPadrao(); renderLinhas(); atualizaPagamento(); });
+      b.addEventListener('click', function () { linhas.splice(i, 1); resetaEscolha(); valorPadrao(); renderLinhas(); atualizaPagamento(); recalcularPromocoes(); });
       li.appendChild(b); lista.appendChild(li);
     });
     el('pagto-vazio').hidden = linhas.length !== 0;
@@ -366,11 +368,11 @@
     el('pagto-progresso').value = totalAtual > 0 ? Math.min(100, 100 * pago() / totalAtual) : 0;
     el('pagto-troco-total').textContent = moeda(linhas.reduce(function (a, l) { return a + l.recebido - l.valor; }, 0));
     var status = el('pagto-status');
-    status.textContent = completo ? 'Valor completo. Confirme o pagamento.' : 'Falta informar ' + moeda(f) + '.';
+    status.textContent = cotando ? 'Conferindo promoções…' : (f < 0 ? 'Remova ou ajuste os pagamentos informados.' : (completo ? 'Valor completo. Confirme o pagamento.' : 'Falta informar ' + moeda(f) + '.'));
     status.classList.toggle('is-completo', completo);
     el('pagto-campo-recebido').hidden = tipoAtual !== 'dinheiro';
-    recebido.disabled = tipoAtual !== 'dinheiro' || completo;
-    valor.disabled = completo;
+    recebido.disabled = tipoAtual !== 'dinheiro' || completo || cotando;
+    valor.disabled = completo || cotando;
     document.querySelectorAll('.pdv-forma').forEach(function (x) { x.disabled = completo; });
     if (tipoAtual === 'dinheiro') {
       troco.textContent = r >= v && v > 0 ? 'Troco: ' + moeda(r - v) : 'Informe o valor recebido em dinheiro.';
@@ -379,8 +381,35 @@
     }
     if (tipoAtual && !completo && (!(v > 0) || v > f)) troco.textContent = 'Informe um valor maior que zero e até o saldo a pagar.';
     if (!completo && linhas.length === MAX_FORMAS - 1) troco.textContent += ' A última forma deve cobrir o saldo.';
-    adicionar.disabled = !escolhaValida() || completo || finalizando;
-    confirmar.disabled = !completo || finalizando;
+    adicionar.disabled = !escolhaValida() || completo || finalizando || cotando || erroCotacao;
+    confirmar.disabled = !completo || finalizando || cotando || erroCotacao;
+  }
+  function recalcularPromocoes() {
+    var painel = el('pdv-painel');
+    if (painel.getAttribute('data-promocoes') !== '1') return;
+    var revisao = ++revisaoCotacao, corpo = new FormData(), cupom = el('pagto-cupom');
+    corpo.append('venda_id', el('pagto-venda').value);
+    corpo.append('cupom', cupom ? cupom.value : '');
+    var formas = linhas.map(function (l) { return l.id; });
+    if (formaId.value && formas.indexOf(formaId.value) < 0) formas.push(formaId.value);
+    formas.forEach(function (id) { corpo.append('forma', id); });
+    cotando = true; erroCotacao = false; atualizaPagamento();
+    fetch('/pdv/caixa/' + CID + '/promocoes', {method: 'POST', body: corpo, credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (revisao !== revisaoCotacao) return;
+        var t = centavosPagamento(d.total);
+        if (!d.ok || !(t > 0)) throw new Error(d.aviso || 'Não consegui conferir o preço.');
+        totalAtual = t;
+        el('pagto-total-texto').textContent = moeda(t);
+        valorPadrao(); erroPag.hidden = true; cotando = false; atualizaPagamento();
+        if (formaId.value && falta() > 0) { valor.focus(); valor.select(); }
+      }).catch(function (e) {
+        if (revisao !== revisaoCotacao) return;
+        cotando = false; erroCotacao = true; erroPag.hidden = false;
+        erroPag.textContent = e.message || 'Conferência de promoções indisponível. Tente novamente.';
+        atualizaPagamento();
+      });
   }
   function preparaPagamento() {
     var painel = el('pdv-painel'), bloqueio = painel.getAttribute('data-bloqueio-pagamento');
@@ -390,6 +419,9 @@
     el('pagto-venda').value = painel.getAttribute('data-venda-id');
     el('pagto-total-texto').textContent = moeda(totalAtual);
     linhas = []; resetaEscolha(); valorPadrao(); renderLinhas(); erroPag.hidden = true;
+    revisaoCotacao++; cotando = false; erroCotacao = false;
+    if (el('pagto-cupom')) el('pagto-cupom').value = '';
+    if (el('pagto-cupom-campo')) el('pagto-cupom-campo').hidden = painel.getAttribute('data-promocoes') !== '1';
     atualizaPagamento();
     return true;
   }
@@ -398,15 +430,19 @@
       resetaEscolha();
       b.setAttribute('aria-checked', 'true'); b.classList.add('is-on');
       formaId.value = b.dataset.formaId; formaNome = b.textContent.trim(); tipoAtual = b.dataset.formaTipo;
-      valorPadrao(); atualizaPagamento(); valor.focus(); valor.select();
+      valorPadrao(); atualizaPagamento(); recalcularPromocoes(); valor.focus(); valor.select();
     });
   });
   adicionar.addEventListener('click', function () {
-    if (!escolhaValida() || finalizando) return;
-    linhas.push(linhaAtual()); renderLinhas(); resetaEscolha(); valorPadrao(); erroPag.hidden = true; atualizaPagamento();
+    if (!escolhaValida() || finalizando || cotando || erroCotacao) return;
+    linhas.push(linhaAtual()); renderLinhas(); resetaEscolha(); valorPadrao(); erroPag.hidden = true; atualizaPagamento(); recalcularPromocoes();
     if (falta() === 0) confirmar.focus();
     else { var primeira = document.querySelector('.pdv-forma:not(:disabled)'); if (primeira) primeira.focus(); }
   });
+  if (el('pagto-cupom')) {
+    el('pagto-cupom').addEventListener('change', recalcularPromocoes);
+    el('pagto-cupom').addEventListener('keydown', function(e) { if (e.key === 'Enter') { e.preventDefault(); recalcularPromocoes(); } });
+  }
   valor.addEventListener('input', atualizaPagamento);
   recebido.addEventListener('input', atualizaPagamento);
   // Enter nos campos adiciona a linha, mas nunca dispara o fechamento inadvertidamente.
@@ -417,7 +453,7 @@
   });
   el('form-finalizar').addEventListener('submit', function (e) {
     e.preventDefault();
-    if (finalizando) return;
+    if (finalizando || cotando || erroCotacao) return;
     if (!linhas.length || linhas.length > MAX_FORMAS || falta() !== 0) {
       erroPag.hidden = false;
       erroPag.textContent = 'Adicione os pagamentos até cobrir exatamente o total da venda.';

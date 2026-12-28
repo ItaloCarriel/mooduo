@@ -97,7 +97,11 @@ def test_web_recusa_preco_zero_antes_de_abrir_pagamento(web_admin, cenario, make
     with make_env("A", rollback=False) as env:
         zero = _produto(env, "Produto sem preço", preco="0")
         pid = str(zero.id)
-        pix = str(_forma(env, "pix", "Pix").id)
+        # Esta fixture é persistente, pois a rota usa outra conexão. Use o
+        # nome canônico do cadastro, não um segundo Pix com capitalização diferente.
+        forma_pix = _forma(env, "pix", "PIX")
+        assert forma_pix.nome == "PIX"
+        pix = str(forma_pix.id)
     r = web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": pid, "quantidade": "1"}, headers=cab).json()
     assert not r["ok"] and "sem valor de venda positivo" in r["aviso"]
     web_admin.post(f"/pdv/caixa/{caixa}/item", data={"produto_id": cenario["produto_id"], "quantidade": "1"}, headers=cab)

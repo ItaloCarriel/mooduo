@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Formas ERP para promoções | E-commerce{% endblock %}
+{% block content %}
+<div class="o-control-panel" data-control-panel><div class="o-cp-left">{{ ui.breadcrumbs([('Site', '/site'), ('Formas ERP para promoções', caminho), (registro.nome, None)]) }}</div></div>
+<div class="o-content o-form-view"><div class="o-form-renderer o-form-wide">
+  <div class="o-form-statusbar"><div class="o-statusbar-buttons">
+    <button class="o-btn o-btn-primary" form="ec-forma-promocao" type="submit">Salvar</button>
+    <a class="o-btn o-btn-secondary" href="{{ caminho }}">Voltar</a>
+  </div></div>
+  <div class="o-form-sheet">
+    <h1 class="o-title">{{ registro.nome }}</h1>
+    <form id="ec-forma-promocao" method="post" class="o-group" data-loading data-dirty-track action="{{ caminho }}/{{ registro.id }}">
+      {{ csrf_campo() }}
+      {% for componente in registro.componentes %}
+      <div class="o-field"><label for="ec-{{ componente.codigo }}">{{ componente.nome }}</label><div class="o-field-widget">
+        <select id="ec-{{ componente.codigo }}" name="{{ componente.codigo }}">
+          <option value="">Sem vínculo</option>
+          {% for f in componente.candidatas %}<option value="{{ f.id }}"{% if f.id == componente.atual %} selected{% endif %}>{{ f.nome }}</option>{% endfor %}
+        </select>
+      </div></div>
+      {% endfor %}
+    </form>
+    <p class="o-muted">O desconto por forma de pagamento só se aplica quando todos os meios da opção estiverem vinculados e autorizados na campanha.</p>
+    {% if registro.tipo == 'a_combinar' %}<p class="o-muted">Pagamento combinado: este vínculo representa a condição comercial escolhida, não uma confirmação de recebimento.</p>{% endif %}
+  </div>
+</div></div>
+{% endblock %}

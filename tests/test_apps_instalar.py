@@ -67,7 +67,7 @@ def test_pdv_de_varejo_instala_a_base_junto(conn, monkeypatch):
         assert IN.a_instalar(conn, settings.addons_path, "mooduo_pos_retail") == ["mooduo_pos_base", "mooduo_pos_retail"]
 
 
-def test_rotas_do_modulo_so_respondem_se_instalado():
+def test_rotas_do_modulo_so_respondem_se_instalado(monkeypatch):
     from fastapi.testclient import TestClient
 
     from mooduo.web import app as W
@@ -76,11 +76,55 @@ def test_rotas_do_modulo_so_respondem_se_instalado():
         c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
         assert c.get("/restaurante/painel").status_code == 200
         antes = set(W._modulos_ativos or set())
-        try:
-            W._modulos_ativos = antes - {"mooduo_pos_restaurant"}               # como se tivesse sido desinstalado
+        # Isola a guarda do refresh periódico que relê o banco (onde o
+        # módulo continua instalado). Não depende da velocidade do CI.
+        with monkeypatch.context() as m:
+            m.setattr(W, "_ativos_lidos_em", [float("inf")])
+            m.setattr(W, "_modulos_ativos", antes - {"mooduo_pos_restaurant"})
             assert c.get("/restaurante/painel").status_code == 404
-        finally:
-            W._modulos_ativos = antes
+        assert c.get("/restaurante/painel").status_code == 200
+
+
+def test_refresh_periodico_recarrega_estado_do_modulo(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    from starlette.responses import Response
+    from mooduo.web import app as W
+
+    restaurante = "mooduo_pos_restaurant"
+    tempo = [10.0]
+    ativos = [{restaurante}]
+    carregados = []
+    monkeypatch.setattr(W, "_modulos_ativos", {restaurante})
+    monkeypatch.setattr(W, "_ativos_lidos_em", [tempo[0]])
+    monkeypatch.setattr(W, "time", SimpleNamespace(monotonic=lambda: tempo[0]))
+
+    def refresh():
+        W._modulos_ativos = set(ativos[0])
+        return W._modulos_ativos
+
+    monkeypatch.setattr(W, "atualizar_modulos_ativos", refresh)
+    monkeypatch.setattr(W, "carregar_rotas", carregados.append)
+
+    async def call_next(request):
+        return Response(status_code=200)
+
+    req = SimpleNamespace(url=SimpleNamespace(path="/restaurante/painel"))
+
+    def status():
+        return asyncio.run(W._modulo_fora_do_ar(req, call_next)).status_code
+
+    assert status() == 200
+    ativos[0] = set()
+    tempo[0] = 14.9
+    assert status() == 200  # cache ainda válido
+    tempo[0] = 15.1
+    assert status() == 404  # desinstalação observada
+    ativos[0] = {restaurante}
+    tempo[0] = 21.0
+    assert status() == 200
+    assert carregados == [restaurante]
 
 
 def test_tela_de_apps_mostra_instalar_e_desinstalar():

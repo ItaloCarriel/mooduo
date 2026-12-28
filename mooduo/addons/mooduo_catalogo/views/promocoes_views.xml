@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_catalogo.promocao_form" model="catalogo.promocao" type="form" priority="10">
+    <form string="Promoção">
+      <sheet>
+        <div class="oe_title"><h1><field name="nome" placeholder="ex.: Natal Pet" readonly="estado != 'rascunho'"/></h1></div>
+        <group name="main">
+          <group name="beneficio" string="Benefício">
+            <field name="tipo" readonly="estado != 'rascunho'"/>
+            <field name="valor" invisible="tipo in ['progressivo','faixas','brinde']" readonly="estado != 'rascunho'"/>
+            <field name="leve" invisible="tipo != 'progressivo'" readonly="estado != 'rascunho'"/>
+            <field name="pague" invisible="tipo != 'progressivo'" readonly="estado != 'rascunho'"/>
+            <field name="prioridade" readonly="estado != 'rascunho'"/>
+            <field name="acumulavel" readonly="estado != 'rascunho'"/>
+          </group>
+          <group name="quando" string="Vigência">
+            <field name="inicio" readonly="estado != 'rascunho'"/>
+            <field name="fim" readonly="estado != 'rascunho'"/>
+            <field name="company_id" widget="company_label" readonly="1"/>
+            <field name="situacao" widget="badge" readonly="1" invisible="not id"/>
+            <field name="estado" invisible="1"/>
+          </group>
+        </group>
+        <notebook>
+          <page name="linhas" string="Produtos e regras">
+            <field name="regra_ids" readonly="estado != 'rascunho'">
+              <list editable="bottom">
+                <field name="produto_id"/>
+                <field name="categoria_id"/>
+                <field name="quantidade_minima"/>
+                <field name="preco_minimo"/>
+                <field name="margem_minima"/>
+                <field name="limite_itens"/>
+                <field name="produto_brinde_id"/>
+                <field name="quantidade_brinde"/>
+              </list>
+            </field>
+          </page>
+          <page name="faixas" string="Faixas progressivas" invisible="estado != 'rascunho'" showif="tipo=faixas">
+            <group name="modo_desconto" string="Modo de cálculo"><field name="modo_faixas"/></group>
+            <div class="text-muted">Por linha elegível: todas as unidades recebem o maior percentual atingido; no modo excedentes, cada percentual vale somente acima de seu próprio limite, até o limite seguinte. Informe os percentuais nas linhas; o valor único do benefício não se aplica a este tipo.</div>
+            <field name="faixa_ids" readonly="estado != 'rascunho'">
+              <list editable="bottom"><field name="quantidade"/><field name="percentual"/></list>
+            </field>
+          </page>
+          <page name="faixas_readonly" string="Faixas progressivas" invisible="estado == 'rascunho' or tipo != 'faixas'">
+            <group name="modo_desconto" string="Modo de cálculo"><field name="modo_faixas" readonly="1"/></group>
+            <field name="faixa_ids" readonly="1">
+              <list><field name="quantidade"/><field name="percentual"/></list>
+            </field>
+          </page>
+          <page name="condicoes" string="Condições">
+            <group name="condicao">
+              <group name="canais" string="Canais de venda">
+                <field name="canal_pdv" readonly="estado != 'rascunho'"/>
+                <field name="canal_vendas" readonly="estado != 'rascunho'"/>
+                <field name="canal_ecommerce" readonly="estado != 'rascunho'"/>
+              </group>
+              <group name="pedido" string="Pedido">
+                <field name="valor_minimo_pedido" readonly="estado != 'rascunho'"/>
+                <field name="exige_cliente_identificado" readonly="estado != 'rascunho'"/>
+                <field name="grupo_cliente_id" readonly="estado != 'rascunho'"/>
+                <field name="forma_ids" widget="many2many_tags" readonly="estado != 'rascunho'"/>
+              </group>
+            </group>
+          </page>
+          <page name="cupons" string="Cupons">
+            <group name="cupom" string="Código da campanha">
+              <field name="cupom" placeholder="ex.: NATAL10" readonly="estado != 'rascunho'"/>
+            </group>
+          </page>
+          <page name="outros" string="Outras informações">
+            <group name="notas" string="Observação"><field name="observacao" nolabel="1" readonly="estado != 'rascunho'"/></group>
+          </page>
+        </notebook>
+      </sheet>
+    </form>
+  </view>
+  <view id="mooduo_catalogo.promocao_list" model="catalogo.promocao" type="list" priority="10">
+    <list string="Promoções">
+      <field name="nome" widget="link"/>
+      <field name="tipo"/>
+      <field name="canais"/>
+      <field name="inicio"/>
+      <field name="fim"/>
+      <field name="qtd_regras"/>
+      <field name="situacao" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.promocao_kanban" model="catalogo.promocao" type="kanban" priority="10">
+    <kanban>
+      <templates><t t-name="card">
+        <field name="nome" class="o-k-title"/>
+        <field name="tipo" class="o-k-sub"/>
+        <field name="canais" class="o-k-sub"/>
+        <field name="inicio" class="o-k-sub"/>
+        <field name="fim" class="o-k-sub"/>
+        <div class="o-k-foot"><field name="situacao" widget="badge"/></div>
+      </t></templates>
+    </kanban>
+  </view>
+  <view id="mooduo_catalogo.promocao_search" model="catalogo.promocao" type="search" priority="10">
+    <search string="Buscar promoção…">
+      <field name="nome"/><field name="cupom"/>
+      <filter name="prom_rascunho" string="Rascunhos" domain='[]'/>
+      <filter name="prom_agendada" string="Agendadas" domain='[]'/>
+      <filter name="prom_ativa" string="Ativas" domain='[]'/>
+      <filter name="prom_pausada" string="Pausadas" domain='[]'/>
+      <filter name="prom_encerrada" string="Encerradas" domain='[]'/>
+      <filter name="prom_cancelada" string="Canceladas" domain='[]'/>
+      <separator/>
+      <filter name="canal_pdv" string="PDV" domain='[["canal_pdv","=",true]]'/>
+      <filter name="canal_vendas" string="Vendas" domain='[["canal_vendas","=",true]]'/>
+      <filter name="canal_ecommerce" string="E-commerce" domain='[["canal_ecommerce","=",true]]'/>
+      <separator/>
+      <group string="Agrupar por"><filter name="g_tipo" string="Tipo" group_by="tipo"/></group>
+    </search>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_list" model="catalogo.promocao_uso" type="list" priority="10">
+    <list string="Utilizações de promoções">
+      <field name="referencia" widget="link"/><field name="campanhas"/><field name="canal"/>
+      <field name="confirmado_em"/><field name="bruto" sum="Total"/><field name="desconto"/>
+      <field name="liquido" sum="Total"/><field name="estado" widget="badge"/>
+    </list>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_form" model="catalogo.promocao_uso" type="form" priority="10">
+    <form string="Utilização" readonly="1"><sheet>
+      <div class="oe_title"><h1><field name="referencia" readonly="1"/></h1></div>
+      <group name="main">
+        <group name="valores" string="Valores"><field name="campanhas"/><field name="bruto"/><field name="desconto"/><field name="liquido"/></group>
+        <group name="operacao" string="Operação"><field name="company_id" readonly="1"/><field name="canal"/><field name="estado" widget="badge"/>
+          <field name="reservado_em"/><field name="confirmado_em"/><field name="encerrado_em"/></group>
+      </group>
+    </sheet></form>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_kanban" model="catalogo.promocao_uso" type="kanban" priority="10">
+    <kanban><templates><t t-name="card">
+      <field name="referencia" class="o-k-title"/><field name="campanhas" class="o-k-sub"/>
+      <field name="canal" class="o-k-sub"/><field name="liquido" class="o-k-sub"/>
+      <div class="o-k-foot"><field name="estado" widget="badge"/></div>
+    </t></templates></kanban>
+  </view>
+  <view id="mooduo_catalogo.promocao_uso_search" model="catalogo.promocao_uso" type="search" priority="10">
+    <search string="Buscar utilização…"><field name="referencia"/>
+      <filter name="confirmado" string="Confirmados" domain='[["estado","=","confirmado"]]'/>
+      <filter name="reservado" string="Reservas" domain='[["estado","=","reservado"]]'/>
+      <filter name="estornado" string="Estornados" domain='[["estado","=","estornado"]]'/>
+      <group string="Agrupar por"><filter name="g_canal" string="Canal" group_by="canal"/></group>
+    </search>
+  </view>
+</mooduo>

@@ -204,6 +204,12 @@ def _alvo(c, recorte, *, estado="", dia=None, responsavel="", metrica="", visao=
 
 
 def filtro_lista(env, model, p):
+    if model in {"catalogo.promocao", "catalogo.promocao_uso"}:
+        from ..addons.mooduo_catalogo.promocoes_relatorios import recorte_lista
+        try:
+            return recorte_lista(env, p, model)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     if model == "ped.carrinho":
         return painel_entregas.dominio(env, p)
     if origem_lista.origem(model, p):
@@ -217,6 +223,8 @@ def filtro_lista(env, model, p):
 
 
 def facet_lista(env, model, p):
+    if model in {"catalogo.promocao", "catalogo.promocao_uso"} and p.get("dp") == "1":
+        return "Recorte do painel de promoções"
     if model == "ped.carrinho":
         return painel_entregas.rotulo_filtro(env, p)
     if origem_lista.origem(model, p):

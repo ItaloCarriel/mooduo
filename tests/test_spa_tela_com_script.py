@@ -20,6 +20,7 @@ SPA = pathlib.Path(__file__).resolve().parents[1] / "mooduo" / "web" / "static" 
 HARNESS = r"""
 const fs = require('fs');
 const [src, tipo, destino, acao, spa] = [process.argv[2], process.argv[3], process.argv[4] || 'http://loja.test/', process.argv[5], process.argv[6]];
+const falhaPost = process.argv[7] === 'falha-post';
 const ouvintes = [];
 class EventTarget { addEventListener(t, f) { ouvintes.push([this, t, f]); } removeEventListener() {} }
 globalThis.EventTarget = EventTarget;
@@ -33,15 +34,16 @@ const SCRIPTS = {
   json: [{ src: '', getAttribute: (n) => n === 'type' ? 'application/json' : null }],
 };
 const scripts = SCRIPTS[tipo];
-globalThis.HTMLFormElement = function () {}; HTMLFormElement.prototype.submit = function () {};
+globalThis.HTMLFormElement = function () {}; let postsNativos = 0; HTMLFormElement.prototype.submit = function () { postsNativos++; };
 const document = new EventTarget();
 document.body = { classList: { contains: (c) => c === 'o-webclient' }, querySelectorAll: () => scripts };
 document.head = { querySelectorAll: () => [] };
 document.querySelector = () => null;
+document.createElement = () => ({ classList: {add(){}, remove(){}}, setAttribute(){}});
 document.querySelectorAll = () => [];
 const location = { href: 'http://loja.test/pdv/caixa/1', origin: 'http://loja.test', pathname: '/pdv/caixa/1', search: '' };
-let buscou = false, interceptou = false;
-Object.assign(window, { FormData: function () { this.forEach = () => {}; }, fetch: () => { buscou = true; return new Promise(() => {}); }, DOMParser: function () {},
+let buscou = false, interceptou = false, alertas = [];
+Object.assign(window, { FormData: function () { this.forEach = () => {}; }, alert: (msg) => alertas.push(msg), fetch: () => { buscou = true; return falhaPost ? Promise.reject(new Error('resposta perdida')) : new Promise(() => {}); }, DOMParser: function () {},
   setInterval: () => 1, scrollY: 0, matchMedia: () => ({ matches: false }) });
 const history = { pushState() {}, replaceState() {}, state: null };
 window.history = history;
@@ -58,18 +60,22 @@ if (acao === 'submit') {
   const a = { href: destino, target: '', hasAttribute: () => false, dataset };
   clique({ defaultPrevented: false, button: 0, target: { closest: () => a }, preventDefault() { interceptou = true; } });
 }
-console.log(JSON.stringify({ href: location.href, buscou, ...(acao && { interceptou }) }));
-process.exit(0);   // o indicador "Carregando…" usaria o DOM de verdade
+const imprimir = () => {
+  console.log(JSON.stringify({ href: location.href, buscou, ...(acao && { interceptou }),
+    ...(falhaPost && { postsNativos, alertas, leaving: window.__mooduoLeaving }) }));
+  process.exit(0);
+};
+if (falhaPost) setTimeout(imprimir, 25); else imprimir();   // o indicador "Carregando…" usaria o DOM de verdade
 """
 
 
-def _rodar(tmp_path, tipo: str, destino: str = "http://loja.test/", acao: str = "", spa: str = "") -> dict:
+def _rodar(tmp_path, tipo: str, destino: str = "http://loja.test/", acao: str = "", spa: str = "", falha: str = "") -> dict:
     node = shutil.which("node")
     if not node:
         pytest.skip("node não instalado")
     h = tmp_path / "harness.js"
     h.write_text(HARNESS, encoding="utf-8")
-    out = subprocess.run([node, str(h), str(SPA), tipo, destino, acao, spa], capture_output=True, text=True,
+    out = subprocess.run([node, str(h), str(SPA), tipo, destino, acao, spa, falha], capture_output=True, text=True,
                          timeout=30, check=True).stdout
     return json.loads(out.strip().splitlines()[-1])
 
@@ -109,3 +115,15 @@ def test_oauth_mcp_nao_intercepta_navegacao_do_browser(tmp_path, arquivo, seleto
     r = _rodar(tmp_path, "nenhum", "http://loja.test" + destino, acao, atributo[1] if atributo else "")
     assert not r["buscou"]
     assert not r["interceptou"]
+
+
+def test_post_com_resposta_perdida_nao_reenvia_automaticamente(tmp_path):
+    # O POST pode ter sido confirmado no banco antes de a resposta se perder.
+    # Nem erro de fetch nem redirect interrompido autorizam uma segunda gravação.
+    r = _rodar(tmp_path, "nenhum", "http://loja.test/catalogo/promocoes/1/liberar",
+               "submit", falha="falha-post")
+    assert r["buscou"] and r["interceptou"]
+    assert r["postsNativos"] == 0
+    assert r["leaving"]
+    assert r["href"] == "http://loja.test/pdv/caixa/1"
+    assert len(r["alertas"]) == 1 and "confira antes de repetir" in r["alertas"][0]

@@ -6,7 +6,7 @@ cria outra relação usuário/grupo, não atribui grupos automaticamente e
 não modifica direitos existentes. A regra de banco impede grupo de
 liberação de se tornar padrão para novos usuários.
 
-O catálogo contém 127 liberações propostas em 26 addons técnicos. Ele
+O catálogo contém 128 liberações propostas em 26 addons técnicos. Ele
 não é um recurso habilitado. A disponibilidade deve filtrar instalado
 e habilitado na empresa, sem apagar associações ao desinstalar/desligar.
 Direitos CRUD e regras de registro continuam independentes das ações.
@@ -326,7 +326,7 @@ constitui liberação global de permissões nem mudança em produção.
 
 
 ### Custo explícito na compra manual
-Inclui a nova proposta independente `estoque.informar_custo` (127 operações).
+Este recorte acrescentou a proposta independente `estoque.informar_custo` (127 operações à época).
 No lab, o serviço de entrada manual e o POST exigem o direito atual do ator
 na empresa ativa; o campo é exibido apenas quando permitido. Não concede
 leitura de custo, valorização ou alteração de custo cadastral. Não apaga nem
@@ -773,7 +773,8 @@ Não conecta o direito `financeiro.configurar_contas`.
 
 ### Direito humano específico: ajustar contas de uma regra existente (28/12)
 
-Novo identificador de laboratório `financeiro.ajustar_regra_contabil`,
+Novo identificador de laboratório (128 operações propostas no catálogo)
+`financeiro.ajustar_regra_contabil`,
 grupo nativo não padrão e sem atribuição automática, preparado apenas
 por helper de laboratório. Não está em `CONECTADAS_NO_LAB` e não torna
 o direito mais amplo `financeiro.configurar_contas` disponível no formulário.

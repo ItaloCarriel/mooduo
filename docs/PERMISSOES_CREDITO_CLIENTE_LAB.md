@@ -31,3 +31,10 @@ campos de crédito, mesmo que estejam marcados em configuração adulterada
 ou o usuário possua direito de crédito. São testes de serviços, não um
 teste HTTP autenticado nem prova de equivalência no PDV offline. Nenhuma
 API externa é chamada; fixtures descartáveis, sem alterar o runtime.
+
+A próxima regressão cobre as entradas HTTP de cliente completo e rápido
+à vista (CSRF, gravação com direito, revogação na mesma sessão, valor
+igual e edição cadastral comum). O teste do serviço do caixa resolve um
+consumidor sintético, sem atribuir crédito, e reaproveita cadastro já
+existente. Não inclui finalizar a venda, pagamento ou sincronizar offline,
+nem libera outros direitos de condições comerciais ou saldos.

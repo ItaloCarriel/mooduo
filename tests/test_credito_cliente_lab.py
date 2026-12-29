@@ -16,7 +16,10 @@ def _ator(env, uid, cid, empresas):
 
 
 def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkeypatch):
+    from types import SimpleNamespace
+
     from mooduo.addons.mooduo_mcp import registro as MCP
+    from mooduo.addons.mooduo_pos_retail.servico import _cliente_da_venda
     from mooduo.addons.mooduo_website.cliente import cliente_do_envio
     from mooduo.orm.safe_api import SafeModel
     from mooduo.orm.safe_eval import SandboxError
@@ -80,6 +83,20 @@ def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkey
         site = cliente_do_envio(actor, "QA visitante do site", email, "")
         assert site and not site.credito_autorizado and site.limite_credito is None
         assert cliente_do_envio(actor, "QA visitante", email, "").id == site.id
+
+        # O serviço real do caixa reaproveita o cliente existente e cria um
+        # consumidor sem conceder crédito. Não finalizar venda nem emitir fatura.
+        base = f"90{uuid4().int % 10**7:07d}"
+        for peso in (10, 11):
+            resto = sum(int(d) * (peso - i) for i, d in enumerate(base)) % 11
+            base += str(0 if resto < 2 else 11 - resto)
+        venda = SimpleNamespace(cliente_id=None, cliente_documento=base, cliente_nome="Consumidor QA PDV")
+        consumidor = _cliente_da_venda(actor, venda)
+        assert consumidor.cpf_cnpj == base and not consumidor.credito_autorizado
+        assert consumidor.limite_credito is None
+        assert _cliente_da_venda(actor, venda).id == consumidor.id
+        assert _cliente_da_venda(actor, SimpleNamespace(cliente_id=ca.id)).id == ca.id
+        assert M.browse([ca.id]).limite_credito == D("100")
 
         # Contrato MCP existente permite somente dados de contato, mesmo para
         # quem possui ACL e ferramenta marcada. Teste do serviço, sem chave ou OAuth.

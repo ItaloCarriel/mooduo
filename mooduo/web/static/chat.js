@@ -205,15 +205,18 @@
 // Emoji no campo de envio: insere no cursor do texto.
 (function () {
   "use strict";
-  var campo = document.getElementById("ch-corpo");
+  var campo = document.querySelector("[data-ch-campo]");
   var botoes = document.querySelectorAll("[data-ch-emoji]");
   if (!campo || !botoes.length) return;
   Array.prototype.forEach.call(botoes, function (b) {
     b.addEventListener("click", function () {
+      if (campo.disabled) return;
       var e = b.getAttribute("data-ch-emoji");
       var ini = campo.selectionStart == null ? campo.value.length : campo.selectionStart;
       var fim = campo.selectionEnd == null ? ini : campo.selectionEnd;
-      campo.value = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      var novo = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      if (campo.maxLength >= 0 && novo.length > campo.maxLength) return;
+      campo.value = novo;
       campo.dispatchEvent(new Event("input", { bubbles: true }));
       campo.focus();
       campo.selectionStart = campo.selectionEnd = ini + e.length;

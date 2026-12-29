@@ -175,7 +175,7 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
         dados = dict(evo=evo, evo_ficha=evo_ficha, evo_chave=uuid.uuid4(),
                      whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
-                     hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
+                     chat_fuso=clock.fuso(env).key, hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
                      q=q, atual=atual, conversa=conversa, lista=lista, modo=modo, busca=busca, responde=responde,
                      membros=membros, eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024),

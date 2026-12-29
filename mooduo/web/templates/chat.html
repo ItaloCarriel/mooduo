@@ -190,12 +190,12 @@
     {% endif %}
     {% if evo and evo.vinculada %}
     <h2>WhatsApp</h2>
-    <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
+    <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-fuso="{{ chat_fuso|default('America/Manaus') }}" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
       {% for wa in evo.conversas %}
       <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>
-        <span class="ch-avatar-wrap">{% if wa.foto %}<img class="ch-avatar" src="{{ wa.foto }}" alt="" loading="lazy" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (wa.nome or 'W')|initials }}</span>{% endif %}</span>
+        <span class="ch-avatar-wrap">{% if wa.foto %}<img class="ch-avatar" src="{{ wa.foto }}" alt="" loading="lazy" style="object-fit:cover">{% else %}<span class="ch-avatar{% if not wa.nome %} ch-avatar-pessoa{% endif %}" aria-hidden="true">{{ wa.nome|initials if wa.nome else '' }}</span>{% endif %}</span>
         <span class="ch-conversa-corpo">
-          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome or wa.numero }}</span></span>
+          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome or wa.numero }}</span>{% if wa.quando %}<time class="ch-quando" datetime="{{ wa.quando }}" title="{{ wa.quando|dt }}">{{ quando_curto(wa.quando) }}</time>{% endif %}</span>
           <span class="ch-conversa-baixo"><span class="ch-previa">{{ wa.previa or 'Sem mensagens' }}</span></span>
         </span>
       </a></li>
@@ -301,13 +301,17 @@
     {% if evo_ficha %}
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
-      <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (evo_ficha.nome or 'W')|initials }}</span>{% endif %}</span>
-      <div class="ch-cab-texto" id="evo-perfil"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>{% if evo_ficha.nome %}{{ evo_ficha.numero }} · {% endif %}WhatsApp</p></div>
+      <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar{% if not evo_ficha.nome %} ch-avatar-pessoa{% endif %}" aria-hidden="true">{{ evo_ficha.nome|initials if evo_ficha.nome else '' }}</span>{% endif %}</span>
+      <div class="ch-cab-texto" id="evo-perfil"><h1{% if evo_ficha.nome %} title="{{ evo_ficha.numero }}"{% endif %}>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>WhatsApp</p></div>
+      <details class="ch-menu ch-evo-destino" id="evo-destino"{% if not evo_ficha.nome %} hidden{% endif %}>
+        <summary aria-label="Número do WhatsApp: {{ evo_ficha.numero }}" title="Número do WhatsApp"><span aria-hidden="true">?</span></summary>
+        <div class="ch-menu-lista"><span class="ch-evo-destino-label">Número do WhatsApp</span><span id="evo-destino-numero">{{ evo_ficha.numero }}</span></div>
+      </details>
     </header>
     <div class="ch-rolagem" data-ch-rolagem>
       <ol class="ch-fio" id="evo-mensagens">
         {% for m in evo_ficha.mensagens %}
-        <li class="ch-msg {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}" data-evo-id="{{ m.id }}"
+        <li class="ch-msg ch-evo-mensagem {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}{% if not loop.first and loop.previtem.direcao == m.direcao and (loop.previtem.quando|dt)[:10] == (m.quando|dt)[:10] %} ch-agrupada{% endif %}" data-evo-id="{{ m.id }}"
             data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
@@ -319,8 +323,8 @@
                 </li></ul>
               {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
-            <div class="ch-meta"><time datetime="{{ m.quando }}">{{ m.quando[11:16] }}</time>
-              {% if m.estado == 'aceito' %}<span>Aceita</span>{% elif m.estado == 'incerto' %}<span>Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span>Conferida manualmente</span>{% elif m.estado %}<span>Não enviada</span>{% endif %}
+            <div class="ch-meta"><time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] }}</time>
+              {% if m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Conferência manual não confirma entrega ou leitura">Conferida manualmente</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
             </div>
             {% if m.conferencia %}
             <details class="ch-msg-menu">
@@ -340,10 +344,16 @@
       {{ csrf_campo() }}
       <input type="hidden" name="chave" value="{{ evo_chave }}">
       {% if not evo_ficha.consentido %}
-      <label><input type="checkbox" name="consentimento" value="1" required> Autorização do destinatário confirmada</label>
+      <div class="ch-evo-consent"><label><input type="checkbox" name="consentimento" value="1" required aria-describedby="ch-evo-consent-info"> Autorização do destinatário confirmada</label><small id="ch-evo-consent-info">Obrigatória antes do primeiro envio.</small></div>
       {% endif %}
       <div class="ch-composer-linha">
-        <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
+        <details class="ch-emojis" data-evo-emoji{% if evo_ficha.bloqueado %} hidden{% endif %}>
+          <summary class="ch-botao-icone" aria-label="Inserir emoji" title="Emoji">{{ icone('sorriso') }}</summary>
+          <div class="ch-emojis-painel ch-emojis-cima">
+            {% for e in emojis_texto %}<button class="ch-emoji" type="button" data-ch-emoji="{{ e }}" aria-label="Inserir {{ e }}">{{ e }}</button>{% endfor %}
+          </div>
+        </details>
+        <textarea id="evo-corpo" name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
         <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>

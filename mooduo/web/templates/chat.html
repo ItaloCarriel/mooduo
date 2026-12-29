@@ -11,6 +11,9 @@
 {%- elif nome == 'arquivo' %}<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>
 {%- elif nome == 'estrela' %}<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/>
 {%- elif nome == 'mais' %}<path d="M12 4v16M4 12h16"/>
+{%- elif nome == 'foto' %}<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="15.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>
+{%- elif nome == 'documento' %}<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>
+{%- elif nome == 'camera' %}<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
 {%- elif nome == 'clipe' %}<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
 {%- elif nome == 'microfone' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
 {%- elif nome == 'sorriso' %}<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>
@@ -367,13 +370,23 @@
         {% endfor %}
       </ol>
     </div>
-    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer">
+    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer" data-evo-consentido="{{ '1' if evo_ficha.consentido else '0' }}" data-evo-bloqueado="{{ '1' if evo_ficha.bloqueado else '0' }}">
       {{ csrf_campo() }}
       <input type="hidden" name="chave" value="{{ evo_chave }}">
-      {% if not evo_ficha.consentido %}
-      <div class="ch-evo-consent"><label><input type="checkbox" name="consentimento" value="1" required aria-describedby="ch-evo-consent-info"> Autorização do destinatário confirmada</label><small id="ch-evo-consent-info">Obrigatória antes do primeiro envio.</small></div>
-      {% endif %}
+      <input type="hidden" id="evo-consent-value" name="consentimento" value="">
+      <div class="ch-evo-composer-row">
       <div class="ch-composer-linha">
+        {# O transporte atual de Evolution é de texto. Não anexar ou abrir dispositivos
+           até integrar um transporte autorizado de mídia. Este menu apenas informa. #}
+        <details class="ch-evo-media-menu" data-evo-media{% if evo_ficha.bloqueado %} hidden{% endif %}>
+          <summary class="ch-botao-icone" aria-label="Anexos" title="Anexos">{{ icone('mais') }}</summary>
+          <div class="ch-evo-media-panel" aria-label="Opções de anexo">
+            <p id="evo-media-reason">Envio de mídia ainda indisponível nesta conexão.</p>
+            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('foto') }} Fotos e vídeos</button>
+            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('documento') }} Arquivos</button>
+            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('camera') }} Câmera</button>
+          </div>
+        </details>
         <details class="ch-emojis" data-evo-emoji{% if evo_ficha.bloqueado %} hidden{% endif %}>
           <summary class="ch-botao-icone" aria-label="Inserir emoji" title="Emoji">{{ icone('sorriso') }}</summary>
           <div class="ch-emojis-painel ch-emojis-cima">
@@ -381,8 +394,14 @@
           </div>
         </details>
         <textarea id="evo-corpo" name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
-        <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
+      <details class="ch-evo-media-menu ch-evo-mic" id="evo-mic" hidden>
+        <summary class="ch-enviar" aria-label="Gravar áudio (indisponível)" title="Gravar áudio indisponível">{{ icone('microfone') }}</summary>
+        <div class="ch-evo-media-panel ch-evo-mic-panel" role="status">Envio de áudio ainda indisponível nesta conexão.</div>
+      </details>
+      <button class="ch-enviar" id="evo-send" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
+      </div>
+      <noscript>{% if not evo_ficha.consentido %}<p>Ative JavaScript para confirmar o primeiro envio.</p>{% endif %}</noscript>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>
     </form>
     {% elif evo and evo.vinculada %}
@@ -599,6 +618,26 @@
     </div>
   </form>
 </dialog>
+{% if evo_ficha %}
+<dialog class="ch-nova-dialog ch-evo-consent-dialog" id="evo-consent-dialog" aria-labelledby="evo-consent-title" aria-describedby="evo-consent-description">
+  <div class="ch-nova-head">
+    <h2 id="evo-consent-title">Confirmar primeiro envio</h2>
+    <button type="button" class="ch-nova-fechar" data-evo-consent-close aria-label="Fechar">×</button>
+  </div>
+  <p id="evo-consent-description">Antes de enviar, confirme que este contato autorizou receber mensagens pelo WhatsApp.</p>
+  <div class="ch-nova-label ch-evo-consent-confirm">
+    <label for="evo-consent-confirm"><input id="evo-consent-confirm" type="checkbox" autocomplete="off"> O destinatário autorizou o contato.</label>
+    <span class="ch-nova-ajuda">
+      <button type="button" data-evo-consent-help aria-label="Ajuda sobre autorização" aria-expanded="false" aria-describedby="evo-consent-tip">?</button>
+      <span role="tooltip" id="evo-consent-tip">Marque somente se o destinatário realmente autorizou o recebimento. A confirmação fica registrada para esta conversa.</span>
+    </span>
+  </div>
+  <div class="ch-nova-acoes">
+    <button type="button" class="o-btn o-btn-secondary" data-evo-consent-close>Voltar</button>
+    <button type="button" class="o-btn o-btn-primary" id="evo-consent-submit" disabled>Confirmar e enviar</button>
+  </div>
+</dialog>
+{% endif %}
 <dialog class="ch-nova-dialog ch-evo-cancel-dialog" id="evo-cancel-dialog" aria-labelledby="evo-cancel-title">
   <div class="ch-nova-head">
     <h2 id="evo-cancel-title">Cancelar tentativa</h2>
@@ -699,5 +738,5 @@
 </div>
 <script src="/static/chat.js?v={{ version }}" defer></script>
 {% if not portal %}<script src="/static/chat_nova.js?v={{ version }}" defer></script>{% endif %}
-{% if evo and evo.vinculada %}<script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script>{% endif %}
+{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

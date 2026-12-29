@@ -78,7 +78,18 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     link = r.headers["location"]
     assert link.startswith("/chat/evolution/")
     page = web_qa.get(link)
-    assert page.status_code == 200 and "evo-composer" in page.text and "Autorização do destinatário" in page.text
+    assert page.status_code == 200
+    # First contact: consent is contextual, not a permanently visible checkbox.
+    composer = re.search(r'<form\b[^>]*id="evo-composer"[^>]*>(.*?)</form>', page.text, re.S)
+    assert composer and 'data-evo-consentido="0"' in composer[0]
+    assert 'name="consentimento" value=""' in composer[1]
+    assert 'type="checkbox"' not in composer[1]
+    dialog = re.search(r'<dialog\b[^>]*id="evo-consent-dialog"[^>]*>(.*?)</dialog>', page.text, re.S)
+    assert dialog and not re.search(r'\sopen(?:\s|=|$)', dialog[0].split(">", 1)[0])
+    assert 'Confirmar primeiro envio' in dialog[1]
+    assert 'id="evo-consent-confirm" type="checkbox" autocomplete="off">' in dialog[1]
+    assert 'id="evo-consent-submit" disabled' in dialog[1]
+    assert 'Autorização do destinatário confirmada' not in composer[1]
     nonce = re.search(r'name="chave" value="([0-9a-f-]{36})"', page.text)[1]
     r = web_qa.post(link + "/mensagens", data={"chave": nonce, "corpo": "manual"}, follow_redirects=False)
     assert r.status_code == 303 and not sends
@@ -122,6 +133,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
     assert len(state["resumo"]["conversas"]) == 3
     assert [m["corpo"] for m in state["conversa"]["mensagens"]] == ["manual", "Resposta sintética"]
+    assert state["conversa"]["consentido"] is True
 
     # Text sent from the connected phone appears in the same view, without operator/ack inference.
     phone_send = {**reply, "data": {**reply["data"], "key": {**reply["data"]["key"],

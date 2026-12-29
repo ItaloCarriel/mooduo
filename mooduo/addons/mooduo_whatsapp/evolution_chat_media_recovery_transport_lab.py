@@ -89,3 +89,29 @@ def recover_lab(item: lab.BoundItem, key, *, now: int, abrir, authenticate, same
         return result
     except Exception:  # noqa: BLE001 — no external response details
         return None
+
+
+def recover_event_lab(evidence: lab.Evidence, key, *, now: int, abrir, authenticate, same_binding):
+    """For a queued authenticated event, never replace its original digest with a provider-provided one."""
+    if (not callable(abrir) or not callable(authenticate) or not callable(same_binding)
+            or not isinstance(evidence, lab.Evidence) or type(evidence.timestamp) is not int
+            or type(now) is not int or not 0 <= now - evidence.timestamp <= lab.MAX_AGE_SECONDS
+            or not isinstance(evidence.message_id, str) or not provider.MSG_ID.fullmatch(evidence.message_id)
+            or not isinstance(evidence.number, str) or not provider.JID.fullmatch(evidence.number + "@s.whatsapp.net")
+            or type(evidence.from_me) is not bool or not isinstance(evidence.kind, str) or evidence.kind not in lab.MIMES):
+        return None
+    try:
+        if authenticate() != evidence.account or same_binding() is not True:
+            return None
+        source = _find(evidence.account, evidence, key, abrir=abrir)
+        if not lab.source_matches(evidence, source) or authenticate() != evidence.account or same_binding() is not True:
+            return None
+        response = _post(evidence.account, key, "getBase64FromMediaMessage",
+                         {"message": {"key": {"id": evidence.message_id}}, "convertToMp4": False},
+                         MAX_RESULT, abrir=abrir)
+        result = lab.validate_recovered(evidence, source, response)
+        if result is None or authenticate() != evidence.account or same_binding() is not True:
+            return None
+        return result
+    except Exception:  # noqa: BLE001 — no external response details
+        return None

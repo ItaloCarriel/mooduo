@@ -149,3 +149,25 @@ def test_response_bytes_hash_mismatch():
     data["base64"] = "QUJDRA=="
     result, reqs = run(item, [Response(source), Response(data)])
     assert result is None and len(reqs) == 2
+
+
+def test_queued_event_preserves_original_hash():
+    event, source, response = fixture("audioMessage", OGG, "audio/ogg", True)
+    evidence = lab.evidence_from_authenticated_event(ACCOUNT, event, now=NOW)
+    replies = iter([Response(source), Response(response)])
+    calls = []
+
+    def abrir(req, timeout):
+        calls.append(req.full_url)
+        return next(replies)
+
+    assert trans.recover_event_lab(evidence, "test-key", now=NOW, abrir=abrir,
+                                   authenticate=lambda: ACCOUNT, same_binding=lambda: True).dados == OGG
+    assert len(calls) == 2
+    # A new digest from the provider cannot substitute for the original event's hash.
+    source["messages"]["records"][0]["message"]["audioMessage"]["fileSha256"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    replies = iter([Response(source)])
+    calls.clear()
+    assert trans.recover_event_lab(evidence, "test-key", now=NOW, abrir=abrir,
+                                   authenticate=lambda: ACCOUNT, same_binding=lambda: True) is None
+    assert len(calls) == 1

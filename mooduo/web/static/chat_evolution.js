@@ -16,6 +16,11 @@
   const reviewConfirm = document.getElementById("evo-review-confirm");
   const reviewSubmit = document.getElementById("evo-review-submit");
   let reviewing = "";
+  const cancelDialog = document.getElementById("evo-cancel-dialog");
+  const cancelForm = document.getElementById("evo-cancel-form");
+  const cancelConfirm = document.getElementById("evo-cancel-confirm");
+  const cancelSubmit = document.getElementById("evo-cancel-submit");
+  let cancelling = "", cancelMode = "", cancelReturnFocus = null;
   let busy = false, stopped = false, listKey = "", messageKey = "", profileKey = "";
 
   function elem(tag, cls, value) {
@@ -173,9 +178,88 @@
       help.setAttribute("aria-expanded", help.getAttribute("aria-expanded") === "true" ? "false" : "true");
     });
   }
+  function closeCancellation() {
+    if (cancelDialog && cancelDialog.open) cancelDialog.close();
+    cancelling = ""; cancelMode = "";
+    if (cancelConfirm) cancelConfirm.checked = false;
+    if (cancelSubmit) cancelSubmit.disabled = true;
+  }
+  if (cancelDialog && cancelForm && cancelConfirm && cancelSubmit) {
+    // Also cover menus created by polling, after the native chat.js initial scan.
+    document.addEventListener("toggle", event => {
+      const menu = event.target;
+      if (!messages || !menu.matches || !menu.matches(".ch-evo-cancel-menu") || !messages.contains(menu)) return;
+      menu.classList.remove("ch-abre-cima");
+      if (menu.open) {
+        for (const other of messages.querySelectorAll(".ch-msg-menu[open]")) {
+          if (other !== menu) other.open = false;
+        }
+        const box = menu.querySelector(".ch-msg-menu-lista"), pane = messages.parentElement;
+        if (box && pane && box.getBoundingClientRect().bottom > pane.getBoundingClientRect().bottom) {
+          menu.classList.add("ch-abre-cima");
+        }
+      }
+    }, true);
+    document.addEventListener("click", event => {
+      // The contextual help remains usable by click/touch, keyboard focus and hover.
+      const help = event.target.closest("[data-evo-cancel-help]");
+      if (help && ((messages && messages.contains(help)) || cancelDialog.contains(help))) {
+        help.setAttribute("aria-expanded", help.getAttribute("aria-expanded") === "true" ? "false" : "true");
+        return;
+      }
+      const button = event.target.closest("[data-evo-cancel]");
+      if (!button || !messages || !messages.contains(button)) return;
+      const id = button.dataset.evoCancel, mode = button.dataset.evoCancelModo;
+      if (!/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f-]{36}$/.test(selected) ||
+          !["antes_disparo", "encerrado_sem_confirmacao"].includes(mode)) return;
+      const pre = mode === "antes_disparo", title = pre ? "Cancelar tentativa" : "Encerrar sem confirmação";
+      const clock = dateParts(button.dataset.evoQuando);
+      document.getElementById("evo-cancel-title").textContent = title;
+      document.getElementById("evo-cancel-date").textContent = clock.date ? "Mensagem de " + clock.date + " " + clock.hour : "Tentativa de mensagem";
+      document.getElementById("evo-cancel-body").textContent = (button.dataset.evoCorpo || "").slice(0, 240);
+      document.getElementById("evo-cancel-status").textContent = pre ? "Aguardando disparo" : "Sem confirmação";
+      document.getElementById("evo-cancel-note").hidden = !pre;
+      document.getElementById("evo-cancel-warning").hidden = pre;
+      document.getElementById("evo-cancel-label").textContent = pre ?
+        "Confirmo o cancelamento antes do disparo." :
+        "Entendi o risco de duplicidade e autorizo somente novas mensagens.";
+      document.getElementById("evo-cancel-tip").textContent = pre ?
+        "A tentativa será registrada como não enviada. A decisão e o histórico permanecem no sistema." :
+        "O registro não comprova entrega nem falha no WhatsApp. O envio anterior não será repetido.";
+      const modalHelp = cancelDialog.querySelector("[data-evo-cancel-help]");
+      if (modalHelp) modalHelp.setAttribute("aria-expanded", "false");
+      cancelling = id; cancelMode = mode;
+      cancelForm.action = "/chat/evolution/" + selected + "/mensagens/" + id + "/cancelamento";
+      cancelForm.elements.chave.value = id; cancelForm.elements.modo.value = mode;
+      cancelConfirm.checked = false; cancelSubmit.disabled = true; cancelSubmit.textContent = title;
+      const menu = button.closest("details");
+      cancelReturnFocus = menu ? menu.querySelector("summary") : button;
+      if (menu) menu.open = false;
+      if (!cancelDialog.open) cancelDialog.showModal();
+      cancelConfirm.focus();
+    });
+    cancelConfirm.addEventListener("change", () => { cancelSubmit.disabled = !cancelConfirm.checked; });
+    cancelForm.addEventListener("submit", event => {
+      if (!cancelling || !cancelMode || !cancelConfirm.checked || cancelSubmit.disabled ||
+          cancelForm.elements.chave.value !== cancelling || cancelForm.elements.modo.value !== cancelMode) {
+        event.preventDefault();
+      }
+    });
+    for (const button of cancelDialog.querySelectorAll("[data-evo-cancel-close]")) {
+      button.addEventListener("click", closeCancellation);
+    }
+    cancelDialog.addEventListener("close", () => {
+      cancelling = ""; cancelMode = ""; cancelConfirm.checked = false; cancelSubmit.disabled = true;
+      cancelForm.elements.chave.value = ""; cancelForm.elements.modo.value = "";
+      cancelForm.removeAttribute("action");
+      if (cancelReturnFocus && cancelReturnFocus.isConnected) cancelReturnFocus.focus();
+      cancelReturnFocus = null;
+    });
+  }
   function messageSignature(row) {
     return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
-      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true]);
+      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true,
+      row.cancelamento || "", row.resolucao_motivo || ""]);
   }
   function dateParts(value) {
     const clock = new Date(value);
@@ -224,13 +308,13 @@
     if (!row.estado) return null;
     const accepted = row.estado === "aceito" && row.direcao === "saida";
     const label = elem("span", "ch-evo-estado" + (accepted ? " ch-evo-aceito" : ""), accepted ? "" :
-      row.estado === "incerto" ? "Sem confirmação" :
-      row.estado === "resolvido_manual" ? "Conferida manualmente" :
+      row.estado === "incerto" ? (row.cancelamento === "antes_disparo" ? "Aguardando disparo" : "Sem confirmação") :
+      row.estado === "resolvido_manual" ? (row.resolucao_motivo === "encerrado_sem_confirmacao" ? "Encerrada sem confirmação" : "Conferida manualmente") :
       row.estado === "recusado" ? "Recusada" : "Não enviada");
     if (accepted) {
       label.title = "Aceita pelo provedor, entrega ainda não confirmada";
       label.setAttribute("role", "img"); label.setAttribute("aria-label", label.title);
-    } else if (row.estado === "resolvido_manual") label.title = "Conferência manual não confirma entrega ou leitura";
+    } else if (row.estado === "resolvido_manual") label.title = "Registro manual não confirma entrega ou leitura";
     return label;
   }
   function updateReceipt(li, row) {
@@ -244,6 +328,28 @@
     else if (old) old.remove();
     else if (status) meta.append(status);
     li.dataset.evoRecibo = receipt;
+  }
+  function cancellationMenu(box, row) {
+    if (row.direcao !== "saida" || row.estado !== "incerto") return;
+    if (["antes_disparo", "encerrado_sem_confirmacao"].includes(row.cancelamento)) {
+      const button = elem("button", "", row.cancelamento === "antes_disparo" ? "Cancelar tentativa" : "Encerrar sem confirmação");
+      button.type = "button"; button.dataset.evoCancel = row.id; button.dataset.evoCancelModo = row.cancelamento;
+      button.dataset.evoCorpo = row.corpo; button.dataset.evoQuando = row.quando;
+      button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-controls", "evo-cancel-dialog");
+      box.append(button);
+    } else if (row.cancelamento === "sem_prova") {
+      const blocked = elem("div", "ch-evo-cancel-bloqueado"), label = elem("span", "ch-evo-cancel-label", "Encerrar sem confirmação");
+      label.setAttribute("aria-disabled", "true");
+      const helpWrap = elem("span", "ch-nova-ajuda"), help = elem("button", "", "?");
+      help.type = "button"; help.dataset.evoCancelHelp = "";
+      help.setAttribute("aria-label", "Por que o encerramento está indisponível?");
+      help.setAttribute("aria-expanded", "false");
+      const tip = elem("span", "", ""); tip.id = "evo-cancel-tip-" + row.id;
+      tip.setAttribute("role", "tooltip"); help.setAttribute("aria-describedby", tip.id);
+      tip.append(elem("strong", "", "Encerramento não comprovado"), elem("br"),
+        elem("span", "", "O suporte precisa verificar se os processos de envio antigos foram encerrados. Não tente reenviar."));
+      helpWrap.append(help, tip); blocked.append(label, helpWrap); box.append(blocked);
+    }
   }
   function messageNode(row, signature) {
     const li = elem("li", "ch-msg ch-evo-mensagem " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
@@ -260,14 +366,20 @@
     const label = makeStatus(row);
     if (label) meta.append(label);
     bubble.append(meta);
-    if (row.conferencia === true) {
-      const menu = elem("details", "ch-msg-menu"), summary = elem("summary", "", "⌄");
+    if (row.conferencia === true || (row.direcao === "saida" && row.estado === "incerto" &&
+        ["antes_disparo", "encerrado_sem_confirmacao", "sem_prova"].includes(row.cancelamento))) {
+      const menu = elem("details", "ch-msg-menu" + (row.cancelamento ? " ch-evo-cancel-menu" : "")), summary = elem("summary", "", "⌄");
       summary.setAttribute("aria-label", "Opções da mensagem"); summary.title = "Opções da mensagem";
-      const box = elem("div", "ch-msg-menu-lista"), button = elem("button", "", "Registrar conferência");
-      button.type = "button"; button.dataset.evoReview = row.id;
-      button.dataset.evoCorpo = row.corpo; button.dataset.evoQuando = row.quando;
-      button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-controls", "evo-review-dialog");
-      box.append(button); menu.append(summary, box); bubble.append(menu);
+      const box = elem("div", "ch-msg-menu-lista");
+      if (row.conferencia === true) {
+        const button = elem("button", "", "Registrar conferência");
+        button.type = "button"; button.dataset.evoReview = row.id;
+        button.dataset.evoCorpo = row.corpo; button.dataset.evoQuando = row.quando;
+        button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-controls", "evo-review-dialog");
+        box.append(button);
+      }
+      cancellationMenu(box, row);
+      menu.append(summary, box); bubble.append(menu);
     }
     col.append(bubble); li.append(col);
     return li;
@@ -303,6 +415,10 @@
     }
     if (typeof reviewing !== "undefined" && reviewing && !info.mensagens.some(row => row.id === reviewing && row.conferencia === true)) {
       closeReview();
+    }
+    if (typeof cancelling !== "undefined" && cancelling && !info.mensagens.some(row =>
+        row.id === cancelling && row.estado === "incerto" && row.cancelamento === cancelMode)) {
+      closeCancellation();
     }
     setBlocked(info.bloqueado === true, info.bloqueio);
   }
@@ -349,12 +465,12 @@
         signal: controller.signal, cache: "no-store", credentials: "same-origin", redirect: "error"
       });
       if ([401,403,404].includes(response.status)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); localState(false, null); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); closeCancellation(); localState(false, null); return;
       }
       if (!response.ok) throw new Error("refresh");
       const result = await response.json();
       if (!result.resumo || !result.resumo.vinculada || !Array.isArray(result.resumo.conversas)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); localState(false, null); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); closeCancellation(); localState(false, null); return;
       }
       redrawList(result.resumo.conversas);
       redrawMessages(result.conversa);

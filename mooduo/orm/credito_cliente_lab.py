@@ -33,10 +33,10 @@ def validar_saldos(antes, vals):
     """
     for campo in CAMPOS_SALDO & vals.keys():
         if saldo_canonico(vals[campo]) != saldo_canonico(antes.get(campo, 0)):
-            raise AccessError("O saldo do cliente não pode ser alterado pelo cadastro. Revise a origem financeira.")
+            raise AccessError("Você não tem permissão para alterar o saldo do cliente pelo cadastro. Revise a origem financeira.")
     if "company_id" in vals and antes.get("company_id") != vals["company_id"]:
         if any(saldo_canonico(antes.get(campo, 0)) != 0 for campo in SALDOS):
-            raise AccessError("A mudança de empresa de um cadastro com saldo exige revisão financeira.")
+            raise AccessError("Você não tem permissão para transferir um cadastro com saldo sem revisão financeira.")
 
 
 def canonico(campo, valor):

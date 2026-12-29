@@ -163,3 +163,44 @@ def validate_recovered(evidence: Evidence, source, response) -> media.Midia | No
     kind, label = media.TYPES[evidence.kind]
     valid = media._imagem(evidence.mime, raw) if kind == "imagem" else media._audio(evidence.mime, raw)
     return media.Midia(kind, label, "disponivel", evidence.mime, raw) if valid else None
+
+
+@dataclass(frozen=True, repr=False)
+class BoundItem:
+    """An item selected and authorized from the local ledger, never from request fields."""
+    account: provider.Identidade
+    message_id: str
+    number: str
+    from_me: bool
+    timestamp: int
+    kind: str
+
+
+def evidence_from_bound_item(item: BoundItem, response, *, now: int) -> Evidence | None:
+    """For an explicit recent-item recovery, derive proof from the exact stored provider record.
+
+    The local ledger contains the authenticated message key even when its original
+    attachment hash was not retained. This is not a historical or bulk scanner.
+    New webhook processing should prefer the original event hash.
+    """
+    if (not isinstance(item.kind, str) or item.kind not in MIMES
+            or not isinstance(item.message_id, str) or not provider.MSG_ID.fullmatch(item.message_id)
+            or not isinstance(item.number, str) or not provider.JID.fullmatch(item.number + "@s.whatsapp.net")
+            or type(item.from_me) is not bool or type(item.timestamp) is not int or type(now) is not int
+            or not 0 <= now - item.timestamp <= MAX_AGE_SECONDS
+            or not isinstance(response, dict) or not isinstance(response.get("messages"), dict)):
+        return None
+    records = response["messages"].get("records")
+    if not isinstance(records, list) or len(records) != 1 or not isinstance(records[0], dict):
+        return None
+    message = records[0].get("message")
+    field = message.get(item.kind) if isinstance(message, dict) else None
+    if not isinstance(field, dict):
+        return None
+    digest = _digest(field.get("fileSha256"))
+    length, mime = _length(field.get("fileLength")), _mime(field.get("mimetype"))
+    if digest is None or length is None or mime not in MIMES[item.kind]:
+        return None
+    evidence = Evidence(item.account, item.message_id, item.number, item.from_me, item.timestamp,
+                        item.kind, mime, length, digest)
+    return evidence if source_matches(evidence, response) else None

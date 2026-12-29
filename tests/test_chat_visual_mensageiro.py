@@ -122,12 +122,14 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
              quando="2026-12-29T12:01:00+00:00", estado="incerto", midia=None, conferencia=False),
     ]
     ficha = dict(fake, consentido=False, bloqueado=True, bloqueio="Envio sem confirmação.", mensagens=messages)
-    html = env.get_template("chat.html").render(
+    context = dict(
         portal=False, modo="evolution", atual=None, arquivados=None, evo={"vinculada": True, "conversas": [fake]},
         evo_ficha=ficha, evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution")),
         ui=SimpleNamespace(icon=lambda *_: ""), csrf_campo=lambda: "", hoje="29/12/2026", ontem="28/12/2026",
         q="", pessoas_dm=[], equipe=[], canais=[], diretos=[], outros=[], whatsapp=[],
     )
+    template = env.get_template("chat.html")
+    html = template.render(**context)
     assert 'ch-avatar-pessoa' in html
     assert 'title="29/12/2026 08:00">08:00' in html
     assert "ch-meu ch-agrupada" in html
@@ -136,6 +138,14 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
     assert "Envio sem confirmação." in html
     assert 'title="Enviar" disabled' in html
     assert 'id="evo-perfil"><h1>+5500000000000</h1><p>WhatsApp</p>' in html
+    assert 'id="evo-destino" hidden' in html
+    named = dict(ficha, nome="Cliente com dois telefones", numero="+14155550102")
+    named_html = template.render(**dict(context, evo_ficha=named))
+    assert '<h1 title="+14155550102">Cliente com dois telefones</h1><p>WhatsApp</p>' in named_html
+    assert 'id="evo-destino">' in named_html
+    assert 'aria-label="Número do WhatsApp: +14155550102"' in named_html
+    assert 'id="evo-destino-numero">+14155550102</span>' in named_html
+    assert '+14155550102 · WhatsApp' not in named_html
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="sem Node no ambiente")
@@ -159,6 +169,35 @@ assert.equal(input.selectionStart,6);assert.equal(input.selectionEnd,6);assert.e
 input.disabled=true;button.click();assert.equal(input.value,"Olá 😀");
 input.disabled=false;input.value="1234567890";input.selectionStart=input.selectionEnd=10;
 button.click();assert.equal(input.value,"1234567890");
+"""
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="sem Node no ambiente")
+def test_destino_exato_atualizado_e_limpo_no_poll():
+    source = (STATIC / "chat_evolution.js").read_text()
+    snippet = source[source.index("  function redrawProfile"):source.index("  function redrawList")]
+    script = r"""
+const assert=require("node:assert/strict");
+const heading={textContent:"",title:""}, channel={textContent:""}, numero={textContent:""};
+const summary={setAttribute(k,v){this[k]=v}};
+const perfil={querySelector:s=>s==="h1"?heading:channel,replaceChildren(){this.cleared=true}};
+const perfilAvatar={replaceChildren(){this.cleared=true}};
+const destino={hidden:false,open:true,querySelector:()=>summary},destinoNumero=numero;
+const avatarNode=()=>({});let profileKey="";const selected="c1";
+""" + snippet + r"""
+redrawProfile({id:"c1",nome:"Cliente",numero:"+14155550102",foto:""});
+assert.equal(heading.textContent,"Cliente");assert.equal(heading.title,"+14155550102");
+assert.equal(numero.textContent,"+14155550102");assert.equal(destino.hidden,false);
+assert.equal(summary["aria-label"],"Número do WhatsApp: +14155550102");
+redrawProfile({id:"outra-conversa",nome:"Outro",numero:"+14155550199"});
+assert.equal(numero.textContent,"+14155550102");
+redrawProfile({id:"c1",nome:"",numero:"+14155550102",foto:""});
+assert.equal(heading.textContent,"+14155550102");assert.equal(heading.title,"");assert.equal(destino.hidden,true);
+redrawProfile({id:"c1",nome:"Cliente",numero:"+14155550102",foto:""});
+clearProfile();assert.equal(numero.textContent,"");assert.equal(destino.hidden,true);
+assert.equal(destino.open,false);assert.equal(summary["aria-label"],"Número do WhatsApp");
 """
     result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=False)
     assert result.returncode == 0, result.stderr

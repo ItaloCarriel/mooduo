@@ -664,3 +664,14 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
    O espaço livre vira zero em históricos longos, preservando a rolagem nativa. */
 .ch-tela .ch-grade-app .ch-rolagem:has(> #evo-mensagens) { display: flex; flex-direction: column; }
 .ch-tela .ch-grade-app #evo-mensagens { flex: none; margin-top: auto; }
+
+/* Destino exato de contatos nomeados: tooltip no nome e divulgação
+   contextual nativa (teclado/toque), sem duplicar telefone no cabeçalho. */
+.ch-tela .ch-grade-app .ch-evo-destino[hidden] { display: none; }
+.ch-tela .ch-grade-app .ch-evo-destino { flex: none; }
+.ch-tela .ch-grade-app .ch-evo-destino summary { width: 40px; height: 40px; color: var(--ch-muted); }
+.ch-evo-destino summary span { display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%;
+  font-size: 12px; line-height: 1; width: 18px; height: 18px; }
+.ch-tela .ch-grade-app .ch-evo-destino .ch-menu-lista { background: var(--ch-painel); border-color: var(--ch-linha);
+  color: var(--ch-texto); padding: 10px 12px; min-width: 174px; font-variant-numeric: tabular-nums; }
+.ch-evo-destino-label { font-size: 12px; color: var(--ch-muted); margin-bottom: 3px; }

@@ -10,6 +10,7 @@
   const status = document.getElementById("evo-sync");
   const search = document.querySelector("[data-ch-lista-busca]");
   const perfil = document.getElementById("evo-perfil"), perfilAvatar = document.getElementById("evo-perfil-avatar");
+  const destino = document.getElementById("evo-destino"), destinoNumero = document.getElementById("evo-destino-numero");
   const reviewDialog = document.getElementById("evo-review-dialog");
   const reviewForm = document.getElementById("evo-review-form");
   const reviewConfirm = document.getElementById("evo-review-confirm");
@@ -41,13 +42,27 @@
     const snapshot = JSON.stringify([info.nome, info.numero, info.foto]);
     if (snapshot === profileKey) return;
     profileKey = snapshot;
-    perfil.querySelector("h1").textContent = info.nome || info.numero;
+    const heading = perfil.querySelector("h1");
+    heading.textContent = info.nome || info.numero;
+    heading.title = info.nome ? info.numero : "";
     perfil.querySelector("p").textContent = "WhatsApp";
+    if (destino && destinoNumero) {
+      destinoNumero.textContent = info.numero;
+      destino.querySelector("summary").setAttribute("aria-label", "Número do WhatsApp: " + info.numero);
+      destino.hidden = !info.nome;
+      if (destino.hidden) destino.open = false;
+    }
     perfilAvatar.replaceChildren(avatarNode(info));
   }
   function clearProfile() {
     if (perfil) perfil.replaceChildren();
     if (perfilAvatar) perfilAvatar.replaceChildren();
+    if (destino && destinoNumero) {
+      destinoNumero.textContent = "";
+      destino.querySelector("summary").setAttribute("aria-label", "Número do WhatsApp");
+      destino.hidden = true;
+      destino.open = false;
+    }
   }
   function redrawList(rows) {
     const snapshot = JSON.stringify(rows);

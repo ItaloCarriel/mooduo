@@ -302,7 +302,11 @@
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
       <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar{% if not evo_ficha.nome %} ch-avatar-pessoa{% endif %}" aria-hidden="true">{{ evo_ficha.nome|initials if evo_ficha.nome else '' }}</span>{% endif %}</span>
-      <div class="ch-cab-texto" id="evo-perfil"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>WhatsApp</p></div>
+      <div class="ch-cab-texto" id="evo-perfil"><h1{% if evo_ficha.nome %} title="{{ evo_ficha.numero }}"{% endif %}>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>WhatsApp</p></div>
+      <details class="ch-menu ch-evo-destino" id="evo-destino"{% if not evo_ficha.nome %} hidden{% endif %}>
+        <summary aria-label="Número do WhatsApp: {{ evo_ficha.numero }}" title="Número do WhatsApp"><span aria-hidden="true">?</span></summary>
+        <div class="ch-menu-lista"><span class="ch-evo-destino-label">Número do WhatsApp</span><span id="evo-destino-numero">{{ evo_ficha.numero }}</span></div>
+      </details>
     </header>
     <div class="ch-rolagem" data-ch-rolagem>
       <ol class="ch-fio" id="evo-mensagens">

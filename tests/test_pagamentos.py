@@ -24,6 +24,18 @@ def test_padroes_e_resumo(make_env):
         assert env["pgto.forma"].search_count(Filter.eq("nome", "PIX")) == 1
 
 
+def test_formas_padrao_por_empresa_preservam_arquivadas(make_env):
+    for empresa in ("A", "B"):
+        with make_env(empresa) as env:
+            P.garantir_formas_padrao(env)
+            pix = env["pgto.forma"].search(Filter.and_(Filter.eq("company_id", env.company_id), Filter.eq("nome", "PIX")), limit=1)
+            assert pix and pix.company_id == env.company_id
+            pix.write({"ativo": False})
+            P.garantir_formas_padrao(env)
+            assert not pix.browse([pix.id]).ativo
+            assert env["pgto.forma"].search_count(Filter.and_(Filter.eq("company_id", env.company_id), Filter.eq("nome", "PIX"))) == 1
+
+
 def test_parcelas_somam_o_total_e_a_ultima_absorve_o_arredondamento(make_env):
     with make_env("A") as env:
         P.garantir_padroes(env)
@@ -58,5 +70,7 @@ def test_telas_de_pagamentos_do_administrador():
         for base in ("/configuracoes/formas-pagamento", "/configuracoes/condicoes-pagamento"):
             assert web.get(base).status_code == 200, base
             assert web.get(base + "/novo").status_code == 200, base
+        novo = web.get("/configuracoes/formas-pagamento/novo")
+        assert "Empresa" in novo.text and "Empresa A" in novo.text
         assert "À vista" in web.get("/configuracoes/condicoes-pagamento").text
         assert "Formas de pagamento" in web.get("/configuracoes").text   # Configurações › Operação

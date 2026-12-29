@@ -17,6 +17,7 @@ from . import evolution_chat as chat
 from . import evolution_chat_media_queue_lab as queue
 from . import evolution_chat_media_recovery_lab as proof
 from . import evolution_chat_media_recovery_transport_lab as recovery
+from . import evolution_chat_media_selected as selected
 from . import evolution_chat_transport as provider
 
 log = logging.getLogger(__name__)
@@ -98,6 +99,14 @@ def enqueue_authenticated(env, conversation, item, identity, payload):
         evidence = proof.evidence_from_authenticated_event(identity, payload, now=int(time.time()))
         if evidence is None:
             return False
+        if selected.runtime_company() == env.company_id:
+            # Retain independent proof only at the original authenticated insert.
+            # A separate savepoint keeps a retention failure from losing the normal job.
+            try:
+                with env.conn.transaction():
+                    selected.reter(env, conversation, item, evidence)
+            except Exception:  # noqa: BLE001 — no provider metadata in logs
+                log.warning("Prova de recuperação individual indisponível")
         with env.conn.transaction():
             return queue.reservar_evento(env, conversation, item, evidence)
     except Exception:  # noqa: BLE001 — no payload or credentials in logs
@@ -137,6 +146,7 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
     deadline = time.monotonic() + WORK_BUDGET
     abrir = abrir or _opener(stop, deadline)
     now = now or (lambda: int(time.time()))
+    backend, recover = queue, recovery.recover_event_lab
     with env_factory() as env:
         config = _configured(env)
         if not config:
@@ -144,6 +154,11 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
         identity, key = config
         queue.limpar_expirados(env, identity)
         ticket = queue.reservar_proximo(env, identity)
+        selected.limpar(env, identity)
+        if selected.runtime_company() == company:
+            if not ticket:
+                ticket = selected.reservar_proximo(env, identity)
+                backend, recover = selected, recovery.recover_selected_event
     if not ticket or stop.is_set():
         return False
 
@@ -154,7 +169,7 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
             fresh = _configured(env)
             return bool(fresh and fresh[0] == identity
                         and hmac.compare_digest(fresh[1], key)
-                        and queue.vinculo_valido(env, ticket))
+                        and backend.vinculo_valido(env, ticket))
 
     def authenticate():
         if not same_binding():
@@ -162,20 +177,20 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
         # same_binding closes its transaction before contacting the provider.
         return provider.verificar(identity.origin, key, identity.instancia, abrir=abrir)
 
-    result = recovery.recover_event_lab(ticket.evidence, key, now=now(),
+    result = recover(ticket.evidence, key, now=now(),
                                         abrir=abrir, authenticate=authenticate,
                                         same_binding=same_binding)
     if not same_binding():
         return False
     with env_factory() as env:
         # Acquire and revalidate the fence before checking current credentials.
-        if not queue.vinculo_valido(env, ticket):
+        if not backend.vinculo_valido(env, ticket):
             return False
         fresh = _configured(env)
         if (stop.is_set() or time.monotonic() >= deadline or queue.runtime_company() != company or not fresh or fresh[0] != identity
                 or not hmac.compare_digest(fresh[1], key)):
             return False
-        return queue.concluir(env, ticket, result)
+        return backend.concluir(env, ticket, result)
 
 
 def loop(stop):

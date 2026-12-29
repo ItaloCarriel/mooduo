@@ -51,6 +51,14 @@ def _digest(value):
         if (type(values) is list and len(values) == 32
                 and all(type(x) is int and 0 <= x <= 255 for x in values)):
             return bytes(values)
+    # Evolution 2.3.8 prepareMessage converts Buffers to Uint8Array.
+    # Axios serializes that typed array as an object of decimal index keys,
+    # while Prisma's stored hash may use canonical base64. Decode only the
+    # exact 32-byte wire shape; never infer an absent or partial digest.
+    if type(value) is dict and len(value) == 32 and set(value) == {str(i) for i in range(32)}:
+        values = [value[str(i)] for i in range(32)]
+        if all(type(x) is int and 0 <= x <= 255 for x in values):
+            return bytes(values)
     return None
 
 

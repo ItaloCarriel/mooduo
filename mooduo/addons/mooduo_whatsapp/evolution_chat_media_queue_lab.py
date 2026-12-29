@@ -135,7 +135,11 @@ def reservar_proximo(env, identity) -> Ticket | None:
     claims = env.conn.execute(
         """SELECT count(*) FROM wa_evo_media_recovery_job WHERE company_id=%s AND conta_id=%s
            AND reservado_em>clock_timestamp()-interval '1 minute'""", (cid, aid)).fetchone()[0]
-    if claims >= MAX_CLAIMS_PER_MINUTE:
+    # A selected manual job shares the same account lock and total claim budget.
+    from . import evolution_chat_media_selected as selected
+
+    active_selected, selected_claims = selected.auto_guard(env, scope)
+    if active_selected or claims + selected_claims >= MAX_CLAIMS_PER_MINUTE:
         return None
     token = uuid4()
     row = env.conn.execute(

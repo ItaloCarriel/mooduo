@@ -10,6 +10,7 @@
   const status = document.getElementById("evo-sync");
   const search = document.querySelector("[data-ch-lista-busca]");
   const perfil = document.getElementById("evo-perfil"), perfilAvatar = document.getElementById("evo-perfil-avatar");
+  const destino = document.getElementById("evo-destino"), destinoNumero = document.getElementById("evo-destino-numero");
   const reviewDialog = document.getElementById("evo-review-dialog");
   const reviewForm = document.getElementById("evo-review-form");
   const reviewConfirm = document.getElementById("evo-review-confirm");
@@ -25,8 +26,8 @@
   }
   function avatarNode(row) {
     const expected = "/chat/evolution/" + row.id + "/foto";
-    const name = row.nome || "W";
-    const fallback = elem("span", "ch-avatar", name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase() || "W");
+    const name = row.nome || "";
+    const fallback = elem("span", "ch-avatar" + (!name.trim() ? " ch-avatar-pessoa" : ""), name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase());
     fallback.setAttribute("aria-hidden", "true");
     const version = typeof row.foto === "string" && row.foto.startsWith(expected + "?v=") ?
       row.foto.slice(expected.length + 3) : "";
@@ -41,13 +42,27 @@
     const snapshot = JSON.stringify([info.nome, info.numero, info.foto]);
     if (snapshot === profileKey) return;
     profileKey = snapshot;
-    perfil.querySelector("h1").textContent = info.nome || info.numero;
-    perfil.querySelector("p").textContent = (info.nome ? info.numero + " · " : "") + "WhatsApp";
+    const heading = perfil.querySelector("h1");
+    heading.textContent = info.nome || info.numero;
+    heading.title = info.nome ? info.numero : "";
+    perfil.querySelector("p").textContent = "WhatsApp";
+    if (destino && destinoNumero) {
+      destinoNumero.textContent = info.numero;
+      destino.querySelector("summary").setAttribute("aria-label", "Número do WhatsApp: " + info.numero);
+      destino.hidden = !info.nome;
+      if (destino.hidden) destino.open = false;
+    }
     perfilAvatar.replaceChildren(avatarNode(info));
   }
   function clearProfile() {
     if (perfil) perfil.replaceChildren();
     if (perfilAvatar) perfilAvatar.replaceChildren();
+    if (destino && destinoNumero) {
+      destinoNumero.textContent = "";
+      destino.querySelector("summary").setAttribute("aria-label", "Número do WhatsApp");
+      destino.hidden = true;
+      destino.open = false;
+    }
   }
   function redrawList(rows) {
     const snapshot = JSON.stringify(rows);
@@ -58,14 +73,47 @@
       if (!/^[0-9a-f-]{36}$/.test(row.id)) continue;
       const li = elem("li"), a = elem("a", "ch-conversa");
       a.href = "/chat/evolution/" + row.id;
+      if (row.favorita === true) a.dataset.chFavorita = "1";
+      const unread = Number.isSafeInteger(row.nao_lidas) && row.nao_lidas > 0 ? row.nao_lidas : 0;
       if (row.id === selected) a.setAttribute("aria-current", "page");
       const avatar = elem("span", "ch-avatar-wrap");
       avatar.append(avatarNode(row));
       const body = elem("span", "ch-conversa-corpo");
       const top = elem("span", "ch-conversa-topo");
-      top.append(elem("span", "ch-nome", row.nome || row.numero));
+      top.append(elem("span", "ch-nome" + (unread ? " ch-tem-nao-lidas" : ""), row.nome || row.numero));
+      if (row.quando) {
+        const parts = dateParts(row.quando), today = dateParts(new Date()), yesterday = dateParts(new Date(Date.now() - 86400000));
+        if (parts.date) {
+          const time = elem("time", "ch-quando" + (unread ? " ch-quando-nova" : ""), parts.date === today.date ? parts.hour :
+            parts.date === yesterday.date ? "Ontem" : parts.date);
+          time.dateTime = row.quando; time.title = parts.date + " " + parts.hour; top.append(time);
+        }
+      }
       const below = elem("span", "ch-conversa-baixo");
-      below.append(elem("span", "ch-previa", row.previa || "Sem mensagens"));
+      const preview = elem("span", "ch-previa ch-evo-previa");
+      const receipt = receiptState({direcao: row.previa_direcao, estado: row.previa_estado, recibo: row.previa_recibo});
+      const sent = row.previa_direcao === "saida" && row.previa_estado === "aceito";
+      if (receipt || sent) {
+        const label = makeStatus({direcao: row.previa_direcao, estado: row.previa_estado, recibo: row.previa_recibo});
+        if (label) preview.append(label);
+      }
+      if (["imagem", "audio"].includes(row.previa_midia)) {
+        const type = elem("span", "ch-evo-tipo ch-evo-tipo-" + row.previa_midia);
+        type.setAttribute("role", "img");
+        type.setAttribute("aria-label", row.previa_midia === "imagem" ? "Imagem" : "Áudio");
+        preview.append(type);
+      }
+      preview.append(elem("span", "ch-evo-previa-texto", row.previa || "Sem mensagens"));
+      below.append(preview);
+      if (row.favorita === true) {
+        const mark = elem("span", "ch-evo-favorita-marca");
+        mark.title = "Conversa favorita"; mark.setAttribute("aria-label", mark.title);
+        below.append(mark);
+      }
+      if (unread) {
+        const badge = elem("span", "ch-nao-lidas", unread > 99 ? "99+" : String(unread));
+        badge.title = unread + " mensagens não lidas"; below.append(badge);
+      }
       body.append(top, below); a.append(avatar, body); li.append(a); fragment.append(li);
     }
     if (!fragment.children.length) fragment.append(elem("li", "ch-vazio", "Nenhuma conversa no WhatsApp."));
@@ -73,7 +121,14 @@
     if (search) search.dispatchEvent(new Event("input"));
   }
   function setBlocked(value, reason) {
-    if (composer) for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
+    if (composer) {
+      for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
+      const emoji = composer.querySelector("[data-evo-emoji]");
+      if (emoji) {
+        emoji.hidden = value;
+        if (value) emoji.open = false;
+      }
+    }
     if (block) {
       block.hidden = !value;
       if (reason) block.textContent = reason;
@@ -122,6 +177,17 @@
     return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
       row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true]);
   }
+  function dateParts(value) {
+    const clock = new Date(value);
+    if (Number.isNaN(clock.getTime())) return {date: "", hour: ""};
+    const timeZone = typeof list !== "undefined" && list.dataset.evoFuso || "America/Manaus";
+    const formatter = new Intl.DateTimeFormat("pt-BR", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    });
+    const parts = Object.fromEntries(formatter.formatToParts(clock).map(part => [part.type, part.value]));
+    return {date: parts.day + "/" + parts.month + "/" + parts.year, hour: parts.hour + ":" + parts.minute};
+  }
   function addMedia(bubble, row) {
     if (!row.midia) return;
     const m = row.midia, image = m.tipo === "imagem";
@@ -143,21 +209,56 @@
     }
     ul.append(li); bubble.append(ul);
   }
+  function receiptState(row) {
+    return row.direcao === "saida" && ["aceito", ""].includes(row.estado) &&
+      ["entregue", "lida"].includes(row.recibo) ? row.recibo : "";
+  }
+  function makeStatus(row) {
+    const receipt = receiptState(row);
+    if (receipt) {
+      const label = elem("span", "ch-evo-estado ch-evo-recibo ch-evo-" + receipt);
+      label.title = receipt === "lida" ? "Lida" : "Entregue";
+      label.setAttribute("role", "img"); label.setAttribute("aria-label", label.title);
+      return label;
+    }
+    if (!row.estado) return null;
+    const accepted = row.estado === "aceito" && row.direcao === "saida";
+    const label = elem("span", "ch-evo-estado" + (accepted ? " ch-evo-aceito" : ""), accepted ? "" :
+      row.estado === "incerto" ? "Sem confirmação" :
+      row.estado === "resolvido_manual" ? "Conferida manualmente" :
+      row.estado === "recusado" ? "Recusada" : "Não enviada");
+    if (accepted) {
+      label.title = "Aceita pelo provedor, entrega ainda não confirmada";
+      label.setAttribute("role", "img"); label.setAttribute("aria-label", label.title);
+    } else if (row.estado === "resolvido_manual") label.title = "Conferência manual não confirma entrega ou leitura";
+    return label;
+  }
+  function updateReceipt(li, row) {
+    const receipt = receiptState(row);
+    if (li.dataset.evoRecibo === receipt) return;
+    const meta = li.querySelector(".ch-meta");
+    if (!meta) return;
+    const old = meta.querySelector(".ch-evo-estado");
+    const status = makeStatus(row);
+    if (old && status) old.replaceWith(status);
+    else if (old) old.remove();
+    else if (status) meta.append(status);
+    li.dataset.evoRecibo = receipt;
+  }
   function messageNode(row, signature) {
-    const li = elem("li", "ch-msg " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
+    const li = elem("li", "ch-msg ch-evo-mensagem " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
     li.dataset.evoId = row.id; li.dataset.evoSig = signature;
+    li.dataset.evoDirecao = row.direcao; li.dataset.evoRecibo = receiptState(row);
     const col = elem("div", "ch-balao-col"), bubble = elem("div", "ch-balao");
     if (row.corpo && (!row.midia || !["Imagem", "Áudio"].includes(row.corpo))) {
       bubble.append(elem("div", "cv-corpo", row.corpo));
     }
     addMedia(bubble, row);
-    const meta = elem("div", "ch-meta"), clock = new Date(row.quando);
-    const time = elem("time", "", Number.isNaN(clock.getTime()) ? "" :
-      clock.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"}));
-    time.dateTime = row.quando; meta.append(time);
-    if (row.estado) meta.append(elem("span", "", row.estado === "aceito" ? "Aceita" :
-      row.estado === "incerto" ? "Sem confirmação" :
-      row.estado === "resolvido_manual" ? "Conferida manualmente" : "Não enviada"));
+    const meta = elem("div", "ch-meta"), parts = dateParts(row.quando);
+    const time = elem("time", "", parts.hour);
+    time.dateTime = row.quando; time.title = parts.date + " " + parts.hour; meta.append(time);
+    const label = makeStatus(row);
+    if (label) meta.append(label);
     bubble.append(meta);
     if (row.conferencia === true) {
       const menu = elem("details", "ch-msg-menu"), summary = elem("summary", "", "⌄");
@@ -180,7 +281,7 @@
       const bottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
       // Keep unchanged DOM/audio elements alive while newer messages arrive.
       const old = new Map(Array.from(messages.children).map((n) => [n.dataset.evoId, n]));
-      let position = 0;
+      let position = 0, lastRow = null;
       for (const row of info.mensagens) {
         if (!/^[0-9a-f-]{36}$/.test(row.id)) continue;
         const signature = messageSignature(row);
@@ -188,6 +289,10 @@
         let same = false;
         try { same = !!previous && JSON.stringify(JSON.parse(previous.dataset.evoSig)) === signature; } catch (_) {}
         const li = same ? previous : messageNode(row, signature);
+        if (same) updateReceipt(li, row);
+        const grouped = lastRow && lastRow.direcao === row.direcao && dateParts(lastRow.quando).date === dateParts(row.quando).date;
+        li.className = "ch-msg ch-evo-mensagem " + (row.direcao === "saida" ? "ch-meu" : "ch-outro") + (grouped ? " ch-agrupada" : "");
+        lastRow = row;
         if (previous && !same) previous.replaceWith(li);
         if (messages.children[position] !== li) messages.insertBefore(li, messages.children[position] || null);
         old.delete(row.id);
@@ -202,6 +307,12 @@
     setBlocked(info.bloqueado === true, info.bloqueio);
   }
   function warning(show) { if (status) status.hidden = !show; }
+  function localState(active, info) {
+    document.dispatchEvent(new CustomEvent("mooduo:evo-local", {
+      detail: {active: active === true, conversa: info && info.id === selected ?
+        {id: info.id, favorita: info.favorita, vistos_token: info.vistos_token} : null}
+    }));
+  }
   // One bounded hydration pass per open WhatsApp screen. No network to Evolution
   // from the state poll or for arbitrary numbers; the server independently validates
   // each existing conversation and guards rate, cache, lease, CSRF and account.
@@ -238,16 +349,17 @@
         signal: controller.signal, cache: "no-store", credentials: "same-origin", redirect: "error"
       });
       if ([401,403,404].includes(response.status)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); localState(false, null); return;
       }
       if (!response.ok) throw new Error("refresh");
       const result = await response.json();
       if (!result.resumo || !result.resumo.vinculada || !Array.isArray(result.resumo.conversas)) {
-        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); return;
+        stopped = true; setBlocked(true); warning(true); list.replaceChildren(); if (messages) messages.replaceChildren(); clearProfile(); closeReview(); localState(false, null); return;
       }
       redrawList(result.resumo.conversas);
       redrawMessages(result.conversa);
       redrawProfile(result.conversa);
+      localState(result.resumo.estado_local_ativo, result.conversa);
       warning(false);
       void hydrate(result);
     } catch (_) { warning(true); }

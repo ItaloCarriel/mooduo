@@ -23,6 +23,7 @@ from ..mooduo_core import segmentos
 from . import cloud_api, credenciais
 from . import evolution_chat_media as media
 from . import evolution_chat_profiles as profiles
+from . import evolution_chat_receipts as receipts
 from . import evolution_chat_transport as provider
 from .envio_wa import modulo_instalado
 
@@ -301,9 +302,17 @@ def resumo(env, q=""):
     if not account:
         return {"vinculada": False, "conversas": []}
     rows = env.conn.execute(
-        """SELECT c.id,c.contato,c.parceiro_id,m.corpo,m.criada_em,c.nome_whatsapp
+        """SELECT c.id,c.contato,c.parceiro_id,m.corpo,m.criada_em,c.nome_whatsapp,
+                  m.direcao,m.envio_estado,m.tipo,m.nivel
            FROM wa_evo_conversa c
-           LEFT JOIN LATERAL (SELECT i.corpo,date_trunc('second',i.criada_em) AS criada_em FROM wa_evo_item i
+           LEFT JOIN LATERAL (SELECT i.corpo,date_trunc('second',i.criada_em) AS criada_em,
+                    i.direcao,i.envio_estado,md.tipo,rec.nivel
+             FROM wa_evo_item i
+             LEFT JOIN wa_evo_media md ON md.company_id=i.company_id AND md.conta_id=i.conta_id
+               AND md.conversa_id=i.conversa_id AND md.item_id=i.id
+             LEFT JOIN wa_evo_recibo rec ON rec.company_id=i.company_id AND rec.conta_id=i.conta_id
+               AND rec.conversa_id=i.conversa_id AND rec.id_externo=i.id_externo
+               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND i.envio_estado='aceito'))
              WHERE i.company_id=c.company_id AND i.conta_id=c.conta_id AND i.conversa_id=c.id
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
@@ -336,7 +345,11 @@ def resumo(env, q=""):
             continue
         conversas.append({"id": str(r[0]), "numero": "+" + r[1], "nome": nome,
                           "foto": foto, "perfil_pendente": profiles.enabled() and perfil is None,
-                          "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else ""})
+                          "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else "",
+                          "previa_direcao": "saida" if r[6] in ("saida", "saida_externa") else r[6] or "",
+                          "previa_estado": r[7] or "",
+                          "previa_midia": r[8] if r[8] in ("imagem", "audio") else "",
+                          "previa_recibo": receipts.ROTULOS.get(r[9], "") if receipts.habilitado() else ""})
     return {"vinculada": True, "conversas": conversas, "perfis_ativos": profiles.enabled()}
 
 
@@ -384,6 +397,7 @@ def ficha(env, conversa):
                            "id": str(r[4]), "corpo": r[1], "quando": r[2].isoformat(),
                            "estado": "resolvido_manual" if r[3] == "incerto" and r[7] else r[3] or "",
                            "conferencia": bool(r[8] and not r[7]),
+                           "recibo": receipts.ROTULOS.get(r[9], "") if receipts.habilitado() and len(r) > 9 else "",
                            "midia": {"tipo": r[5], "estado": r[6] if media.habilitado() else "indisponivel",
                                      "url": f"/chat/evolution/{conversa}/midia/{r[4]}"
                                      if r[6] == "disponivel" and media.habilitado() else ""}
@@ -401,11 +415,16 @@ def ler(env, conversa):
         """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado,i.id,m.tipo,m.estado,
                  r.item_id IS NOT NULL,
                  (i.direcao='saida' AND i.envio_estado='incerto' AND i.id_externo IS NULL
-                   AND i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL)
+                   AND i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL),
+                 rec.nivel
            FROM wa_evo_item i LEFT JOIN wa_evo_media m
              ON m.company_id=i.company_id AND m.conta_id=i.conta_id AND m.conversa_id=i.conversa_id AND m.item_id=i.id
            LEFT JOIN wa_evo_resolucao_manual r
              ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
+           LEFT JOIN wa_evo_recibo rec
+             ON rec.company_id=i.company_id AND rec.conta_id=i.conta_id AND rec.conversa_id=i.conversa_id
+               AND rec.id_externo=i.id_externo
+               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND i.envio_estado='aceito'))
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
@@ -676,7 +695,10 @@ def configurar_recebimento(env):
     except provider.ContratoErro:
         raise ChatErro("O endereço de recebimento ainda não foi configurado neste ambiente.") from None
     target = f"{callback}/webhooks/whatsapp/evolution-chat/{env.company_id}/{account[0]}"
-    if media.habilitado():
+    if receipts.habilitado():
+        provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]),
+                                         midia=media.habilitado(), recibos=True)
+    elif media.habilitado():
         provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]), midia=True)
     else:
         provider.configurar_recebimento(identity, key, target, _secret(env.company_id, account[0]))
@@ -710,7 +732,9 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     account = _conta(env, lock=True)
     if not account or account[0] != account_id or not isinstance(payload, dict):
         return False
-    if (payload.get("event") != "messages.upsert" or payload.get("instance") != account[3]
+    event = payload.get("event")
+    if ((event != "messages.upsert" and not (event == "messages.update" and receipts.habilitado()))
+            or payload.get("instance") != account[3]
             or provider.owner_ref(payload.get("sender")) != account[2]):
         return False
     # Reject a stale event after a re-pair even with the previously valid webhook secret.
@@ -721,6 +745,8 @@ def receber(env, account_id, supplied: str, payload) -> bool:
     if identity.conta_ref != account[1]:
         return False
     data = payload.get("data")
+    if event == "messages.update":
+        return receipts.gravar(env, account_id, identity.provider_id, data)
     if not isinstance(data, dict) or data.get("messageType") not in ("conversation", "extendedTextMessage", *media.TYPES):
         return False
     stamp = data.get("messageTimestamp")

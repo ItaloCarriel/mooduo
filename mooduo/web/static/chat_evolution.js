@@ -81,7 +81,14 @@
     if (search) search.dispatchEvent(new Event("input"));
   }
   function setBlocked(value, reason) {
-    if (composer) for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
+    if (composer) {
+      for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
+      const emoji = composer.querySelector("[data-evo-emoji]");
+      if (emoji) {
+        emoji.hidden = value;
+        if (value) emoji.open = false;
+      }
+    }
     if (block) {
       block.hidden = !value;
       if (reason) block.textContent = reason;
@@ -174,11 +181,16 @@
     const time = elem("time", "", parts.hour);
     time.dateTime = row.quando; time.title = parts.date + " " + parts.hour; meta.append(time);
     if (row.estado) {
-      const label = elem("span", "ch-evo-estado", row.estado === "aceito" ? "Aceita" :
+      const accepted = row.estado === "aceito";
+      const label = elem("span", "ch-evo-estado" + (accepted ? " ch-evo-aceito" : ""), accepted ? "" :
         row.estado === "incerto" ? "Sem confirmação" :
-        row.estado === "resolvido_manual" ? "Conferida manualmente" : "Não enviada");
-      if (row.estado === "aceito") label.title = "Aceita pelo provedor; entrega e leitura não confirmadas";
-      else if (row.estado === "resolvido_manual") label.title = "Conferência manual não confirma entrega ou leitura";
+        row.estado === "resolvido_manual" ? "Conferida manualmente" :
+        row.estado === "recusado" ? "Recusada" : "Não enviada");
+      if (accepted) {
+        label.title = "Aceita pelo provedor, entrega ainda não confirmada";
+        label.setAttribute("role", "img");
+        label.setAttribute("aria-label", label.title);
+      } else if (row.estado === "resolvido_manual") label.title = "Conferência manual não confirma entrega ou leitura";
       meta.append(label);
     }
     bubble.append(meta);

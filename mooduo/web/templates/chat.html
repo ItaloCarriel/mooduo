@@ -320,7 +320,7 @@
               {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
             <div class="ch-meta"><time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] }}</time>
-              {% if m.estado == 'aceito' %}<span class="ch-evo-estado" title="Aceita pelo provedor; entrega e leitura não confirmadas">Aceita</span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Conferência manual não confirma entrega ou leitura">Conferida manualmente</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
+              {% if m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Conferência manual não confirma entrega ou leitura">Conferida manualmente</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
             </div>
             {% if m.conferencia %}
             <details class="ch-msg-menu">
@@ -343,7 +343,13 @@
       <div class="ch-evo-consent"><label><input type="checkbox" name="consentimento" value="1" required aria-describedby="ch-evo-consent-info"> Autorização do destinatário confirmada</label><small id="ch-evo-consent-info">Obrigatória antes do primeiro envio.</small></div>
       {% endif %}
       <div class="ch-composer-linha">
-        <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
+        <details class="ch-emojis" data-evo-emoji{% if evo_ficha.bloqueado %} hidden{% endif %}>
+          <summary class="ch-botao-icone" aria-label="Inserir emoji" title="Emoji">{{ icone('sorriso') }}</summary>
+          <div class="ch-emojis-painel ch-emojis-cima">
+            {% for e in emojis_texto %}<button class="ch-emoji" type="button" data-ch-emoji="{{ e }}" aria-label="Inserir {{ e }}">{{ e }}</button>{% endfor %}
+          </div>
+        </details>
+        <textarea id="evo-corpo" name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
         <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>

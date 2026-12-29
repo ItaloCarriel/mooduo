@@ -644,8 +644,23 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-evo-estado[title] { cursor: help; }
 .ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao { padding: 6px 10px 5px; }
 .ch-tela .ch-grade-app .ch-evo-mensagem:has(.ch-msg-menu) .ch-balao { padding-right: 30px; }
-.ch-tela .ch-grade-app .ch-evo-mensagem .ch-meta { float: none; display: flex; justify-content: flex-end; flex-wrap: wrap; margin: 4px 0 0; }
+/* Inline text allows metadata to share its last line, with normal wrapping on narrow screens. */
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao { display: flow-root; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .cv-corpo { display: inline; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-meta { float: right; display: inline-flex;
+  justify-content: flex-end; flex-wrap: wrap; margin: 3px 0 0 10px; max-width: 100%; }
+.ch-evo-aceito { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+.ch-evo-aceito::before { content: ""; display: block; width: 16px; height: 16px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m4 12 5 5L20 6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#evo-composer .ch-emojis[hidden] { display: none; }
+#evo-composer .ch-emojis .ch-emojis-cima { max-width: calc(100vw - 36px); }
+#evo-composer .ch-emojis .ch-emoji:focus-visible { outline: 2px solid var(--ch-primary); outline-offset: 1px; }
 .ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao-col { max-width: min(65%, 640px); }
 @media (max-width: 900px) {
   .ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao-col { max-width: 85%; }
 }
+
+/* As últimas mensagens ficam junto do composer quando o histórico é curto.
+   O espaço livre vira zero em históricos longos, preservando a rolagem nativa. */
+.ch-tela .ch-grade-app .ch-rolagem:has(> #evo-mensagens) { display: flex; flex-direction: column; }
+.ch-tela .ch-grade-app #evo-mensagens { flex: none; margin-top: auto; }

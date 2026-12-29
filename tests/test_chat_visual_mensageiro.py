@@ -89,9 +89,11 @@ def test_identidade_mooduo_tokens_e_status_evolution():
     assert 'aria-describedby="ch-evo-consent-info"' in template
     assert "wa.quando|dt" in template
     assert "row.quando" in js
-    assert "entrega e leitura não confirmadas" in template and js
+    assert "entrega ainda não confirmada" in template and js
     assert "ch-avatar-pessoa" in template and js
     assert "ch-agrupada" in template and js
+    assert "ch-evo-aceito" in template and js
+    assert "data-evo-emoji" in template and js
     for marker in ('"Lida"', '"Entregue"', '"online"'):
         assert marker not in js
 
@@ -129,8 +131,34 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
     assert 'ch-avatar-pessoa' in html
     assert 'title="29/12/2026 08:00">08:00' in html
     assert "ch-meu ch-agrupada" in html
-    assert "Aceita pelo provedor; entrega e leitura não confirmadas" in html
+    assert "Aceita pelo provedor, entrega ainda não confirmada" in html
     assert 'name="consentimento" value="1" required' in html
     assert "Envio sem confirmação." in html
     assert 'title="Enviar" disabled' in html
     assert 'id="evo-perfil"><h1>+5500000000000</h1><p>WhatsApp</p>' in html
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="sem Node no ambiente")
+def test_emoji_nativo_no_cursor_respeita_bloqueio_e_maxlength():
+    source = (STATIC / "chat.js").read_text()
+    snippet = source.split("// Emoji no campo de envio:", 1)[1].split("// Copiar o texto", 1)[0]
+    snippet = snippet[snippet.index("(function"):]
+    script = r"""
+const assert=require("node:assert/strict");
+const input={value:"Olá mundo",selectionStart:4,selectionEnd:9,disabled:false,maxLength:10,
+  focus(){this.focused=true},dispatchEvent(e){this.event=e.type}};
+const panel={removeAttribute(a){this.closed=a}};
+const button={getAttribute(){return "😀"},closest(){return panel},
+  addEventListener(n,f){this.click=f}};
+global.document={querySelector:()=>input,querySelectorAll:()=>[button]};
+global.Event=class {constructor(type){this.type=type}};
+""" + snippet + r"""
+button.click();
+assert.equal(input.value,"Olá 😀");assert.equal(input.event,"input");assert.equal(input.focused,true);
+assert.equal(input.selectionStart,6);assert.equal(input.selectionEnd,6);assert.equal(panel.closed,"open");
+input.disabled=true;button.click();assert.equal(input.value,"Olá 😀");
+input.disabled=false;input.value="1234567890";input.selectionStart=input.selectionEnd=10;
+button.click();assert.equal(input.value,"1234567890");
+"""
+    result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=False)
+    assert result.returncode == 0, result.stderr

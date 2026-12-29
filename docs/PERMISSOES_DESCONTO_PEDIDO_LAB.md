@@ -35,3 +35,22 @@ pagamento é sensível separadamente: `fatura.servico.conta_do_parceiro`
 usa a conta cadastrada; `studio.regras_contas` abre e vincula contas
 via ação automatizada. Uma guarda humana requer origem automática
 restrita e validação real de conta/empresa/tipo, não bypass sistema.
+
+## Canais de entrada (teste integrado)
+
+O novo teste usa cadastro sintético isolado, usuário vinculado ao
+vendedor, forma de pagamento válida e grupo nativo Vendas. Valida
+CSRF, negativa explícita de criação/edição HTTP, escrita pelo
+importador, ação Studio SafeModel, concessão/revogação na mesma
+sessão e limite individual mesmo após concessão. Não confirma
+pedido, gera fatura, cobra, emite documento ou registra mensagens.
+Os contratos MCP registrados não incluem `venda.pedido` / `venda.item`;
+isso não é prova global das APIs ou de sincronização.
+
+Inventário adicional: `cupom_desconto_valor` e `cupom_codigo` são
+campos graváveis distintos do desconto de cabeçalho; é preciso
+proteger sua origem no serviço de cupom, revalidação e remoção do
+portal antes de ativar o direito. `venda.item.pedido_id` também deve
+ser revisado quanto à mudança de pedido e desconto efetivo; o serviço
+de OS cria itens já com desconto derivado. A validação do cabeçalho
+não libera esses canais como seguros.

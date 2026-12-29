@@ -232,6 +232,12 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_ifood()
         except Exception:  # noqa: BLE001
             log.exception("busca do iFood falhou")
+        try:  # Expira cache privado de perfis, sem chamar Evolution nem acessar mensagens.
+            from ..addons.mooduo_whatsapp.evolution_chat_profiles import purge
+
+            purge()
+        except Exception:  # noqa: BLE001 — não expõe perfil nem credencial
+            log.error("Limpeza do cache de perfis pendente")
 
 
 def run_relay(relay_once=None) -> dict:

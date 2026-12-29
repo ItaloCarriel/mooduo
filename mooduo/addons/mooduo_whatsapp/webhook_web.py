@@ -112,15 +112,21 @@ async def evolution_chat_evento(request: Request, company_id: UUID, account_id: 
     from mooduo import db
 
     from . import evolution_chat as C
+    from . import evolution_chat_media as M
 
     if str(company_id) != os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY"):
         return JSONResponse({"ok": False}, status_code=404)
     segredo = request.headers.get("x-mooduo-segredo", "")
     if not segredo.isascii() or not hmac.compare_digest(segredo, C._secret(company_id, account_id)):
         return JSONResponse({"ok": False}, status_code=403)
+    limite = M.MAX_ENVELOPE if M.habilitado() else 65536
+    tamanho = request.headers.get("content-length")
+    if tamanho is not None and (not tamanho.isascii() or not tamanho.isdecimal() or len(tamanho) > 12
+                                 or int(tamanho) > limite):
+        return JSONResponse({"ok": False}, status_code=413)
     corpo = bytearray()
     async for bloco in request.stream():
-        if len(corpo) + len(bloco) > 65536:
+        if len(corpo) + len(bloco) > limite:
             return JSONResponse({"ok": False}, status_code=413)
         corpo.extend(bloco)
     try:

@@ -559,6 +559,83 @@ def evolution_chat_conversa(request: Request, cid: uuid.UUID, q: str = ""):
     return _pagina(request, q=q, modo="evolution", evo_id=cid)
 
 
+@router.get("/chat/evolution/{cid}/foto")
+def evolution_chat_foto(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            mime, dados = EVO.foto_cadastro(env, cid)
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Foto indisponível") from None
+    return Response(dados, media_type=mime, headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox", "Cross-Origin-Resource-Policy": "same-origin",
+    })
+
+
+@router.api_route("/chat/evolution/{cid}/midia/{item}", methods=["GET", "HEAD"])
+def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            mime, dados, tipo = EVO.arquivo_midia(env, cid, item)
+    except EVO.ChatErro:
+        raise HTTPException(404, "Mídia indisponível") from None
+    extensions = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
+                  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/webm": "webm"}
+    if (mime not in extensions or tipo not in ("imagem", "audio")
+            or mime.startswith("image/") != (tipo == "imagem")):
+        raise HTTPException(404, "Mídia indisponível")
+    headers = {"Cache-Control": "private, no-store", "Pragma": "no-cache", "Accept-Ranges": "bytes",
+               "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+               "Cross-Origin-Resource-Policy": "same-origin",
+               "Content-Disposition": f'inline; filename="{tipo}.{extensions[mime]}"'}
+    size = len(dados)
+    if request.method == "HEAD":
+        return Response(status_code=200, media_type=mime, headers={**headers, "Content-Length": str(size)})
+    intervalo = request.headers.get("range")
+    if intervalo is not None:
+        rng = re.fullmatch(r"bytes=([0-9]{0,12})-([0-9]{0,12})", intervalo.strip())
+        start, end = -1, -1
+        if rng:
+            a, b = rng.groups()
+            if a:
+                start, end = int(a), min(int(b), size - 1) if b else size - 1
+            elif b and int(b) > 0:
+                start, end = max(0, size - int(b)), size - 1
+        if not 0 <= start <= end < size:
+            return Response(status_code=416, headers={**headers, "Content-Range": f"bytes */{size}"})
+        return Response(content=dados[start:end + 1], status_code=206, media_type=mime,
+                        headers={**headers, "Content-Range": f"bytes {start}-{end}/{size}"})
+    return Response(content=dados, media_type=mime, headers=headers)
+
+
+@router.post("/chat/evolution/{cid}/mensagens/{item}/conferencia")
+async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    nonce = _uuid(form.get("chave"))
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.registrar_conferencia(env, cid, item, nonce, confirmar=form.get("confirmar") == "1")
+        toast(request, "success", "Conferência registrada. A mensagem anterior não será reenviada.")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse(f"/chat/evolution/{cid}", 303)
+
+
 @router.post("/chat/evolution/{cid}/mensagens")
 async def evolution_chat_responder(request: Request, cid: uuid.UUID):
     from starlette.concurrency import run_in_threadpool
@@ -582,6 +659,8 @@ async def evolution_chat_responder(request: Request, cid: uuid.UUID):
             toast(request, "success", "Mensagem aceita pelo WhatsApp.")
         elif estado == "incerto":
             toast(request, "warning", EVO.INCERTO)
+        elif estado == "resolvido_manual":
+            toast(request, "warning", "Tentativa conferida manualmente; não reenviada.")
         else:
             toast(request, "error", "A mensagem não foi enviada.")
     except EVO.ChatErro as exc:

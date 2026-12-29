@@ -2,6 +2,7 @@
 from uuid import uuid4
 
 from mooduo import db
+from mooduo.config import settings
 from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_settings import models as S
 from mooduo.addons.mooduo_whatsapp import evolution_chat_profiles as P
@@ -47,7 +48,13 @@ def test_external_profile_existing_chat_is_scoped_and_cache_only_on_poll(web_qa,
     conversation = link.split("/")[-1]
     assert web_qa.get("/chat/evolution/estado").json()["resumo"]["conversas"][0]["nome"] == ""
     assert web_qa.post(link + "/perfil", data={}).status_code == 404 and not calls
-    monkeypatch.setattr(P, "enabled", lambda: True)
+    monkeypatch.setattr(settings, "scheduler_interval_seconds", 0)
+    monkeypatch.setenv(P.FLAG, "1")
+    monkeypatch.setattr(P, "_last_cleanup", None)
+    assert web_qa.post(link + "/perfil", data={}).status_code == 404 and not calls
+    assert P.purge()  # the retention SQL succeeds without general automation
+    monkeypatch.setattr(P, "_last_cleanup", (cid, P.time.monotonic()))
+    assert P.enabled()
     assert web_qa.get("/chat/evolution/estado").json()["resumo"]["conversas"][0]["perfil_pendente"] is True
     assert web_qa.get(link + "/foto").status_code == 404
     assert web_qa.post(f"/chat/evolution/{uuid4()}/perfil", data={}).status_code == 404 and not calls
@@ -83,3 +90,27 @@ def test_external_profile_existing_chat_is_scoped_and_cache_only_on_poll(web_qa,
         env.conn.execute("UPDATE core_user SET is_admin=false WHERE id=%s", (uid,))
     assert web_qa.post(link + "/perfil", data={}).status_code == 404
     assert calls == ["14155550100"]
+
+
+def test_lifespan_retention_independent_of_business_scheduler(empresa_isolada, monkeypatch):  # noqa: F811
+    import time
+
+    from fastapi.testclient import TestClient
+
+    from mooduo.web import app as W
+
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", str(empresa_isolada.id))
+    monkeypatch.setenv(P.FLAG, "1")
+    monkeypatch.setattr(P, "_last_cleanup", None)
+    monkeypatch.setattr(settings, "scheduler_interval_seconds", 0)
+    monkeypatch.setattr(settings, "relay_interval_seconds", 0)
+    business_calls = []
+    monkeypatch.setattr(W, "_scheduler_loop", lambda *_: business_calls.append("scheduler"))
+    monkeypatch.setattr(W, "_relay_loop", lambda *_: business_calls.append("relay"))
+    with TestClient(W.app):
+        deadline = time.monotonic() + 10
+        while not P.enabled() and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert P.enabled()
+        assert not business_calls
+    assert not P.enabled()

@@ -624,11 +624,6 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-tela .ch-grade-app .ch-enviar { background: var(--ch-envio); color: var(--ch-on-envio); border-radius: 50%; }
 .ch-tela .ch-grade-app .ch-enviar:hover:not(:disabled) { background: var(--ch-hover); color: var(--ch-on-primary); }
 .ch-tela .ch-grade-app .ch-enviar:disabled { opacity: .55; cursor: not-allowed; }
-.ch-tela .ch-grade-app .ch-evo-consent { border: 1px solid var(--ch-linha); border-radius: 8px;
-  background: var(--ch-painel); color: var(--ch-texto); padding: 10px 12px; margin: 0 0 8px; font-size: 13px; }
-.ch-evo-consent label { display: flex; align-items: center; gap: 8px; }
-.ch-evo-consent small { display: block; color: var(--ch-muted); margin: 3px 0 0 22px; }
-.ch-evo-consent input { accent-color: var(--ch-primary); }
 #evo-block { color: var(--ch-texto); background: var(--ch-painel); border: 1px solid var(--ch-linha);
   border-radius: 6px; padding: 8px 12px; margin: 6px 0 0; font-size: 13px; }
 #evo-block[hidden] { display: none; }
@@ -638,8 +633,6 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   .ch-tela .ch-grade-app .ch-cab .ch-avatar { width: 40px; height: 40px; }
 }
 
-/* O botão de telefone não substitui a autorização explícita do destinatário. */
-.ch-evo-consent input:focus-visible { outline: 2px solid var(--ch-primary); outline-offset: 2px; }
 .ch-evo-estado { white-space: normal; }
 .ch-evo-estado[title] { cursor: help; }
 .ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao { padding: 6px 10px 5px; }
@@ -730,4 +723,47 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 @media (max-width: 480px) {
   .ch-evo-cancel-dialog .ch-nova-acoes { grid-template-columns: 1fr 1.5fr; }
   .ch-evo-cancel-dialog .ch-nova-acoes > button { font-size: 13px; }
+}
+
+/* Composer Evolution: uma linha e confirmação contextual. Mantém o texto e os
+   controles nativos; mídia fica explicitamente indisponível até existir transporte. */
+.ch-evo-composer-row { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.ch-tela .ch-grade-app .ch-evo-composer-row .ch-composer-linha {
+  flex: 1; min-width: 0; padding-inline: 5px 10px; align-items: flex-end;
+}
+.ch-evo-composer-row [hidden] { display: none !important; }
+.ch-evo-composer-row .ch-evo-media-menu { position: relative; flex: none; }
+.ch-evo-composer-row .ch-evo-media-menu > summary { list-style: none; }
+.ch-evo-composer-row .ch-evo-media-menu > summary::-webkit-details-marker { display: none; }
+.ch-evo-composer-row :is(summary,button):focus-visible { outline: 2px solid var(--ch-primary); outline-offset: 2px; }
+.ch-evo-composer-row .ch-evo-media-panel {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 41;
+  width: min(250px, calc(100vw - 28px)); box-sizing: border-box; padding: 8px;
+  background: var(--ch-painel); color: var(--ch-texto); border: 1px solid var(--ch-linha);
+  border-radius: 8px; box-shadow: var(--mooduo-shadow-pop);
+}
+.ch-evo-composer-row .ch-evo-media-menu:not([open]) .ch-evo-media-panel { display: none; }
+.ch-evo-composer-row .ch-evo-media-panel p { font-size: 12px; color: var(--ch-muted-aa); margin: 4px 8px 8px; }
+.ch-evo-composer-row .ch-evo-media-panel button {
+  width: 100%; display: flex; align-items: center; gap: 12px; font: inherit;
+  text-align: start; padding: 10px 8px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--ch-muted-aa);
+}
+.ch-evo-composer-row .ch-evo-media-panel button:disabled { cursor: not-allowed; }
+.ch-tela .ch-grade-app .ch-evo-mic > summary.ch-enviar,
+.ch-tela .ch-grade-app .ch-evo-mic > summary.ch-enviar:hover {
+  color: var(--ch-muted-aa); background: var(--ch-ativo-fundo); cursor: help;
+}
+.ch-evo-composer-row .ch-evo-mic-panel { left: auto; right: 0; font-size: 13px; }
+.ch-evo-consent-dialog #evo-consent-description { margin: 14px 0 16px; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm { align-items: center; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm label { display: flex; align-items: flex-start; gap: 8px; flex: 1; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm input { accent-color: var(--ch-primary); flex: none; margin-top: 3px; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm .ch-nova-ajuda { flex: none; }
+.ch-evo-consent-dialog .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; bottom: 22px; top: auto; }
+@media (max-width: 480px) {
+  .ch-evo-composer-row { gap: 6px; }
+  .ch-tela .ch-grade-app .ch-evo-composer-row .ch-composer-linha { gap: 1px; padding-inline: 2px 5px; }
+  .ch-evo-composer-row .ch-botao-icone { width: 38px; }
+  .ch-evo-composer-row .ch-emojis-cima { left: -36px; width: min(296px, calc(100vw - 70px)); }
 }

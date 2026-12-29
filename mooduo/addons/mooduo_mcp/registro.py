@@ -13,6 +13,7 @@ from psycopg import errors as pgerr
 from ...orm import Filter
 from ...orm.env import AccessError
 from . import cadastros_mcp as CAD, chat_mcp as CH_MCP, conexoes as C, conhecimento as CONH, consultas as Q
+from . import whatsapp_mcp as WA
 
 OPERACOES = ("search", "read", "create", "write")
 PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
@@ -48,6 +49,9 @@ class Contrato:
 
 
 CONTRATOS = {
+    WA.MODELO: Contrato(WA.MODULO, "Conversas WhatsApp", "conversas_whatsapp", "nome", {
+        "corpo": Campo("Conteúdo das mensagens", "texto", (4096,), multilinha=True),
+    }, bruto=True, geradores=(WA.MODULO,)),
     "catalogo.marca": Contrato("mooduo_catalogo", "Marcas de produtos", "marcas_produtos", "nome", {
         "nome": Campo("Marca", "texto", (120,)),
     }, geradores=("mooduo_catalogo",)),
@@ -216,6 +220,9 @@ def _disponivel(env, f):
     if f["modelo"] == CH_MCP.MODELO:
         return (f["operacao"] in c.operacoes and CH_MCP.disponivel(env, f["operacao"])
                 and (f["operacao"] != "create" or f["campos"].get("corpo", (False, False))[0]))
+    if f["modelo"] == WA.MODELO:
+        return (f["operacao"] in c.operacoes and WA.disponivel(env, f["operacao"])
+                and f["campos"].get("corpo", (False, False))[0])
     if f["modelo"] in CAD.MODELOS:
         if not CAD.disponivel(env, f["modelo"], f["operacao"]):
             return False
@@ -245,7 +252,7 @@ def conexao_do_usuario(env, conexao):
 
 
 def protegido(modelo):
-    return modelo == CH_MCP.MODELO or modelo in CAD.MODELOS
+    return modelo in (CH_MCP.MODELO, WA.MODELO) or modelo in CAD.MODELOS
 
 
 def versao_protegida(env, f):
@@ -294,6 +301,25 @@ def _propriedade(campo):
 def definicao(f):
     c, op = f["contrato"], f["operacao"]
     props, req = {}, []
+    if f["modelo"] == WA.MODELO:
+        uid = {"type": "string", "format": "uuid"}
+        if op == "search":
+            props, descricao = {"busca": {"type": "string", "maxLength": 80}}, "Lista conversas da conta WhatsApp autorizada."
+        elif op == "read":
+            props, req, descricao = {"id": uid}, ["id"], "Lê mensagens da conversa WhatsApp autorizada."
+        elif op == "create":
+            props = {"numero": {"type": "string", "maxLength": 30}, "cliente_id": uid,
+                     "campo": {"type": "string", "enum": ["telefone", "telefone_2"]}}
+            descricao = "Abre uma conversa por número ou cliente cadastrado; não envia mensagem."
+        else:
+            props = {"id": uid, "nonce": uid, "corpo": {"type": "string", "maxLength": 4096},
+                     "consentimento": {"type": "boolean"}}
+            req = list(props)
+            descricao = "Envia uma mensagem WhatsApp real. Informe autorização do destinatário; use o mesmo nonce ao repetir. Estado aceito não comprova entrega."
+        return {"name": f["nome"], "description": descricao,
+                "inputSchema": {"type": "object", "properties": props, "required": req, "additionalProperties": False},
+                "annotations": {"readOnlyHint": op in ("search", "read"), "destructiveHint": False,
+                                "idempotentHint": True, "openWorldHint": op == "write"}}
     if f["modelo"] == CH_MCP.MODELO:
         uuid_prop = {"type": "string", "format": "uuid"}
         lim = {"type": "integer", "minimum": 1, "maximum": min(f["limite_max"], 30)}
@@ -409,6 +435,8 @@ def executar(env, f, args):
         raise AccessError("Ferramenta indisponível.")
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
     habilitados = _habilitados(f)
+    if modelo == WA.MODELO:
+        return WA.executar(env, op, args)
     if modelo == CH_MCP.MODELO:
         if op == "search":
             return CH_MCP.buscar(env, args, habilitados, min(f["limite_max"], 30))

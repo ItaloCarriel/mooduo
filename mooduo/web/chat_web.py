@@ -706,6 +706,25 @@ async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uui
     return RedirectResponse(f"/chat/evolution/{cid}", 303)
 
 
+@router.post("/chat/evolution/{cid}/mensagens/{item}/cancelamento")
+async def evolution_chat_cancelamento(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    nonce = _uuid(form.get("chave"))
+    modo = form.get("modo")
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.cancelar_tentativa(env, cid, item, nonce, modo=modo, confirmar=form.get("confirmar") == "1")
+        toast(request, "success", "Decisão registrada. A tentativa anterior não será reenviada.")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse(f"/chat/evolution/{cid}", 303)
+
+
 @router.post("/chat/evolution/{cid}/mensagens")
 async def evolution_chat_responder(request: Request, cid: uuid.UUID):
     from starlette.concurrency import run_in_threadpool

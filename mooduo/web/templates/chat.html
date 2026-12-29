@@ -324,7 +324,7 @@
         {% for m in evo_ficha.mensagens %}
         {% set recibo = m.recibo if m.direcao == 'saida' and m.estado in ('aceito','') and m.recibo in ('entregue','lida') else '' %}
         <li class="ch-msg ch-evo-mensagem {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}{% if not loop.first and loop.previtem.direcao == m.direcao and (loop.previtem.quando|dt)[:10] == (m.quando|dt)[:10] %} ch-agrupada{% endif %}" data-evo-id="{{ m.id }}" data-evo-direcao="{{ m.direcao }}" data-evo-recibo="{{ recibo }}"
-            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia]|tojson|forceescape }}">
+            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia,m.cancelamento|default('',true),m.resolucao_motivo|default('',true)]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
             {% if m.midia %}
@@ -336,14 +336,29 @@
               {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
             <div class="ch-meta"><time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] }}</time>
-              {% if recibo %}<span class="ch-evo-estado ch-evo-recibo ch-evo-{{ recibo }}" role="img" aria-label="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}" title="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}"></span>{% elif m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Conferência manual não confirma entrega ou leitura">Conferida manualmente</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
+              {% if recibo %}<span class="ch-evo-estado ch-evo-recibo ch-evo-{{ recibo }}" role="img" aria-label="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}" title="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}"></span>{% elif m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">{{ 'Aguardando disparo' if m.cancelamento|default('') == 'antes_disparo' else 'Sem confirmação' }}</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Registro manual não confirma entrega ou leitura">{{ 'Encerrada sem confirmação' if m.resolucao_motivo|default('') == 'encerrado_sem_confirmacao' else 'Conferida manualmente' }}</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
             </div>
-            {% if m.conferencia %}
-            <details class="ch-msg-menu">
+            {% if m.conferencia or m.cancelamento|default('') %}
+            <details class="ch-msg-menu{% if m.cancelamento|default('') %} ch-evo-cancel-menu{% endif %}">
               <summary aria-label="Opções da mensagem" title="Opções da mensagem">⌄</summary>
               <div class="ch-msg-menu-lista">
+                {% if m.conferencia %}
                 <button type="button" data-evo-review="{{ m.id }}" data-evo-corpo="{{ m.corpo }}"
                         data-evo-quando="{{ m.quando }}" aria-haspopup="dialog" aria-controls="evo-review-dialog">Registrar conferência</button>
+                {% endif %}
+                {% if m.cancelamento|default('') in ('antes_disparo','encerrado_sem_confirmacao') %}
+                <button type="button" data-evo-cancel="{{ m.id }}" data-evo-cancel-modo="{{ m.cancelamento }}"
+                        data-evo-corpo="{{ m.corpo }}" data-evo-quando="{{ m.quando }}"
+                        aria-haspopup="dialog" aria-controls="evo-cancel-dialog">{{ 'Cancelar tentativa' if m.cancelamento == 'antes_disparo' else 'Encerrar sem confirmação' }}</button>
+                {% elif m.cancelamento|default('') == 'sem_prova' %}
+                <div class="ch-evo-cancel-bloqueado">
+                  <span class="ch-evo-cancel-label" aria-disabled="true">Encerrar sem confirmação</span>
+                  <span class="ch-nova-ajuda">
+                    <button type="button" data-evo-cancel-help aria-label="Por que o encerramento está indisponível?" aria-expanded="false" aria-describedby="evo-cancel-tip-{{ m.id }}">?</button>
+                    <span role="tooltip" id="evo-cancel-tip-{{ m.id }}"><strong>Encerramento não comprovado</strong><br>O suporte precisa verificar se os processos de envio antigos foram encerrados. Não tente reenviar.</span>
+                  </span>
+                </div>
+                {% endif %}
               </div>
             </details>
             {% endif %}
@@ -581,6 +596,35 @@
     <div class="ch-nova-acoes">
       <button type="button" class="o-btn o-btn-secondary" data-evo-review-close>Cancelar</button>
       <button type="submit" class="o-btn o-btn-primary" id="evo-review-submit" disabled>Registrar conferência</button>
+    </div>
+  </form>
+</dialog>
+<dialog class="ch-nova-dialog ch-evo-cancel-dialog" id="evo-cancel-dialog" aria-labelledby="evo-cancel-title">
+  <div class="ch-nova-head">
+    <h2 id="evo-cancel-title">Cancelar tentativa</h2>
+    <button type="button" data-evo-cancel-close class="ch-nova-fechar" aria-label="Fechar">×</button>
+  </div>
+  <form method="post" id="evo-cancel-form" data-loading>
+    {{ csrf_campo() }}
+    <input type="hidden" name="chave" value="">
+    <input type="hidden" name="modo" value="">
+    <p class="ch-nova-canal" id="evo-cancel-date"></p>
+    <div class="ch-balao"><p class="cv-corpo" id="evo-cancel-body"></p><span class="ch-meta" id="evo-cancel-status"></span></div>
+    <p class="ch-evo-cancel-note" id="evo-cancel-note" hidden>A tentativa ainda não foi disparada. O histórico será mantido e a mensagem não será reenviada.</p>
+    <div class="o-alert o-alert-warning" id="evo-cancel-warning" role="note" hidden>
+      <div><strong>A mensagem anterior pode ter sido entregue.</strong><br>Encerrar aqui não cancela o envio no WhatsApp.</div>
+    </div>
+    <div class="ch-nova-label ch-evo-cancel-confirm">
+      <label for="evo-cancel-confirm"><input id="evo-cancel-confirm" type="checkbox" name="confirmar" value="1" required>
+        <span id="evo-cancel-label"></span></label>
+      <span class="ch-nova-ajuda">
+        <button type="button" data-evo-cancel-help aria-label="Ajuda sobre a decisão" aria-expanded="false" aria-describedby="evo-cancel-tip">?</button>
+        <span role="tooltip" id="evo-cancel-tip"></span>
+      </span>
+    </div>
+    <div class="ch-nova-acoes">
+      <button type="button" class="o-btn o-btn-secondary" data-evo-cancel-close>Voltar</button>
+      <button type="submit" class="o-btn o-btn-primary" id="evo-cancel-submit" disabled>Cancelar tentativa</button>
     </div>
   </form>
 </dialog>

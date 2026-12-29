@@ -534,13 +534,13 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
         raise ChatErro("Vínculo com o cliente não está confirmado.")
     prev = env.conn.execute(
         """SELECT i.conversa_id,i.corpo,i.autor,
-              CASE WHEN i.envio_estado='incerto' AND r.item_id IS NOT NULL THEN 'resolvido_manual' ELSE i.envio_estado END
+              CASE WHEN i.envio_estado='incerto' AND r.item_id IS NOT NULL THEN 'resolvido_manual' ELSE i.envio_estado END, i.tipo_saida
            FROM wa_evo_item i LEFT JOIN wa_evo_resolucao_manual r
              ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
            WHERE i.company_id=%s AND i.conta_id=%s AND i.direcao='saida' AND i.chave=%s""",
         (cid, aid, str(nonce))).fetchone()
     if prev:
-        if prev[:3] != (conversa, corpo, env.user_id):
+        if prev[:3] != (conversa, corpo, env.user_id) or prev[4] != "texto":
             raise ChatErro("Identificador de tentativa já utilizado.")
         return None, prev[3]
     pendente = env.conn.execute(
@@ -591,7 +591,7 @@ def _claim(env, conversa, rid):
     row = env.conn.execute(
         """UPDATE wa_evo_item SET disparada_em=clock_timestamp(),dispatch_token=%s
            WHERE company_id=%s AND conta_id=%s AND id=%s AND conversa_id=%s AND autor=%s AND direcao='saida'
-           AND envio_estado='incerto' AND disparada_em IS NULL AND dispatch_token IS NULL RETURNING corpo""",
+           AND tipo_saida='texto' AND envio_estado='incerto' AND disparada_em IS NULL AND dispatch_token IS NULL RETURNING corpo""",
         (token, cid, account[0], rid, conversa, env.user_id)).fetchone()
     if not row:
         # A concurrent cancellation can win after reserva committed but before
@@ -629,7 +629,7 @@ def _marcar_terminal(env, conversa, rid, token):
     row = env.conn.execute(
         """UPDATE wa_evo_item SET dispatch_terminado_em=coalesce(dispatch_terminado_em,clock_timestamp())
            WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND id=%s AND autor=%s
-             AND direcao='saida' AND disparada_em IS NOT NULL AND dispatch_token=%s
+             AND direcao='saida' AND tipo_saida='texto' AND disparada_em IS NOT NULL AND dispatch_token=%s
            RETURNING id""", (env.company_id, account[0], conversa, rid, env.user_id, token)).fetchone()
     if not row:
         raise ChatErro(INCERTO)
@@ -748,7 +748,7 @@ def _finalizar(env, rid, estado, mid=None):
     _admin(env)
     row = env.conn.execute(
         """UPDATE wa_evo_item SET envio_estado=%s,id_externo=%s WHERE company_id=%s AND id=%s
-           AND direcao='saida' AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
+           AND direcao='saida' AND tipo_saida='texto' AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
         (estado, mid, env.company_id, rid, env.user_id)).fetchone()
     if not row:
         raise ChatErro(INCERTO)

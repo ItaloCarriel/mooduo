@@ -1,0 +1,22 @@
+# Crédito cadastral do cliente (recorte de laboratório)
+
+Direito `clientes.credito`, ainda não ofertado como liberação funcional completa.
+Protege alterações de `credito_autorizado`, `limite_credito`, `solicitar_autorizacao_venda`
+e `carencia_dias`, inclusive criação em lote e campos adicionados por ganchos.
+Usa ACL, regra de registro e RLS nativos, direito real do usuário e empresa ativa.
+Uma conta técnica ou `acesso.sistema()` não equivale à permissão humana. Não libera
+escrita em outro CNPJ, em parceiro compartilhado, nem transfere um cliente com crédito
+configurado. Campos de crédito idênticos ao estado persistido não exigem o direito
+em um formulário completo; os valores são comparados sob lock, sem arredondar
+antes da autorização. Cadastro rápido à vista e geração automática de parceiro
+por empresa/usuário não atribuem crédito e não precisam dessa liberação.
+
+A guarda cobre create, write, validação final dos valores preparados e `_do_write`
+ante/depois de ganchos. Transações reversíveis impedem gravação parcial de lotes e
+revertem efeitos de ganchos rejeitados. O recorte não altera venda, cobrança,
+limites de desconto, credenciais, saldos derivados, arquivamento comum nem leitura.
+Não é cobertura de SQL/replicação, importações remotas, condições comerciais
+completas, reclassificação de parceiro ou concorrência de revogação. Uma política
+integral ainda precisa testar formulários, importador, SafeModel, MCP, sites e
+fluxos de venda/PDV offline; não habilitar em instalações existentes. Os novos
+casos puros e integração PostgreSQL exercitam negação, direito, empresa, lote e hook.

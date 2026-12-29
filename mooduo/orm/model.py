@@ -548,6 +548,13 @@ class Model:
             from .regra_contabil_lab import validar_criacao
 
             validar_criacao(self, rows)
+        if self._name == "core.parceiro":
+            from .credito_cliente_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
         if self._custo_consulta_no_lab():
             from .custo_escrita_lab import validar_entrada
 
@@ -574,6 +581,10 @@ class Model:
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
+        if self._name == "core.parceiro":
+            from .credito_cliente_lab import validar_criacao
+
+            validar_criacao(self, prepared)
         cols = sorted({c for r in prepared for c in r})
         params: list = []
         tuples = []
@@ -634,6 +645,13 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name == "core.parceiro":
+                from .credito_cliente_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals)
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab("write")
@@ -792,6 +810,13 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
+            if self._name == "core.parceiro":
+                from .credito_cliente_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals, perm, action)
+                        return self._do_write_impl(dict(vals), action)
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab(perm)
@@ -851,6 +876,10 @@ class Model:
                 from .conta_nota_lab import validar_saida
 
                 validar_saida(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "core.parceiro":
+            from .credito_cliente_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

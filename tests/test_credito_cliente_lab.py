@@ -1,0 +1,75 @@
+"""Direito cadastral em PostgreSQL; não altera autorização no PDV/fatura."""
+from decimal import Decimal as D
+from uuid import uuid4
+
+import pytest
+
+from mooduo.orm import AccessError, Environment, Filter
+from mooduo.orm import operacoes as O
+from mooduo.orm.registry import pre_write_hooks
+
+
+def _ator(env, uid, cid, empresas):
+    actor = Environment(env.conn, user_id=uid, company_id=cid, company_ids=empresas, node_id=env.node_id)
+    actor.apply_db_context()
+    return actor
+
+
+def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkeypatch):
+    with make_env("A", allowed="AB") as env:
+        a, b = companies["A"], companies["B"]
+        ca = env.with_company(a)["core.parceiro"].create({"nome": "QA Cliente A", "limite_credito": D("100.00"),
+                                                           "credito_autorizado": True})
+        cb = env.with_company(b)["core.parceiro"].create({"nome": "QA Cliente B"})
+        cg = env.with_company(a)["core.parceiro"].create({"nome": "QA Cliente G", "shared": True})
+        env.apply_db_context()
+        uid=env["core.user"].create({"nome":"QA Crédito", "login":"lab.credito."+uuid4().hex[:10],
+                                    "company_id":a,"company_ids":[a,b],"nova_senha":"qa-descartavel-credito"}).id
+        env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        gid=uuid4()
+        env.conn.execute("INSERT INTO acesso_grupo(id,nome,categoria,nivel,ativo) VALUES (%s,%s,%s,10,true)",
+                         (gid,"QA Crédito","qa-credito-"+uuid4().hex[:8]))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid,gid))
+        env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read,perm_write,perm_create,perm_unlink) "
+                         "VALUES (%s,%s,'core.parceiro',true,true,true,true)", (uuid4(),gid))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB","1")
+        direito=O.grupos_credito_cliente_parcial_do_lab(env.conn)["clientes.credito"]
+        actor=_ator(env,uid,a,[a,b]); M=actor["core.parceiro"]
+        assert M.create({"nome":"QA à vista","pagamento_avista":True})
+        with pytest.raises(AccessError): M.create({"nome":"QA negado","credito_autorizado":True})
+        with pytest.raises(AccessError): M.create_batch([{"nome":"QA lote 1"},{"nome":"QA lote 2","carencia_dias":10}])
+        assert not M.search(Filter.eq("nome", "QA lote 1"))
+        rec=M.browse([ca.id]); rec.write({"nome":"QA Cliente A atualizado","limite_credito":D("100.00")})
+        for vals in ({"credito_autorizado":False},{"limite_credito":D("900")},{"solicitar_autorizacao_venda":True},
+                     {"carencia_dias":10},{"company_id":None}):
+            with pytest.raises(AccessError): rec.write(vals)
+        with pytest.raises(AccessError): rec._do_write({"limite_credito":D("500")},"alterado")
+        with actor.acesso.sistema(), pytest.raises(AccessError): rec.write({"limite_credito":D("500")})
+        env.apply_db_context()
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid,direito))
+        actor=_ator(env,uid,a,[a,b]); M=actor["core.parceiro"]
+        rec=M.browse([ca.id]); rec.write({"limite_credito":D("900"),"carencia_dias":12})
+        assert rec.limite_credito==D("900") and rec.carencia_dias==12
+        assert M.create({"nome":"QA Crédito autorizado","credito_autorizado":True,"limite_credito":D("10")})
+        for vals in ({"nome":"QA compartilhado","shared":True,"credito_autorizado":True},
+                     {"nome":"QA empresa B","company_id":b,"credito_autorizado":True}):
+            with pytest.raises(AccessError): M.create(vals)
+        for ids in ([cb.id],[cg.id],[ca.id,cb.id]):
+            with pytest.raises(AccessError): M.browse(ids).write({"limite_credito":D("500")})
+        assert M.browse([ca.id]).limite_credito==D("900")
+        with pytest.raises(AccessError): rec.write({"company_id":None})
+        env.apply_db_context(); env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid,direito))
+        actor=_ator(env,uid,a,[a,b]); M=actor["core.parceiro"]
+        def injetar(records, vals):
+            if records._name=="core.parceiro": vals["limite_credito"]=D("99999.00")
+        pre_write_hooks.append(injetar)
+        try:
+            with pytest.raises(AccessError): M.browse([ca.id]).write({"nome":"QA não persistir"})
+        finally:
+            pre_write_hooks.remove(injetar)
+        assert M.browse([ca.id]).limite_credito==D("900")
+        assert M.browse([ca.id]).nome=="QA Cliente A atualizado"
+        env.apply_db_context()
+    with make_env("A") as env:
+        assert env.conn.execute("SELECT id FROM acesso_grupo WHERE id=%s", (gid,)).fetchone() is None
+        assert env.conn.execute("SELECT id FROM acesso_permissao WHERE grupo_id=%s", (gid,)).fetchone() is None

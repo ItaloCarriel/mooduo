@@ -21,6 +21,7 @@ _INFORMAR_CUSTO = "estoque.informar_custo"
 _AJUSTAR_REGRA = "financeiro.ajustar_regra_contabil"
 _RENOMEAR_DIARIO = "financeiro.renomear_diario"
 _EDITAR_NOTA_CONTA = "financeiro.editar_observacao_conta"
+_CREDITO_CLIENTE = "clientes.credito"
 
 
 def modo_lab(conn) -> bool:
@@ -81,6 +82,15 @@ def grupos_notas_contabeis_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def editar_observacao_conta_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _EDITAR_NOTA_CONTA, frozenset({_EDITAR_NOTA_CONTA}))
+
+
+def grupos_credito_cliente_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Crédito cadastral parcial, não oferecido como liberação completa."""
+    return _preparar_grupos(conn, frozenset({_CREDITO_CLIENTE}))
+
+
+def credito_cliente_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _CREDITO_CLIENTE, frozenset({_CREDITO_CLIENTE}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

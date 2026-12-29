@@ -249,3 +249,14 @@ assert.equal(meta.status.attrs["aria-label"],"Lida");assert.equal(bubble.player,
 """
     result = subprocess.run(["node", "-e", script], capture_output=True, text=True, timeout=15, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_hover_na_lista_nao_sublinha_linhas_nem_remove_foco():
+    import re
+
+    css = (STATIC / "chat.css").read_text()
+    match = re.search(r"(?m)^\.ch-conversa:hover\s*\{([^}]*)\}", css)
+    assert match and re.search(r"text-decoration:\s*none\s*;", match.group(1))
+    # Preserve o indicador de foco dos controles de navegação.
+    assert ".ch-grade-app :is(button, a, summary):focus-visible { outline: 2px solid" in css
+    assert "a:hover { text-decoration: underline; }" in (STATIC / "mooduo.css").read_text()

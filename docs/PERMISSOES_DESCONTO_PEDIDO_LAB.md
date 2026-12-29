@@ -95,3 +95,24 @@ Testa troca entre dois pedidos sem desconto, e duas transações concorrentes
 (item e cabeçalho, ambas propondo 6% com teto de 10%). O teste verifica que
 uma passa e a outra é recusada pelo limite, sem fatura. Não estende a
 cobertura a criação, exclusão, preço, cópia de OS ou concorrência geral.
+
+### Criação de linha com desconto (recorte parcial)
+
+No laboratório, uma linha nova sem desconto explícito mantém o comportamento nativo.
+Uma linha nova com desconto positivo exige a mesma concessão de desconto do usuário,
+ACL de criação da linha e de alteração do pedido, empresa ativa e limite efetivo
+item + cabeçalho. A validação ocorre antes e depois dos hooks, com savepoint e locks
+dos pais em ordem estável. Não aceita a identidade de sistema como concessão.
+Uma referência textual em pedido não demonstra origem autorizada.
+
+**Limitação que impede ativação:** `mooduo_service/servico.py::receber` lê uma OS
+persistida e copia o desconto efetivo de cada peça/serviço para os itens novos do
+pedido, depois confirma, fatura e lança. O recorte atual não concede exceção a
+esse fluxo: se o operador não tiver o direito de desconto de vendas, a cópia positiva
+será recusada no laboratório. Não aplicar esta política em produção antes de
+proteger descontos na OS de origem, provar vínculo empresa/ordem/linha, autoridade
+original e locks, e testar recebimento por operador que não concede novos descontos.
+Não inferir autorização de `ref`, nem liberar via contexto sistema, nem alterar
+desconto ou preço da OS para contornar o bloqueio. O fluxo existente com a flag
+desligada permanece intacto. Fatura, preço, quantidade, exclusão e sincronização
+continuam fora do recorte.

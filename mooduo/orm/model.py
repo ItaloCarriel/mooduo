@@ -562,6 +562,13 @@ class Model:
                 with self.env.conn.transaction():
                     validar_criacao(self, rows)
                     return self._create_batch_vals(rows)
+        if self._name == "venda.item":
+            from .desconto_item_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
         if self._custo_consulta_no_lab():
             from .custo_escrita_lab import validar_entrada
 
@@ -594,6 +601,10 @@ class Model:
             validar_criacao(self, prepared)
         if self._name == "venda.pedido":
             from .desconto_pedido_lab import validar_criacao
+
+            validar_criacao(self, prepared)
+        if self._name == "venda.item":
+            from .desconto_item_lab import validar_criacao
 
             validar_criacao(self, prepared)
         cols = sorted({c for r in prepared for c in r})

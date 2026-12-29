@@ -164,3 +164,52 @@ def test_item_e_cabecalho_concorrentes_preservam_limite(empresa_isolada, monkeyp
             assert not env["fin.movimento"].search(Filter.eq("venda_id", pid))
     finally:
         _limpar(uid, monkeypatch)
+
+
+def test_criacao_item_desconto_direto_grade_hook_e_limite(empresa_isolada, monkeypatch):  # noqa: F811
+    cid, uid = empresa_isolada.id, empresa_isolada.user_id
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    pid, _, dados = _criar_pedido(cid, uid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    direito = _ativar_vendas(cid, uid)
+    linha = {"produto_id": dados["item_ids.0.produto_id"], "descricao": "QA desconto novo",
+             "quantidade": D("1"), "preco_unitario": D("100"), "desconto": D("5")}
+    try:
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            M, I = actor["venda.pedido"], actor["venda.item"]
+            ped = M.browse([pid])
+            original = len(I.search(Filter.eq("pedido_id", pid)))
+            with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                I.create({**linha, "pedido_id": pid})
+            with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                ped.write({"item_ids": [("create", {**linha, "desconto": 0}), ("create", linha)]})
+            assert len(I.search(Filter.eq("pedido_id", pid))) == original
+            with actor.acesso.sistema():
+                with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                    I.create({**linha, "pedido_id": pid})
+            # Um hook de valores automático não pode introduzir desconto.
+            def inserir_desconto(_model, vals, _rec):
+                return {**vals, "desconto": D("5")}
+            with monkeypatch.context() as mp:
+                mp.setattr(type(I), "_vals_hooks", [*type(I)._vals_hooks, inserir_desconto])
+                with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                    I.create({**linha, "pedido_id": pid, "desconto": 0})
+            assert len(I.search(Filter.eq("pedido_id", pid))) == original
+        _conceder(uid, direito)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            M, I = actor["venda.pedido"], actor["venda.item"]
+            M.browse([pid]).write({"desconto_percentual": D("6")})
+            with pytest.raises(ValueError, match="seu limite de 10%"):
+                I.create({**linha, "pedido_id": pid})
+            permitido = I.create({**linha, "pedido_id": pid, "desconto": D("4")})
+            assert permitido.desconto == D("4")
+            M.browse([pid]).write({"item_ids": [("create", {**linha, "desconto": D("3")})]})
+        _revogar(uid, direito)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            I = actor["venda.item"]
+            with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                I.create({**linha, "pedido_id": pid, "desconto": D("1")})
+            assert I.create({**linha, "pedido_id": pid, "desconto": 0}).desconto == 0
+            assert not actor["fin.movimento"].search(Filter.eq("venda_id", pid))
+    finally:
+        _limpar(uid, monkeypatch)

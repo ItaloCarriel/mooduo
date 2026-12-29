@@ -313,6 +313,13 @@ async def lifespan(app: FastAPI):
     if evolution_chat_profiles.cleanup_company() is not None:
         profile_cleanup = threading.Thread(target=evolution_chat_profiles.cleanup_loop, args=(stop,), daemon=True)
         profile_cleanup.start()
+    # Independent, explicit pilot-only worker; does not start the ERP scheduler.
+    from ..addons.mooduo_whatsapp import evolution_chat_media_recovery_worker
+    media_recovery = None
+    if evolution_chat_media_recovery_worker.queue.runtime_company() is not None:
+        media_recovery = threading.Thread(target=evolution_chat_media_recovery_worker.loop,
+                                          args=(stop,), daemon=True)
+        media_recovery.start()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
     if settings.relay_interval_seconds > 0:
@@ -323,6 +330,8 @@ async def lifespan(app: FastAPI):
         stop.set()
         if profile_cleanup is not None:
             profile_cleanup.join(timeout=20)
+        if media_recovery is not None:
+            media_recovery.join(timeout=20)
         db.close_pool()
 
 

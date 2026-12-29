@@ -70,3 +70,18 @@ de cupom ou cupom promocional #422. Ainda não comprova atomicidade de
 cálculo concorrente, reservas, alterações de preço/itens após cupom ou
 sincronização; antes de ativação decidir essa transição e conciliar
 origem com a promoção. Não chama finalização, fatura, pagamento ou fiscal.
+
+## Edição de item existente (parcial)
+
+A árvore fd9ba67 confirma que a OS copia descontos derivados para itens
+novos ao faturar; PDV usa preço líquido, restaurante zero, e-commerce
+não envia desconto explícito. A criação ainda não é coberta; preservamos
+esses fluxos até comprovar a origem legítima da cópia de OS e da fatura.
+A edição de item existente, inclusive escrita direta e injeção por hook,
+exige a mesma autorização e limite individual combinado quando aumenta
+o percentual. Mantém/reduz valores anteriores conforme regra nativa.
+Troca de pedido/empresa com desconto de item ou cabeçalho é recusada.
+ACL e regras de registro de item/pais conferidas, pais travados antes
+da linha e origem relida; não alegamos concorrência completa (criação,
+exclusão e operações múltiplas de grade ainda devem ser testadas).
+A política está restrita ao laboratório, sem liberação global na UI.

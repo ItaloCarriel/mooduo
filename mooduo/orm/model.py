@@ -670,6 +670,13 @@ class Model:
                     with self.env.conn.transaction():
                         validar_mutacao(self, vals)
                         return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "venda.item":
+                from .desconto_item_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals)
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab("write")
@@ -842,6 +849,13 @@ class Model:
                     with self.env.conn.transaction():
                         validar_mutacao(self, vals, perm, action)
                         return self._do_write_impl(dict(vals), action)
+            if self._name == "venda.item":
+                from .desconto_item_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals, perm, action)
+                        return self._do_write_impl(dict(vals), action)
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab(perm)
@@ -907,6 +921,10 @@ class Model:
             validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         elif self._name == "venda.pedido":
             from .desconto_pedido_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "venda.item":
+            from .desconto_item_lab import validar_mutacao
 
             validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}

@@ -109,6 +109,8 @@ def _concessao(snapshot, escopos, escrita):
     ops = [*snapshot["leitura"], *(snapshot["escrita"] if escrita else [])]
     modulos = snapshot["modulos"]
     nomes = [K.NOMES[op] for op in ops if op in K.NOMES]
+    if ESCRITA in escopos:
+        nomes.extend(K.DIRETOS[op] for op in ops if op in K.DIRETOS)
     nomes.extend(nome for nome, op in P.TOOLS.items() if op in ops)
     if "write" in ops:
         nomes.append(F.NOME)  # a foto do produto é uma proposta de edição: segue a permissão de editar produtos

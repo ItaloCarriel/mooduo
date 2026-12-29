@@ -40,6 +40,16 @@ def test_exact_contract(changes, expected):
     assert R.interpretar({**DATA, **changes}, PID) == expected
 
 
+@pytest.mark.parametrize(("mid", "valid"), [
+    ("A", True), ("A" * 255, True), ("A" * 256, True),
+    ("A" * 257, False), ("", False), ("id com espaço", False),
+    ("a\n", False), ("á", False), (None, False), ("Ab_09-", True),
+])
+def test_message_id_boundary_matches_database(mid, valid):
+    result = R.interpretar({**DATA, "keyId":mid}, PID)
+    assert bool(result) is valid
+
+
 def test_default_off_no_sql(monkeypatch):
     monkeypatch.delenv("MOODUO_WA_EVOLUTION_CHAT_RECEIPTS", raising=False)
     assert not R.gravar(None, uuid4(), PID, DATA)
@@ -159,3 +169,14 @@ def test_receipt_monotonic_existing_item_and_rls(make_env, companies, monkeypatc
         monkeypatch.delenv("MOODUO_WA_EVOLUTION_CHAT_RECEIPTS")
         assert all(m["recibo"] == "" for m in C.ficha(e, cv)["mensagens"])
         assert not receber({"status":"READ"})
+        # Test the live migration's CHECK, not a duplicate Python expression.
+        from psycopg.errors import CheckViolation, NotNullViolation
+        sql = """INSERT INTO wa_evo_recibo(company_id,conta_id,conversa_id,id_externo,nivel)
+                 VALUES (%s,%s,%s,%s,1)"""
+        for valid in ("A", "A"*255, "A"*256, "Ab_09-"):
+            env.conn.execute(sql, (cid, aid, cv, valid))
+        for invalid in ("", "A"*257, "id com espaço", "a\n", "á"):
+            with pytest.raises(CheckViolation), env.conn.transaction():
+                env.conn.execute(sql, (cid, aid, cv, invalid))
+        with pytest.raises(NotNullViolation), env.conn.transaction():
+            env.conn.execute(sql, (cid, aid, cv, None))

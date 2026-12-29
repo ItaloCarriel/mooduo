@@ -110,10 +110,10 @@ CREATE TRIGGER wa_evo_midia_resolucao_imutavel BEFORE UPDATE OR DELETE OR TRUNCA
  FOR EACH STATEMENT EXECUTE FUNCTION wa_evo_resolucao_imutavel();
 CREATE FUNCTION wa_evo_resolucao_efetiva() RETURNS TABLE(
  item_id uuid,company_id uuid,conta_id uuid,conversa_id uuid,autor uuid,nonce uuid,dispatch_token uuid,
- motivo text,registrada_em timestamptz) LANGUAGE sql STABLE AS $
+ motivo text,registrada_em timestamptz) LANGUAGE sql STABLE AS $$
  SELECT r.item_id,r.company_id,r.conta_id,r.conversa_id,r.autor,r.nonce,r.dispatch_token,r.motivo,r.registrada_em
  FROM wa_evo_resolucao_manual r
  UNION ALL
  SELECT r.item_id,r.company_id,r.conta_id,r.conversa_id,r.autor,r.nonce,r.dispatch_token,r.motivo,r.registrada_em
  FROM wa_evo_midia_resolucao r
-$;
+$$;

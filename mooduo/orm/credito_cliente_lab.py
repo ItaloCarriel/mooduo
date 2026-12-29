@@ -1,4 +1,4 @@
-"""Direito de crédito cadastral em laboratório, sem liberar venda ou saldo."""
+"""Direito de crédito cadastral e proteção separada dos saldos em laboratório."""
 from decimal import Decimal, InvalidOperation
 
 from .env import AccessError
@@ -8,6 +8,35 @@ CAMPOS = frozenset({"credito_autorizado", "limite_credito", "solicitar_autorizac
 PADRAO = {"credito_autorizado": False, "limite_credito": None,
           "solicitar_autorizacao_venda": False, "carencia_dias": None}
 BOOLEANOS = frozenset({"credito_autorizado", "solicitar_autorizacao_venda"})
+SALDOS = ("duplicata_aberta", "duplicata_vencida", "debito_cheque", "cheque_sem_saldo", "saldo_documento_credito")
+CAMPOS_SALDO = frozenset(SALDOS)
+
+
+def saldo_canonico(valor):
+    if valor is None or valor == "" or isinstance(valor, bool):
+        raise ValueError("Informe um saldo numérico válido.")
+    try:
+        d = Decimal(str(valor))
+    except (InvalidOperation, ValueError) as e:
+        raise ValueError("Informe um saldo numérico válido.") from e
+    if not d.is_finite():
+        raise ValueError("Informe um saldo finito.")
+    return d
+
+
+def validar_saldos(antes, vals):
+    """Saldos são resultados financeiros, não concessão de crédito.
+
+    Sem produtor financeiro comprovado no laboratório, nenhum grupo ou
+    contexto de sistema adquire capacidade de alterá-los. Zero inicial e
+    valores idênticos são compatíveis com o cadastro e o formulário.
+    """
+    for campo in CAMPOS_SALDO & vals.keys():
+        if saldo_canonico(vals[campo]) != saldo_canonico(antes.get(campo, 0)):
+            raise AccessError("O saldo do cliente não pode ser alterado pelo cadastro. Revise a origem financeira.")
+    if "company_id" in vals and antes.get("company_id") != vals["company_id"]:
+        if any(saldo_canonico(antes.get(campo, 0)) != 0 for campo in SALDOS):
+            raise AccessError("A mudança de empresa de um cadastro com saldo exige revisão financeira.")
 
 
 def canonico(campo, valor):
@@ -74,10 +103,12 @@ def validar_criacao(model, rows):
     for row in rows:
         if CAMPOS & row.keys():
             criacao(row, env.company_id, _direito(model), sistema=bool(env.acesso._sistema))
+        if CAMPOS_SALDO & row.keys():
+            validar_saldos({}, row)
 
 
 def validar_mutacao(model, vals, perm="write", action="alterado"):
-    if not ativo(model) or not (CAMPOS | {"company_id"}) & vals.keys():
+    if not ativo(model) or not (CAMPOS | CAMPOS_SALDO | {"company_id"}) & vals.keys():
         return
     if perm != "write" or action != "alterado":
         raise AccessError("A alteração de crédito não pertence ao arquivamento.")
@@ -86,12 +117,15 @@ def validar_mutacao(model, vals, perm="write", action="alterado"):
     model.env.acesso.exigir(model._name, "read")
     model._travar_regra_mutacao_lab(perm)
     env = model.env
-    cols = ("company_id", "credito_autorizado", "limite_credito", "solicitar_autorizacao_venda", "carencia_dias")
+    cols = ("company_id", "credito_autorizado", "limite_credito", "solicitar_autorizacao_venda", "carencia_dias") + SALDOS
     for rid in model.ids:
         row = env.conn.execute(
-            """SELECT company_id,credito_autorizado,limite_credito,solicitar_autorizacao_venda,carencia_dias
+            """SELECT company_id,credito_autorizado,limite_credito,solicitar_autorizacao_venda,carencia_dias,
+                          duplicata_aberta,duplicata_vencida,debito_cheque,cheque_sem_saldo,saldo_documento_credito
                  FROM core_parceiro WHERE id=%s AND deleted_at IS NULL""", (rid,),
         ).fetchone()
         if row is None:
             raise AccessError("Cliente inacessível para alteração de crédito.")
-        atualizacao(dict(zip(cols, row)), vals, env.company_id, _direito(model), sistema=bool(env.acesso._sistema))
+        antes = dict(zip(cols, row))
+        validar_saldos(antes, vals)
+        atualizacao(antes, vals, env.company_id, _direito(model), sistema=bool(env.acesso._sistema))

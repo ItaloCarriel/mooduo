@@ -152,10 +152,15 @@ def test_pg_claim_ack_once_and_uncertainty(lab_schema, empresa_isolada):
     with fresh() as e:
         token2, _, _ = L.claim(e, aid, cv2, rid2)
     with fresh() as e:
-        assert L.finalizar(e, aid, cv2, rid2, token2, ack("5569999990002")) == "aceito"
+        resposta = ack("5569999990002")
+        resposta["key"]["id"] = "x" * 256
+        assert L.finalizar(e, aid, cv2, rid2, token2, resposta) == "aceito"
         assert L.claim(e, aid, cv2, rid2) is None
         row = e.conn.execute("SELECT estado,id_externo FROM wa_evo_outbox_lab.item WHERE id=%s", (rid2,)).fetchone()
-        assert row == ("aceito", "lab-synthetic")
+        assert row == ("aceito", "x" * 256)
+        for invalido in ("", "x" * 257, "id/invalid"):
+            with pytest.raises(psycopg.errors.CheckViolation), e.conn.transaction():
+                e.conn.execute("UPDATE wa_evo_outbox_lab.item SET id_externo=%s WHERE id=%s", (invalido, rid2))
 
 
 def test_pg_quota_concurrent_and_rollback(lab_schema, empresa_isolada, monkeypatch):

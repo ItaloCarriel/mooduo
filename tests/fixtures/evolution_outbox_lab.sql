@@ -39,7 +39,8 @@ CREATE TABLE wa_evo_outbox_lab.item (
  CHECK ((estado='aceito') = (id_externo IS NOT NULL)),
  CHECK (estado<>'aceito' OR (token IS NOT NULL AND terminal_em IS NOT NULL)),
  CHECK (estado<>'nao_enviado' OR (token IS NULL AND terminal_em IS NULL)),
- CHECK(id_externo IS NULL OR id_externo ~ '^[A-Za-z0-9_-]{1,256}$')
+ -- PostgreSQL ARE repetition bounds stop at 255; preserve 256 via length.
+ CHECK(id_externo IS NULL OR (length(id_externo) BETWEEN 1 AND 256 AND id_externo ~ '^[A-Za-z0-9_-]+$'))
 );
 CREATE INDEX pendentes ON wa_evo_outbox_lab.item(company_id,conta_id,conversa_id) WHERE estado='incerto';
 DO $$ DECLARE t text; BEGIN

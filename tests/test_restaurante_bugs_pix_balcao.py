@@ -91,7 +91,12 @@ def test_modal_mantem_pix_escolhido_e_mostra_o_motivo_quando_o_pix_falha(web):
         rid = cmd.id
         set_values(env, {"restaurante.pix_gateway": "mercadopago", "restaurante.pix_token": "",
                          "restaurante.pix_email": ""})
+        # O catálogo ativo tem precedência sobre as formas padrão. Este teste
+        # precisa selecionar um Pix disponível, mesmo quando outro teste
+        # já cadastrou apenas dinheiro/cartão na empresa do administrador.
+        forma_pix = env["pgto.forma"].create({"nome": f"A Pix modal {suf}", "tipo": "pix", "ativo": True}).id
     try:
+        assert 'value="pix"' in web.get(f"/restaurante/mapa/comanda/{rid}/fechar").text
         r = web.post(f"/restaurante/mapa/comanda/{rid}/pagar",
                      data={"forma": "pix", "valor": "50,00", "chave": f"bug-pix-{suf}"}).text
         assert "Informe o token do Mercado Pago" in r
@@ -99,6 +104,7 @@ def test_modal_mantem_pix_escolhido_e_mostra_o_motivo_quando_o_pix_falha(web):
         assert 'value="pix" checked' in r                        # a seleção não volta para Dinheiro
     finally:
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            env["pgto.forma"].browse([forma_pix]).write({"ativo": False})
             set_values(env, {"restaurante.pix_gateway": "nenhum"})
 
 

@@ -16,7 +16,7 @@ def test_review_cas_scope_attestation_and_legacy(monkeypatch):
 
     class Conn:
         def execute(self, sql, args):
-            if "SELECT autor,nonce FROM wa_evo_resolucao_manual" in sql:
+            if "SELECT autor,nonce,motivo FROM wa_evo_resolucao_manual" in sql:
                 assert args == (cid, aid, cv, rid)
                 return SimpleNamespace(fetchone=lambda: state["saved"])
             if "SELECT dispatch_token FROM wa_evo_item" in sql:
@@ -26,7 +26,7 @@ def test_review_cas_scope_attestation_and_legacy(monkeypatch):
             if "INSERT INTO wa_evo_resolucao_manual" in sql:
                 assert args == (rid, cid, aid, cv, uid, rid, token)
                 assert "destinatario_confirmou" in sql
-                state["saved"] = (uid, rid)
+                state["saved"] = (uid, rid, "destinatario_confirmou")
                 return None
             pytest.fail("consulta inesperada")
 

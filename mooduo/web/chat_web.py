@@ -166,16 +166,16 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
 
         evo = evo_ficha = None
         try:
-            evo = EVO.resumo(env, q)
-            if evo_id is not None:
-                evo_ficha = EVO.ficha(env, evo_id)
+            from . import evolution_inbox as INBOX
+
+            evo, evo_ficha = INBOX.carregar(env, request, q, evo_id)
         except EVO.ChatErro:
             if modo == "evolution":
                 raise HTTPException(404, "Chat Evolution indisponível") from None
         dados = dict(evo=evo, evo_ficha=evo_ficha, evo_chave=uuid.uuid4(),
                      whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
-                     hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
+                     chat_fuso=clock.fuso(env).key, hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
                      q=q, atual=atual, conversa=conversa, lista=lista, modo=modo, busca=busca, responde=responde,
                      membros=membros, eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024),
@@ -434,11 +434,48 @@ def evolution_chat_estado(request: Request, q: str = "", conversa: uuid.UUID | N
     try:
         with env_of(ctx) as env:
             _exigir_chat(env)
-            resumo = EVO.resumo(env, q[:100])
-            ficha = EVO.ficha(env, conversa) if conversa else None
+            from . import evolution_inbox as INBOX
+
+            resumo, ficha = INBOX.carregar(env, request, q[:100], conversa)
     except EVO.ChatErro:
         raise HTTPException(404, "Chat Evolution indisponível") from None
     return JSONResponse({"resumo": resumo, "conversa": ficha}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/{cid}/lidas")
+async def evolution_chat_lidas(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from . import evolution_inbox as INBOX
+
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("snapshot", "entradas"))
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            INBOX.marcar_visiveis(env, request, cid, payload["snapshot"], payload["entradas"])
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Conversa indisponível.") from None
+    return JSONResponse({"ok": True}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/{cid}/favorita")
+async def evolution_chat_favorita(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from . import evolution_inbox as INBOX
+
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("favorita",))
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            INBOX.favoritar(env, cid, payload["favorita"])
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Conversa indisponível.") from None
+    return JSONResponse({"favorita": payload["favorita"]}, headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/chat/evolution/vincular")

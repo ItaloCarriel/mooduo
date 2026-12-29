@@ -1,9 +1,8 @@
-"""Unwired test-database-only durable single-item reservation and fencing.
+"""Durable single-item reservation and fencing, opt-in for the pinned pilot.
 
-No provider calls, web routes, worker, scheduler, history backfill, or activation
-in the real database. A future webhook integration must call reservar_evento
-only after authentication and successful item/placeholder insert. A future
-worker must commit reservar_proximo before I/O, then revalidate before concluir.
+Laboratory mode is restricted to synthetic databases. Runtime mode requires a
+separate explicit flag, existing chat/media flags and exact company identity.
+The caller commits reservation before I/O; no provider calls occur here.
 """
 from __future__ import annotations
 
@@ -20,6 +19,18 @@ from . import evolution_chat_transport as provider
 
 MAX_PENDING = 8
 MAX_CLAIMS_PER_MINUTE = 2
+RUNTIME_FLAG = "MOODUO_WA_EVOLUTION_CHAT_MEDIA_RECOVERY"
+
+
+def runtime_company():
+    if os.getenv(RUNTIME_FLAG) != "1" or not media.habilitado():
+        return None
+    try:
+        value = os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", "")
+        company = UUID(value)
+        return company if str(company) == value else None
+    except (TypeError, ValueError):
+        return None
 
 
 @dataclass(frozen=True, repr=False)
@@ -33,14 +44,16 @@ class Ticket:
 
 
 def _scope(env, identity):
-    if (os.getenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA_RECOVERY_LAB") != "1" or not media.habilitado()
-            or env.user_id is not None or not env.company_id or tuple(env.company_ids) != (env.company_id,)
+    if (not media.habilitado() or env.user_id is not None or not env.company_id or tuple(env.company_ids) != (env.company_id,)
             or not isinstance(identity, provider.Identidade)):
         return None
-    # A lab service must not be made live by setting a single environment flag.
-    dbname = env.conn.execute("SELECT current_database()").fetchone()[0]
-    if not dbname.startswith("mooduo_test"):
-        return None
+    if runtime_company() != env.company_id:
+        # A laboratory flag alone never enables the real database.
+        if os.getenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA_RECOVERY_LAB") != "1":
+            return None
+        dbname = env.conn.execute("SELECT current_database()").fetchone()[0]
+        if not dbname.startswith("mooduo_test"):
+            return None
     chat._config(env)
     account = chat._conta(env, lock=True)
     if not account or account[1:4] != (identity.conta_ref, identity.owner_ref, identity.instancia):

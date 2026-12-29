@@ -127,3 +127,43 @@ def test_company_and_flag_guard(make_env,companies,monkeypatch):
                              (uuid4(),companies["B"],aid,cv,e.sha256,e.length,e.mime))
         env.conn.execute("SELECT set_config('mooduo.evo_recuperacao_empresa',%s,true)",(str(companies["B"]),))
         assert env.conn.execute("SELECT count(*) FROM wa_evo_media_recovery_job").fetchone()[0]==0
+
+
+def test_runtime_webhook_enqueues_only_new_authenticated_placeholder(make_env, monkeypatch):
+    from mooduo.addons.mooduo_whatsapp import evolution_chat as chat
+    from mooduo.addons.mooduo_whatsapp import evolution_chat_media_recovery_worker as worker
+    from tests.test_evolution_chat_media_recovery_lab import OWNER, fixture
+
+    with make_env("A", allowed="A") as env:
+        _, aid, _, ident, stamp = _setup(env, monkeypatch)
+        cid = env.company_id
+        ident = replace(ident, owner_ref=transport.owner_ref(OWNER))
+        env.conn.execute("UPDATE wa_evo_conta SET owner_ref=%s WHERE id=%s", (ident.owner_ref, aid))
+        monkeypatch.delenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA_RECOVERY_LAB")
+        monkeypatch.setenv(queue.RUNTIME_FLAG, "1")
+        monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", str(cid))
+        monkeypatch.setattr(chat, "_identidade", lambda _: (ident, "synthetic-key"))
+        monkeypatch.setattr(worker.time, "time", lambda: stamp)
+        secret = chat._secret(cid, aid)
+        evt, _, _ = fixture()
+        evt.update(instance=ident.instancia, sender=OWNER)
+        evt["data"]["messageTimestamp"] = stamp
+        evt["data"]["key"]["remoteJid"] = "14155550123@s.whatsapp.net"
+        evt["data"]["key"]["id"] = "new-media"
+        assert not chat.receber(env, aid, "0"*64, evt)
+        assert chat.receber(env, aid, secret, evt)
+        assert chat.receber(env, aid, secret, evt)
+        item = env.conn.execute("SELECT id FROM wa_evo_item WHERE id_externo='new-media'").fetchone()[0]
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_media_recovery_job WHERE item_id=%s", (item,)).fetchone()[0] == 1
+        ticket = queue.reservar_proximo(env, ident)
+        assert ticket and ticket.item_id == item
+        assert datetime.fromtimestamp(ticket.evidence.timestamp, timezone.utc).timestamp() == stamp
+        assert ticket.evidence.message_id == "new-media"
+        evt["data"]["key"]["id"] = "no-proof"
+        evt["data"]["message"]["imageMessage"].pop("fileSha256")
+        assert chat.receber(env, aid, secret, evt)
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_media_recovery_job").fetchone()[0] == 1
+        monkeypatch.delenv(queue.RUNTIME_FLAG)
+        evt["data"]["key"]["id"] = "runtime-disabled"
+        assert chat.receber(env, aid, secret, evt)
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_media_recovery_job").fetchone()[0] == 1

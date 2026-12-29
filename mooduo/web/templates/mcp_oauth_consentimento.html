@@ -28,7 +28,7 @@
         <label class="o-label" for="mcp-escrita">Escrita</label>
         <div class="o-field-widget">
           <label><input type="checkbox" name="escrita" value="1" id="mcp-escrita" aria-describedby="mcp-escrita-ajuda"{% if tem_escrita %} checked{% else %} disabled{% endif %}> Permitir escrita</label>
-          <small class="o-field-help" id="mcp-escrita-ajuda">{% if tem_escrita %}A conexão pode criar e atualizar nas ferramentas autorizadas. Catálogo e Etiquetas viram propostas que um administrador aprova; as ferramentas registradas (como Clientes e Conhecimento) gravam direto, só para os usuários liberados. {% if chat_envio %} O Chat registra mensagens internas em seu nome, sem enviar WhatsApp. {% endif %}Não é possível excluir registros. Desmarque para conectar só com leitura.{% else %}Indisponível no pedido atual ou nas ferramentas liberadas para esta empresa.{% endif %}</small>
+          <small class="o-field-help" id="mcp-escrita-ajuda">{% if tem_escrita %}A conexão pode criar e atualizar diretamente produtos e outros registros nas ferramentas autorizadas. Algumas operações, como fotos e etiquetas, geram propostas para aprovação. {% if chat_envio %}O Chat registra mensagens internas em seu nome, sem enviar WhatsApp. {% endif %}Não é possível excluir registros. Desmarque para conectar só com leitura.{% else %}Indisponível no pedido atual ou nas ferramentas liberadas para esta empresa.{% endif %}</small>
         </div>
       </div>
     </div>

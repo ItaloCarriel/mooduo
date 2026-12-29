@@ -35,12 +35,15 @@ ou outros dados do WhatsApp. Não envia mensagens. Não altera vínculos do CRM.
   recodificado com Pillow, sem metadados; limite 128 KiB. Nenhuma foto
   exposta sem autorização do contato/conversa/conta local.
 - RLS ENABLE/FORCE, FK composta inclui número exato. Cache privado separado
-  de mensagens e registros CRM, sem ORM/sync. Purge no scheduler existente,
-  sem rede, remove expirados e contas inativas. Leitura recusa expiração
+  de mensagens e registros CRM, sem ORM/sync. Purge em worker exclusivamente de retenção,
+  sem rede nem ganchos ORM; remove expirados e contas inativas. Leitura recusa expiração
   imediatamente. Prioridade: nome/foto válidos no cadastro Mooduo,
   nome autenticado do webhook, nome provider cache, fallback número/iniciais.
-- Flag MOODUO_WA_EVOLUTION_CHAT_PROFILE padrão desligada e exige scheduler
-  ativo. Restrita aos pins existentes do piloto. Nenhum fetch real em teste.
+- Flag MOODUO_WA_EVOLUTION_CHAT_PROFILE padrão desligada; exige limpeza
+  recente e bem-sucedida (até 120 s), independentemente do scheduler geral.
+  Worker roda a cada 60 s somente com pin de empresa válido, inclusive se a
+  flag for desligada para expirar o cache anterior. Falha de limpeza desativa
+  novas consultas e exposição do cache. Restrita aos pins existentes do piloto. Nenhum fetch real em teste.
   Perfis que o provedor não disponibiliza mantêm fallback.
 - Testes: 44 casos puros na implementação real e SQL das constraints em
   PostgreSQL WASM: RLS, FK de contato, lease único, TTL, byte cap. Teste

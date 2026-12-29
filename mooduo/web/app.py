@@ -232,12 +232,6 @@ def _scheduler_loop(interval: int, stop: threading.Event) -> None:
                 tick_ifood()
         except Exception:  # noqa: BLE001
             log.exception("busca do iFood falhou")
-        try:  # Expira cache privado de perfis, sem chamar Evolution nem acessar mensagens.
-            from ..addons.mooduo_whatsapp.evolution_chat_profiles import purge
-
-            purge()
-        except Exception:  # noqa: BLE001 — não expõe perfil nem credencial
-            log.error("Limpeza do cache de perfis pendente")
 
 
 def run_relay(relay_once=None) -> dict:
@@ -312,13 +306,24 @@ async def lifespan(app: FastAPI):
         garantir_pendentes_fiscais(conn)
         _garantir_grupos_de_acesso(conn)
     stop = threading.Event()
+    # Retenção do cache de perfis é independente de automações de negócio.
+    from ..addons.mooduo_whatsapp import evolution_chat_profiles
+
+    profile_cleanup = None
+    if evolution_chat_profiles.cleanup_company() is not None:
+        profile_cleanup = threading.Thread(target=evolution_chat_profiles.cleanup_loop, args=(stop,), daemon=True)
+        profile_cleanup.start()
     if settings.scheduler_interval_seconds > 0:
         threading.Thread(target=_scheduler_loop, args=(settings.scheduler_interval_seconds, stop), daemon=True).start()
     if settings.relay_interval_seconds > 0:
         threading.Thread(target=_relay_loop, args=(settings.relay_interval_seconds, stop), daemon=True).start()
-    yield
-    stop.set()
-    db.close_pool()
+    try:
+        yield
+    finally:
+        stop.set()
+        if profile_cleanup is not None:
+            profile_cleanup.join(timeout=20)
+        db.close_pool()
 
 
 app = FastAPI(title="Mooduo", version=__version__, lifespan=lifespan)

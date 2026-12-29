@@ -6,22 +6,58 @@ Each refresh holds a durable per-account claim; network runs after its transacti
 from __future__ import annotations
 
 import hmac
+import logging
 import os
+import time
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from mooduo import db
-from mooduo.config import settings
+from mooduo.orm import Environment
 
 from . import evolution_chat_profile_transport as transport
 
 FLAG = "MOODUO_WA_EVOLUTION_CHAT_PROFILE"
 MAX_CACHED = 64
 RATE = 10
+CLEANUP_INTERVAL = 60
+CLEANUP_MAX_AGE = 120
+_last_cleanup = None
+log = logging.getLogger(__name__)
+
+
+def cleanup_company():
+    try:
+        raw = os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", "")
+        company = UUID(raw)
+        return company if str(company) == raw else None
+    except (ValueError, TypeError):
+        return None
 
 
 def enabled():
-    return os.getenv(FLAG) == "1" and settings.scheduler_interval_seconds > 0
+    last = _last_cleanup
+    company = cleanup_company()
+    return (os.getenv(FLAG) == "1" and company is not None and last is not None
+            and last[0] == company and 0 <= time.monotonic() - last[1] < CLEANUP_MAX_AGE)
+
+
+def cleanup_loop(stop):
+    """Dedicated retention worker; never starts any ERP scheduler or relay."""
+    global _last_cleanup
+    _last_cleanup = None
+    try:
+        while not stop.is_set():
+            company = cleanup_company()
+            try:
+                _last_cleanup = (company, time.monotonic()) if company and purge() else None
+            except Exception:  # no profile, provider data or credentials in logs
+                _last_cleanup = None
+                log.error("Limpeza do cache de perfis pendente")
+            if stop.wait(CLEANUP_INTERVAL):
+                break
+    finally:
+        _last_cleanup = None
 
 
 @dataclass(frozen=True, repr=False)
@@ -166,21 +202,24 @@ def photo(env, account, conversation):
 
 
 def purge():
-    """Scheduled retention only; no profile lookup, no credentials, no arbitrary tenants."""
-    try:
-        company = UUID(os.getenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", ""))
-    except (ValueError, TypeError):
-        return
-    with db.pooled_env(user_id=None, company_id=company, company_ids=[company]) as env:
-        if not env.conn.execute("SELECT to_regclass('wa_evo_perfil_cache') IS NOT NULL").fetchone()[0]:
-            return
-        env.conn.execute(
+    """Retention only; direct scoped SQL avoids all ORM open/close hooks."""
+    company = cleanup_company()
+    if company is None:
+        return False
+    with db.init_pool().connection(timeout=3) as conn, conn.transaction():
+        conn.execute("SET LOCAL lock_timeout='2s'")
+        conn.execute("SET LOCAL statement_timeout='5s'")
+        Environment(conn, user_id=None, company_id=company, company_ids=[company]).apply_db_context()
+        if not conn.execute("SELECT to_regclass('wa_evo_perfil_cache') IS NOT NULL").fetchone()[0]:
+            return False
+        conn.execute(
             """UPDATE wa_evo_perfil_cache SET estado='indisponivel',
                expira_em=consultado_em+interval '10 minutes'
                WHERE company_id=%s AND estado='consultando' AND expira_em<=clock_timestamp()
                  AND consultado_em+interval '10 minutes'>clock_timestamp()""", (company,))
-        env.conn.execute(
+        conn.execute(
             """DELETE FROM wa_evo_perfil_cache p WHERE p.company_id=%s
               AND (p.expira_em<=clock_timestamp() OR NOT EXISTS (
                 SELECT 1 FROM wa_evo_conta a WHERE a.company_id=p.company_id AND a.id=p.conta_id AND a.ativo))""",
             (company,))
+    return True

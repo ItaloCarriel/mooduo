@@ -559,6 +559,39 @@ def evolution_chat_conversa(request: Request, cid: uuid.UUID, q: str = ""):
     return _pagina(request, q=q, modo="evolution", evo_id=cid)
 
 
+@router.post("/chat/evolution/{cid}/perfil")
+async def evolution_chat_perfil(request: Request, cid: uuid.UUID):
+    """One exact existing conversation; CSRF middleware and fresh scope at every stage."""
+    from starlette.concurrency import run_in_threadpool
+
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp import evolution_chat_profiles as P
+
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+
+    def consultar():
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            claim = P.reserve(env, cid)
+        if not claim:
+            return False
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            if not P.confirm(env, claim):
+                return False
+        result = P.resolve(claim)
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            return P.finish(env, claim, result)
+
+    try:
+        atualizado = await run_in_threadpool(consultar)
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Perfil indisponível") from None
+    return JSONResponse({"atualizado": atualizado}, headers={"Cache-Control": "private, no-store"})
+
+
 @router.get("/chat/evolution/{cid}/foto")
 def evolution_chat_foto(request: Request, cid: uuid.UUID):
     from ..addons.mooduo_whatsapp import evolution_chat as EVO

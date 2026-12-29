@@ -28,9 +28,11 @@
     const name = row.nome || "W";
     const fallback = elem("span", "ch-avatar", name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase() || "W");
     fallback.setAttribute("aria-hidden", "true");
-    if (row.foto !== expected) return fallback;
+    const version = typeof row.foto === "string" && row.foto.startsWith(expected + "?v=") ?
+      row.foto.slice(expected.length + 3) : "";
+    if (row.foto !== expected && !/^[0-9a-f-]{36}$/.test(version)) return fallback;
     const img = elem("img", "ch-avatar");
-    img.src = expected; img.alt = ""; img.loading = "lazy"; img.style.objectFit = "cover";
+    img.src = version ? expected + "?v=" + version : expected; img.alt = ""; img.loading = "lazy"; img.style.objectFit = "cover";
     img.addEventListener("error", () => img.replaceWith(fallback), {once:true});
     return img;
   }
@@ -200,6 +202,31 @@
     setBlocked(info.bloqueado === true, info.bloqueio);
   }
   function warning(show) { if (status) status.hidden = !show; }
+  // One bounded hydration pass per open WhatsApp screen. No network to Evolution
+  // from the state poll or for arbitrary numbers; the server independently validates
+  // each existing conversation and guards rate, cache, lease, CSRF and account.
+  let profileStarted = false;
+  async function hydrate(result) {
+    if (profileStarted || !result.resumo.perfis_ativos ||
+        !window.location.pathname.startsWith("/chat/evolution")) return;
+    profileStarted = true;
+    const rows = [result.conversa, ...result.resumo.conversas].filter(row => row && row.perfil_pendente === true);
+    const ids = [...new Set(rows.map(row => row.id).filter(id => /^[0-9a-f-]{36}$/.test(id)))].slice(0,16);
+    for (const id of ids) {
+      if (stopped || document.hidden) return;
+      const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 16000);
+      try {
+        const response = await fetch("/chat/evolution/" + id + "/perfil", {
+          method: "POST", signal: controller.signal, cache: "no-store",
+          credentials: "same-origin", redirect: "error"
+        });
+        if ([401,403,404,422].includes(response.status)) return;
+      } catch (_) { return; }
+      finally { clearTimeout(timeout); }
+      if (stopped || document.hidden) return;
+      await new Promise(resolve => setTimeout(resolve, 6500));
+    }
+  }
   async function refresh() {
     if (busy || stopped || document.hidden) return;
     busy = true;
@@ -222,6 +249,7 @@
       redrawMessages(result.conversa);
       redrawProfile(result.conversa);
       warning(false);
+      void hydrate(result);
     } catch (_) { warning(true); }
     finally { clearTimeout(timeout); busy = false; }
   }

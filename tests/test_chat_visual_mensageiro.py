@@ -85,8 +85,10 @@ def test_identidade_mooduo_tokens_e_status_evolution():
     assert "#25d366" not in css
     template = (ROOT / "mooduo/web/templates/chat.html").read_text()
     js = (STATIC / "chat_evolution.js").read_text()
-    assert 'name="consentimento" value="1" required' in template
-    assert 'aria-describedby="ch-evo-consent-info"' in template
+    assert 'name="consentimento" value=""' in template
+    assert 'id="evo-consent-dialog"' in template
+    assert 'id="evo-consent-confirm" type="checkbox" autocomplete="off"' in template
+    assert 'aria-describedby="evo-consent-description"' in template
     assert "wa.quando|dt" in template
     assert "row.quando" in js
     assert "entrega ainda não confirmada" in template and js
@@ -136,7 +138,10 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
     assert 'title="29/12/2026 08:00">08:00' in html
     assert "ch-meu ch-agrupada" in html
     assert "Aceita pelo provedor, entrega ainda não confirmada" in html
-    assert 'name="consentimento" value="1" required' in html
+    assert 'name="consentimento" value=""' in html
+    assert 'id="evo-consent-dialog"' in html
+    assert 'id="evo-consent-submit" disabled' in html
+    assert 'Autorização do destinatário confirmada' not in html
     assert "Envio sem confirmação." in html
     assert 'title="Enviar" disabled' in html
     assert 'id="evo-perfil"><h1>+5500000000000</h1><p>WhatsApp</p>' in html

@@ -930,6 +930,11 @@ def receber(env, account_id, supplied: str, payload) -> bool:
         (item, cid, account_id, conversa, direction, mid, body.strip(), mid, stamp))
     if attachment:
         _gravar_midia(env, account_id, conversa, item, attachment)
+        # Only a newly inserted, already authenticated webhook can enqueue.
+        # A replay or old placeholder never creates a recovery job.
+        if attachment.estado == "indisponivel":
+            from . import evolution_chat_media_recovery_worker as recovery
+            recovery.enqueue_authenticated(env, conversa, item, identity, payload)
     nome = _nome_whatsapp(data.get("pushName")) if direction == "entrada" else ""
     if nome and nome not in (number, "+" + number):
         env.conn.execute(

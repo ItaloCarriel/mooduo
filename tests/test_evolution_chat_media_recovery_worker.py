@@ -154,3 +154,35 @@ def test_flag_disabled_never_enqueues(monkeypatch):
                         lambda *_a, **_k: pytest.fail("disabled parser"))
     env = SimpleNamespace(company_id=uuid4())
     assert not worker.enqueue_authenticated(env, uuid4(), uuid4(), ACCOUNT, {})
+
+
+def test_bounded_response_stops_slow_drip_and_closes(monkeypatch):
+    ticks = iter([0.0, 0.1, 0.2, 2.0])
+    monkeypatch.setattr(worker.time, "monotonic", lambda: next(ticks))
+    closed = []
+    reads = []
+    def read1(length):
+        reads.append(length)
+        return b"x"
+    raw = SimpleNamespace(read1=read1, close=lambda: closed.append(True), status=200, headers={})
+    with pytest.raises(TimeoutError), worker._BoundedResponse(raw, 1.0, Event()) as response:
+        response.read(200000)
+    assert reads == [65536, 65536]
+    assert closed == [True]
+
+
+def test_bounded_response_reads_only_cap_and_honors_shutdown():
+    closed = []
+    reads = []
+    stop = Event()
+    def read1(length):
+        reads.append(length)
+        return b"x"*length
+    raw = SimpleNamespace(read1=read1, close=lambda: closed.append(True), status=200, headers={})
+    with worker._BoundedResponse(raw, worker.time.monotonic()+10, stop) as response:
+        assert len(response.read(65537)) == 65537
+        assert reads == [65536, 1]
+        stop.set()
+        with pytest.raises(TimeoutError):
+            response.read(1)
+    assert closed == [True]

@@ -21,6 +21,68 @@ from . import evolution_chat_transport as provider
 
 log = logging.getLogger(__name__)
 INTERVAL = 30
+REQUEST_BUDGET = 12
+WORK_BUDGET = 70
+
+
+class _BoundedResponse:
+    """Read network responses incrementally with an elapsed-time deadline.
+
+    urllib's timeout applies to socket operations, not an entire body. read1
+    avoids waiting for a slow peer to fill the entire requested response in one
+    call. A single socket/DNS operation still has the platform timeout; the
+    database fence remains authoritative if the overall lease expires.
+    """
+    def __init__(self, response, deadline, stop):
+        self._response = response
+        self._deadline = deadline
+        self._stop = stop
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self._response.close()
+
+    @property
+    def status(self):
+        return self._response.status
+
+    @property
+    def headers(self):
+        return self._response.headers
+
+    def read(self, limit):
+        data = bytearray()
+        while len(data) < limit:
+            self._check()
+            chunk = self._response.read1(min(65536, limit - len(data)))
+            self._check()
+            if not chunk:
+                break
+            data.extend(chunk)
+        return bytes(data)
+
+    def _check(self):
+        if self._stop.is_set() or time.monotonic() >= self._deadline:
+            raise TimeoutError("Recuperação de mídia interrompida")
+
+
+def _opener(stop, deadline):
+    base = urllib.request.build_opener(urllib.request.ProxyHandler({}), provider.SemRedirect()).open
+
+    def open_bounded(request, *, timeout):
+        remaining = min(timeout, deadline - time.monotonic(), REQUEST_BUDGET)
+        if stop.is_set() or remaining <= 0:
+            raise TimeoutError("Recuperação de mídia interrompida")
+        end = time.monotonic() + remaining
+        response = base(request, timeout=remaining)
+        if stop.is_set() or time.monotonic() >= end:
+            response.close()
+            raise TimeoutError("Recuperação de mídia interrompida")
+        return _BoundedResponse(response, end, stop)
+
+    return open_bounded
 
 
 def enqueue_authenticated(env, conversation, item, identity, payload):
@@ -72,8 +134,8 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
     if queue.runtime_company() != company or stop.is_set():
         return False
     env_factory = env_factory or (lambda: _fresh(company))
-    abrir = abrir or urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), provider.SemRedirect()).open
+    deadline = time.monotonic() + WORK_BUDGET
+    abrir = abrir or _opener(stop, deadline)
     now = now or (lambda: int(time.time()))
     with env_factory() as env:
         config = _configured(env)
@@ -86,7 +148,7 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
         return False
 
     def same_binding():
-        if stop.is_set() or queue.runtime_company() != company:
+        if stop.is_set() or time.monotonic() >= deadline or queue.runtime_company() != company:
             return False
         with env_factory() as env:
             fresh = _configured(env)
@@ -110,7 +172,7 @@ def tick(company, stop, *, env_factory=None, abrir=None, now=None):
         if not queue.vinculo_valido(env, ticket):
             return False
         fresh = _configured(env)
-        if (stop.is_set() or queue.runtime_company() != company or not fresh or fresh[0] != identity
+        if (stop.is_set() or time.monotonic() >= deadline or queue.runtime_company() != company or not fresh or fresh[0] != identity
                 or not hmac.compare_digest(fresh[1], key)):
             return False
         return queue.concluir(env, ticket, result)

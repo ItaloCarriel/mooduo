@@ -167,3 +167,75 @@ def test_runtime_webhook_enqueues_only_new_authenticated_placeholder(make_env, m
         evt["data"]["key"]["id"] = "runtime-disabled"
         assert chat.receber(env, aid, secret, evt)
         assert env.conn.execute("SELECT count(*) FROM wa_evo_media_recovery_job").fetchone()[0] == 1
+
+
+def test_worker_real_postgres_commits_lease_before_provider_read(make_env, companies, monkeypatch):
+    from contextlib import contextmanager
+    from threading import Event
+    from mooduo import db
+    from mooduo.orm import Environment
+    from mooduo.addons.mooduo_whatsapp import evolution_chat_media_recovery_worker as worker
+    from tests.test_evolution_chat_media_recovery_lab import fixture
+    from tests.test_evolution_chat_media_recovery_transport_lab import Response
+
+    cid = companies["A"]
+    with make_env("A", allowed="A", rollback=False) as env:
+        uid, aid, cv, ident, stamp = _setup(env, monkeypatch)
+        monkeypatch.delenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA_RECOVERY_LAB")
+        monkeypatch.setenv(queue.RUNTIME_FLAG, "1")
+        monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_COMPANY", str(cid))
+        monkeypatch.setattr(queue.chat, "_config", lambda _: (ORIGIN, "synthetic-key", INSTANCE))
+        item, evidence, expected = _placeholder(env, aid, cv, ident, stamp)
+        assert queue.reservar_evento(env, cv, item, evidence)
+
+    @contextmanager
+    def fresh():
+        with db.connect() as conn, conn.transaction():
+            e = Environment(conn, user_id=None, company_id=cid, company_ids=[cid])
+            e.apply_db_context()
+            conn.execute("SET LOCAL lock_timeout='2s'")
+            yield e
+
+    _event, source, result = fixture("imageMessage", expected.dados, "image/png", False)
+    row = source["messages"]["records"][0]
+    row.update(instanceId=ident.provider_id, messageTimestamp=stamp)
+    row["key"].update(id=evidence.message_id, remoteJid=evidence.number+"@s.whatsapp.net")
+    calls = []
+
+    def verify(*_args, **_kwargs):
+        # This independent transaction must acquire the same account lock and
+        # see an already committed reservation, before any provider media read.
+        with fresh() as env:
+            assert queue._scope(env, ident) == (cid, aid)
+            reservation = env.conn.execute(
+                "SELECT estado,token FROM wa_evo_media_recovery_job WHERE item_id=%s", (item,)).fetchone()
+            assert reservation and reservation[0] == "reservado" and reservation[1] is not None
+        calls.append("identity")
+        return ident
+
+    def open_mock(req, **_kwargs):
+        if "/findMessages/" in req.full_url:
+            calls.append("source")
+            return Response(source)
+        assert "/getBase64FromMediaMessage/" in req.full_url
+        calls.append("media")
+        return Response(result)
+
+    try:
+        monkeypatch.setattr(worker.provider, "verificar", verify)
+        assert worker.tick(cid, Event(), env_factory=fresh, abrir=open_mock, now=lambda: stamp)
+        assert calls == ["identity", "source", "identity", "media", "identity"]
+        with fresh() as env:
+            assert queue._scope(env, ident) == (cid, aid)
+            assert env.conn.execute("SELECT estado,dados FROM wa_evo_media WHERE item_id=%s", (item,)).fetchone() == (
+                "disponivel", expected.dados)
+            assert env.conn.execute("SELECT estado,sha256 FROM wa_evo_media_recovery_job WHERE item_id=%s", (item,)).fetchone() == (
+                "encerrado", None)
+        assert not worker.tick(cid, Event(), env_factory=fresh, abrir=open_mock, now=lambda: stamp)
+        assert calls == ["identity", "source", "identity", "media", "identity"]
+    finally:
+        with make_env("A", allowed="A", rollback=False) as env:
+            env.conn.execute("DELETE FROM wa_evo_item WHERE company_id=%s AND conta_id=%s",(cid,aid))
+            env.conn.execute("DELETE FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s",(cid,aid))
+            env.conn.execute("DELETE FROM wa_evo_conta WHERE company_id=%s AND id=%s",(cid,aid))
+            env.conn.execute("DELETE FROM core_user WHERE id=%s",(uid,))

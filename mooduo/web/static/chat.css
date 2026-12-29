@@ -697,3 +697,37 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-evo-local-erro[hidden] { display: none; }
 .ch-evo-local-erro { flex: none; margin: 0; padding: 8px 14px; background: var(--ch-painel);
   color: var(--ch-texto); border-bottom: 1px solid var(--ch-linha); font-size: 13px; }
+
+/* Explicit cancellation decision, using the existing message menu and native dialog.
+   Place this menu below the bubble so the uncertain state remains visible. */
+.ch-tela .ch-evo-cancel-menu { position: static; }
+.ch-tela .ch-evo-cancel-menu > summary { position: absolute; top: 2px; right: 2px; }
+.ch-tela .ch-evo-cancel-menu > .ch-msg-menu-lista { top: calc(100% + 2px); }
+.ch-tela .ch-evo-cancel-menu.ch-abre-cima > .ch-msg-menu-lista { top: auto; bottom: calc(100% + 2px); }
+.ch-evo-cancel-bloqueado { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; min-height: 44px; color: var(--ch-muted-aa); border-radius: 6px;
+  background: var(--ch-campo); }
+.ch-evo-cancel-bloqueado > span:first-child { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.ch-evo-cancel-label::before { content: ""; display: inline-block; width: 16px; height: 16px; flex: none;
+  background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='10' width='14' height='11' rx='2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda { flex: none; }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; width: min(250px, calc(100vw - 52px)); }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda button:focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
+.ch-tela .ch-abre-cima .ch-evo-cancel-bloqueado .ch-nova-ajuda [role="tooltip"] { top: auto; bottom: 22px; }
+.ch-evo-cancel-dialog .ch-balao { display: flow-root; background: var(--ch-saida); color: var(--ch-texto);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+.ch-evo-cancel-dialog .ch-balao .cv-corpo { margin: 0; overflow-wrap: anywhere; }
+.ch-evo-cancel-dialog .ch-balao .ch-meta { display: block; text-align: right; margin-top: 6px; color: var(--ch-meta-saida); }
+.ch-evo-cancel-dialog .ch-evo-cancel-note { color: var(--ch-muted-aa); font-size: 13px; line-height: 1.45; margin: 0 0 16px; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm { align-items: flex-start; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm label { display: flex; align-items: flex-start; gap: 8px; flex: 1;
+  line-height: 1.4; font-size: 14px; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm input { flex: none; width: 16px; height: 16px;
+  margin: 2px 0 0; accent-color: var(--ch-primary); }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm .ch-nova-ajuda { flex: none; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; }
+.ch-evo-cancel-dialog .ch-nova-acoes > button { min-height: 42px; white-space: normal; }
+@media (max-width: 480px) {
+  .ch-evo-cancel-dialog .ch-nova-acoes { grid-template-columns: 1fr 1.5fr; }
+  .ch-evo-cancel-dialog .ch-nova-acoes > button { font-size: 13px; }
+}

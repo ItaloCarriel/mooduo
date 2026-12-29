@@ -18,7 +18,7 @@
 .ch-lista ul { list-style: none; margin: 0; padding: 0; }
 .ch-conversa { display: flex; gap: 12px; align-items: center; padding: 10px 16px; min-height: 72px;
   color: var(--mooduo-text); text-decoration: none; }
-.ch-conversa:hover { background: var(--mooduo-primary-tint); }
+.ch-conversa:hover { background: var(--mooduo-primary-tint); text-decoration: none; }
 .ch-conversa[aria-current] { background: var(--mooduo-primary-soft); }
 button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .ch-avatar-wrap { position: relative; flex: none; }

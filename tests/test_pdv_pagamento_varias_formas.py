@@ -18,6 +18,8 @@ def test_formas_do_modal_nao_repetem_entre_empresas(web_admin, cenario, make_env
     assert nome not in html                       # forma de outra empresa não aparece
     ids = _forma_ids(html)
     assert len(ids) == len(set(ids))              # nenhuma forma repetida
+    for nome in ("Dinheiro", "PIX", "Cartão de crédito", "Cartão de débito"):
+        assert f'>{nome}</button>' in html
 
 
 def test_finalizar_com_duas_formas_fecha_a_venda(web_admin, cenario, make_env):

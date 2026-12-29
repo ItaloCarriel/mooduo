@@ -13,7 +13,7 @@ from psycopg import errors as pgerr
 from ...orm import Filter
 from ...orm.env import AccessError
 from . import cadastros_mcp as CAD, chat_mcp as CH_MCP, conexoes as C, conhecimento as CONH, consultas as Q
-from . import whatsapp_mcp as WA
+from . import whatsapp_mcp as WA, whatsapp_incremental as WI
 
 OPERACOES = ("search", "read", "create", "write")
 PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
@@ -49,6 +49,10 @@ class Contrato:
 
 
 CONTRATOS = {
+    WI.MODELO: Contrato(WI.MODULO, "Novas entradas WhatsApp", "entradas_whatsapp", "", {
+        "corpo": Campo("Conteúdo das entradas", "texto", (WI.MAX_CORPO,), multilinha=True, padrao=False),
+        "contato": Campo("Número do contato", "texto", (40,), padrao=False),
+    }, ("read",), bruto=True),
     WA.MODELO: Contrato(WA.MODULO, "Conversas WhatsApp", "conversas_whatsapp", "nome", {
         "corpo": Campo("Conteúdo das mensagens", "texto", (4096,), multilinha=True),
     }, bruto=True, geradores=(WA.MODULO,)),
@@ -109,7 +113,7 @@ def contratos_disponiveis(env):
     """Contratos cujo módulo está instalado e cujo modelo existe nesta empresa."""
     instalados = {r[0] for r in env.conn.execute(
         "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
-    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and (c.bruto or m in env)}
+    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and (c.bruto or m in env) and (m != WI.MODELO or WI.habilitado())}
 
 
 def listar(env):
@@ -220,6 +224,8 @@ def _disponivel(env, f):
     if f["modelo"] == CH_MCP.MODELO:
         return (f["operacao"] in c.operacoes and CH_MCP.disponivel(env, f["operacao"])
                 and (f["operacao"] != "create" or f["campos"].get("corpo", (False, False))[0]))
+    if f["modelo"] == WI.MODELO:
+        return WI.disponivel(env, f["operacao"])
     if f["modelo"] == WA.MODELO:
         return (f["operacao"] in c.operacoes and WA.disponivel(env, f["operacao"])
                 and f["campos"].get("corpo", (False, False))[0])
@@ -252,7 +258,7 @@ def conexao_do_usuario(env, conexao):
 
 
 def protegido(modelo):
-    return modelo in (CH_MCP.MODELO, WA.MODELO) or modelo in CAD.MODELOS
+    return modelo in (CH_MCP.MODELO, WA.MODELO, WI.MODELO) or modelo in CAD.MODELOS
 
 
 def versao_protegida(env, f):
@@ -301,6 +307,8 @@ def _propriedade(campo):
 def definicao(f):
     c, op = f["contrato"], f["operacao"]
     props, req = {}, []
+    if f["modelo"] == WI.MODELO:
+        return WI.definicao(f)
     if f["modelo"] == WA.MODELO:
         uid = {"type": "string", "format": "uuid"}
         if op == "search":
@@ -428,13 +436,18 @@ def _linha(registro, campos):
     return {"id": str(registro.id), **{c: Q._normal(getattr(registro, c)) for c in campos}}
 
 
-def executar(env, f, args):
+def executar(env, f, args, *, conexao=None):
     if not isinstance(args, dict):
         raise ErroRegistro("Parâmetros inválidos.")
     if not _disponivel(env, f):
         raise AccessError("Ferramenta indisponível.")
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
     habilitados = _habilitados(f)
+    if modelo == WI.MODELO:
+        try:
+            return WI.ler(env, f, conexao, args)
+        except ValueError as exc:
+            raise ErroRegistro(str(exc)) from exc
     if modelo == WA.MODELO:
         return WA.executar(env, op, args)
     if modelo == CH_MCP.MODELO:

@@ -21,7 +21,7 @@
         <label class="o-label" for="mcp-leitura">Leitura</label>
         <div class="o-field-widget">
           <label><input type="checkbox" id="mcp-leitura" checked disabled aria-describedby="mcp-leitura-ajuda"> Acesso de consulta</label>
-          <small class="o-field-help" id="mcp-leitura-ajuda">Consulta apenas os dados autorizados para esta conexão.{% if chat_leitura %} Inclui conversas internas das quais você participa{% if chat_corpo %}, inclusive o texto das mensagens{% endif %}.{% endif %}{% if whatsapp_leitura %} Inclui o conteúdo das conversas WhatsApp autorizadas.{% endif %}</small>
+          <small class="o-field-help" id="mcp-leitura-ajuda">Consulta apenas os dados autorizados para esta conexão.{% if chat_leitura %} Inclui conversas internas das quais você participa{% if chat_corpo %}, inclusive o texto das mensagens{% endif %}.{% endif %}{% if whatsapp_leitura %} Inclui o conteúdo das conversas WhatsApp autorizadas.{% endif %}{% if whatsapp_incremental %} Inclui consulta incremental de novas mensagens recebidas do WhatsApp, conforme os campos liberados, sem enviar nem marcar leitura.{% endif %}</small>
         </div>
       </div>
       <div class="o-field">

@@ -268,7 +268,7 @@ def _processar(token, corpo, versao):
                             raise AccessError("Ferramenta indisponivel.")
                         envio_whatsapp = registrada["modelo"] == R.WA.MODELO and registrada["operacao"] == "write"
                         if not envio_whatsapp:
-                            resposta = _texto(R.executar(env, registrada, params.get("arguments", {})))
+                            resposta = _texto(R.executar(env, registrada, params.get("arguments", {}), conexao=conexao))
                     if envio_whatsapp:
                         resposta = _texto(R.WA.enviar(usuario, empresa, conexao, nome, params.get("arguments", {})))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")

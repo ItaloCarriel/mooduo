@@ -85,3 +85,13 @@ ACL e regras de registro de item/pais conferidas, pais travados antes
 da linha e origem relida; não alegamos concorrência completa (criação,
 exclusão e operações múltiplas de grade ainda devem ser testadas).
 A política está restrita ao laboratório, sem liberação global na UI.
+
+## Teste adicional dos canais de item
+
+O cenário integrado usa a grade do formulário HTTP, comandos one2many,
+importador e SafeModel com ator real e grupo nativo de vendas, concessão/
+revogação, e preserva alterações quando o lote falha por desconto.
+Testa troca entre dois pedidos sem desconto, e duas transações concorrentes
+(item e cabeçalho, ambas propondo 6% com teto de 10%). O teste verifica que
+uma passa e a outra é recusada pelo limite, sem fatura. Não estende a
+cobertura a criação, exclusão, preço, cópia de OS ou concorrência geral.

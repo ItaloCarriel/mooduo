@@ -152,7 +152,7 @@ def enviar(identidade: Identidade, chave: str, numero: str, texto: str, *, abrir
     return mid
 
 
-def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, midia=False):
+def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, midia=False, recibos=False):
     """Single isolated hook; verify exact configuration before overwriting anything.
     The caller supplies a callback derived only from a pinned deployment origin.
     """
@@ -161,15 +161,16 @@ def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, m
     if not INSTANCIA.fullmatch(inst) or not re.fullmatch(r"[0-9a-f]{64}", segredo):
         raise ContratoErro("Configuração de recebimento inválida.")
     headers = {"x-mooduo-segredo": segredo}
+    events = ["MESSAGES_UPSERT", "MESSAGES_UPDATE"] if recibos is True else ["MESSAGES_UPSERT"]
     # Evolution v2.3.8 SET consumes DTO byEvents/base64; FIND returns webhookByEvents/webhookBase64.
     data = {"enabled": True, "url": destino, "byEvents": False, "base64": midia is True,
-            "events": ["MESSAGES_UPSERT"], "headers": headers}
+            "events": events, "headers": headers}
     find = base + "/webhook/find/" + inst
 
-    def confirmado(row, *, base64_esperado=midia is True):
+    def confirmado(row, *, base64_esperado=midia is True, eventos_esperados=events):
         return (isinstance(row, dict) and row.get("enabled") is True
                 and row.get("url") == destino and row.get("webhookByEvents") is False
-                and row.get("webhookBase64") is base64_esperado and row.get("events") == ["MESSAGES_UPSERT"]
+                and row.get("webhookBase64") is base64_esperado and row.get("events") == eventos_esperados
                 and row.get("headers") == headers)
 
     existente = _json("GET", find, chave, abrir=abrir)
@@ -178,6 +179,12 @@ def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, m
     # Explicitly enable base64 only when this exact authenticated hook is already
     # ours; never replace a different URL, secret, event set or enabled status.
     upgrade = midia is True and confirmado(existente, base64_esperado=False)
+    if recibos is True:
+        # Explicit admin activation of the exact existing own hook only. Retain
+        # enabled base64, and never remove an event or accept foreign headers.
+        upgrade = upgrade or confirmado(existente, eventos_esperados=["MESSAGES_UPSERT"])
+        upgrade = upgrade or (midia is True and confirmado(
+            existente, base64_esperado=False, eventos_esperados=["MESSAGES_UPSERT"]))
     if existente is not None and not upgrade:
         # Never take over an existing active or previously configured webhook.
         if (not isinstance(existente, dict) or existente.get("url") not in (None, "")

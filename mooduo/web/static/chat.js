@@ -205,15 +205,18 @@
 // Emoji no campo de envio: insere no cursor do texto.
 (function () {
   "use strict";
-  var campo = document.getElementById("ch-corpo");
+  var campo = document.querySelector("[data-ch-campo]");
   var botoes = document.querySelectorAll("[data-ch-emoji]");
   if (!campo || !botoes.length) return;
   Array.prototype.forEach.call(botoes, function (b) {
     b.addEventListener("click", function () {
+      if (campo.disabled) return;
       var e = b.getAttribute("data-ch-emoji");
       var ini = campo.selectionStart == null ? campo.value.length : campo.selectionStart;
       var fim = campo.selectionEnd == null ? ini : campo.selectionEnd;
-      campo.value = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      var novo = campo.value.slice(0, ini) + e + campo.value.slice(fim);
+      if (campo.maxLength >= 0 && novo.length > campo.maxLength) return;
+      campo.value = novo;
       campo.dispatchEvent(new Event("input", { bubbles: true }));
       campo.focus();
       campo.selectionStart = campo.selectionEnd = ini + e.length;
@@ -277,7 +280,11 @@
   }
   function aplicar() {
     var termo = limpar(input.value);
-    var total = 0;
+    var total = 0, naoLidas = 0;
+    if (botoes.some(function (b) { return b.dataset.chFiltro === filtro && b.hidden; })) {
+      filtro = "tudo";
+      botoes.forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.chFiltro === filtro)); });
+    }
     grupos.forEach(function (grupo) {
       var n = 0;
       Array.from(grupo.children).forEach(function (li) {
@@ -287,8 +294,11 @@
         var previa = conversa.querySelector(".ch-previa");
         var encontrou = !termo || limpar(nome ? nome.textContent : "").includes(termo) ||
           limpar(previa ? previa.textContent : "").includes(termo);
+        var naoLida = conversa.querySelector(".ch-nao-lidas");
+        if (encontrou && naoLida) naoLidas++;
         var selecionada = filtro === "tudo" || (filtro === "canais" && grupo.dataset.chGrupo === "canais") ||
-          (filtro === "nao-lidas" && conversa.querySelector(".ch-nao-lidas"));
+          (filtro === "nao-lidas" && naoLida) ||
+          (filtro === "favoritas" && conversa.dataset && conversa.dataset.chFavorita === "1");
         li.hidden = !(encontrou && selecionada);
         if (!li.hidden) n++;
       });
@@ -300,6 +310,12 @@
       total += n;
     });
     vazio.hidden = total > 0 || (!termo && filtro === "tudo");
+    botoes.forEach(function (b) {
+      if (b.dataset.chFiltro === "nao-lidas") {
+        b.textContent = naoLidas ? "Não lidas (" + naoLidas + ")" : "Não lidas";
+        b.title = "Conversas com mensagens ainda não exibidas ao operador (lista carregada)";
+      }
+    });
   }
   botoes.forEach(function (b) {
     b.addEventListener("click", function () {

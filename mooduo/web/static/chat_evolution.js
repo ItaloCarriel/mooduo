@@ -125,7 +125,7 @@
     list.replaceChildren(fragment);
     if (search) search.dispatchEvent(new Event("input"));
   }
-  function setBlocked(value, reason) {
+  function setBlocked(value, reason, consentido) {
     if (composer) {
       for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
       const emoji = composer.querySelector("[data-evo-emoji]");
@@ -133,6 +133,9 @@
         emoji.hidden = value;
         if (value) emoji.open = false;
       }
+      document.dispatchEvent(new CustomEvent("mooduo:evo-composer", {
+        detail: {bloqueado: value === true, consentido}
+      }));
     }
     if (block) {
       block.hidden = !value;
@@ -420,7 +423,7 @@
         row.id === cancelling && row.estado === "incerto" && row.cancelamento === cancelMode)) {
       closeCancellation();
     }
-    setBlocked(info.bloqueado === true, info.bloqueio);
+    setBlocked(info.bloqueado === true, info.bloqueio, info.consentido === true);
   }
   function warning(show) { if (status) status.hidden = !show; }
   function localState(active, info) {

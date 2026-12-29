@@ -455,6 +455,7 @@ def instalar_rotas(router):
                        empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]),
                        chat_leitura=any(R.nome_da(R.CH_MCP.MODELO, op) in snapshot["reg_leitura"] for op in ("search", "read")),
                        whatsapp_leitura=R.nome_da(R.WA.MODELO, "read") in snapshot["reg_leitura"],
+                       whatsapp_incremental=R.nome_da(R.WI.MODELO, "read") in snapshot["reg_leitura"],
                        chat_corpo=snapshot["chat_corpo"],
                        chat_envio=R.nome_da(R.CH_MCP.MODELO, "create") in snapshot["reg_escrita"],
                        whatsapp_envio=R.nome_da(R.WA.MODELO, "write") in snapshot["reg_escrita"], rid=rid)

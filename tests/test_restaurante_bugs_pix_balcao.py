@@ -89,16 +89,33 @@ def test_modal_mantem_pix_escolhido_e_mostra_o_motivo_quando_o_pix_falha(web):
     with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
         cmd = _comanda_de_50(env, f"Modal Pix {suf}")
         rid = cmd.id
+        # O modal usa o catálogo ativo quando há formas cadastradas. O gateway
+        # sozinho não habilita Pix nesse catálogo; prepare as duas opções
+        # explicitamente, sem depender dos outros testes do shard.
+        formas = env["pgto.forma"].create_batch([
+            {"nome": f"000 Dinheiro modal {suf}", "tipo": "dinheiro", "ativo": True},
+            {"nome": f"000 Pix modal {suf}", "tipo": "pix", "ativo": True},
+        ])
+        ids_formas = formas.ids
         set_values(env, {"restaurante.pix_gateway": "mercadopago", "restaurante.pix_token": "",
                          "restaurante.pix_email": ""})
     try:
+        inicial = web.get(f"/restaurante/mapa/comanda/{rid}/fechar")
+        assert inicial.status_code == 200
+        assert 'value="dinheiro" checked' in inicial.text
+        assert 'value="pix"' in inicial.text
         r = web.post(f"/restaurante/mapa/comanda/{rid}/pagar",
                      data={"forma": "pix", "valor": "50,00", "chave": f"bug-pix-{suf}"}).text
         assert "Informe o token do Mercado Pago" in r
         assert "Não foi possível salvar" not in r
         assert 'value="pix" checked' in r                        # a seleção não volta para Dinheiro
+        assert 'value="dinheiro" checked' not in r
+        with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            assert CT.conta(env, rid)["pago"] == D("0")
+            assert not CT._pagamentos(env, rid)
     finally:
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
+            env["pgto.forma"].browse(ids_formas).write({"ativo": False})
             set_values(env, {"restaurante.pix_gateway": "nenhum"})
 
 

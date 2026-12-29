@@ -1,9 +1,10 @@
 """Liberação parcial de desconto manual no cabeçalho de pedido de venda.
 
-Não conecta desconto de itens, cupom, preço, fatura, serviço ou PDV.
+Cupom tem guarda separada de origem; não conecta desconto de itens, preço, fatura, serviço ou PDV.
 """
 from decimal import Decimal, InvalidOperation
 
+from . import cupom_pedido_lab as cupom
 from .env import AccessError
 from .operacoes import desconto_pedido_parcial_no_lab, modo_lab
 
@@ -59,6 +60,7 @@ def validar_criacao(model, rows):
         return
     env = model.env
     for row in rows:
+        cupom.validar_criacao(row)
         if CAMPO not in row:
             continue
         empresa = row.get("company_id", env.company_id)
@@ -68,7 +70,7 @@ def validar_criacao(model, rows):
 
 
 def validar_mutacao(model, vals, perm="write", action="alterado"):
-    if not ativo(model) or not {CAMPO, "company_id"} & vals.keys():
+    if not ativo(model) or not ({CAMPO, "company_id"} | cupom.CAMPOS) & vals.keys():
         return
     if perm != "write" or action != "alterado":
         raise AccessError(_NEGADO)
@@ -76,11 +78,14 @@ def validar_mutacao(model, vals, perm="write", action="alterado"):
     env.acesso.exigir(model._name, "read")
     model._travar_regra_mutacao_lab(perm)
     for rid in model.ids:
-        row = env.conn.execute("SELECT company_id, desconto_percentual FROM venda_pedido WHERE id=%s",
+        row = env.conn.execute("SELECT company_id, desconto_percentual, cupom_codigo, cupom_desconto_valor, estado "
+                               "FROM venda_pedido WHERE id=%s",
                                (rid,)).fetchone()
         if row is None:
             raise AccessError(_NEGADO)
-        empresa, antes = row
+        empresa, antes, codigo, valor, estado = row
+        cupom.validar_mutacao(model, vals, {"company_id": empresa, "cupom_codigo": codigo,
+                                             "cupom_desconto_valor": valor, "estado": estado}, perm, action)
         novo = percentual(vals.get(CAMPO, antes))
         if autorizar(antes, novo, empresa, vals.get("company_id", empresa), env.company_id, _direito(env)):
             # Limite efetivo nativo, também para chamadas de escrita direta.

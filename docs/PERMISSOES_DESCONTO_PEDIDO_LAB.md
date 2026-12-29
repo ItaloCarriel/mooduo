@@ -54,3 +54,19 @@ portal antes de ativar o direito. `venda.item.pedido_id` também deve
 ser revisado quanto à mudança de pedido e desconto efetivo; o serviço
 de OS cria itens já com desconto derivado. A validação do cabeçalho
 não libera esses canais como seguros.
+
+## Snapshot de cupom (recorte distinto)
+
+O serviço nativo `mooduo_entregas/cupom.py` tem quatro gravações de
+snapshot: aplicação, remoção, recálculo e revogação por indisponibilidade.
+Em laboratório, o ORM de pedido exige uma origem privada restrita ao
+ambiente, empresa ativa, ID do pedido em rascunho e par exato de valores
+calculados pelo serviço; bloqueia edição arbitrária por formulário,
+importação, ORM, hook ou grupo de desconto, e inserção de snapshot
+positivo na criação. A aceitação não substitui ACL/RLS ou o limite
+individual verificado no serviço existente. Valores idênticos são
+compatíveis com o formulário. Não muda políticas de validade, consumo
+de cupom ou cupom promocional #422. Ainda não comprova atomicidade de
+cálculo concorrente, reservas, alterações de preço/itens após cupom ou
+sincronização; antes de ativação decidir essa transição e conciliar
+origem com a promoção. Não chama finalização, fatura, pagamento ou fiscal.

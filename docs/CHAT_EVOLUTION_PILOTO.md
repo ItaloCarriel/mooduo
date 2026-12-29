@@ -1,10 +1,15 @@
 # Piloto Chat Evolution — homologação
 
-Escopo: texto individual novo, recebido pelo webhook dedicado e enviado manualmente pelo Chat nativo.
+Escopo: texto individual novo, recebido pelo webhook dedicado, enviado manualmente pelo Chat nativo
+ou observado como envio da própria conta conectada (fromMe) pelo mesmo webhook.
 Não há importação do histórico, mensagens em massa, fila de disparo, automação de resposta,
-sincronização de mídia, grupo, status de leitura ou eco de mensagens externas. Meta e Chat interno permanecem independentes.
+sincronização de mídia, grupo ou status de leitura. Meta e Chat interno permanecem independentes.
 Uma tentativa aceita é confirmação de aceitação pelo provedor, não entrega/leitura. Tentativa sem confirmação
 bloqueia novo envio da conversa até análise humana (não há botão de repetir).
+Evento fromMe autenticado é uma saída observada do WhatsApp, não prova de entrega ao destinatário.
+Mantém autoria externa, sem inventar usuário ERP nem alterar uma tentativa incerta.
+Só oculta eco duplicado se houver aceite Mooduo com o mesmo ID externo, conta e conversa exatos;
+não deduz igualdade por texto, horário, DDD/nono dígito ou LID sem PN alternativo.
 
 ## Habilitação controlada
 
@@ -59,11 +64,69 @@ responder com exatamente uma instância aberta e identidade verificável. Não r
 5. Use um telefone de teste próprio, autorizado. A mensagem recebida deve aparecer na lista e nos balões
    automaticamente via polling a cada 6 s enquanto a aba está visível. Teste repetição de webhook e rejeição
    de mensagens antigas, segredo errado ou conta divergente somente com dados sintéticos no CI.
+   Envie também um texto individual pelo próprio celular/WhatsApp Web: deve aparecer como saída,
+   sem status de entrega/lida presumido. Um eco de ID já aceito pelo Mooduo não gera outra bolha.
 6. Não liberar outro cliente ou produção antes da revisão do isolamento, configuração exclusiva,
-   verificação da versão instalada e teste manual pelo administrador. Eventos de mídia, grupos e mensagens
-   enviadas externamente pelo celular são deliberadamente ignorados no piloto; a conversa mostra texto novo
-   recebido e saídas iniciadas dentro do Mooduo. Nenhum histórico existente é lido.
+   verificação da versão instalada e teste manual pelo administrador. Grupos e histórico permanecem fora do piloto. A conversa mostra texto individual novo recebido e saídas próprias observadas depois
+   do vínculo; nenhum histórico existente é lido. Eventos novos ordenam pelo horário validado do provedor,
+   com desempate pela ordem local de registro dentro do segundo.
 
 O provedor pode variar formato de webhook/retorno conforme versão. O contrato fechado não aceita resultado ambíguo,
 não deduz que o envio/recebimento foi entregue e não repete POST desconhecido. Não relaxar a identidade nem
 utilizar o endpoint central legado como atalho.
+
+### Recebimento de imagens e áudios (opcional, desativado por padrão)
+
+Após revisão e autorização específica do laboratório, `MOODUO_WA_EVOLUTION_CHAT_MEDIA=1` permite
+receber JPEG/PNG/WebP e Ogg/Opus, MP3, M4A e WebM/Opus em mensagens individuais novas.
+O administrador deve clicar em **Ativar recebimento WhatsApp** para habilitar `webhookBase64`
+apenas no webhook próprio exatamente identificado; não substitui outro recebimento. A versão
+Evolution 2.3.8 emite `message.base64` no MESSAGES_UPSERT quando essa opção está habilitada.
+O Mooduo nunca consulta URLs de mídia, chaves de terceiros ou histórico; conteúdo ausente ou
+rejeitado aparece como placeholder. Arquivos limitados a 4 MiB, envelope a 8 MiB e 128 MiB
+de armazenamento por conta, com isolamento por empresa/conta/conversa. Não há remoção automática.
+A URL local exige permissão e vínculo vigente em cada solicitação, também para HEAD e Range.
+Sem cache compartilhado; tipos ativos e documentos não são suportados. O desativar da flag
+interrompe acesso aos bytes, não apaga os dados nem altera automaticamente o webhook.
+Áudio recebido e observado do próprio WhatsApp usa player nativo, sem autoplay.
+Somente recebimento/espelho, não envio de anexos. A entrega efetiva depende de o provedor
+emitir a mídia no evento e deve ser comprovada em teste autorizado; nenhum acesso real
+ao provedor nem configuração do servidor foi realizado por este recorte.
+
+### Nome e foto na conversa
+
+O cliente cadastrado e explicitamente vinculado, ativo e ainda titular de um telefone compatível,
+tem prioridade. Caso contrário, o nome opcional observado no campo `pushName` de novas
+mensagens individuais recebidas passa a ser exibido como texto (máximo 80 caracteres, sem
+controles). Eventos do próprio número conectado, duplicatas e eventos com horário anterior
+não substituem este nome. Nenhuma agenda, histórico ou cadastro é importado ou alterado.
+Apenas a foto já existente no cadastro Mooduo, quando o vínculo atual é válido e o usuário
+possui acesso, é apresentada pela rota local protegida e sem cache público. Para outros números,
+fica o avatar nativo com iniciais (ou W) e telefone se faltar nome.
+A Evolution 2.3.8 (`profilePicture` do handler Baileys) devolve apenas `wuid` e
+`profilePictureUrl`/null; não entrega bytes nem um contrato de origem fixa.
+Portanto nenhuma foto externa/URL assinada é consultada ou repassada ao navegador. O suporte
+à foto externa fica condicionado a uma fonte de bytes autenticada, isolada e verificável;
+não há scraping ou busca de agenda.
+
+### Conferência manual de saída incerta
+
+O administrador de uma conta vinculada pode registrar a declaração explícita de que uma
+mensagem específica foi recebida. Só fica disponível para uma tentativa nova cujo processo
+gravou, com o token de claim exclusivo, o encerramento da chamada única ao provedor.
+A reserva antiga continua `incerto`, sem ID externo inventado. O estado efetivo é
+`resolvido_manual` (“Conferida manualmente”), não entrega/lida/aceite pela API.
+O botão de ação contextual aparece somente se houver prova terminal válida. A interface
+requer checkbox deliberado e mostra data/trecho, motivo, ator e horário registrados em
+ledger append-only com chave exata empresa/conta/conversa/item/token. O mesmo item
+e operador são idempotentes; conflito rejeitado. Nova mensagem usa outro nonce.
+A tentativa original jamais é reenviada, nem manualmente por esta ação nem por automação.
+Se surgir confirmação exata da API posteriormente, o fato aceito pela API prevalece
+na exibição, sem apagar a declaração humana.
+Uma tentativa histórica sem token/registro terminal nunca se torna elegível por idade,
+reinício presumido ou testemunho isolado. Não há backfill, endpoint de forçar liberação,
+ou inferência item→worker por horário. Mesmo para uma tentativa antiga confirmada pelo
+destinatário, permanece bloqueada até procedimento operacional separado que comprove
+o vínculo daquela tentativa ao processo efetivamente encerrado; o piloto não oferece
+esse procedimento administrativo genérico. Crash antes do commit terminal mantém o
+bloqueio. O middleware CSRF, o escopo de administrador e RLS FORCE continuam obrigatórios.

@@ -1,6 +1,8 @@
 """HTTP tests of the native pilot; real external connections are impossible in this fixture."""
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
+from uuid import UUID, uuid4
 
 from mooduo import db
 from mooduo.addons.mooduo_core import segmentos
@@ -8,6 +10,7 @@ from mooduo.addons.mooduo_settings import models as S
 from mooduo.addons.mooduo_whatsapp import evolution_chat as C
 from mooduo.addons.mooduo_whatsapp import evolution_chat_transport as T
 from tests.qa_helpers import env_commit, empresa_isolada, web_qa  # noqa: F401
+from tests.test_evolution_chat_media import SILENCE, data, png
 from tests.test_evolution_chat_transport import DEST, ORIGIN, ROW, Response
 
 
@@ -27,6 +30,8 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
             assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE disparada_em IS NOT NULL AND envio_estado='incerto'").fetchone()[0] == 1
         sends.append(args[2:])
+        if args[3] == "ambíguo sintético":
+            raise RuntimeError("resultado desconhecido sintético")
         return "mock-send"
 
     monkeypatch.setattr(T, "enviar", send)
@@ -50,7 +55,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     with env_commit(cid) as env:
         customer = env["core.parceiro"].create({"nome": "Cliente escolha sintético", "company_id": cid,
                                                 "eh_cliente": True, "telefone": DEST,
-                                                "telefone_2": "+1 415 555 0102"}).id
+                                                "telefone_2": "+1 415 555 0102", "foto": png()}).id
     listed = web_qa.get("/chat/evolution/clientes?q=escolha")
     assert listed.status_code == 200 and listed.json()["clientes"] == [
         {"id": str(customer), "nome": "Cliente escolha sintético"}]
@@ -63,6 +68,11 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
                          follow_redirects=False)
     assert chosen.status_code == 303
     assert "+14155550102" in web_qa.get(chosen.headers["location"]).text
+    photo_url = chosen.headers["location"] + "/foto"
+    photo = web_qa.get(photo_url)
+    assert photo.status_code == 200 and photo.content == png()
+    assert "no-store" in photo.headers["cache-control"] and photo.headers["x-content-type-options"] == "nosniff"
+    assert photo_url in web_qa.get(chosen.headers["location"]).text
     r = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550100"}, follow_redirects=False)
     assert r.status_code == 303
     link = r.headers["location"]
@@ -80,7 +90,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         secret = C.segredo_webhook(env)
     webhook = hooks[0].split(".invalid", 1)[1]
     payload = {"event": "messages.upsert", "instance": "pilot", "sender": ROW["ownerJid"],
-               "data": {"messageType": "conversation", "messageTimestamp": int(time.time()),
+               "data": {"messageType": "conversation", "pushName": "<Contato sintético>", "messageTimestamp": int(time.time()),
                         "key": {"fromMe": False, "id": "incoming", "remoteJid": DEST + "@s.whatsapp.net"},
                         "message": {"conversation": "Nova mensagem"}}}
     # No unauthenticated writes; duplicate receipt is idempotent.
@@ -95,6 +105,10 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
     assert len(detail["conversa"]["mensagens"]) == 1
     assert detail["conversa"]["mensagens"][0]["corpo"] == "Nova mensagem"
+    assert found["nome"] == "<Contato sintético>" and not found["foto"]
+    assert detail["conversa"]["nome"] == "<Contato sintético>"
+    assert web_qa.get("/chat/evolution/" + found["id"] + "/foto").status_code == 404
+    assert "&lt;Contato sintético&gt;" in web_qa.get("/chat/evolution/" + found["id"]).text
 
     # A reply addressed by LID with alternate PN must land in the existing outgoing conversation, not a duplicate.
     reply = {**payload, "data": {**payload["data"], "messageType": "extendedTextMessage",
@@ -108,3 +122,102 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
     assert len(state["resumo"]["conversas"]) == 3
     assert [m["corpo"] for m in state["conversa"]["mensagens"]] == ["manual", "Resposta sintética"]
+
+    # Text sent from the connected phone appears in the same view, without operator/ack inference.
+    phone_send = {**reply, "data": {**reply["data"], "key": {**reply["data"]["key"],
+                   "fromMe": True, "id": "phone-send"}, "pushName": "Conta própria",
+                   "message": {"extendedTextMessage": {"text": "Mensagem celular sintética"}}}}
+    assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
+    assert web_qa.post(webhook, json=phone_send, headers={"x-mooduo-segredo": secret}).status_code == 200
+    # The provider echo of the accepted Mooduo send is not another visible message.
+    ack_echo = {**phone_send, "data": {**phone_send["data"], "key": {**phone_send["data"]["key"],
+                "id": "mock-send"}, "message": {"extendedTextMessage": {"text": "manual"}}}}
+    assert web_qa.post(webhook, json=ack_echo, headers={"x-mooduo-segredo": secret}).status_code == 200
+    state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
+    messages = state["conversa"]["mensagens"]
+    assert len(messages) == 3
+    external = next(m for m in messages if m["corpo"] == "Mensagem celular sintética")
+    assert external["direcao"] == "saida" and external["origem"] == "whatsapp" and not external["estado"]
+    assert [m["quando"] for m in messages] == sorted(m["quando"] for m in messages)
+    assert "Mensagem celular sintética" in web_qa.get(link).text
+    assert state["conversa"]["nome"] == "<Contato sintético>"
+
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "1")
+    headers = {"x-mooduo-segredo": secret}
+    for mid, direction, fixture in [
+        ("img-test", False, data(raw=png())),
+        ("audio-test", True, data("audioMessage", SILENCE, "audio/ogg; codecs=opus")),
+        ("missing-test", False, data()),
+    ]:
+        event = {**reply, "data": {**reply["data"], **fixture,
+                 "key": {**reply["data"]["key"], "fromMe": direction, "id": mid}}}
+        assert web_qa.post(webhook, json=event, headers=headers).status_code == 200
+        assert web_qa.post(webhook, json=event, headers=headers).status_code == 200
+    state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
+    items = [m for m in state["conversa"]["mensagens"] if m["midia"]]
+    assert len(items) == 3
+    picture = next(m for m in items if m["midia"]["tipo"] == "imagem" and m["midia"]["url"])
+    audio = next(m for m in items if m["midia"]["tipo"] == "audio")
+    missing = next(m for m in items if not m["midia"]["url"])
+    assert missing["midia"]["estado"] == "indisponivel" and audio["origem"] == "whatsapp"
+    assert "base64" not in str(items) and "never.example" not in str(items)
+    url = picture["midia"]["url"]
+    image = web_qa.get(url)
+    assert image.status_code == 200 and image.content == png()
+    assert image.headers["x-content-type-options"] == "nosniff"
+    assert "no-store" in image.headers["cache-control"] and "sandbox" in image.headers["content-security-policy"]
+    head = web_qa.head(url)
+    assert head.status_code == 200 and int(head.headers["content-length"]) == len(png())
+    audio_url = audio["midia"]["url"]
+    part = web_qa.get(audio_url, headers={"Range": "bytes=0-7"})
+    assert part.status_code == 206 and part.content == SILENCE[:8]
+    assert web_qa.get(audio_url, headers={"Range": "bytes=999999-"}).status_code == 416
+    assert web_qa.get(url.rsplit("/", 1)[0] + "/" + str(uuid4())).status_code == 404
+    rendered = web_qa.get(link).text
+    assert "<audio " in rendered and "preload=\"none\"" in rendered and url in rendered
+    assert web_qa.post(webhook, content=b"{}", headers={"x-mooduo-segredo": "0" * 64, "Content-Length": "99999999"}).status_code == 403
+    assert web_qa.post(webhook, content=b"{}", headers={**headers, "Content-Length": "99999999"}).status_code == 413
+    monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_MEDIA", "0")
+    assert web_qa.get(url).status_code == 404
+
+
+    # New prospective timeout: provider mock returns an error, terminal token commits.
+    created = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550109"}, follow_redirects=False)
+    review_link = created.headers["location"]
+    draft_page = web_qa.get(review_link)
+    draft_nonce = re.search(r'name="chave" value="([0-9a-f-]{36})"', draft_page.text)[1]
+    reply = web_qa.post(review_link + "/mensagens",
+                        data={"chave": draft_nonce, "corpo": "ambíguo sintético", "consentimento": "1"},
+                        follow_redirects=False)
+    assert reply.status_code == 303
+    review_id = review_link.rsplit("/", 1)[1]
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    m = state["mensagens"][0]
+    assert state["bloqueado"] and m["estado"] == "incerto" and m["conferencia"]
+    assert "Registrar conferência" in web_qa.get(review_link).text
+    action = review_link + "/mensagens/" + m["id"] + "/conferencia"
+    fields = {"chave": m["id"], "confirmar": "1"}
+    web_qa.sem_csrf_auto = True
+    try:
+        assert web_qa.post(action, data=fields, follow_redirects=False).status_code == 403
+    finally:
+        web_qa.sem_csrf_auto = False
+    assert web_qa.post(action, data={"chave": m["id"]}, follow_redirects=False).status_code == 303
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    assert state["bloqueado"]
+    # Both transactions contend for the same account lock, so only one writes the attestation.
+    def confer(_):
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+            return C.registrar_conferencia(env, UUID(review_id), UUID(m["id"]), UUID(m["id"]), confirmar=True)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(confer, range(2))) == [False, True]
+    assert web_qa.post(action, data=fields, follow_redirects=False).status_code == 303
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    assert not state["bloqueado"] and state["mensagens"][0]["estado"] == "resolvido_manual"
+    assert not state["mensagens"][0]["conferencia"]
+    assert "Conferida manualmente" in web_qa.get(review_link).text
+    # The original form nonce cannot ever call the provider again.
+    assert web_qa.post(review_link + "/mensagens", data={"chave": draft_nonce, "corpo": "ambíguo sintético"},
+                       follow_redirects=False).status_code == 303
+    assert sends.count(("14155550109", "ambíguo sintético")) == 1

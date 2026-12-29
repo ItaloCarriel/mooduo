@@ -66,7 +66,12 @@ def test_only_own_hook_can_upgrade_base64(monkeypatch):
     def fake(method, url, key, payload=None, **kwargs):
         seen.append(method)
         if method == "POST":
-            own.update(payload["webhook"])
+            # The real v2.3.8 controller reads request DTO names, not GET names.
+            assert payload == {"webhook": {"enabled": True, "url": dest, "byEvents": False, "base64": True,
+                                           "events": ["MESSAGES_UPSERT"], "headers": {"x-mooduo-segredo": secret}}}
+            dto = payload["webhook"]
+            own.update(enabled=dto["enabled"], url=dto["url"], events=dto["events"], headers=dto["headers"],
+                       webhookByEvents=dto["byEvents"], webhookBase64=dto["base64"])
         return dict(own)
 
     monkeypatch.setattr(T, "_json", fake)
@@ -80,6 +85,47 @@ def test_only_own_hook_can_upgrade_base64(monkeypatch):
     with pytest.raises(T.ContratoErro):
         T.configurar_recebimento(identity, "mock", dest, secret, midia=True)
     assert seen == ["GET"]
+
+
+@pytest.mark.parametrize("changed", [
+    {"enabled": False}, {"webhookByEvents": True}, {"url": "https://other.example.invalid"},
+    {"events": ["MESSAGES_UPSERT", "MESSAGES_UPDATE"]}, {"headers": {"x-mooduo-segredo": "b" * 64}},
+])
+def test_upgrade_never_overwrites_mismatched_hook(monkeypatch, changed):
+    identity = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    dest, secret = "https://callback.example.invalid/fixed", "a" * 64
+    row = {"enabled": True, "url": dest, "webhookByEvents": False, "webhookBase64": False,
+           "events": ["MESSAGES_UPSERT"], "headers": {"x-mooduo-segredo": secret}, **changed}
+    calls = []
+
+    def fake(method, url, key, payload=None, **kwargs):
+        calls.append(method)
+        return row
+
+    monkeypatch.setattr(T, "_json", fake)
+    with pytest.raises(T.ContratoErro, match="outro recebimento"):
+        T.configurar_recebimento(identity, "mock", dest, secret, midia=True)
+    assert calls == ["GET"]
+
+
+def test_post_success_without_verified_base64_is_not_confirmation(monkeypatch):
+    identity = T.verificar(ORIGIN, "mock", "pilot", abrir=lambda *_a, **_k: Response([ROW]))
+    dest, secret = "https://callback.example.invalid/fixed", "a" * 64
+    row = {"enabled": True, "url": dest, "webhookByEvents": False, "webhookBase64": False,
+           "events": ["MESSAGES_UPSERT"], "headers": {"x-mooduo-segredo": secret}}
+    calls = []
+
+    def fake(method, url, key, payload=None, **kwargs):
+        calls.append(method)
+        if method == "POST":
+            assert payload["webhook"]["base64"] is True
+            assert "webhookBase64" not in payload["webhook"]
+        return row
+
+    monkeypatch.setattr(T, "_json", fake)
+    with pytest.raises(T.ContratoErro, match="não confirmou"):
+        T.configurar_recebimento(identity, "mock", dest, secret, midia=True)
+    assert calls == ["GET", "POST", "GET"]
 
 
 def test_native_renderer_retains_audio_and_rejects_external_url():

@@ -154,7 +154,9 @@ def test_hook_config_single_post_verified_and_no_override():
         if len(calls) == 1:
             return Response(None)
         if req.method == "POST":
-            assert json.loads(req.data) == {"webhook": result}
+            assert json.loads(req.data) == {"webhook": {
+                "enabled": True, "url": target, "byEvents": False, "base64": False,
+                "events": ["MESSAGES_UPSERT"], "headers": {"x-mooduo-segredo": secret}}}
         return Response(result)
 
     T.configurar_recebimento(ident, "mock", target, secret, abrir=abrir)

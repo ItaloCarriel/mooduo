@@ -161,7 +161,8 @@ def configurar_recebimento(identidade, chave, destino, segredo, *, abrir=None, m
     if not INSTANCIA.fullmatch(inst) or not re.fullmatch(r"[0-9a-f]{64}", segredo):
         raise ContratoErro("Configuração de recebimento inválida.")
     headers = {"x-mooduo-segredo": segredo}
-    data = {"enabled": True, "url": destino, "webhookByEvents": False, "webhookBase64": midia is True,
+    # Evolution v2.3.8 SET consumes DTO byEvents/base64; FIND returns webhookByEvents/webhookBase64.
+    data = {"enabled": True, "url": destino, "byEvents": False, "base64": midia is True,
             "events": ["MESSAGES_UPSERT"], "headers": headers}
     find = base + "/webhook/find/" + inst
 

@@ -130,3 +130,11 @@ destinatário, permanece bloqueada até procedimento operacional separado que co
 o vínculo daquela tentativa ao processo efetivamente encerrado; o piloto não oferece
 esse procedimento administrativo genérico. Crash antes do commit terminal mantém o
 bloqueio. O middleware CSRF, o escopo de administrador e RLS FORCE continuam obrigatórios.
+
+### Contrato de ativação de mídia (Evolution 2.3.8)
+
+- `POST /webhook/set/{instancia}` recebe envelope `webhook` com `byEvents: false` e `base64: true` para mídia.
+- `GET /webhook/find/{instancia}` devolve `webhookByEvents` e `webhookBase64`. Não usar os nomes da resposta no POST.
+- O administrador precisa confirmar no chat. O serviço só modifica o webhook próprio exatamente reconhecido e só considera concluída a ativação após conferir a resposta GET; não altera destino, evento ou segredo.
+- Referência da versão: https://github.com/evolution-foundation/evolution-api/blob/2.3.8/src/api/integrations/event/webhook/webhook.controller.ts#L32-L47
+- A confirmação de configuração não comprova entrega de mídia; testar áudio/imagem novos. Não recupera histórico.

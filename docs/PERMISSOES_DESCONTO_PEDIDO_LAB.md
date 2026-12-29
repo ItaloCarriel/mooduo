@@ -1,0 +1,37 @@
+# Desconto manual no pedido: cabeçalho, recorte parcial
+
+A auditoria da árvore exata `626fc3eb72b594c114549eb6c09f0d7761613560`
+constatou o limite individual existente em `mooduo_core/desconto.py` e
+os hooks de pedido/item/fatura/serviço. O limite não exige um grupo de
+liberação por si só. O direito `vendas.desconto` já existe no catálogo
+proposto; não alterar sua disponibilidade na UI ainda.
+
+Neste recorte, apenas o campo `venda.pedido.desconto_percentual`:
+- aumento exige ator real, empresa ativa e direito nativo (grupo efetivo
+  ou administrador ativo); contexto de sistema não concede direito;
+- manter/reduzir não concede novo desconto, respeitando o comportamento
+  anterior; mudança de empresa com desconto não adquire autorização;
+- verificação antes e depois de hooks e releitura sob trava nativa do
+  cabeçalho, inclusive lote; não muda o cálculo ou limite do usuário;
+- o limite individual considera o desconto efetivo combinado com os
+  itens, também na escrita direta do cabeçalho; grupo não eleva limite.
+  Não se alega trava concorrente de mutações do item.
+- flag exclusiva de laboratório mooduo_test*, sem migração ou UI.
+
+Encaminhamento do e-commerce, PDV e serviço criam pedido sem desconto
+explícito de cabeçalho; serviço transmite desconto dos itens, PDV usa
+preços líquidos, e cupom do portal é snapshot separado. Nenhum desses
+fluxos é considerado nova concessão pelo cabeçalho. Antes de oferecer
+o direito completo, proteger item, vínculo/reparenting, fatura manual
+e origem de descontos copiados; separar cupom/promoção, limite de
+preço, reduções de quantidade, sincronização e concorrência, com prova
+integrada. Não bloquear os fluxos legítimos de serviço ou fiscal.
+
+Condições comerciais do parceiro: pesquisa de usos literais não
+demonstrou cálculo por acréscimo, dia ou tipo de preço (apenas campos,
+views/projeção), nem regra operacional de placa/requisição. Não
+inventar bloqueios sem consumidor. Vinculação de conta de recebimento/
+pagamento é sensível separadamente: `fatura.servico.conta_do_parceiro`
+usa a conta cadastrada; `studio.regras_contas` abre e vincula contas
+via ação automatizada. Uma guarda humana requer origem automática
+restrita e validação real de conta/empresa/tipo, não bypass sistema.

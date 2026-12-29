@@ -22,6 +22,7 @@ _AJUSTAR_REGRA = "financeiro.ajustar_regra_contabil"
 _RENOMEAR_DIARIO = "financeiro.renomear_diario"
 _EDITAR_NOTA_CONTA = "financeiro.editar_observacao_conta"
 _CREDITO_CLIENTE = "clientes.credito"
+_DESCONTO_PEDIDO = "vendas.desconto"
 
 
 def modo_lab(conn) -> bool:
@@ -91,6 +92,15 @@ def grupos_credito_cliente_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def credito_cliente_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _CREDITO_CLIENTE, frozenset({_CREDITO_CLIENTE}))
+
+
+def grupos_desconto_pedido_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Somente cabeçalho do pedido, separado de operações completas."""
+    return _preparar_grupos(conn, frozenset({_DESCONTO_PEDIDO}))
+
+
+def desconto_pedido_parcial_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _DESCONTO_PEDIDO, frozenset({_DESCONTO_PEDIDO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

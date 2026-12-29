@@ -73,3 +73,64 @@ input.value=""; input.handlers.input(); assert.equal(vazio.hidden,true);assert.e
 """
     result = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=15, check=False)
     assert result.returncode == 0, result.stderr
+
+
+def test_identidade_mooduo_tokens_e_status_evolution():
+    css = (STATIC / "chat.css").read_text().lower()
+    for token in ("#0b6e4f", "#08563d", "#00a884", "#d7f5e8", "#f1f5f9",
+                  "#475569", "#d9fdd3", "#efeae2", "#0f172a", "#e2e8f0",
+                  "#0f1a17", "#1b2924", "#17a673", "#2dd4bf", "#064e3b",
+                  "#e6edea", "#8fa39c", "#263a33"):
+        assert token in css
+    assert "#25d366" not in css
+    template = (ROOT / "mooduo/web/templates/chat.html").read_text()
+    js = (STATIC / "chat_evolution.js").read_text()
+    assert 'name="consentimento" value="1" required' in template
+    assert 'aria-describedby="ch-evo-consent-info"' in template
+    assert "wa.quando|dt" in template
+    assert "row.quando" in js
+    assert "entrega e leitura não confirmadas" in template and js
+    assert "ch-avatar-pessoa" in template and js
+    assert "ch-agrupada" in template and js
+    for marker in ('"Lida"', '"Entregue"', '"online"'):
+        assert marker not in js
+
+
+def test_evolution_template_renderizado_com_dados_sinteticos():
+    from datetime import datetime
+    from types import SimpleNamespace
+    from zoneinfo import ZoneInfo
+
+    from jinja2 import DictLoader, FileSystemLoader, ChoiceLoader
+
+    env = Environment(loader=ChoiceLoader([
+        DictLoader({"base.html": "{% block content %}{% endblock %}"}),
+        FileSystemLoader(str(ROOT / "mooduo/web/templates")),
+    ]), autoescape=True)
+    env.filters["dt"] = lambda v: datetime.fromisoformat(v).astimezone(
+        ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M") if v else ""
+    env.filters["initials"] = lambda v: "".join(w[:1].upper() for w in v.split()[:2])
+    fake_id = "00000000-0000-0000-0000-000000000001"
+    fake = dict(id=fake_id, nome="", numero="+5500000000000", foto="", previa="Exemplo",
+                quando="2026-12-29T12:00:00+00:00")
+    messages = [
+        dict(id="00000000-0000-0000-0000-000000000002", direcao="saida", corpo="Exemplo A",
+             quando=fake["quando"], estado="aceito", midia=None, conferencia=False),
+        dict(id="00000000-0000-0000-0000-000000000003", direcao="saida", corpo="Exemplo B",
+             quando="2026-12-29T12:01:00+00:00", estado="incerto", midia=None, conferencia=False),
+    ]
+    ficha = dict(fake, consentido=False, bloqueado=True, bloqueio="Envio sem confirmação.", mensagens=messages)
+    html = env.get_template("chat.html").render(
+        portal=False, modo="evolution", atual=None, arquivados=None, evo={"vinculada": True, "conversas": [fake]},
+        evo_ficha=ficha, evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution")),
+        ui=SimpleNamespace(icon=lambda *_: ""), csrf_campo=lambda: "", hoje="29/12/2026", ontem="28/12/2026",
+        q="", pessoas_dm=[], equipe=[], canais=[], diretos=[], outros=[], whatsapp=[],
+    )
+    assert 'ch-avatar-pessoa' in html
+    assert 'title="29/12/2026 08:00">08:00' in html
+    assert "ch-meu ch-agrupada" in html
+    assert "Aceita pelo provedor; entrega e leitura não confirmadas" in html
+    assert 'name="consentimento" value="1" required' in html
+    assert "Envio sem confirmação." in html
+    assert 'title="Enviar" disabled' in html
+    assert 'id="evo-perfil"><h1>+5500000000000</h1><p>WhatsApp</p>' in html

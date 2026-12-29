@@ -25,8 +25,8 @@
   }
   function avatarNode(row) {
     const expected = "/chat/evolution/" + row.id + "/foto";
-    const name = row.nome || "W";
-    const fallback = elem("span", "ch-avatar", name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase() || "W");
+    const name = row.nome || "";
+    const fallback = elem("span", "ch-avatar" + (!name.trim() ? " ch-avatar-pessoa" : ""), name.trim().split(/\s+/).slice(0,2).map(w => [...w][0] || "").join("").toUpperCase());
     fallback.setAttribute("aria-hidden", "true");
     const version = typeof row.foto === "string" && row.foto.startsWith(expected + "?v=") ?
       row.foto.slice(expected.length + 3) : "";
@@ -42,7 +42,7 @@
     if (snapshot === profileKey) return;
     profileKey = snapshot;
     perfil.querySelector("h1").textContent = info.nome || info.numero;
-    perfil.querySelector("p").textContent = (info.nome ? info.numero + " · " : "") + "WhatsApp";
+    perfil.querySelector("p").textContent = "WhatsApp";
     perfilAvatar.replaceChildren(avatarNode(info));
   }
   function clearProfile() {
@@ -64,6 +64,14 @@
       const body = elem("span", "ch-conversa-corpo");
       const top = elem("span", "ch-conversa-topo");
       top.append(elem("span", "ch-nome", row.nome || row.numero));
+      if (row.quando) {
+        const parts = dateParts(row.quando), today = dateParts(new Date()), yesterday = dateParts(new Date(Date.now() - 86400000));
+        if (parts.date) {
+          const time = elem("time", "ch-quando", parts.date === today.date ? parts.hour :
+            parts.date === yesterday.date ? "Ontem" : parts.date);
+          time.dateTime = row.quando; time.title = parts.date + " " + parts.hour; top.append(time);
+        }
+      }
       const below = elem("span", "ch-conversa-baixo");
       below.append(elem("span", "ch-previa", row.previa || "Sem mensagens"));
       body.append(top, below); a.append(avatar, body); li.append(a); fragment.append(li);
@@ -122,6 +130,17 @@
     return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
       row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true]);
   }
+  function dateParts(value) {
+    const clock = new Date(value);
+    if (Number.isNaN(clock.getTime())) return {date: "", hour: ""};
+    const timeZone = typeof list !== "undefined" && list.dataset.evoFuso || "America/Manaus";
+    const formatter = new Intl.DateTimeFormat("pt-BR", {
+      timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    });
+    const parts = Object.fromEntries(formatter.formatToParts(clock).map(part => [part.type, part.value]));
+    return {date: parts.day + "/" + parts.month + "/" + parts.year, hour: parts.hour + ":" + parts.minute};
+  }
   function addMedia(bubble, row) {
     if (!row.midia) return;
     const m = row.midia, image = m.tipo === "imagem";
@@ -144,20 +163,24 @@
     ul.append(li); bubble.append(ul);
   }
   function messageNode(row, signature) {
-    const li = elem("li", "ch-msg " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
+    const li = elem("li", "ch-msg ch-evo-mensagem " + (row.direcao === "saida" ? "ch-meu" : "ch-outro"));
     li.dataset.evoId = row.id; li.dataset.evoSig = signature;
     const col = elem("div", "ch-balao-col"), bubble = elem("div", "ch-balao");
     if (row.corpo && (!row.midia || !["Imagem", "Áudio"].includes(row.corpo))) {
       bubble.append(elem("div", "cv-corpo", row.corpo));
     }
     addMedia(bubble, row);
-    const meta = elem("div", "ch-meta"), clock = new Date(row.quando);
-    const time = elem("time", "", Number.isNaN(clock.getTime()) ? "" :
-      clock.toLocaleTimeString("pt-BR", {hour: "2-digit", minute: "2-digit"}));
-    time.dateTime = row.quando; meta.append(time);
-    if (row.estado) meta.append(elem("span", "", row.estado === "aceito" ? "Aceita" :
-      row.estado === "incerto" ? "Sem confirmação" :
-      row.estado === "resolvido_manual" ? "Conferida manualmente" : "Não enviada"));
+    const meta = elem("div", "ch-meta"), parts = dateParts(row.quando);
+    const time = elem("time", "", parts.hour);
+    time.dateTime = row.quando; time.title = parts.date + " " + parts.hour; meta.append(time);
+    if (row.estado) {
+      const label = elem("span", "ch-evo-estado", row.estado === "aceito" ? "Aceita" :
+        row.estado === "incerto" ? "Sem confirmação" :
+        row.estado === "resolvido_manual" ? "Conferida manualmente" : "Não enviada");
+      if (row.estado === "aceito") label.title = "Aceita pelo provedor; entrega e leitura não confirmadas";
+      else if (row.estado === "resolvido_manual") label.title = "Conferência manual não confirma entrega ou leitura";
+      meta.append(label);
+    }
     bubble.append(meta);
     if (row.conferencia === true) {
       const menu = elem("details", "ch-msg-menu"), summary = elem("summary", "", "⌄");
@@ -180,7 +203,7 @@
       const bottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 80;
       // Keep unchanged DOM/audio elements alive while newer messages arrive.
       const old = new Map(Array.from(messages.children).map((n) => [n.dataset.evoId, n]));
-      let position = 0;
+      let position = 0, lastRow = null;
       for (const row of info.mensagens) {
         if (!/^[0-9a-f-]{36}$/.test(row.id)) continue;
         const signature = messageSignature(row);
@@ -188,6 +211,9 @@
         let same = false;
         try { same = !!previous && JSON.stringify(JSON.parse(previous.dataset.evoSig)) === signature; } catch (_) {}
         const li = same ? previous : messageNode(row, signature);
+        const grouped = lastRow && lastRow.direcao === row.direcao && dateParts(lastRow.quando).date === dateParts(row.quando).date;
+        li.className = "ch-msg ch-evo-mensagem " + (row.direcao === "saida" ? "ch-meu" : "ch-outro") + (grouped ? " ch-agrupada" : "");
+        lastRow = row;
         if (previous && !same) previous.replaceWith(li);
         if (messages.children[position] !== li) messages.insertBefore(li, messages.children[position] || null);
         old.delete(row.id);

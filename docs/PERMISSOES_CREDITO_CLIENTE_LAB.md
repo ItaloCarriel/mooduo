@@ -20,3 +20,14 @@ completas, reclassificação de parceiro ou concorrência de revogação. Uma po
 integral ainda precisa testar formulários, importador, SafeModel, MCP, sites e
 fluxos de venda/PDV offline; não habilitar em instalações existentes. Os novos
 casos puros e integração PostgreSQL exercitam negação, direito, empresa, lote e hook.
+
+## Regressão de canais
+
+Os cenários PostgreSQL agora exercitam importação nativa (linha alterada,
+valor igual e outra empresa), SafeModel (criação/edição comum e protegida),
+saneamento do formulário, contrato MCP de contatos e criação/reutilização
+do visitante no serviço do site. O contrato MCP não oferece os quatro
+campos de crédito, mesmo que estejam marcados em configuração adulterada
+ou o usuário possua direito de crédito. São testes de serviços, não um
+teste HTTP autenticado nem prova de equivalência no PDV offline. Nenhuma
+API externa é chamada; fixtures descartáveis, sem alterar o runtime.

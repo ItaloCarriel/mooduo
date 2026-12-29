@@ -16,6 +16,13 @@ def _ator(env, uid, cid, empresas):
 
 
 def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkeypatch):
+    from mooduo.addons.mooduo_mcp import registro as MCP
+    from mooduo.addons.mooduo_website.cliente import cliente_do_envio
+    from mooduo.orm.safe_api import SafeModel
+    from mooduo.orm.safe_eval import SandboxError
+    from mooduo.web.io_dados import campos_importaveis, importar_linhas
+    from mooduo.web.records import config_for
+
     with make_env("A", allowed="AB") as env:
         a, b = companies["A"], companies["B"]
         ca = env.with_company(a)["core.parceiro"].create({"nome": "QA Cliente A", "limite_credito": D("100.00"),
@@ -45,6 +52,53 @@ def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkey
             with pytest.raises(AccessError): rec.write(vals)
         with pytest.raises(AccessError): rec._do_write({"limite_credito":D("500")},"alterado")
         with actor.acesso.sistema(), pytest.raises(AccessError): rec.write({"limite_credito":D("500")})
+        # Canais nativos devem recusar o mesmo campo, porém permitir o cadastro comum.
+        safe = SafeModel(actor, "core.parceiro", writable=True)
+        with pytest.raises(SandboxError, match="alterar o crédito"):
+            safe._browse([ca.id])._write({"limite_credito": D("200")})
+        with pytest.raises(SandboxError, match="configurar crédito"):
+            safe._create({"nome": "QA Studio negado", "credito_autorizado": True})
+        assert safe._create({"nome": "QA Studio comum"})
+        assert not M.search(Filter.eq("nome", "QA Studio negado"))
+        cols = ["id", "limite_credito"]
+        assert "limite_credito" in {c["name"] for c in campos_importaveis(type(M))}
+        imp = importar_linhas(actor, "core.parceiro", cols, [[str(ca.id), "200,00"]], cols)
+        assert imp["atualizados"] == 0 and len(imp["erros"]) == 1
+        assert "alterar o crédito" in imp["erros"][0]["mensagem"]
+        assert M.browse([ca.id]).limite_credito == D("100")
+        imp = importar_linhas(actor, "core.parceiro", cols, [[str(ca.id), "100,00"]], cols)
+        assert imp["atualizados"] == 1 and not imp["erros"]
+        # O formulário passa os valores completos pelo saneamento nativo.
+        clean = config_for("core.parceiro")["clean"]
+        rec = M.browse([ca.id])
+        rec.write(clean(actor, {"nome": "QA Cliente A atualizado", "limite_credito": D("100"),
+                                "credito_autorizado": True}, rec))
+        with pytest.raises(AccessError):
+            rec.write(clean(actor, {"limite_credito": D("300")}, rec))
+        # Contato legítimo vindo do site não atribui crédito nem duplica pelo email.
+        email = f"qa-{uuid4().hex}@example.invalid"
+        site = cliente_do_envio(actor, "QA visitante do site", email, "")
+        assert site and not site.credito_autorizado and site.limite_credito is None
+        assert cliente_do_envio(actor, "QA visitante", email, "").id == site.id
+
+        # Contrato MCP existente permite somente dados de contato, mesmo para
+        # quem possui ACL e ferramenta marcada. Teste do serviço, sem chave ou OAuth.
+        contrato = MCP.CONTRATOS["core.parceiro"]
+        protegidos = {"credito_autorizado", "limite_credito", "solicitar_autorizacao_venda", "carencia_dias"}
+        assert not protegidos & contrato.campos.keys()
+        ferramenta = {"modelo": "core.parceiro", "contrato": contrato, "ativa": True, "usuarios": {uid},
+                      "campos": {"nome": (True, True), **{k: (True, False) for k in protegidos}}, "operacao": "create"}
+        with pytest.raises(MCP.ErroRegistro, match="Campo não liberado"):
+            MCP.executar(actor, ferramenta, {"nome": "QA MCP negado", "limite_credito": 200})
+        assert not M.search(Filter.eq("nome", "QA MCP negado"))
+        resultado = MCP.executar(actor, ferramenta, {"nome": "QA MCP comum"})
+        assert resultado["id"]
+        ferramenta["operacao"] = "write"
+        with pytest.raises(MCP.ErroRegistro, match="Campo não liberado"):
+            MCP.executar(actor, ferramenta, {"id": str(ca.id), "limite_credito": 200})
+        MCP.executar(actor, ferramenta, {"id": str(ca.id), "nome": "QA Cliente A atualizado"})
+        assert M.browse([ca.id]).limite_credito == D("100")
+
         env.apply_db_context()
         env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid,direito))
         actor=_ator(env,uid,a,[a,b]); M=actor["core.parceiro"]
@@ -57,6 +111,19 @@ def test_credito_cadastro_grupo_empresa_lote_e_hooks(make_env, companies, monkey
         for ids in ([cb.id],[cg.id],[ca.id,cb.id]):
             with pytest.raises(AccessError): M.browse(ids).write({"limite_credito":D("500")})
         assert M.browse([ca.id]).limite_credito==D("900")
+        # Com o direito também se respeita o escopo do importador e do Studio.
+        safe = SafeModel(actor, "core.parceiro", writable=True)
+        assert safe._browse([ca.id])._write({"limite_credito": D("800")})
+        with pytest.raises(SandboxError, match="alterar o crédito"):
+            safe._browse([cb.id])._write({"limite_credito": D("800")})
+        imp = importar_linhas(actor, "core.parceiro", cols,
+                              [[str(ca.id), "900,00"], [str(cb.id), "900,00"]], cols)
+        assert imp["atualizados"] == 1 and len(imp["erros"]) == 1
+        assert "alterar o crédito" in imp["erros"][0]["mensagem"]
+        with pytest.raises(MCP.ErroRegistro, match="Campo não liberado"):
+            MCP.executar(actor, ferramenta, {"id": str(ca.id), "limite_credito": 1200})
+        assert M.browse([ca.id]).limite_credito == D("900")
+        assert M.browse([cb.id]).limite_credito is None
         with pytest.raises(AccessError): rec.write({"company_id":None})
         env.apply_db_context(); env.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid,direito))
         actor=_ator(env,uid,a,[a,b]); M=actor["core.parceiro"]

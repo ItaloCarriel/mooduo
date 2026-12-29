@@ -22,6 +22,7 @@ from mooduo.uuid7 import uuid7
 from ..mooduo_core import segmentos
 from . import cloud_api, credenciais
 from . import evolution_chat_media as media
+from . import evolution_chat_profiles as profiles
 from . import evolution_chat_transport as provider
 from .envio_wa import modulo_instalado
 
@@ -271,13 +272,20 @@ def _perfil_cadastro(record, number):
 
 
 def foto_cadastro(env, conversa):
-    """Exact linked active contact, company and chat authorization; never fetch a URL."""
+    """Exact active conversation and client, with optional private external cache."""
     _exigir_conta(env)
     account = _conta(env)
     cv = _conversa(env, conversa, account[0]) if account else None
-    if not cv or not cv[1]:
+    if not cv:
         raise ChatErro("Foto indisponível.")
-    _, avatar = _perfil_cadastro(_cadastro(env, cv[1]), cv[0])
+    if cv[1]:
+        try:
+            _, avatar = _perfil_cadastro(_cadastro(env, cv[1]), cv[0])
+        except ChatErro:
+            avatar = None
+        if avatar:
+            return avatar
+    avatar = profiles.photo(env, account[0], conversa)
     if not avatar:
         raise ChatErro("Foto indisponível.")
     return avatar
@@ -315,16 +323,21 @@ def resumo(env, q=""):
             pass
     digits = re.sub(r"\D", "", q) if q and re.fullmatch(r"[+0-9 ()-]+", q) else ""
     term = q.casefold() if q else ""
+    perfis = profiles.cached(env, account[0], [r[0] for r in rows])
     conversas = []
     for r in rows:
         nome, avatar = _perfil_cadastro(names.get(r[2]), r[1])
-        nome = nome or r[5] or ""
+        perfil = perfis.get(r[0])
+        nome = nome or r[5] or (perfil[0] if perfil else "")
+        foto = f"/chat/evolution/{r[0]}/foto" if avatar else ""
+        if not foto and perfil and perfil[1]:
+            foto = f"/chat/evolution/{r[0]}/foto?v={perfil[2]}"
         if q and not ((digits and digits in r[1]) or term in nome.casefold()):
             continue
         conversas.append({"id": str(r[0]), "numero": "+" + r[1], "nome": nome,
-                          "foto": f"/chat/evolution/{r[0]}/foto" if avatar else "",
+                          "foto": foto, "perfil_pendente": profiles.enabled() and perfil is None,
                           "previa": (r[3] or "")[:120], "quando": r[4].isoformat() if r[4] else ""})
-    return {"vinculada": True, "conversas": conversas}
+    return {"vinculada": True, "conversas": conversas, "perfis_ativos": profiles.enabled()}
 
 
 def ficha(env, conversa):
@@ -353,8 +366,13 @@ def ficha(env, conversa):
             "SELECT nome_whatsapp FROM wa_evo_conversa WHERE company_id=%s AND conta_id=%s AND id=%s",
             (env.company_id, account[0], conversa)).fetchone()
         nome = profile[0] if profile and profile[0] else ""
+    perfil = profiles.cached(env, account[0], [conversa]).get(conversa)
+    nome = nome or (perfil[0] if perfil else "")
+    foto = f"/chat/evolution/{conversa}/foto" if avatar else ""
+    if not foto and perfil and perfil[1]:
+        foto = f"/chat/evolution/{conversa}/foto?v={perfil[2]}"
     return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
-            "foto": f"/chat/evolution/{conversa}/foto" if avatar else "", "consentido": bool(cv[2]),
+            "foto": foto, "perfil_pendente": profiles.enabled() and perfil is None, "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
             "bloqueio": ("Envio anterior sem confirmação. Registre a conferência para continuar."
                          if incerto and incerto[0] else

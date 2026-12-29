@@ -75,7 +75,7 @@ def pdv_produto(request: Request, codigo: str):
 
 @router.get("/api/pdv/clientes")
 def pdv_clientes(request: Request, q: str = "", limit: int = 50):
-    """Pessoas da loja para o caixa: nome, documento, endereço, limite, classe, preço e senha."""
+    """Pessoas da loja para o caixa: nome, documento, endereço, limite, classe e preço (sem segredos)."""
     from ..addons.mooduo_clientes.models import buscar_pessoas, pdv_pessoa
 
     ctx = load_context(request)

@@ -393,12 +393,15 @@ def test_deve_montar_a_ficha_do_caixa_com_classe_e_valores_como_texto(make_env):
         classe = env["clientes.classe"].create({"nome": "Classe QA PDV"})
         p = _pf(env, "Caixa QA", cpf="12345678909", logradouro="Rua A", numero="10", bairro="Centro", cep="69900000",
                 cidade="Rio Branco", estado="AC", credito_autorizado=True, limite_credito=D("300"),
-                classe_cliente_id=classe.id, placa="ABC1D23", exigir_placa_venda=True)
+                classe_cliente_id=classe.id, placa="ABC1D23", exigir_placa_venda=True,
+                senha_venda_prazo="QA-SEGREDO-DESCARTAVEL")
         d = C.pdv_pessoa(env, p)
         assert d["nome"] == "Caixa QA" and d["documento"] == "12345678909" and d["classe"] == "Classe QA PDV"
         assert d["endereco"]["cidade"] == "Rio Branco" and d["limite_credito"] == "300.00" and d["credito_autorizado"] is True
         assert d["classe_cliente_id"] == str(classe.id) and d["tipo_preco"] == "varejo"
         assert d["placa"] == "ABC1D23" and d["exigir_placa_venda"] is True and d["solicitar_autorizacao_venda"] is False
+        assert d["tem_senha_venda_prazo"] is True
+        assert "senha_venda_prazo" not in d and "QA-SEGREDO-DESCARTAVEL" not in str(d)
 
 
 def test_deve_montar_a_ficha_do_caixa_sem_classe_e_com_razao_social_da_pj(make_env):
@@ -407,6 +410,7 @@ def test_deve_montar_a_ficha_do_caixa_sem_classe_e_com_razao_social_da_pj(make_e
         d = C.pdv_pessoa(env, p)
         assert d["nome"] == "Caixa PJ Ltda" and d["classe"] is None and d["classe_cliente_id"] is None
         assert d["limite_credito"] is None and d["credito_autorizado"] is False and d["tipo_preco"] == "varejo"
+        assert d["tem_senha_venda_prazo"] is False and "senha_venda_prazo" not in d
 
 
 # ------------------------------------------------------------------ cadastros de apoio

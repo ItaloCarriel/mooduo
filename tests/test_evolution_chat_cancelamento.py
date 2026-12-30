@@ -130,7 +130,7 @@ def test_preclaim_postterminal_and_legacy_tenant_isolation(make_env, companies, 
         nonce = uuid4()
         old, _ = C.reservar(e, cv, nonce, "nunca disparada", consentimento=True)
         with pytest.raises(C.TentativaPendente, match="sem disparo"):
-            C.reservar(e, cv, uuid4(), "nova", consentimento=False)
+            C.reservar(e, cv, uuid4(), "nunca disparada", consentimento=False)
         with pytest.raises(C.ChatErro):
             C.cancelar_tentativa(como(env, normal), cv, old, old, modo="antes_disparo", confirmar=True)
         e.apply_db_context()
@@ -153,12 +153,12 @@ def test_preclaim_postterminal_and_legacy_tenant_isolation(make_env, companies, 
             with pytest.raises(C.TentativaPendente, match="comprovar"):
                 C.cancelar_tentativa(e, cv, current, current, modo=mode, confirmar=True)
         with pytest.raises(C.TentativaPendente, match="comprovar"):
-            C.reservar(e, cv, uuid4(), "nova", consentimento=False)
+            C.reservar(e, cv, uuid4(), "resultado inconclusivo", consentimento=False)
         C._marcar_terminal(e, cv, current, claim.token)
         with pytest.raises(C.ChatErro, match="já foi disparada"):
             C.cancelar_tentativa(e, cv, current, current, modo="antes_disparo", confirmar=True)
         with pytest.raises(C.TentativaPendente, match="pode ter sido entregue"):
-            C.reservar(e, cv, uuid4(), "nova", consentimento=False)
+            C.reservar(e, cv, uuid4(), "resultado inconclusivo", consentimento=False)
         assert C.cancelar_tentativa(e, cv, current, current, modo="encerrado_sem_confirmacao", confirmar=True)
         assert not C.cancelar_tentativa(e, cv, current, current, modo="encerrado_sem_confirmacao", confirmar=True)
         with pytest.raises(C.ChatErro):
@@ -179,8 +179,13 @@ def test_preclaim_postterminal_and_legacy_tenant_isolation(make_env, companies, 
             with pytest.raises(C.TentativaPendente, match="suporte"):
                 C.cancelar_tentativa(e, cv, legacy, legacy, modo=mode, confirmar=True)
         with pytest.raises(C.TentativaPendente, match="suporte"):
-            C.reservar(e, cv, uuid4(), "não pode", consentimento=False)
-        assert C.ficha(e, cv)["bloqueado"]
+            C.reservar(e, cv, uuid4(), "legado", consentimento=False)
+        assert not C.ficha(e, cv)["bloqueado"]
+        fresh, state = C.reservar(e, cv, uuid4(), "mensagem nova independente", consentimento=False)
+        assert fresh != legacy and state == "incerto"
+        assert env.conn.execute("SELECT envio_estado,id_externo,dispatch_token FROM wa_evo_item WHERE id=%s",
+                                (legacy,)).fetchone() == ("incerto", None, None)
+        assert C._claim(e, cv, legacy) is None
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()
         assert env.conn.execute("SELECT count(*) FROM wa_evo_cancelamento").fetchone()[0] == 0

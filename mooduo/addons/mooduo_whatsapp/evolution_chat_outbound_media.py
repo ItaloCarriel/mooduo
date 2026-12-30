@@ -75,12 +75,18 @@ def reservar(env, conversa, nonce, dados, mime, nome, origem, identidade, *, con
         return None, 'aceito' if prev[14] else prev[5]
     pendente = env.conn.execute(
         """SELECT 1 FROM wa_evo_item i WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
-           AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND NOT EXISTS (
+           AND i.envio_estado='incerto'
+           AND ((i.tipo_saida<>'texto' AND i.midia_fonte='laboratorio')
+                OR (i.midia_fonte='provider' AND i.midia_ack_id IS NULL AND EXISTS (
+                  SELECT 1 FROM wa_evo_saida_anexo a
+                  WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id
+                    AND a.conversa_id=i.conversa_id AND a.item_id=i.id AND a.sha256=%s)))
+           AND NOT EXISTS (
              SELECT 1 FROM wa_evo_resolucao_efetiva() r WHERE r.company_id=i.company_id
                AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id) LIMIT 1""",
-        (cid, aid, conversa)).fetchone()
+        (cid, aid, conversa, anexo.sha256)).fetchone()
     if pendente:
-        raise M.AnexoErro("Há tentativa incerta; não reenvie.")
+        raise M.AnexoErro("Há uma tentativa incerta deste anexo. Não reenvie o mesmo arquivo.")
     if cv[2] is None and consentimento is not True:
         raise M.AnexoErro("Confirme a autorização de primeiro contato.")
     # Outbound-only storage cap. Inbound has its separately enforced quota.

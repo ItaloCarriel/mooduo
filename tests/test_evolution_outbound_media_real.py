@@ -141,9 +141,18 @@ def test_audio_unknown_is_never_retried_and_abandon_is_audited(scope,monkeypatch
     assert OUT._enviar(fresh,**kwargs,abrir=abrir)=="incerto" and len(calls)==1
     with fresh() as e:
         f=C.ficha(e,cv)
-        assert f["bloqueado"] and f["mensagens"][0]["recibo"]==""
+        assert not f["bloqueado"] and f["mensagens"][0]["recibo"]==""
         assert f["mensagens"][0]["cancelamento"]=="encerrado_sem_confirmacao"
         rid=UUID(f["mensagens"][0]["id"])
+        # Same audio under a fresh nonce is still protected; independent text is not blocked.
+        with pytest.raises(M.AnexoErro, match="mesmo arquivo"):
+            OUT.reservar(e,cv,uuid4(),SILENCE,"audio/ogg","novo-nome.ogg","microfone",identity,
+                         confirmar=True,consentimento=False)
+        fresh_text, _ = C.reservar(e,cv,uuid4(),"texto distinto",consentimento=False)
+        assert fresh_text != rid
+        fresh_file, _ = OUT.reservar(e,cv,uuid4(),b"arquivo independente","text/plain","novo.txt","arquivo",identity,
+                                      confirmar=True,consentimento=False)
+        assert fresh_file not in (rid, fresh_text)
         with pytest.raises(C.ChatErro):
             C.cancelar_tentativa(e,cv,rid,rid,modo="antes_disparo",confirmar=True)
         assert C.cancelar_tentativa(e,cv,rid,rid,modo="encerrado_sem_confirmacao",confirmar=True)

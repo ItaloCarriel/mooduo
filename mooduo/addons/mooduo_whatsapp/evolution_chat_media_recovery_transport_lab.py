@@ -91,11 +91,11 @@ def recover_lab(item: lab.BoundItem, key, *, now: int, abrir, authenticate, same
         return None
 
 
-def recover_event_lab(evidence: lab.Evidence, key, *, now: int, abrir, authenticate, same_binding):
+def _recover_proved(evidence: lab.Evidence, key, *, now: int, abrir, authenticate, same_binding, max_age):
     """For a queued authenticated event, never replace its original digest with a provider-provided one."""
     if (not callable(abrir) or not callable(authenticate) or not callable(same_binding)
             or not isinstance(evidence, lab.Evidence) or type(evidence.timestamp) is not int
-            or type(now) is not int or not 0 <= now - evidence.timestamp <= lab.MAX_AGE_SECONDS
+            or type(now) is not int or not 0 <= now - evidence.timestamp <= max_age
             or not isinstance(evidence.message_id, str) or not provider.MSG_ID.fullmatch(evidence.message_id)
             or not isinstance(evidence.number, str) or not provider.JID.fullmatch(evidence.number + "@s.whatsapp.net")
             or type(evidence.from_me) is not bool or not isinstance(evidence.kind, str) or evidence.kind not in lab.MIMES):
@@ -115,3 +115,18 @@ def recover_event_lab(evidence: lab.Evidence, key, *, now: int, abrir, authentic
         return result
     except Exception:  # noqa: BLE001 — no external response details
         return None
+
+
+def recover_event_lab(evidence: lab.Evidence, key, *, now: int, abrir, authenticate, same_binding):
+    """The original automatic path remains limited to the fresh webhook window."""
+    return _recover_proved(evidence, key, now=now, abrir=abrir, authenticate=authenticate,
+                           same_binding=same_binding, max_age=lab.MAX_AGE_SECONDS)
+
+
+def recover_selected_event(evidence: lab.Evidence, key, *, now: int, abrir, authenticate, same_binding):
+    """Only a durable explicit selected-item lease with retained original proof may call this."""
+    if (not isinstance(evidence, lab.Evidence) or type(evidence.timestamp) is not int
+            or type(now) is not int or not 16 * 60 <= now - evidence.timestamp <= 48 * 60 * 60):
+        return None
+    return _recover_proved(evidence, key, now=now, abrir=abrir, authenticate=authenticate,
+                           same_binding=same_binding, max_age=48 * 60 * 60)

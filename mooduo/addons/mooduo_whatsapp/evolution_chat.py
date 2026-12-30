@@ -430,7 +430,7 @@ def ficha(env, conversa):
                              if pendencia == "sem_prova" else
                              "Há uma tentativa pendente. Decida antes de uma nova mensagem."
                              if pendencia in ("antes_disparo", "encerrado_sem_confirmacao") else "")
-    return {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
+    result = {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
             "foto": foto, "perfil_pendente": profiles.enabled() and perfil is None, "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
             "anexos_habilitados": _anexos_habilitados(env),
@@ -453,6 +453,10 @@ def ficha(env, conversa):
                                      if r[6] == "disponivel" and ((len(r)>12 and r[12] == 'provider') or media.habilitado()) else ""}
                            if r[5] else None}
                           for r in reversed(rows)]}
+    from . import evolution_chat_media_selected as selected
+
+    selected.estados(env, conversa, result["mensagens"])
+    return result
 
 
 def ler(env, conversa):

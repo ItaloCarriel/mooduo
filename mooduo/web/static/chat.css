@@ -767,3 +767,34 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   .ch-evo-composer-row .ch-botao-icone { width: 38px; }
   .ch-evo-composer-row .ch-emojis-cima { left: -36px; width: min(296px, calc(100vw - 70px)); }
 }
+
+/* Selected historical media recovery: contextual controls, no composer change. */
+.ch-evo-recover-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:7px 0 3px; }
+.ch-evo-recover-btn { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--ch-primary);
+  background:var(--ch-painel); color:var(--ch-primary); border-radius:6px; padding:7px 10px;
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.ch-evo-recover-btn::before { content:""; display:block; width:13px; height:13px; border:2px solid currentColor;
+  border-right-color:transparent; border-radius:50%; box-sizing:border-box; }
+.ch-evo-recover-btn:hover:not(:disabled) { background:var(--ch-ativo-fundo); }
+.ch-evo-recover-btn:disabled { color:var(--ch-muted-aa); border-color:var(--ch-linha); background:var(--ch-fundo); cursor:not-allowed; }
+.ch-evo-recover-row :is(button,summary):focus-visible { outline:2px solid var(--ch-primary); outline-offset:2px; }
+.ch-evo-recover-progress,.ch-evo-recover-ok { display:inline-flex; align-items:center; gap:7px; color:var(--ch-primary);
+  font-size:12px; font-weight:600; margin:4px 0; }
+.ch-evo-recover-progress::before { content:""; display:block; width:14px; height:14px; border:2px solid var(--ch-linha);
+  border-top-color:var(--ch-primary); border-radius:50%; animation:ch-evo-recover-spin 1s linear infinite; }
+@keyframes ch-evo-recover-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .ch-evo-recover-progress::before { animation:none; } }
+.ch-evo-recover-fail,#evo-recover-error { color:var(--mooduo-danger); font-size:13px; font-weight:600; }
+.ch-evo-recover-row .ch-nova-ajuda [role="tooltip"] { left:auto; right:0; top:auto; bottom:22px; }
+.ch-evo-recover-selected { padding:12px; margin:14px 0; border-radius:6px; background:var(--ch-fundo); color:var(--ch-texto); }
+.ch-evo-recover-selected time { display:block; color:var(--ch-muted-aa); font-size:13px; margin-top:4px; }
+.ch-evo-recover-dialog .ch-nova-acoes button { min-height:42px; }
+@media(max-width:480px) { .ch-evo-recover-row { gap:6px; } .ch-evo-recover-btn { min-height:40px; } }
+
+/* Native attachment preview. No external media URLs. */
+.ch-evo-upload-preview { display:flex; justify-content:center; align-items:center; max-height:50vh; overflow:auto; }
+.ch-evo-upload-preview img,.ch-evo-upload-preview video { max-width:100%; max-height:46vh; object-fit:contain; }
+.ch-evo-upload-preview audio { width:100%; }
+.ch-evo-upload-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+#evo-upload-name { overflow-wrap:anywhere; }
+#evo-upload-dialog [hidden] { display:none !important; }

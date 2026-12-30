@@ -690,6 +690,31 @@ def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     return Response(content=dados, media_type=mime, headers=headers)
 
 
+@router.post("/chat/evolution/{cid}/midia/{item}/recuperar")
+async def evolution_chat_recuperar_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp import evolution_chat_media_selected as SELECTED
+    from . import evolution_inbox as INBOX
+
+    # Strict session/origin protection, including if global CSRF is set to log-only.
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("nonce", "confirmar"))
+    nonce = _uuid(payload["nonce"])
+    if (not nonce or str(nonce) != payload["nonce"] or payload["confirmar"] is not True):
+        raise HTTPException(422, "Confirme a mídia selecionada.")
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            result = SELECTED.solicitar(env, cid, item, nonce, confirmar=True)
+    except EVO.ChatErro:
+        raise HTTPException(409, "Recuperação indisponível. Atualize a conversa.") from None
+    except AccessError:
+        raise HTTPException(404, "Mídia indisponível.") from None
+    return JSONResponse({"estado": result}, status_code=202, headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/chat/evolution/{cid}/mensagens/{item}/conferencia")
 async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     from ..addons.mooduo_whatsapp import evolution_chat as EVO

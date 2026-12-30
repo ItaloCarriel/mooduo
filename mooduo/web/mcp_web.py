@@ -106,7 +106,7 @@ def _snapshot_oauth(env, conexao):
 def _restringir_catalogo(env, conexao, ferramentas):
     nomes, escopos = _snapshot_oauth(env, conexao)
     if nomes is None and escopos is None:
-        return ferramentas  # conexao legada ou chave manual
+        return [f for f in ferramentas if f["name"] not in K.DIRETOS.values()]
     if not nomes or not escopos:
         return []
     autorizadas = set(escopos)
@@ -140,6 +140,7 @@ def _catalogo(env, escopo, conexao=None):
         return {"tools": _restringir_catalogo(env, conexao, consulta)}
     busca = [FERRAMENTA] if "search" in ops else []
     disponiveis = busca + [K.definicao(op) for op in ("read","create","write") if K.disponivel(env,ops,op)] + consulta
+    disponiveis += [K.definicao_direta(op) for op in ("create", "write") if K.disponivel(env, ops, op)]
     if F.disponivel(env, ops):
         disponiveis.append(F.definicao())
     return {"tools": _restringir_catalogo(env, conexao, disponiveis)}
@@ -165,7 +166,7 @@ def _chamar(env, parametros):
 def _ferramenta_conhecida(nome):
     """Só nomes do catálogo entram na auditoria; texto arbitrário do cliente nunca é guardado."""
     return isinstance(nome,str) and (nome in P.TOOLS or nome in E.TOOLS or nome in Q.TOOLS
-                                     or nome in K.NOMES.values() or nome in R.NOMES or nome == F.NOME)
+                                     or nome in K.NOMES.values() or nome in K.DIRETOS.values() or nome in R.NOMES or nome == F.NOME)
 
 
 def _processar(token, corpo, versao):
@@ -213,10 +214,13 @@ def _processar(token, corpo, versao):
         if metodo == "tools/list":
             return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
+            R.contratos_disponiveis(env)
             nome = params.get("name")
             ferramenta[0] = nome if _ferramenta_conhecida(nome) else None
             nomes, escopos_oauth = _snapshot_oauth(env, conexao)
             legado = nomes is None and escopos_oauth is None
+            if nome in K.DIRETOS.values() and (legado or oauth.ESCRITA not in (escopos_oauth or ())):
+                return audit(_erro(ident, -32602, "Ferramenta indisponivel."), metodo)
             if not legado and (not nomes or not escopos_oauth or not isinstance(nome, str) or nome not in nomes):
                 return audit(_erro(ident, -32602, "Ferramenta indisponivel."), metodo)
             if isinstance(nome, str) and nome in P.TOOLS:
@@ -263,7 +267,11 @@ def _processar(token, corpo, versao):
                         registrada = R.ferramenta(env, nome) if R.conexao_do_usuario(env, conexao) else None
                         if registrada is None or not R.autorizada_conexao(env, registrada, conexao):
                             raise AccessError("Ferramenta indisponivel.")
-                        resposta = _texto(R.executar(env, registrada, params.get("arguments", {})))
+                        envio_whatsapp = registrada["modelo"] == R.WA.MODELO and registrada["operacao"] == "write"
+                        if not envio_whatsapp:
+                            resposta = _texto(R.executar(env, registrada, params.get("arguments", {})))
+                    if envio_whatsapp:
+                        resposta = _texto(R.WA.enviar(usuario, empresa, conexao, nome, params.get("arguments", {})))
                     return audit(_resposta(ident,result=resposta),metodo,"ok")
                 except R.ErroRegistro as exc:
                     return audit(_erro(ident,-32602,str(exc)),metodo)
@@ -275,7 +283,8 @@ def _processar(token, corpo, versao):
                 with anonimo.conn.transaction():
                     ops = K.permitidas(env,conexao)
                     nome = params.get("name")
-                    op = next((o for o,n in K.NOMES.items() if n==nome),None)
+                    direto = nome in K.DIRETOS.values()
+                    op = next((o for o,n in (K.DIRETOS if direto else K.NOMES).items() if n==nome),None)
                     if not op or not K.disponivel(env,ops,op):
                         raise ValueError()
                     args = params.get("arguments",{})
@@ -289,7 +298,7 @@ def _processar(token, corpo, versao):
                                 raise ValueError()
                             dados = K.ler(env,args["sku"])
                         else:
-                            dados=K.propor(env,conexao,op,args)
+                            dados=K.executar_direto(env,op,args) if direto else K.propor(env,conexao,op,args)
                         resposta=_texto(dados)
                 return audit(_resposta(ident,result=resposta),metodo,"ok")
             except ValueError:

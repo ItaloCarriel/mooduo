@@ -29,6 +29,9 @@
     {{ csrf_campo() }}<input type="hidden" name="mcp_csrf" value="{{ csrf_token() }}">
     <header><h2 id="mcp-reg-titulo">Registrar ferramenta</h2></header>
     <div class="o-modal-body">
+      <div class="o-field"><label for="mcp-filtrar-modelo">Buscar modelo</label>
+        <div class="o-field-widget"><input type="search" id="mcp-filtrar-modelo" autocomplete="off" placeholder="Nome ou identificador do modelo"></div>
+      </div>
       <div class="o-field"><label for="mcp-reg-modelo">Cadastro e operação</label>
         <div class="o-field-widget"><select id="mcp-reg-modelo" name="modelo_operacao" required>
           {% for modelo,titulo,ops in disponiveis %}{% for op,rotulo in ops %}
@@ -36,7 +39,7 @@
         </select></div>
       </div>
       <input type="hidden" name="modelo" value=""><input type="hidden" name="operacao" value="">
-      <p class="o-muted">Busca e leitura nascem com os campos não pessoais; criação e edição nascem sem campos liberados. Nenhuma ferramenta exclui registros, e só os usuários marcados podem usá-la, dentro das próprias permissões.</p>
+      <p class="o-muted">Escolha os campos e usuários na próxima tela. Campos protegidos e binários não são expostos pelo gerador genérico; estados de fluxos são somente leitura. Cadastros globais compartilhados oferecem consulta, pois sua alteração afetaria mais de uma empresa.</p>
     </div>
     <footer>
       <button type="submit" class="o-btn o-btn-primary">Registrar</button>
@@ -45,6 +48,14 @@
   </form>
 </dialog>
 <script>
+document.querySelector('#mcp-filtrar-modelo').addEventListener('input', function () {
+  var select = document.querySelector('#mcp-reg-modelo'), termo = this.value.trim().toLocaleLowerCase();
+  Array.from(select.options).forEach(function (op) { op.hidden = !op.text.toLocaleLowerCase().includes(termo); });
+  if (!select.selectedOptions.length || select.selectedOptions[0].hidden) {
+    var first = Array.from(select.options).find(function (op) { return !op.hidden; });
+    select.value = first ? first.value : '';
+  }
+});
 document.querySelector('#mcp-registrar-ferramenta form').addEventListener('submit', function (e) {
   var par = this.elements.modelo_operacao.value.split('|');
   this.elements.modelo.value = par[0]; this.elements.operacao.value = par[1] || '';

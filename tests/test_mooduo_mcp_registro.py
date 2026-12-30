@@ -113,8 +113,9 @@ def test_campo_obrigatorio_na_criacao_e_registro_duplicado(make_env):
             R.executar(env, f, {"nome": "so nome " + uuid4().hex[:6]})
         with pytest.raises(R.ErroRegistro):
             R.registrar(env, "etiqueta.gerencial", "create")
+        assert R.registrar(env, "fin.movimento", "create")  # modelo instalado também pode ser registrado
         with pytest.raises(R.ErroRegistro):
-            R.registrar(env, "fin.movimento", "create")  # fora dos contratos revisados
+            R.registrar(env, "modelo.inexistente", "create")
         with pytest.raises(R.ErroRegistro):
             R.salvar(env, id_, True, 30, {}, {uuid4()})  # usuário que não é da empresa
         with pytest.raises(R.ErroRegistro):

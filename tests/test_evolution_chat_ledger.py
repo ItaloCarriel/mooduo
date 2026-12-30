@@ -165,7 +165,7 @@ def test_echo_externo_corrida_ack_ordenacao_e_isolamento(make_env, companies, mo
         assert C._claim(e, cv, rid)
         assert receber(evento("echo-first", "mesmo texto", now + 1))
         assert receber(evento("external-distinct", "mesmo texto", now + 2))
-        assert C.ficha(e, cv)["bloqueado"]
+        assert not C.ficha(e, cv)["bloqueado"]
         assert len([m for m in C.ficha(e, cv)["mensagens"] if m["corpo"] == "mesmo texto"]) == 3
         C._finalizar(e, rid, "aceito", "echo-first")
         assert receber(evento("echo-first", "mesmo texto", now + 1))
@@ -185,7 +185,7 @@ def test_echo_externo_corrida_ack_ordenacao_e_isolamento(make_env, companies, mo
         assert receber(evento("not-ack", "incerto independente", now + 3))
         assert env.conn.execute("SELECT envio_estado,id_externo FROM wa_evo_item WHERE id=%s",
                                 (uncertain,)).fetchone() == ("incerto", None)
-        assert C.ficha(e, cv)["bloqueado"]
+        assert not C.ficha(e, cv)["bloqueado"]
 
         # Provider event time, not arrival order, determines chronology and preview.
         latest = evento("late", "mais recente", now + 120)
@@ -306,7 +306,7 @@ def test_manual_review_requires_committed_terminal_scope_and_never_reclaims(make
         with pytest.raises(C.ChatErro):
             C._marcar_terminal(e, cv, rid, uuid4())
         with pytest.raises(C.ChatErro):
-            C.reservar(e, cv, uuid4(), "nova", consentimento=False)
+            C.reservar(e, cv, uuid4(), "incerto sintético", consentimento=False)
         C._marcar_terminal(e, cv, rid, claim.token)
         assert C.ficha(e, cv)["mensagens"][0]["conferencia"]
         with pytest.raises(C.ChatErro):
@@ -346,7 +346,13 @@ def test_manual_review_requires_committed_terminal_scope_and_never_reclaims(make
         assert C._claim(e, legacy_cv, legacy) is None
         with pytest.raises(C.ChatErro, match="encerramento"):
             C.registrar_conferencia(e, legacy_cv, legacy, legacy, confirmar=True)
-        assert C.ficha(e, legacy_cv)["bloqueado"]
+        assert not C.ficha(e, legacy_cv)["bloqueado"]
+        with pytest.raises(C.ChatErro):
+            C.reservar(e, legacy_cv, uuid4(), "anterior", consentimento=False)
+        next_rid, _ = C.reservar(e, legacy_cv, uuid4(), "nova independente", consentimento=False)
+        assert next_rid != legacy
+        assert env.conn.execute("SELECT envio_estado,id_externo FROM wa_evo_item WHERE id=%s",
+                                (legacy,)).fetchone() == ("incerto", None)
         b = Environment(env.conn, user_id=None, company_id=companies["B"], company_ids=[companies["B"]])
         b.apply_db_context()
         assert env.conn.execute("SELECT count(*) FROM wa_evo_resolucao_manual").fetchone()[0] == 0

@@ -137,9 +137,10 @@ def test_receipt_monotonic_existing_item_and_rls(make_env, companies, monkeypatc
                 return C.receber(incoming, aid, supplied, {**payload, "data": {**DATA, **changes}})
             finally:
                 e.apply_db_context()
-        # An uncertain dispatch has no provider ID; receipt must not unblock it.
+        # An uncertain dispatch has no provider ID; receipt must not falsely confirm it.
         assert not receber({})
-        assert C.ficha(e, cv)["bloqueado"]
+        assert not C.ficha(e, cv)["bloqueado"]
+        assert C.ficha(e, cv)["mensagens"][0]["estado"] == "incerto"
         C._finalizar(e, item, "aceito", MID)
         assert all(m["recibo"] == "" for m in C.ficha(e, cv)["mensagens"])
         assert not receber({}, "0"*64)

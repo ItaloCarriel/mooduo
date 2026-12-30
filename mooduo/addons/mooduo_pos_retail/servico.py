@@ -140,6 +140,10 @@ def _bloqueia_sem_estoque(env) -> bool:
     return modo_estoque_negativo(env) == "bloquear"
 
 
+def _bloqueia_no_caixa(env, caixa) -> bool:
+    return bool(caixa.validar_estoque) or _bloqueia_sem_estoque(env)
+
+
 def _avisar_estoque(env, texto: str) -> None:
     """Guarda o aviso de saldo para a tela mostrar ao operador (a venda não é recusada)."""
     if not hasattr(env, "avisos_estoque"):
@@ -149,12 +153,28 @@ def _avisar_estoque(env, texto: str) -> None:
 
 # ---------------------------------------------------------------- estoque
 def _ponto_do_caixa(env, caixa):
-    if caixa.ponto_estoque_id:
-        return env["estoque.ponto"].browse([caixa.ponto_estoque_id])
     if not _tem(env, "estoque.ponto"):
         return None
-    return (env["estoque.ponto"].search(Filter.and_(Filter.eq("padrao", True), Filter.eq("ativo", True)), limit=1)
-            or env["estoque.ponto"].search(Filter.eq("ativo", True), limit=1))
+    if caixa.company_id != env.company_id:
+        raise ValueError("O caixa não pertence à empresa ativa.")
+    if caixa.ponto_estoque_id:
+        ponto = env["estoque.ponto"].browse([caixa.ponto_estoque_id])
+        if not ponto or ponto.company_id != env.company_id or not ponto.ativo:
+            raise ValueError("O ponto de estoque configurado no caixa está inativo ou não pertence a esta empresa.")
+        return ponto
+    # Criar o primeiro ponto é um efeito interno e é serializado por empresa.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"pdv-ponto-padrao:{env.company_id}",))
+    with env.acesso.sistema():
+        pontos = env["estoque.ponto"]
+        empresa = Filter.eq("company_id", env.company_id)
+        ativo = Filter.and_(empresa, Filter.eq("ativo", True))
+        ponto = (pontos.search(Filter.and_(ativo, Filter.eq("padrao", True)), limit=1)
+                 or pontos.search(ativo, limit=1))
+        if ponto:
+            return ponto
+        if pontos.search(empresa, limit=1):
+            raise ValueError("A empresa não tem ponto de estoque ativo. Ative um ponto nas configurações de estoque.")
+        return pontos.create({"nome": "Principal", "padrao": True, "company_id": env.company_id})
 
 
 def _saldo(env, produto_id, ponto_id) -> Decimal:
@@ -174,7 +194,7 @@ def _conferir_estoque(env, caixa, produto, quantidade: Decimal) -> None:
     """Item maior que o saldo: ``bloquear`` recusa; ``avisar`` deixa passar e guarda o aviso; ``permitir`` não faz nada."""
     if not _tem(env, "estoque.movimento"):
         return
-    bloqueia = _bloqueia_sem_estoque(env)
+    bloqueia = _bloqueia_no_caixa(env, caixa)
     if not bloqueia and modo_estoque_negativo(env) != "avisar":
         return
     ponto = _ponto_do_caixa(env, caixa)
@@ -478,12 +498,16 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     itens = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=5000)
     _trava_produtos(env, [i.produto_id for i in itens])
     ponto = _ponto_do_caixa(env, caixa) if _tem(env, "estoque.movimento") else None
-    if ponto is None and _tem(env, "estoque.movimento") and itens:
+    if not ponto and _tem(env, "estoque.movimento") and itens:
         raise ValueError("Este caixa não tem ponto de estoque. Escolha o ponto do terminal.")
-    if _bloqueia_sem_estoque(env) and ponto is not None and not ignorar_bloqueio:
+    if _bloqueia_no_caixa(env, caixa) and ponto is not None and not ignorar_bloqueio:
+        quantidades = {}
         for i in itens:
-            if _saldo(env, i.produto_id, ponto.id) < Decimal(str(i.quantidade)):
-                raise ValueError(f"Sem estoque de {i.descricao}: a venda foi recusada.")
+            qtd, descricao = quantidades.get(i.produto_id, (Decimal("0"), i.descricao))
+            quantidades[i.produto_id] = (qtd + Decimal(str(i.quantidade)), descricao)
+        for produto_id, (qtd, descricao) in quantidades.items():
+            if _saldo(env, produto_id, ponto.id) < qtd:
+                raise ValueError(f"Sem estoque de {descricao}: a venda foi recusada.")
 
     numero = _seq.proximo(env, "pos.venda")
     agora = clock.now()
@@ -503,10 +527,15 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     for item in itens:
         if ponto is None or not _tem(env, "estoque.movimento"):
             break
-        mov = env["estoque.movimento"].create({
-            "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
-            "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
-            "criado_em": agora})
+        anterior = getattr(env, "_estoque_venda_offline_confirmada", False)
+        env._estoque_venda_offline_confirmada = bool(em_sincronizacao)
+        try:
+            mov = env["estoque.movimento"].create({
+                "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
+                "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
+                "criado_em": agora})
+        finally:
+            env._estoque_venda_offline_confirmada = anterior
         item.write({"movimento_estoque_id": mov.id})
 
     fechamento = {"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],

@@ -41,15 +41,24 @@ class PagamentoErro(ValueError):
     pass
 
 
-def garantir_padroes(env) -> None:
-    """Cria, para a empresa ativa, as formas e condições de uso comum que ainda não existem."""
+def garantir_formas_padrao(env) -> None:
+    """Cria as formas ausentes na empresa ativa sem reativar formas arquivadas."""
     if env.company_id is None:
         return
+    # Configurações e PDV podem abrir ao mesmo tempo. A trava é por empresa e transação.
+    env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"formas-padrao:{env.company_id}",))
     F = env["pgto.forma"]
     nomes = {f.nome for f in F.search(Filter.eq("company_id", env.company_id), limit=500)}
     novas = [{"nome": n, "tipo": t} for n, t in FORMAS_PADRAO if n not in nomes]
     if novas:
         F.create_batch(novas)
+
+
+def garantir_padroes(env) -> None:
+    """Cria, para a empresa ativa, as formas e condições de uso comum que ainda não existem."""
+    if env.company_id is None:
+        return
+    garantir_formas_padrao(env)
     C = env["pgto.condicao"]
     nomes = {c.nome for c in C.search(Filter.eq("company_id", env.company_id), limit=500)}
     for nome, linhas in CONDICOES_PADRAO:

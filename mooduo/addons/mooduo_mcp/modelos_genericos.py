@@ -7,6 +7,7 @@ from threading import RLock
 from uuid import UUID
 
 from ...orm import Filter, operacoes as O
+from ...orm import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
 from ...orm.domain import Raw, compile_domain
 from ...orm.registry import registry
 from ...segredos import _NOME_SECRETO
@@ -38,6 +39,8 @@ _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 _LOCK = RLock()
 _EXTRA_SEGREDOS = re.compile(r"credential|credencial|private.?key|digest|hash|jwt|authorization|bearer|cipher|cifra", re.I)
 _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
+_PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
+                 | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
 
 
 def _campo_seguro(modelo, nome, campo):
@@ -265,13 +268,18 @@ def executar(env, f, args, habilitados):
             raise ValueError("Registro não encontrado nesta empresa.")
         registro.write(valores)
         return {"id": str(registro.id), "estado": "atualizado"}
-    if modelo == "core.produto" and O.modo_lab(env.conn):
+    if modelo in _PROJECOES_LAB and O.modo_lab(env.conn):
         # O acesso a atributos mantém a linha privada para cálculos internos.
         # A resposta MCP deve respeitar a projeção econômica atual do ORM,
         # inclusive revogação de grupos, sem preencher campos ocultos.
         dados = []
         for item in linhas:
-            linha = item.read()[0]
+            # A projeção de documentos reconsulta ACL/RLS: registros que
+            # deixaram de ser visíveis não devem sequer revelar o ID.
+            projecao = item.read()
+            if len(projecao) != 1 or str(projecao[0].get("id")) != str(item.id):
+                continue
+            linha = projecao[0]
             dados.append({"id": str(item.id), **{n: _normal(linha[n]) for n in habilitados if n in linha}})
     else:
         dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]

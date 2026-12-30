@@ -133,7 +133,8 @@ def test_lab_produto_generico_respeita_projecao_e_revogacao(make_env, companies,
 
 
 @pytest.mark.parametrize("op", ["read", "search"])
-def test_generic_produto_serializa_apenas_campos_da_projecao(monkeypatch, op):
+@pytest.mark.parametrize("modelo", sorted(G._PROJECOES_LAB))
+def test_generic_serializa_apenas_campos_da_projecao(monkeypatch, op, modelo):
     from types import SimpleNamespace
 
     from mooduo.orm import Filter
@@ -143,14 +144,14 @@ def test_generic_produto_serializa_apenas_campos_da_projecao(monkeypatch, op):
     item = SimpleNamespace(id=pid, nome="Produto QA", preco_base=None, valor_compra=20,
                            read=lambda: [dict(atual)])
     registros = SimpleNamespace(search=lambda *args, **kwargs: [item])
-    env = {"core.produto": registros}
+    env = {modelo: registros}
 
     class Env(dict):
         conn = object()
 
     env = Env(env)
     contrato = SimpleNamespace(busca="nome")
-    f = {"modelo": "core.produto", "operacao": op, "contrato": contrato,
+    f = {"modelo": modelo, "operacao": op, "contrato": contrato,
          "limite_max": 30}
     args = {"id": str(pid)} if op == "read" else {"busca": "Produto"}
     habilitados = ["nome", "preco_base", "valor_compra"]
@@ -162,5 +163,82 @@ def test_generic_produto_serializa_apenas_campos_da_projecao(monkeypatch, op):
     assert G.executar(env, f, args, habilitados)["registros"] == [{**esperado, "valor_compra": 20}]
     atual.pop("valor_compra")
     assert G.executar(env, f, args, habilitados)["registros"] == [esperado]
+    item.read = lambda: []
+    assert G.executar(env, f, args, habilitados) == {"registros": [], "quantidade": 0}
+    item.read = lambda: [{"id": uuid4(), "valor_compra": 99}]
+    assert G.executar(env, f, args, habilitados) == {"registros": [], "quantidade": 0}
     monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
     assert G.executar(env, f, args, habilitados)["registros"] == [{**esperado, "valor_compra": 20}]
+
+
+def test_lab_documentos_genericos_projetam_economia_e_revalidam_grupos(make_env, companies, monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.orm import operacoes as O, Filter
+    from mooduo.orm.custo_estoque_lab import VALORIZACAO
+    from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
+
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        uid = base["core.user"].create({"nome": "Documentos QA", "login": "lab.mcp.doc." + uuid4().hex,
+                                         "company_id": base.company_id, "company_ids": [companies["A"], companies["B"]],
+                                         "nova_senha": "descartavel-qa-doc"}).id
+        tag = "DOC-QA-" + uuid4().hex
+        dados = {}
+        for empresa in (companies["A"], companies["B"]):
+            e = base.with_company(empresa)
+            prod = e["core.produto"].create({"sku": tag + str(empresa), "nome": tag})
+            ponto = e["estoque.ponto"].create({"nome": tag})
+            mov = uuid4()
+            e.conn.execute("""INSERT INTO estoque_movimento
+                (id,company_id,ponto_id,produto_id,tipo,quantidade,origem,custo_unitario,observacao)
+                VALUES (%s,%s,%s,%s,'entrada',2,%s,31.125,'nota privada QA')""",
+                           (mov, empresa, ponto.id, prod.id, tag))
+            pedido = e["compra.pedido"].create({"ref": tag, "item_ids": [("create", {
+                "descricao": tag, "quantidade": 2, "preco_unitario": Decimal("432.15"), "company_id": empresa})]})
+            compra = e["compra.item"].search(Filter.eq("pedido_id", pedido.id), limit=1)
+            nota = e["entrada.nota"].create({"chave": f"{uuid4().int:044d}", "numero": "QA",
+                "xml": "<QA>ficticio</QA>", "totais": {}, "duplicatas": [], "pagamentos": [], "transporte": {}})
+            entrada = e["entrada.item"].create({"nota_id": nota.id, "n": 1, "descricao": tag,
+                "qtd_comprada": 2, "valor_unitario": Decimal("123.45"), "margem_varejo": Decimal("23.45"),
+                "varejo_sugerido": Decimal("777.77")})
+            dados[empresa] = {"estoque.movimento": mov, "compra.item": compra.id, "entrada.item": entrada.id}
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        gids = O.grupos_custo_parcial_do_lab(base.conn)
+        e = Environment(base.conn, user_id=uid, company_id=companies["A"], company_ids=[companies["A"], companies["B"]],
+                        node_id=base.node_id, node_tag=base.node_tag)
+        e.apply_db_context()
+        casos = {
+            "estoque.movimento": ("origem", "custo_unitario", Decimal("31.125"), "observacao"),
+            "compra.item": ("descricao", "preco_unitario", Decimal("432.15"), None),
+            "entrada.item": ("descricao", "valor_unitario", Decimal("123.45"), "varejo_sugerido"),
+        }
+
+        def conferir(*, custo=False, valorizacao=False, margem=False):
+            for mod, (nome, econ, valor, restrito) in casos.items():
+                campos = {nome, econ} | ({restrito} if restrito else set())
+                if mod == "entrada.item":
+                    campos.add("margem_varejo")
+                ler = _f(e, mod, "read", campos)
+                buscar = _f(e, mod, "search", campos)
+                assert ler["contrato"].generico
+                linha = R.executar(e, ler, {"id": str(dados[companies["A"]][mod])})["registros"][0]
+                assert linha == R.executar(e, buscar, {"busca": tag})["registros"][0]
+                assert linha[nome] == tag
+                assert not restrito or restrito not in linha
+                autorizado = custo and (mod != "estoque.movimento" or valorizacao)
+                assert (econ in linha) == autorizado
+                if autorizado:
+                    assert Decimal(linha[econ]) == valor
+                if mod == "entrada.item":
+                    assert ("margem_varejo" in linha) == (custo and margem)
+                assert R.executar(e, ler, {"id": str(dados[companies["B"]][mod])})["quantidade"] == 0
+
+        conferir()
+        for direito, flags in ((VER_CUSTO, {"custo": True}),
+                              (VALORIZACAO, {"custo": True, "valorizacao": True}),
+                              (VER_MARGEM, {"custo": True, "valorizacao": True, "margem": True})):
+            base.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gids[direito]))
+            conferir(**flags)
+        base.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
+        conferir(valorizacao=True, margem=True)

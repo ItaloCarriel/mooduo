@@ -42,19 +42,25 @@ _EXTRA_SEGREDOS = re.compile(r"credential|credencial|private.?key|digest|hash|jw
 _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
 _PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
                  | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
+_ESCRITAS_PENDENTES_LAB = custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS
+
+
+def mensagem_escrita_lab(modelo):
+    if modelo in custo_compras_lab.MODELOS:
+        return "Criação/edição MCP de compras indisponível durante a revisão de permissões."
+    return custo_entrada_lab.mensagem(modelo)
 
 
 def escrita_bloqueada_lab(env, modelo, op):
-    # Esses documentos já têm canais genéricos de escrita não revisados
-    # bloqueados no laboratório; metadados MCP não são uma autorização
-    # para executar CRUD em vez das ações de negócio nativas.
-    return (op in ("create", "write") and modelo in custo_entrada_lab.MODELOS
+    # Metadados MCP não autorizam substituir ações de negócio nativas
+    # por CRUD de documentos cuja escrita ainda não foi revisada no lab.
+    return (op in ("create", "write") and modelo in _ESCRITAS_PENDENTES_LAB
             and O.modo_lab(env.conn))
 
 
 def exigir_escrita_revisada_lab(env, modelo, op):
     if escrita_bloqueada_lab(env, modelo, op):
-        raise AccessError(custo_entrada_lab.mensagem(modelo))
+        raise AccessError(mensagem_escrita_lab(modelo))
 
 
 def _campo_seguro(modelo, nome, campo):

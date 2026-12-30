@@ -313,14 +313,17 @@ constitui liberação global de permissões nem mudança em produção.
 
 - Somente no laboratório, os modelos documentais cobertos por
   `custo_entrada_lab.MODELOS` (entrada, DF-e, financeiro, bancos, cobrança,
-  escrituração, emissão fiscal e frete) não oferecem criação/edição por
-  metadados MCP. A projeção de leitura permanece, sem conceder autorização.
+  escrituração, emissão fiscal e frete), além de pedido e item de compra,
+  não oferecem criação/edição por metadados MCP. Compras admitem preço,
+  desconto, origem e quantidade em CRUD genérico, e o gancho de item pode
+  carregar o custo cadastrado; a revisão de comandos de negócio segue
+  pendente. A projeção de leitura permanece, sem conceder autorização.
 - O catálogo filtrado por ambiente não altera os contratos compartilhados.
   Registro/ativação recusam as operações; ferramentas já registradas
   ficam indisponíveis inclusive com token antigo, preservando seus dados
   e permitindo desativação. A recusa ocorre antes da busca ou mutação no
   executor e não interfere nas ações nativas do ERP.
-- Não se certifica escrita de produto, compras, estoque, outros modelos
+- Não se certifica escrita de produto, estoque, outros modelos
   nem vínculos genéricos; é uma barreira temporária, não uma liberação de
   permissões. O comportamento fora do laboratório permanece o nativo.
 

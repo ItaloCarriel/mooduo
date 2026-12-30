@@ -123,7 +123,7 @@ def contratos_disponiveis(env):
     if not G.O.modo_lab(env.conn):
         return cache
     return {m: replace(c, operacoes=tuple(op for op in c.operacoes if op not in ("create", "write")))
-            if c.generico and m in G.custo_entrada_lab.MODELOS else c for m, c in cache.items()}
+            if c.generico and G.escrita_bloqueada_lab(env, m, "write") else c for m, c in cache.items()}
 
 
 def listar(env):
@@ -151,7 +151,7 @@ def obter(env, id_):
 def registrar(env, modelo, operacao):
     contrato = contratos_disponiveis(env).get(modelo)
     if contrato and contrato.generico and G.escrita_bloqueada_lab(env, modelo, operacao):
-        raise ErroRegistro(G.custo_entrada_lab.mensagem(modelo))
+        raise ErroRegistro(G.mensagem_escrita_lab(modelo))
     if not contrato or operacao not in contrato.operacoes:
         raise ErroRegistro("Contrato ou operação indisponível nesta empresa.")
     id_ = uuid4()
@@ -173,7 +173,7 @@ def salvar(env, id_, ativa, limite_max, campos, usuarios):
     if not f:
         raise ErroRegistro("Ferramenta não encontrada.")
     if ativa and f["contrato"].generico and G.escrita_bloqueada_lab(env, f["modelo"], f["operacao"]):
-        raise ErroRegistro(G.custo_entrada_lab.mensagem(f["modelo"]))
+        raise ErroRegistro(G.mensagem_escrita_lab(f["modelo"]))
     if type(limite_max) is not int or not 1 <= limite_max <= 100:
         raise ErroRegistro("O limite deve ficar entre 1 e 100.")
     validos = {uid for uid, _ in C.membros(env)}

@@ -196,3 +196,124 @@ def test_os_item_e_cabecalho_concorrentes_preservam_limite(empresa_isolada, monk
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+@pytest.mark.parametrize("direito,desconto,empresa_certa,acl,limite,erro", [
+    (False, 5, True, True, 10, "copiar o desconto"),
+    (True, 5, False, True, 10, "copiar o desconto"),
+    (True, 5, True, False, 10, "ACL"),
+    (True, 11, True, True, 10, "limite"),
+    (True, 5, True, True, 10, None),
+    (False, 0, True, False, 0, None),
+])
+def test_copia_recusa_antes_da_conta_servico(monkeypatch, direito, desconto, empresa_certa, acl, limite, erro):
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock
+
+    from mooduo.addons.mooduo_core import desconto as core
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm import desconto_pedido_lab as V, desconto_servico_lab as L
+
+    cid, oid = uuid4(), uuid4()
+    ordem = NS(id=oid, company_id=cid if empresa_certa else uuid4(), estado="aberta",
+               parceiro_id=uuid4(), forma_pagamento_id=None, desconto_peca=D(desconto), desconto_servico=D(0))
+    item = NS(ordem_id=oid, company_id=ordem.company_id, tipo="peca", desconto=D(0))
+    acesso = Mock()
+    if not acl:
+        acesso.exigir.side_effect = AccessError("ACL")
+    class Env:
+        conn = object()
+        company_id = cid
+
+        def __getitem__(self, model):
+            assert model in ("svc.ordem", "core.parceiro")
+            return NS(browse=lambda _ids: ordem if model == "svc.ordem" else NS())
+
+    env = Env()
+    env.acesso = acesso
+    monkeypatch.setattr(O, "modo_lab", lambda _conn: True)
+    monkeypatch.setattr(L, "_pais", lambda _env, ids: {oid: ordem} if ids == {oid} else {})
+    monkeypatch.setattr(V, "_direito", lambda _env: direito)
+    monkeypatch.setattr(core, "limite_desconto", lambda _env: D(limite))
+    monkeypatch.setattr(S, "_conferir_cliente", Mock())
+    monkeypatch.setattr(S, "_conferir_forma", Mock())
+    monkeypatch.setattr(S, "_itens", lambda *_: [item])
+    monkeypatch.setattr(S, "falta_para_receber", lambda *_: None)
+    class PararAntesDeEfeito(Exception):
+        pass
+    conta = Mock(side_effect=PararAntesDeEfeito)
+    monkeypatch.setattr(S, "_conta_servico", conta)
+    for nome in ("confirmar_venda", "faturar_venda", "lancar", "_baixar_estoque", "emitir_nfse_automatica"):
+        monkeypatch.setattr(S, nome, Mock(side_effect=AssertionError("efeito proibido")))
+    if erro:
+        with pytest.raises((AccessError, ValueError), match=erro):
+            S.receber(env, ordem)
+        conta.assert_not_called()
+    else:
+        with pytest.raises(PararAntesDeEfeito):
+            S.receber(env, ordem)
+        conta.assert_called_once_with(env)
+    for nome in ("confirmar_venda", "faturar_venda", "lancar", "_baixar_estoque", "emitir_nfse_automatica"):
+        getattr(S, nome).assert_not_called()
+
+
+def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, monkeypatch):  # noqa: F811
+    from unittest.mock import Mock
+
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    cid, uid = empresa_isolada.id, empresa_isolada.user_id
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with env_commit(cid) as env:
+        cli = env["core.parceiro"].create({"nome": "QA OS Cópia", "eh_cliente": True})
+        set_values(env, {"servicos.permite_precadastro": True, "servicos.desconto_max_peca": 20})
+        env.conn.execute("UPDATE core_user SET desconto_maximo_percentual=10 WHERE id=%s", (uid,))
+        ordem = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "QA sem receber", "atende": "nenhum",
+                                        "desconto_peca": D("5")})
+        item = env["svc.item"].create({"ordem_id": ordem.id, "tipo": "peca", "descricao": "Peça QA",
+                                      "quantidade": D("1"), "preco_unitario": D("100")})
+        oid, iid = ordem.id, item.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        grupo = O.grupos_desconto_servico_parcial_do_lab(env.conn)["servicos.desconto"]
+        venda = O.grupos_desconto_pedido_parcial_do_lab(env.conn)["vendas.desconto"]
+    with _admin() as adm:
+        bases = adm.execute("SELECT id FROM acesso_grupo WHERE categoria IN ('servicos','vendas') "
+                            "AND nome='Usuário' AND ativo").fetchall()
+        assert len(bases) == 2
+    for gid in [grupo, *(b[0] for b in bases)]:
+        _conceder(uid, gid)
+    class PararAntesDeEfeito(Exception):
+        pass
+    conta = Mock(side_effect=PararAntesDeEfeito)
+    monkeypatch.setattr(S, "_conta_servico", conta)
+    # Não testar fluxos de aprovação/checklist neste recorte.
+    monkeypatch.setattr(S, "falta_para_receber", lambda *_: None)
+    try:
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            assert O.desconto_servico_parcial_no_lab(actor)
+            assert not O.desconto_pedido_parcial_no_lab(actor)
+            ordem = actor["svc.ordem"].browse([oid])
+            with pytest.raises(AccessError, match="copiar o desconto"):
+                S.receber(actor, ordem, emitir_nfse=False)
+            conta.assert_not_called()
+            assert ordem.estado == "aberta"
+            assert not ordem.venda_id and not ordem.movimento_id
+        _conceder(uid, venda)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            assert O.desconto_pedido_parcial_no_lab(actor)
+            ordem = actor["svc.ordem"].browse([oid])
+            with actor.acesso.sistema():
+                with pytest.raises(AccessError, match="copiar o desconto"):
+                    S.receber(actor, ordem, emitir_nfse=False)
+            conta.assert_not_called()
+            with pytest.raises(PararAntesDeEfeito):
+                S.receber(actor, ordem, emitir_nfse=False)
+            conta.assert_called_once_with(actor)
+            assert actor["svc.item"].browse([iid]).desconto == 0
+            assert not ordem.venda_id and not ordem.movimento_id
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

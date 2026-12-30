@@ -214,3 +214,29 @@ def validar_mutacao(model, vals, perm="write", action="alterado"):
     model.env.acesso.exigir(model._name, "read")
     model.env.acesso.exigir(model._name, "write")
     return _ordens(model, vals) if model._name == ORDEM else _itens(model, vals, perm)
+
+
+def validar_copia_para_venda(env, ordem, itens, descontos):
+    """Pré-validação da cópia, não uma concessão derivada da OS.
+
+    O chamador usa a mesma lista de descontos para criar o pedido. O
+    controle nativo da criação continua obrigatório e revalida o ator.
+    """
+    from mooduo.addons.mooduo_core.desconto import checar_limite_desconto
+
+    positivos = [(it, percentual(desc)) for it, desc in zip(itens, descontos, strict=True)]
+    positivos = [(it, desc) for it, desc in positivos if desc > 0]
+    if not positivos:
+        return
+    from .desconto_pedido_lab import _direito as direito_venda
+
+    if (not env.company_id or ordem.company_id != env.company_id
+            or not direito_venda(env)):
+        raise AccessError("Você não tem permissão para copiar o desconto da OS para a venda na empresa ativa.")
+    env.acesso.exigir("venda.pedido", "create")
+    env.acesso.exigir("venda.item", "create")
+    env.acesso.exigir("venda.pedido", "write")
+    for it, desc in positivos:
+        if it.ordem_id != ordem.id or it.company_id != ordem.company_id:
+            raise AccessError("O item com desconto não pertence à OS da empresa ativa.")
+        checar_limite_desconto(env, desc, anterior=Decimal(0))

@@ -35,3 +35,18 @@ salvamento ultrapassarem o limite sobre o cabeçalho anterior, a operação
 é recusada e revertida; primeiro salve a redução, depois o aumento. Uma
 transição conjunta precisa de avaliação da grade final e locks completos,
 não de relaxamento do limite durante a transação.
+
+
+Pré-validação isolada da cópia de desconto: `receber` trava e relê a
+origem com a regra nativa no laboratório. Antes de procurar/criar
+a conta de serviço, exige o direito **atual** `vendas.desconto`, ACL de
+criação da venda/linha e alteração do pedido, empresa ativa e limite
+individual para os descontos efetivos que serão copiados. Usa exatamente
+esses percentuais na grade; a autorização nativa de criação continua
+obrigatória. Não concede autorização derivada de uma OS anteriormente
+aprovada. O teste de autoridade interrompe a execução na entrada da rotina
+de conta, sem criar conta, venda, fatura, estoque ou documento fiscal.
+Isto não cobre efeitos anteriores do balcão (comissões) nem todo o fluxo
+de recebimento. A prova da origem e das alterações de preço/quantidade,
+a autorização do próprio recebimento e o tratamento de efeitos posteriores
+continuam pendentes. Modo fora do laboratório inalterado.

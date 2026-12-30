@@ -1057,8 +1057,17 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
 
     ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
     no caixa)."""
+    from mooduo.orm.desconto_servico_lab import _pais, validar_copia_para_venda
+    from mooduo.orm.operacoes import modo_lab
+
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
+    laboratorio = modo_lab(env.conn)
+    if laboratorio:
+        # O mesmo lock de origem usado para conceder desconto. A releitura
+        # mantém a OS aberta e evita capturar um cabeçalho anterior à espera.
+        ordem = _pais(env, {ordem.id})[ordem.id]
+        _exigir_aberta(ordem)
     if not ordem.parceiro_id:
         raise OsErro("Informe o cliente.")
     pessoa = env["core.parceiro"].browse([ordem.parceiro_id])
@@ -1070,6 +1079,10 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
     falta = falta_para_receber(env, ordem)
     if falta:
         raise OsErro(falta["mensagem"])
+    descontos = None
+    if laboratorio:
+        descontos = [_desconto_da_linha(env, ordem, it) for it in itens]
+        validar_copia_para_venda(env, ordem, itens, descontos)
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):
@@ -1077,7 +1090,7 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
             raise OsErro(f"Item {i}: informe o produto ou a descrição.")
         if _pct(it.quantidade) <= 0 or _pct(it.preco_unitario) <= 0:
             raise OsErro(f"Item {i}: informe quantidade e valor.")
-        desc = _desconto_da_linha(env, ordem, it)
+        desc = descontos[i - 1] if descontos is not None else _desconto_da_linha(env, ordem, it)
         linha = {
             "sequencia": it.sequencia or i * 10,
             "produto_id": it.produto_id,

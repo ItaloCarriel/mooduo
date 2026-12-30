@@ -151,7 +151,12 @@ class CSRFMiddleware:
             if motivo:
                 return await self._recusa(scope, receive, send, motivo, sempre=True)
             # o campo csrf_token sai do corpo sempre (as rotas nunca o veem), mesmo quando o cabeçalho já veio
-            do_corpo, receive, scope = await self._token_do_corpo(scope, receive, headers)
+            # This specific bounded upload route validates the header again itself.
+            # Do not pre-buffer multipart here: the route enforces a 4 MiB cap.
+            if metodo == "POST" and re.fullmatch(r"/chat/evolution/[0-9a-fA-F-]{36}/anexos", path):
+                do_corpo = None
+            else:
+                do_corpo, receive, scope = await self._token_do_corpo(scope, receive, headers)
             precisa = (uid_antes is not None and not _casa(path, ISENTOS_TOKEN)
                        and not headers.get(b"authorization", b"").lower().startswith(b"bearer "))
             if precisa:

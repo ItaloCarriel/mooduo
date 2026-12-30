@@ -332,11 +332,11 @@
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
             {% if m.midia %}
               {% if m.midia.estado == 'disponivel' and m.midia.url %}
-                <ul class="ch-anexos"><li class="ch-anexo ch-anexo-{{ 'imagem' if m.midia.tipo == 'imagem' else 'audio' }}">
+                <ul class="ch-anexos"><li class="ch-anexo ch-anexo-{{ m.midia.tipo }}">
                 {% if m.midia.tipo == 'imagem' %}<a href="{{ m.midia.url }}" target="_blank" rel="noopener"><img src="{{ m.midia.url }}" loading="lazy" alt="Imagem do WhatsApp"></a>
-                {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% endif %}
+                {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% elif m.midia.tipo == 'documento' %}<a href="{{ m.midia.url }}" download>Baixar documento TXT</a>{% endif %}
                 </li></ul>
-              {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
+              {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Documento' if m.midia.tipo == 'documento' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
             {% set rec = m.midia.recuperacao|default(none) if m.midia else none %}
             {% if rec %}
@@ -397,21 +397,20 @@
         {% endfor %}
       </ol>
     </div>
-    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer" data-evo-consentido="{{ '1' if evo_ficha.consentido else '0' }}" data-evo-bloqueado="{{ '1' if evo_ficha.bloqueado else '0' }}">
+    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer" data-evo-consentido="{{ '1' if evo_ficha.consentido else '0' }}" data-evo-bloqueado="{{ '1' if evo_ficha.bloqueado else '0' }}" data-evo-anexos="{{ '1' if evo_ficha.anexos_habilitados else '0' }}" data-evo-conversa="{{ evo_ficha.id }}">
       {{ csrf_campo() }}
       <input type="hidden" name="chave" value="{{ evo_chave }}">
       <input type="hidden" id="evo-consent-value" name="consentimento" value="">
       <div class="ch-evo-composer-row">
       <div class="ch-composer-linha">
-        {# O transporte atual de Evolution é de texto. Não anexar ou abrir dispositivos
-           até integrar um transporte autorizado de mídia. Este menu apenas informa. #}
+        {# Controls default disabled until both server gate and browser JS confirm. #}
         <details class="ch-evo-media-menu" data-evo-media{% if evo_ficha.bloqueado %} hidden{% endif %}>
           <summary class="ch-botao-icone" aria-label="Anexos" title="Anexos">{{ icone('mais') }}</summary>
           <div class="ch-evo-media-panel" aria-label="Opções de anexo">
             <p id="evo-media-reason">Envio de mídia ainda indisponível nesta conexão.</p>
-            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('foto') }} Fotos e vídeos</button>
-            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('documento') }} Arquivos</button>
-            <button type="button" disabled aria-describedby="evo-media-reason">{{ icone('camera') }} Câmera</button>
+            <button type="button" disabled data-evo-pick="foto" aria-describedby="evo-media-reason">{{ icone('foto') }} Fotos</button>
+            <button type="button" disabled data-evo-pick="arquivo" aria-describedby="evo-media-reason">{{ icone('documento') }} Arquivos</button>
+            <button type="button" disabled data-evo-pick="camera" aria-describedby="evo-media-reason">{{ icone('camera') }} Câmera</button>
           </div>
         </details>
         <details class="ch-emojis" data-evo-emoji{% if evo_ficha.bloqueado %} hidden{% endif %}>
@@ -424,13 +423,27 @@
       </div>
       <details class="ch-evo-media-menu ch-evo-mic" id="evo-mic" hidden>
         <summary class="ch-enviar" aria-label="Gravar áudio (indisponível)" title="Gravar áudio indisponível">{{ icone('microfone') }}</summary>
-        <div class="ch-evo-media-panel ch-evo-mic-panel" role="status">Envio de áudio ainda indisponível nesta conexão.</div>
+        <div class="ch-evo-media-panel ch-evo-mic-panel"><p id="evo-mic-reason" role="status">Envio de áudio ainda indisponível nesta conexão.</p><button type="button" data-evo-pick="microfone" disabled aria-describedby="evo-mic-reason">Gravar áudio</button><button type="button" data-evo-pick="audio" disabled>Selecionar áudio Ogg</button></div>
       </details>
       <button class="ch-enviar" id="evo-send" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
       </div>
       <noscript>{% if not evo_ficha.consentido %}<p>Ative JavaScript para confirmar o primeiro envio.</p>{% endif %}</noscript>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>
     </form>
+    <input id="evo-upload-file" type="file" hidden>
+    <dialog class="ch-nova-dialog" id="evo-upload-dialog" aria-labelledby="evo-upload-title">
+      <h2 id="evo-upload-title">Enviar anexo</h2>
+      <div id="evo-upload-preview" class="ch-evo-upload-preview"></div>
+      <p id="evo-upload-status" role="status"></p>
+      <button type="button" class="o-btn o-btn-secondary" id="evo-upload-capture" hidden>Capturar foto</button>
+      <button type="button" class="o-btn o-btn-secondary" id="evo-upload-stop" hidden>Parar gravação</button>
+      <p id="evo-upload-name"></p>
+      <label id="evo-upload-consent" hidden><input type="checkbox" id="evo-upload-check"> Confirmo a autorização do destinatário para o primeiro contato.</label>
+      <div class="ch-evo-upload-actions">
+        <button type="button" class="o-btn o-btn-secondary" id="evo-upload-close">Cancelar</button>
+        <button type="button" class="o-btn o-btn-primary" id="evo-upload-send" disabled>Enviar anexo</button>
+      </div>
+    </dialog>
     {% elif evo and evo.vinculada %}
     <div class="ch-sem-conversa">{{ vz.vazio('Escolha uma conversa.', 'Inicie uma nova mensagem pelo menu acima.', compacto=True) }}</div>
     {% elif evo %}
@@ -780,5 +793,5 @@
 </div>
 <script src="/static/chat.js?v={{ version }}" defer></script>
 {% if not portal %}<script src="/static/chat_nova.js?v={{ version }}" defer></script>{% endif %}
-{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script><script src="/static/chat_evolution_recover.js?v={{ version }}" defer></script>{% endif %}
+{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution_upload.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script><script src="/static/chat_evolution_recover.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

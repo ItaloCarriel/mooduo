@@ -50,9 +50,10 @@ def gravar(env, account_id, provider_id, data):
     rows = env.conn.execute(
         """SELECT DISTINCT c.id,c.contato FROM wa_evo_item i JOIN wa_evo_conversa c
            ON c.company_id=i.company_id AND c.conta_id=i.conta_id AND c.id=i.conversa_id
-           WHERE i.company_id=%s AND i.conta_id=%s AND i.id_externo=%s
-             AND (i.direcao='saida_externa' OR (i.direcao='saida' AND i.envio_estado='aceito'))""",
-        (cid, account_id, mid)).fetchall()
+           WHERE i.company_id=%s AND i.conta_id=%s AND (i.id_externo=%s OR (i.midia_fonte='provider' AND i.midia_ack_id=%s))
+             AND (i.direcao='saida_externa' OR (i.direcao='saida' AND (i.envio_estado='aceito'
+               OR (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL))))""",
+        (cid, account_id, mid, mid)).fetchall()
     if len(rows) != 1 or rows[0][1] != numero:
         return False
     env.conn.execute(

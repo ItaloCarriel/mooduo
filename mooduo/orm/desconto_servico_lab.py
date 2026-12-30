@@ -160,6 +160,15 @@ def _itens(model, vals, perm):
     atuais = model.browse(model.ids)
     if set(atuais.ids) != set(model.ids):
         raise AccessError(_NEGADO)
+    # Um cliente pode ter aberto a linha antes de outra transação movê-la
+    # ou reclassificá-la. Não aplique uma concessão sobre outra origem,
+    # mesmo se o ator também enxergar a nova OS.
+    def vinculo(r):
+        return r.ordem_id, r.company_id, r.tipo, r.produto_id, r.codigo
+
+    esperado = {r.id: vinculo(r) for r in model}
+    if {r.id: vinculo(r) for r in atuais} != esperado:
+        raise AccessError(_MOVER)
     origem = {r.id: r.ordem_id for r in atuais}
     destino = _id(vals["ordem_id"]) if "ordem_id" in vals else None
     ids = set(origem.values())
@@ -171,7 +180,7 @@ def _itens(model, vals, perm):
     if set(atuais.ids) != set(model.ids):
         raise AccessError(_NEGADO)
     for item in atuais:
-        if item.ordem_id != origem[item.id]:
+        if vinculo(item) != esperado[item.id]:
             raise AccessError(_MOVER)
         pai, novo = pais[item.ordem_id], pais[destino or item.ordem_id]
         _aberta(pai)

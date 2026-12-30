@@ -1,5 +1,7 @@
 """Desconto na origem da OS: sem receber, faturar ou movimentar estoque."""
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal as D
+from threading import Barrier
 from uuid import uuid4
 
 import pytest
@@ -96,6 +98,14 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
         with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
             M, I = actor["svc.ordem"], actor["svc.item"]
             assert O.desconto_servico_parcial_no_lab(actor) is True
+            # A mesma linha foi transferida sem desconto. O registro antigo
+            # não pode conceder desconto sobre o novo pai silenciosamente.
+            antigo = I.browse([iid])
+            I.browse([iid]).write({"ordem_id": dest})
+            with pytest.raises(AccessError, match="mover ou reclassificar"):
+                antigo.write({"desconto": D("5")})
+            assert I.browse([iid]).ordem_id == dest and I.browse([iid]).desconto == 0
+            I.browse([iid]).write({"ordem_id": oid})
             with pytest.raises(AccessError):
                 I.create({**dados, "ordem_id": uuid4(), "desconto": 5})
             with pytest.raises(AccessError):
@@ -127,6 +137,61 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             assert not M.browse([oid]).venda_id and not M.browse([oid]).movimento_id
             assert I.browse([iid]).desconto == D("4")
             assert I.search_count(Filter.eq("ordem_id", oid)) == 1
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+def test_os_item_e_cabecalho_concorrentes_preservam_limite(empresa_isolada, monkeypatch):  # noqa: F811
+    """Duas concessões de 6% concorrentes não podem resultar em 11,64%."""
+    from mooduo.addons.mooduo_core.desconto import desconto_efetivo
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    cid, uid = empresa_isolada.id, empresa_isolada.user_id
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with env_commit(cid) as env:
+        cli = env["core.parceiro"].create({"nome": "QA OS Concorrente", "eh_cliente": True})
+        set_values(env, {"servicos.permite_precadastro": True, "servicos.desconto_max_peca": 20})
+        env.conn.execute("UPDATE core_user SET desconto_maximo_percentual=10 WHERE id=%s", (uid,))
+        ordem = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "QA concorrente", "atende": "nenhum"})
+        item = env["svc.item"].create({"ordem_id": ordem.id, "tipo": "peca", "descricao": "Peça QA",
+                                      "quantidade": D("1"), "preco_unitario": D("100")})
+        oid, iid = ordem.id, item.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        grupo = O.grupos_desconto_servico_parcial_do_lab(env.conn)["servicos.desconto"]
+    with _admin() as adm:
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='servicos' AND nome='Usuário' AND ativo").fetchone()
+        assert base
+    _conceder(uid, base[0])
+    _conceder(uid, grupo)
+    try:
+        barreira = Barrier(2, timeout=10)
+
+        def gravar(modelo, rid, campo):
+            try:
+                with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+                    actor.conn.execute("SET LOCAL lock_timeout='10s'")
+                    actor.conn.execute("SET LOCAL statement_timeout='15s'")
+                    rec = actor[modelo].browse([rid])
+                    assert getattr(rec, campo) == 0
+                    barreira.wait()
+                    rec.write({campo: D("6")})
+                return "ok"
+            except ValueError as exc:
+                assert "seu limite de 10%" in str(exc)
+                return "limite"
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(gravar, "svc.ordem", oid, "desconto_peca")
+            b = pool.submit(gravar, "svc.item", iid, "desconto")
+            assert sorted([a.result(timeout=25), b.result(timeout=25)]) == ["limite", "ok"]
+        with env_commit(cid) as env:
+            ordem, item = env["svc.ordem"].browse([oid]), env["svc.item"].browse([iid])
+            assert sorted([ordem.desconto_peca, item.desconto]) == [D("0"), D("6")]
+            assert desconto_efetivo(item.desconto, ordem.desconto_peca) == D("6")
+            assert ordem.estado == "aberta" and not ordem.venda_id and not ordem.movimento_id
     finally:
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))

@@ -13,7 +13,9 @@ recebimento. Só opera com `MOODUO_ACESSO_OPERACIONAL_LAB=1` e banco
   exige concessão. Manter/reduzir desconto existente continua sujeito aos
   limites e ACL nativos.
 - Trava pais em ordem de ID antes de itens, relê vínculo e registros sob
-  ACL/RLS. Mudança de pai, empresa, tipo ou produto/código com descontos
+  ACL/RLS. Se a linha foi movida ou reclassificada desde a leitura, a
+  mutação de desconto não usa a nova origem silenciosamente. Mudança de
+  pai, empresa, tipo ou produto/código com descontos
   existentes/herdados fica bloqueada neste recorte, inclusive para quem
   tem a concessão. Não confia em hooks, contexto sistema ou referência
   textual de origem como autorização.
@@ -25,3 +27,11 @@ recebimento, venda/fatura derivada, estoque ou emissão fiscal. Não ativar em
 produção. Recebimento com desconto exige futura trilha de proveniência e
 revisão específica antes de qualquer mudança. Testes do recorte usam OS
 sintética aberta e nunca a recebem.
+
+
+Limitação conservadora: a grade é processada antes da gravação do cabeçalho.
+Se uma redução do desconto de cabeçalho e um aumento de item no mesmo
+salvamento ultrapassarem o limite sobre o cabeçalho anterior, a operação
+é recusada e revertida; primeiro salve a redução, depois o aumento. Uma
+transição conjunta precisa de avaliação da grade final e locks completos,
+não de relaxamento do limite durante a transação.

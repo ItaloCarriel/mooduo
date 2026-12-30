@@ -445,3 +445,119 @@ def test_lab_estoque_entrada_relacoes_historicas_outra_empresa_ocultas(make_env,
         base.conn.execute("UPDATE entrada_item SET produto_id=%s WHERE id=%s", (prod_a.id, item.id))
         e.apply_db_context()
         conferir(prod_a.id)
+
+
+@pytest.mark.parametrize("op", ["read", "search"])
+@pytest.mark.parametrize("modelo,nome,alvo", [
+    ("compra.pedido", "nota_entrada_id", "entrada.nota"),
+    ("compra.item", "entrada_item_id", "entrada.item"),
+    ("estoque.movimento", "estornado_de", "estoque.movimento"),
+])
+def test_lab_relacao_uuid_revisada(monkeypatch, op, modelo, nome, alvo):
+    from types import SimpleNamespace
+
+    from mooduo.orm import AccessError, Filter
+    from mooduo.orm.domain import compile_domain
+
+    pid, ref, empresa, opaco = uuid4(), uuid4(), uuid4(), uuid4()
+    estado = {"permitido": True, "valor": ref}
+    def buscar_alvo(dominio, **kwargs):
+        sql, params = compile_domain(dominio, {"id": "uuid", "company_id": "uuid"})
+        assert "company_id" in sql and ref in params and empresa in params
+        if estado["permitido"] == "acl":
+            raise AccessError("Sem leitura")
+        return [object()] if estado["permitido"] else []
+
+    item = SimpleNamespace(id=pid, descricao="QA", origem_id=opaco)
+    setattr(item, nome, ref)
+    item.read = lambda: [{"id": pid, "descricao": "QA", "origem_id": opaco, nome: estado["valor"]}]
+    def buscar(*args, **kwargs):
+        if kwargs.get("order") == "id" or modelo != alvo:
+            return [item]
+        # Para read, distinguir busca do próprio registro da do estorno.
+        _, params = compile_domain(args[0], {"id": "uuid", "company_id": "uuid"})
+        return buscar_alvo(*args, **kwargs) if ref in params else [item]
+
+    registros = SimpleNamespace(search=buscar, _fields={
+        "descricao": SimpleNamespace(ttype="char"),
+        "origem_id": SimpleNamespace(ttype="uuid"),
+        nome: SimpleNamespace(ttype="uuid"),
+    })
+    class Env(dict):
+        conn = object()
+        company_id = empresa
+
+    env = Env({modelo: registros})
+    if modelo != alvo:
+        env[alvo] = SimpleNamespace(search=buscar_alvo)
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
+    monkeypatch.setattr(G, "filtro", lambda e, m: Filter.eq("company_id", e.company_id))
+    f = {"modelo": modelo, "operacao": op, "contrato": SimpleNamespace(busca="descricao"),
+         "limite_max": 30}
+    args = {"id": str(pid)} if op == "read" else {"busca": "QA"}
+    campos = list(registros._fields)
+    base = {"id": str(pid), "descricao": "QA", "origem_id": str(opaco)}
+    assert G.executar(env, f, args, campos)["registros"] == [{**base, nome: str(ref)}]
+    for acesso in (False, "acl"):
+        estado["permitido"] = acesso
+        assert G.executar(env, f, args, campos)["registros"] == [base]
+    estado["valor"] = None
+    assert G.executar(env, f, args, campos)["registros"] == [{**base, nome: None}]
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
+    assert G.executar(env, f, args, campos)["registros"] == [{**base, nome: str(ref)}]
+
+
+def test_lab_uuid_compra_estorno_outra_empresa_ocultos(make_env, companies, monkeypatch):
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        a, b = companies["A"], companies["B"]
+        tag = "QA-uuid-" + uuid4().hex
+
+        def criar_alvos(env):
+            prod = env["core.produto"].create({"sku": tag + str(env.company_id), "nome": tag})
+            ponto = env["estoque.ponto"].create({"nome": tag})
+            nota = env["entrada.nota"].create({"chave": f"{uuid4().int:044d}", "numero": tag,
+                "xml": "<QA>ficticio</QA>", "totais": {}, "duplicatas": [], "pagamentos": [], "transporte": {}})
+            item = env["entrada.item"].create({"nota_id": nota.id, "n": 1, "descricao": tag,
+                                               "qtd_comprada": 1, "produto_id": prod.id})
+            mov = uuid4()
+            env.conn.execute("""INSERT INTO estoque_movimento
+                (id,company_id,ponto_id,produto_id,tipo,quantidade,origem)
+                VALUES (%s,%s,%s,%s,'entrada',1,%s)""", (mov, env.company_id, ponto.id, prod.id, tag))
+            return prod.id, ponto.id, nota.id, item.id, mov
+
+        prod, ponto, nota_a, item_a, mov_a = criar_alvos(base)
+        _, _, nota_b, item_b, mov_b = criar_alvos(base.with_company(b))
+        base.apply_db_context()
+        ped = base["compra.pedido"].create({"ref": tag})
+        item = base["compra.item"].create({"pedido_id": ped.id, "descricao": tag,
+                                          "quantidade": 1, "preco_unitario": 1})
+        estorno = uuid4()
+        base.conn.execute("""INSERT INTO estoque_movimento
+            (id,company_id,ponto_id,produto_id,tipo,quantidade,origem,estornado_de)
+            VALUES (%s,%s,%s,%s,'estorno',-1,%s,%s)""", (estorno, a, ponto, prod, tag, mov_b))
+        base.conn.execute("UPDATE compra_pedido SET nota_entrada_id=%s WHERE id=%s", (nota_b, ped.id))
+        base.conn.execute("UPDATE compra_item SET entrada_item_id=%s WHERE id=%s", (item_b, item.id))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        e = _admin(base)
+
+        def conferir(esperados):
+            for (modelo, rid, nome), destino in zip((
+                ("compra.pedido", ped.id, "nota_entrada_id"),
+                ("compra.item", item.id, "entrada_item_id"),
+                ("estoque.movimento", estorno, "estornado_de"),
+            ), esperados):
+                campos = {nome}
+                f = _f(e, modelo, "read", campos)
+                esperado = {"id": str(rid)}
+                if destino is not None:
+                    esperado[nome] = str(destino)
+                assert G.executar(e, f, {"id": str(rid)}, campos)["registros"] == [esperado]
+
+        conferir((None, None, None))
+        base.apply_db_context()
+        base.conn.execute("UPDATE compra_pedido SET nota_entrada_id=%s WHERE id=%s", (nota_a, ped.id))
+        base.conn.execute("UPDATE compra_item SET entrada_item_id=%s WHERE id=%s", (item_a, item.id))
+        base.conn.execute("UPDATE estoque_movimento SET estornado_de=%s WHERE id=%s", (mov_a, estorno))
+        e.apply_db_context()
+        conferir((nota_a, item_a, mov_a))

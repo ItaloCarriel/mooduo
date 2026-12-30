@@ -45,6 +45,13 @@ _PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
 _ESCRITAS_PENDENTES_LAB = custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS
 _RELACOES_REVISADAS_LAB = (custo_compras_lab.MODELOS | {custo_estoque_lab.MODELO}
                            | custo_entrada_lab.MODELOS_ENTRADA)
+# Referências UUID de destino fixo comprovado nos serviços de compra e estorno.
+# Não inferir relações de outros UUIDs (por exemplo, origem_id é polimórfico).
+_UUID_RELACOES_LAB = {
+    ("compra.pedido", "nota_entrada_id"): "entrada.nota",
+    ("compra.item", "entrada_item_id"): "entrada.item",
+    ("estoque.movimento", "estornado_de"): "estoque.movimento",
+}
 
 
 def mensagem_escrita_lab(modelo):
@@ -172,11 +179,18 @@ def validar_relacoes(env, modelo, valores):
             raise ValueError("Referência não disponível nesta empresa.")
 
 
-def _relacao_visivel_lab(env, campo, valor):
+def _relacao_visivel_lab(env, modelo, nome, campo, valor):
     """Não revelar identificador relacionado sem ACL e empresa ativa no MCP."""
-    if campo.ttype != "many2one" or valor is None:
+    if valor is None:
         return True
-    alvo = campo.comodel
+    if campo.ttype == "many2one":
+        alvo = campo.comodel
+    elif campo.ttype == "uuid":
+        alvo = _UUID_RELACOES_LAB.get((modelo, nome))
+        if alvo is None:
+            return True
+    else:
+        return True
     if alvo not in env:
         return False
     try:
@@ -320,7 +334,7 @@ def executar(env, f, args, habilitados):
             linha = projecao[0]
             campos = {n: _normal(linha[n]) for n in habilitados if n in linha
                       and (modelo not in _RELACOES_REVISADAS_LAB
-                           or _relacao_visivel_lab(env, registros._fields[n], linha[n]))}
+                           or _relacao_visivel_lab(env, modelo, n, registros._fields[n], linha[n]))}
             dados.append({"id": str(item.id), **campos})
     else:
         dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]

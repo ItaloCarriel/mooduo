@@ -4,7 +4,6 @@ from uuid import uuid4
 import pytest
 
 from mooduo.addons.mooduo_mcp import modelos_genericos as G, registro as R
-from mooduo.orm import Filter
 from mooduo.orm.env import Environment
 from mooduo.orm.registry import registry
 from tests.test_mooduo_mcp_catalogo import garantir_modulo_mcp

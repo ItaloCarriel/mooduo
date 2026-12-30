@@ -1225,7 +1225,10 @@ def _justificativa_os(env, texto, *chaves):
 
 
 def cancelar(env, ordem, justificativa: str | None = None):
+    from mooduo.orm.cancelar_servico_lab import validar_cancelamento
+
     ordem = env["svc.ordem"].browse([ordem.id])
+    ordem = validar_cancelamento(env, ordem)
     _exigir_aberta(ordem)
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")

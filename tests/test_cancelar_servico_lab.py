@@ -1,0 +1,81 @@
+"""Cancelamento da OS: autoridade, releitura e isolamento da ação."""
+from types import SimpleNamespace as NS
+from unittest.mock import Mock
+
+import pytest
+
+from mooduo.orm import AccessError
+from mooduo.orm import cancelar_servico_lab as C
+
+
+@pytest.mark.parametrize("modo,direito,sistema,empresa,papel,revogado,estado,fatura,erro", [
+    (False, False, True, False, False, False, "fechada", True, None),
+    (True, False, False, True, True, False, "aberta", False, "permissão"),
+    (True, True, True, True, True, False, "aberta", False, "permissão"),
+    (True, True, False, False, True, False, "aberta", False, "permissão"),
+    (True, True, False, True, False, False, "aberta", False, "permissão"),
+    (True, True, False, True, True, True, "aberta", False, "permissão"),
+    (True, True, False, True, True, False, "fechada", False, "aberta"),
+    (True, True, False, True, True, False, "aberta", True, "fatura"),
+    (True, True, False, True, True, False, "aberta", False, None),
+])
+def test_cancelamento_releitura(monkeypatch, modo, direito, sistema, empresa, papel, revogado, estado, fatura, erro):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(conn=object(), user_id="u", company_id="c", acesso=NS(_sistema=sistema))
+    ordem = NS(id="o", company_id="c" if empresa else "x")
+    atual = NS(id="o", company_id="c", estado=estado, movimento_id="f" if fatura else None)
+    concessao = Mock(side_effect=[direito, not revogado])
+    lock = Mock(return_value={"o": atual})
+    monkeypatch.setattr(C, "modo_lab", lambda _: modo)
+    monkeypatch.setattr(C, "cancelar_servico_parcial_no_lab", concessao)
+    monkeypatch.setattr(C, "_papel", lambda _: papel)
+    monkeypatch.setattr(L, "_pais", lock)
+    if erro:
+        with pytest.raises(AccessError, match=erro):
+            C.validar_cancelamento(env, ordem)
+    else:
+        assert C.validar_cancelamento(env, ordem) is (atual if modo else ordem)
+    if modo and direito and not sistema and empresa and papel:
+        lock.assert_called_once_with(env, {"o"})
+        assert concessao.call_count == 2
+    else:
+        lock.assert_not_called()
+    if not modo:
+        concessao.assert_not_called()
+
+
+def test_acao_nega_antes_da_justificativa_e_situacao(monkeypatch):
+    from mooduo.addons.mooduo_service import servico as S
+
+    ordem = NS(id="o")
+    env = {"svc.ordem": NS(browse=lambda _: ordem)}
+    guarda = Mock(side_effect=AccessError("sem permissão"))
+    justificativa = Mock(side_effect=AssertionError("não executar"))
+    situacao = Mock(side_effect=AssertionError("não executar"))
+    monkeypatch.setattr(C, "validar_cancelamento", guarda)
+    monkeypatch.setattr(S, "_justificativa_os", justificativa)
+    monkeypatch.setattr(S, "situacao", situacao)
+    with pytest.raises(AccessError, match="permissão"):
+        S.cancelar(env, ordem)
+    guarda.assert_called_once_with(env, ordem)
+    justificativa.assert_not_called()
+    situacao.assert_not_called()
+
+
+def test_escrita_direta_revalida_lote(monkeypatch):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(user_id="u", company_id="c", acesso=NS(_sistema=False))
+    a = NS(id="a", company_id="c", estado="aberta", movimento_id=None)
+    b = NS(id="b", company_id="c", estado="aberta", movimento_id="f")
+    model = NS(env=env, ids=["a", "b"], browse=Mock())
+    monkeypatch.setattr(C, "_autoridade", lambda _: True)
+    monkeypatch.setattr(L, "_pais", lambda *_: {"a": a, "b": b})
+    with pytest.raises(AccessError, match="fatura"):
+        C.validar_estado_cancelado(model, {"estado": "cancelada", "movimento_id": None})
+    model.browse.assert_not_called()
+    b.movimento_id = None
+    with pytest.raises(AccessError, match="permissão"):
+        C.validar_estado_cancelado(model, {"estado": "cancelada", "company_id": "x"})
+    assert C.validar_estado_cancelado(model, {"estado": "cancelada"}) is model.browse.return_value

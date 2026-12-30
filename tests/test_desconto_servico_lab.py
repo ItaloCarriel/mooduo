@@ -589,3 +589,52 @@ def test_prevalidacao_balcao_rele_estado_ou_preserva_modo_normal(monkeypatch, mo
         assert S.prevalidar_descontos_balcao_lab(env, anterior) is anterior
         pais.assert_not_called()
     linhas.assert_not_called()
+
+
+def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  # noqa: F811
+    from mooduo.addons.mooduo_service import servico as S
+
+    cid, uid = empresa_isolada.id, empresa_isolada.user_id
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with env_commit(cid) as env:
+        cli = env["core.parceiro"].create({"nome": "QA OS Cancelar", "eh_cliente": True})
+        dados = {"parceiro_id": cli.id, "defeito": "QA cancelar", "atende": "nenhum"}
+        oid = env["svc.ordem"].create(dados).id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        grupo = O.grupos_cancelar_servico_parcial_do_lab(env.conn)["servicos.cancelar"]
+    with _admin() as adm:
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='servicos' AND nome='Usuário' AND ativo").fetchone()
+        assert base
+    _conceder(uid, base[0])
+    try:
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            M = actor["svc.ordem"]
+            ordem = M.browse([oid])
+            assert not O.cancelar_servico_parcial_no_lab(actor)
+            with pytest.raises(AccessError, match="cancelar a ordem"):
+                S.cancelar(actor, ordem)
+            with pytest.raises(AccessError, match="cancelar a ordem"):
+                ordem.write({"estado": "cancelada"})
+            with pytest.raises(AccessError, match="Crie a ordem aberta"):
+                M.create(dict(dados, estado="cancelada"))
+            assert M.browse([oid]).estado == "aberta"
+        _conceder(uid, grupo)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            from mooduo.orm import cancelar_servico_lab as C
+
+            ordem = actor["svc.ordem"].browse([oid])
+            assert O.cancelar_servico_parcial_no_lab(actor)
+            assert not O.receber_servico_parcial_no_lab(actor)
+            with monkeypatch.context() as m:
+                m.setattr(C, "_papel", lambda _: False)
+                with pytest.raises(AccessError, match="cancelar a ordem"):
+                    S.cancelar(actor, ordem)
+            # A ação nativa confere justificativa; use um texto sintético.
+            atual = S.cancelar(actor, ordem, justificativa="Teste isolado de permissão")
+            assert atual.estado == "cancelada"
+            assert not atual.movimento_id and not atual.venda_id
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

@@ -174,6 +174,8 @@ def validar_criacao(model, rows, *, preparado=False):
     env = model.env
     if model._name == ORDEM:
         for row in rows:
+            if row.get("estado") == "cancelada":
+                raise AccessError("Crie a ordem aberta e use a ação de cancelamento.")
             empresa = _id(row.get("company_id", env.company_id))
             for tipo, campo in CAB.items():
                 desc = percentual(row.get(campo, 0))
@@ -320,6 +322,12 @@ def _itens(model, vals, perm):
 def validar_mutacao(model, vals, perm="write", action="alterado"):
     if not ativo(model):
         return model
+    if model._name == ORDEM and vals.get("estado") == "cancelada":
+        from .cancelar_servico_lab import validar_estado_cancelado
+
+        if perm != "write" or action != "alterado":
+            raise AccessError(_NEGADO)
+        model = validar_estado_cancelado(model, vals)
     campos = CAMPOS_ORDEM if model._name == ORDEM else CAMPOS_ITEM
     # Mesmo edição textual em svc.item executa o hook que recalcula o
     # subtotal. A linha deve ser relida e travada antes desse cálculo.

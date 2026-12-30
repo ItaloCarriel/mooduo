@@ -25,6 +25,7 @@ _CREDITO_CLIENTE = "clientes.credito"
 _DESCONTO_PEDIDO = "vendas.desconto"
 _DESCONTO_SERVICO = "servicos.desconto"
 _RECEBER_SERVICO = "servicos.receber"
+_CANCELAR_SERVICO = "servicos.cancelar"
 
 
 def modo_lab(conn) -> bool:
@@ -121,6 +122,15 @@ def grupos_receber_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def receber_servico_parcial_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _RECEBER_SERVICO, frozenset({_RECEBER_SERVICO}))
+
+
+def grupos_cancelar_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Cancelamento de OS não faturada, sem autorização de estorno."""
+    return _preparar_grupos(conn, frozenset({_CANCELAR_SERVICO}))
+
+
+def cancelar_servico_parcial_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _CANCELAR_SERVICO, frozenset({_CANCELAR_SERVICO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

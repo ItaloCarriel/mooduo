@@ -214,6 +214,7 @@ def _processar(token, corpo, versao):
         if metodo == "tools/list":
             return audit(_resposta(ident,result=_catalogo(env,escopo,conexao)),metodo,"ok")
         if metodo == "tools/call":
+            R.contratos_disponiveis(env)
             nome = params.get("name")
             ferramenta[0] = nome if _ferramenta_conhecida(nome) else None
             nomes, escopos_oauth = _snapshot_oauth(env, conexao)

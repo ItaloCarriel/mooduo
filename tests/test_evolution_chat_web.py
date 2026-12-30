@@ -28,11 +28,13 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
 
     def send(*args):
         with db.pooled_env(user_id=None, company_id=cid, company_ids=[cid]) as env:
-            assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE disparada_em IS NOT NULL AND envio_estado='incerto'").fetchone()[0] == 1
+            assert env.conn.execute(
+                "SELECT count(*) FROM wa_evo_item WHERE disparada_em IS NOT NULL AND envio_estado='incerto' AND corpo=%s",
+                (args[3],)).fetchone()[0] == 1
         sends.append(args[2:])
         if args[3] == "ambíguo sintético":
             raise RuntimeError("resultado desconhecido sintético")
-        return "mock-send"
+        return "mock-new-send" if args[3] == "mensagem independente" else "mock-send"
 
     monkeypatch.setattr(T, "enviar", send)
     with env_commit(cid) as env:
@@ -205,8 +207,25 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     review_id = review_link.rsplit("/", 1)[1]
     state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
     m = state["mensagens"][0]
-    assert state["bloqueado"] and m["estado"] == "incerto" and m["conferencia"]
+    assert not state["bloqueado"] and m["estado"] == "incerto" and m["conferencia"]
     assert "Registrar conferência" in web_qa.get(review_link).text
+    # The composer remains enabled. A distinct send has an independent nonce and
+    # does not resolve/retry the original provider timeout.
+    assert 'data-evo-bloqueado="0"' in web_qa.get(review_link).text
+    duplicate_nonce = str(uuid4())
+    web_qa.post(review_link + "/mensagens", data={"chave": duplicate_nonce, "corpo": "ambíguo sintético"},
+                follow_redirects=False)
+    assert sends.count(("14155550109", "ambíguo sintético")) == 1
+    new_nonce = str(uuid4())
+    web_qa.post(review_link + "/mensagens", data={"chave": new_nonce, "corpo": "mensagem independente"},
+                follow_redirects=False)
+    web_qa.post(review_link + "/mensagens", data={"chave": new_nonce, "corpo": "mensagem independente"},
+                follow_redirects=False)
+    assert sends.count(("14155550109", "mensagem independente")) == 1
+    state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
+    by_id = {row["id"]: row for row in state["mensagens"]}
+    assert by_id[m["id"]]["estado"] == "incerto"
+    assert next(row for row in state["mensagens"] if row["corpo"] == "mensagem independente")["estado"] == "aceito"
     action = review_link + "/mensagens/" + m["id"] + "/conferencia"
     fields = {"chave": m["id"], "confirmar": "1"}
     web_qa.sem_csrf_auto = True
@@ -216,7 +235,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         web_qa.sem_csrf_auto = False
     assert web_qa.post(action, data={"chave": m["id"]}, follow_redirects=False).status_code == 303
     state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
-    assert state["bloqueado"]
+    assert not state["bloqueado"] and next(row for row in state["mensagens"] if row["id"] == m["id"])["estado"] == "incerto"
     # Both transactions contend for the same account lock, so only one writes the attestation.
     def confer(_):
         with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
@@ -226,8 +245,9 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         assert sorted(pool.map(confer, range(2))) == [False, True]
     assert web_qa.post(action, data=fields, follow_redirects=False).status_code == 303
     state = web_qa.get("/chat/evolution/estado?conversa=" + review_id).json()["conversa"]
-    assert not state["bloqueado"] and state["mensagens"][0]["estado"] == "resolvido_manual"
-    assert not state["mensagens"][0]["conferencia"]
+    resolved = next(row for row in state["mensagens"] if row["id"] == m["id"])
+    assert not state["bloqueado"] and resolved["estado"] == "resolvido_manual"
+    assert not resolved["conferencia"]
     assert "Conferida manualmente" in web_qa.get(review_link).text
     # The original form nonce cannot ever call the provider again.
     assert web_qa.post(review_link + "/mensagens", data={"chave": draft_nonce, "corpo": "ambíguo sintético"},

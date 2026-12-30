@@ -54,7 +54,17 @@ def test_lab_seletor_custo_e_busca_sem_expor_origem_compartilhada(web_qa, compan
         r = web_qa.get("/api/relacao", params={"model": "core.produto", "q": tag}, headers=headers)
         assert r.status_code == 200
         assert {c["n"] for c in r.json()["campos"]} <= {"nome", "sku", "gtin"}
-        assert r.json()["total"] == 2 and "9817" not in r.text and "8765" not in r.text
+        relacao = r.json()
+        assert relacao["total"] == 2
+        # Conferir os dados exibidos, não substrings de UUIDs/SKUs aleatórios.
+        assert {i["id"]: i for i in relacao["itens"]} == {
+            str(pid): {"id": str(pid), "label": f"[{tag}] {tag}",
+                       "extra": ["UN", "", "R$ 12.345,00", "0"]},
+            str(oid): {"id": str(oid), "label": f"[{tag}-outra] {tag}-outra",
+                       "extra": ["UN", "", "R$ 15.000,00", "0"]},
+        }
+        assert relacao["colunas"] == ["Produto", "Un.", "Cód. barras", "Preço de venda", "Disponível"]
+        assert all(valor not in r.text for valor in ("9817.43", "8765.21", "9.817,43", "8.765,21"))
         # Liberação explícita, sem promover o direito parcial no catálogo.
         with _admin() as adm:
             adm.execute("INSERT INTO acesso_usuario_grupo (user_id, grupo_id) VALUES (%s,%s)", (uid, gid))

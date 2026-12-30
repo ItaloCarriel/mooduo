@@ -166,6 +166,9 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     ordem = env["svc.ordem"].browse([ordem_id])
     if not ordem:
         raise OsErro("Comanda não encontrada nesta empresa.")
+    from mooduo.orm.receber_servico_lab import validar_entrada
+
+    ordem = validar_entrada(env, ordem, usuario_caixa=usuario_id, balcao=True)
     if ordem.estado == "cancelada":
         raise OsErro("Comanda cancelada não recebe pagamento. Reabra antes.")
     itens = [(f, _din(v)) for f, v in pagamentos if f and str(v or "").strip()]

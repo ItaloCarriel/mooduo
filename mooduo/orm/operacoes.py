@@ -24,6 +24,7 @@ _EDITAR_NOTA_CONTA = "financeiro.editar_observacao_conta"
 _CREDITO_CLIENTE = "clientes.credito"
 _DESCONTO_PEDIDO = "vendas.desconto"
 _DESCONTO_SERVICO = "servicos.desconto"
+_RECEBER_SERVICO = "servicos.receber"
 
 
 def modo_lab(conn) -> bool:
@@ -111,6 +112,15 @@ def grupos_desconto_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def desconto_servico_parcial_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _DESCONTO_SERVICO, frozenset({_DESCONTO_SERVICO}))
+
+
+def grupos_receber_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Entrada nos serviços de faturamento e balcão; não é baixa financeira global."""
+    return _preparar_grupos(conn, frozenset({_RECEBER_SERVICO}))
+
+
+def receber_servico_parcial_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _RECEBER_SERVICO, frozenset({_RECEBER_SERVICO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

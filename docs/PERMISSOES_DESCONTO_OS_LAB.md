@@ -81,3 +81,17 @@ a mutação é recusada com mensagem para revisar as casas decimais, sem
 alterar silenciosamente quantidade, preço ou desconto. Valores excedentes
 de precisão que não causam divergência monetária permanecem válidos neste
 recorte. Não é validação global de comissão, tributação ou faturamento.
+
+Entrada de recebimento: direito parcial independente `servicos.receber`,
+preparado somente no laboratório, sem autoatribuição nem exposição como
+direito global concluído. Antes de efeitos de faturamento ou de balcão,
+exige ator real ativo, empresa ativa, módulo instalado/habilitado, papel
+nativo de recebimento e ACL/RLS de leitura/escrita da OS. Relê a origem
+sob a mesma trava dos itens e confere a concessão novamente. O balcão
+exige que o operador do caixa seja o próprio ator; também vale para
+comanda já faturada. O caminho de faturamento automático chega à mesma
+guarda, sem autorização implícita pelo contexto de sistema. O teste
+integrado interrompe antes de comissão/conta/fatura/baixa; não comprova
+o recebimento inteiro nem autorização para baixar títulos financeiros
+diretamente, alterar estado/vínculos da OS, estornar, emitir nota ou
+processar sincronização.

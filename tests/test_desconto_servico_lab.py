@@ -397,6 +397,7 @@ def test_copia_recusa_antes_da_conta_servico(monkeypatch, balcao, direito, desco
     from mooduo.addons.mooduo_core import desconto as core
     from mooduo.addons.mooduo_service import balcao as B, servico as S
     from mooduo.orm import desconto_pedido_lab as V, desconto_servico_lab as L
+    from mooduo.orm import receber_servico_lab as R
 
     cid, oid = uuid4(), uuid4()
     ordem = NS(id=oid, company_id=cid if empresa_certa else uuid4(), estado="aberta",
@@ -417,6 +418,9 @@ def test_copia_recusa_antes_da_conta_servico(monkeypatch, balcao, direito, desco
     env.acesso = acesso
     monkeypatch.setattr(O, "modo_lab", lambda _conn: True)
     monkeypatch.setattr(L, "_pais", lambda _env, ids: {oid: ordem} if ids == {oid} else {})
+    # Este teste isola a concessão de desconto na cópia; a autoridade
+    # de entrada no recebimento é exercitada nos testes específicos.
+    monkeypatch.setattr(R, "validar_entrada", lambda _env, r, **_kw: r)
     monkeypatch.setattr(V, "_direito", lambda _env: direito)
     monkeypatch.setattr(core, "limite_desconto", lambda _env: D(limite))
     monkeypatch.setattr(S, "_conferir_cliente", Mock())
@@ -462,7 +466,7 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
     from unittest.mock import Mock
     from types import SimpleNamespace as NS
 
-    from mooduo.addons.mooduo_service import balcao as B, servico as S
+    from mooduo.addons.mooduo_service import acesso as A, balcao as B, servico as S
     from mooduo.addons.mooduo_settings.models import set_values
 
     cid, uid = empresa_isolada.id, empresa_isolada.user_id
@@ -480,6 +484,7 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
     with env_commit(cid) as env:
         grupo = O.grupos_desconto_servico_parcial_do_lab(env.conn)["servicos.desconto"]
         venda = O.grupos_desconto_pedido_parcial_do_lab(env.conn)["vendas.desconto"]
+        receber = O.grupos_receber_servico_parcial_do_lab(env.conn)["servicos.receber"]
     with _admin() as adm:
         bases = adm.execute("SELECT id FROM acesso_grupo WHERE categoria IN ('servicos','vendas') "
                             "AND nome='Usuário' AND ativo").fetchall()
@@ -498,8 +503,31 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
     monkeypatch.setattr(S, "lancar_comissao", comissao)
     # Não testar fluxos de aprovação/checklist neste recorte.
     monkeypatch.setattr(S, "falta_para_receber", lambda *_: None)
+    # O fixture simula o papel nativo da recepção para testar a nova
+    # concessão independente. Nenhuma baixa ou comissão é executada.
+    papel = Mock(return_value=True)
+    monkeypatch.setattr(A, "pode_receber_pagamento", papel)
     try:
         with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            ordem = actor["svc.ordem"].browse([oid])
+            assert not O.receber_servico_parcial_no_lab(actor)
+            with pytest.raises(AccessError, match="receber a ordem"):
+                S.receber(actor, ordem, emitir_nfse=False)
+            with pytest.raises(AccessError, match="receber a ordem"):
+                B.receber_no_balcao(actor, oid, [(uuid4(), "1.00")], uid)
+            conta.assert_not_called()
+            comissao.assert_not_called()
+            caixa.sessao_para_receber.assert_not_called()
+        _conceder(uid, receber)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            assert O.receber_servico_parcial_no_lab(actor)
+            ordem = actor["svc.ordem"].browse([oid])
+            papel.return_value = False
+            with pytest.raises(AccessError, match="receber a ordem"):
+                S.receber(actor, ordem)
+            papel.return_value = True
+            with pytest.raises(AccessError, match="próprio usuário"):
+                B.receber_no_balcao(actor, oid, [(uuid4(), "1.00")], uuid4())
             assert O.desconto_servico_parcial_no_lab(actor)
             assert not O.desconto_pedido_parcial_no_lab(actor)
             ordem = actor["svc.ordem"].browse([oid])
@@ -517,7 +545,7 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
             assert O.desconto_pedido_parcial_no_lab(actor)
             ordem = actor["svc.ordem"].browse([oid])
             with actor.acesso.sistema():
-                with pytest.raises(AccessError, match="copiar o desconto"):
+                with pytest.raises(AccessError, match="receber a ordem"):
                     S.receber(actor, ordem, emitir_nfse=False)
             conta.assert_not_called()
             with pytest.raises(PararAntesDeEfeito):

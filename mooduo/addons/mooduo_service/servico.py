@@ -1082,16 +1082,15 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
 
     ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
     no caixa)."""
-    from mooduo.orm.desconto_servico_lab import _pais
     from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.receber_servico_lab import validar_entrada
 
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
     laboratorio = modo_lab(env.conn)
     if laboratorio:
-        # O mesmo lock de origem usado para conceder desconto. A releitura
-        # mantém a OS aberta e evita capturar um cabeçalho anterior à espera.
-        ordem = _pais(env, {ordem.id})[ordem.id]
+        # Antes de buscar/criar conta, emitir fatura ou mover estoque.
+        ordem = validar_entrada(env, ordem)
         _exigir_aberta(ordem)
     if not ordem.parceiro_id:
         raise OsErro("Informe o cliente.")

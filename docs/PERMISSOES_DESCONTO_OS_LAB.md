@@ -65,3 +65,11 @@ antes da conferência da OS aberta e da exclusão nativa; não autoriza exclusã
 pela concessão de desconto, nem cria direito novo. A grade e o método de
 exclusão usam a mesma ACL/RLS. Alterações via sincronização e operações de
 cancelamento/recebimento integral ainda exigem revisão.
+
+
+Subtotal da linha: mesmo alteração textual adquire os locks nativos e relê
+a linha antes do hook que calcula o total. Na criação e após os hooks de
+gravação, recusa subtotal divergente da fórmula nativa (quantidade × preço
+com percentual da linha). Escrita interna que altera a base sem corrigir o
+total é recusada. Não define política geral de preço/comissão nem substitui
+a conciliação de arredondamentos, venda, fiscal ou sincronização.

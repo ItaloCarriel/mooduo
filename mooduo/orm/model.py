@@ -968,9 +968,12 @@ class Model:
 
             validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         elif self._name in ("svc.ordem", "svc.item"):
-            from .desconto_servico_lab import validar_mutacao
+            from .desconto_servico_lab import ativo, conferir_subtotal, validar_mutacao
 
-            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+            atual = validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+            if self._name == "svc.item" and ativo(self):
+                for item in atual:
+                    conferir_subtotal(vals, item)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

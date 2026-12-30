@@ -129,6 +129,28 @@ def _aberta(pai):
         raise AccessError(_FECHADA)
 
 
+def conferir_subtotal(vals, item=None):
+    """Não aceite um total avulso produzido por uma escrita ou hook interno.
+
+    Use a fórmula nativa com os dados efetivos da linha relida. Não altera
+    a política de preço/comissão, nem constitui prova do total fiscal.
+    """
+    if item is not None and not {"quantidade", "preco_unitario", "desconto", "subtotal"} & vals.keys():
+        return
+    from mooduo.addons.mooduo_service.servico import _subtotal_item
+
+    def valor(campo):
+        return vals.get(campo, getattr(item, campo) if item is not None else 0)
+
+    esperado = _subtotal_item(valor("quantidade"), valor("preco_unitario"), percentual(valor("desconto")))
+    try:
+        informado = Decimal(str(valor("subtotal")))
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("O total do item deve ser calculado pela quantidade, valor e desconto.") from exc
+    if not informado.is_finite() or informado != esperado:
+        raise ValueError("O total do item deve ser calculado pela quantidade, valor e desconto.")
+
+
 def validar_criacao(model, rows, *, preparado=False):
     if not ativo(model):
         return
@@ -167,6 +189,7 @@ def validar_criacao(model, rows, *, preparado=False):
         if pai.company_id != empresa:
             raise AccessError(_MOVER)
         _limite(env, tipo, 0, desc, 0, header)
+        conferir_subtotal(row)
 
 
 def _ordens(model, vals):
@@ -281,7 +304,9 @@ def validar_mutacao(model, vals, perm="write", action="alterado"):
     if not ativo(model):
         return model
     campos = CAMPOS_ORDEM if model._name == ORDEM else CAMPOS_ITEM
-    if not campos & vals.keys():
+    # Mesmo edição textual em svc.item executa o hook que recalcula o
+    # subtotal. A linha deve ser relida e travada antes desse cálculo.
+    if model._name != ITEM and not campos & vals.keys():
         return model
     if perm != "write" or action != "alterado":
         raise AccessError(_NEGADO)

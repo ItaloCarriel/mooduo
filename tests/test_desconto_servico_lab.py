@@ -104,6 +104,45 @@ def test_exclusao_revalida_pai_apos_lock(monkeypatch, estado, mesma_empresa, err
     trava.assert_not_called()
 
 
+@pytest.mark.parametrize("vals,erro", [
+    ({"subtotal": D("95")}, False),
+    ({"subtotal": D("1")}, True),
+    ({"subtotal": "NaN"}, True),
+    ({"quantidade": D("2")}, True),
+    ({"quantidade": D("2"), "subtotal": D("190")}, False),
+    ({"descricao": "Texto sem efeito monetário"}, False),
+])
+def test_subtotal_derivado_nao_e_desconto_avulso(vals, erro):
+    from types import SimpleNamespace as NS
+
+    from mooduo.orm.desconto_servico_lab import conferir_subtotal
+
+    item = NS(quantidade=D("1"), preco_unitario=D("100"), desconto=D("5"), subtotal=D("95"))
+    if erro:
+        with pytest.raises(ValueError, match="total do item"):
+            conferir_subtotal(vals, item)
+    else:
+        conferir_subtotal(vals, item)
+
+
+def test_edicao_textual_exige_releitura_antes_dos_hooks(monkeypatch):
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock, call
+
+    from mooduo.orm import desconto_servico_lab as L
+
+    monkeypatch.setattr(L, "ativo", lambda _: True)
+    atual = object()
+    travar = Mock(return_value=atual)
+    monkeypatch.setattr(L, "_itens", travar)
+    acesso = Mock()
+    model = NS(_name="svc.item", env=NS(acesso=acesso))
+    vals = {"descricao": "Texto"}
+    assert L.validar_mutacao(model, vals) is atual
+    assert acesso.exigir.call_args_list == [call("svc.item", "read"), call("svc.item", "write")]
+    travar.assert_called_once_with(model, vals, "write")
+
+
 def _conceder(uid, grupo):
     with _admin() as adm:
         adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
@@ -222,7 +261,26 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             assert I.browse([iid]).descricao == "Peça QA"
             assert I.browse([iid]).quantidade == D("1")
             assert I.browse([iid]).preco_unitario == D("100")
+            # Registro antigo não pode sobrescrever o subtotal calculado a partir
+            # do preço atual com uma simples alteração de descrição.
+            antigo = I.browse([iid])
             I.browse([iid]).write({"preco_unitario": D("90")})
+            antigo.write({"descricao": "Peça QA atualizada"})
+            assert I.browse([iid]).subtotal == D("85.50")
+            with pytest.raises(ValueError, match="total do item"):
+                I.browse([iid])._do_write({"subtotal": D("1")}, "alterado")
+            with pytest.raises(ValueError, match="total do item"):
+                I.browse([iid])._do_write({"preco_unitario": D("80")}, "alterado")
+            def injetar_subtotal(_model, vals, rec):
+                return {**vals, "subtotal": D("1")}
+            with monkeypatch.context() as mp:
+                mp.setattr(type(I), "_vals_hooks", [*type(I)._vals_hooks, injetar_subtotal])
+                with pytest.raises(ValueError, match="total do item"):
+                    I.browse([iid]).write({"descricao": "Não persistir subtotal"})
+                with pytest.raises(ValueError, match="total do item"):
+                    I.create({**dados, "ordem_id": dest})
+            assert I.browse([iid]).subtotal == D("85.50")
+            assert I.browse([iid]).descricao == "Peça QA atualizada"
             I.browse([iid]).write({"desconto": D("4")})
             M.browse([oid]).write({"desconto_peca": D("3")})
             assert M.browse([oid]).estado == "aberta"

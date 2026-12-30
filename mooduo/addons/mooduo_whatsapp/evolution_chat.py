@@ -332,18 +332,28 @@ def resumo(env, q=""):
                   m.direcao,m.envio_estado,m.tipo,m.nivel
            FROM wa_evo_conversa c
            LEFT JOIN LATERAL (SELECT i.corpo,date_trunc('second',i.criada_em) AS criada_em,
-                    i.direcao,i.envio_estado,md.tipo,rec.nivel
+                    i.direcao,CASE WHEN (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) THEN 'aceito' ELSE i.envio_estado END AS envio_estado,
+                    CASE WHEN i.midia_fonte='provider' THEN i.tipo_saida ELSE md.tipo END AS tipo,rec.nivel
              FROM wa_evo_item i
              LEFT JOIN wa_evo_media md ON md.company_id=i.company_id AND md.conta_id=i.conta_id
                AND md.conversa_id=i.conversa_id AND md.item_id=i.id
              LEFT JOIN wa_evo_recibo rec ON rec.company_id=i.company_id AND rec.conta_id=i.conta_id
-               AND rec.conversa_id=i.conversa_id AND rec.id_externo=i.id_externo
-               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND i.envio_estado='aceito'))
+               AND rec.conversa_id=i.conversa_id AND rec.id_externo=CASE WHEN (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM wa_evo_item e LEFT JOIN wa_evo_media em
+                  ON em.company_id=e.company_id AND em.conta_id=e.conta_id AND em.conversa_id=e.conversa_id AND em.item_id=e.id
+                 WHERE e.company_id=i.company_id AND e.conta_id=i.conta_id AND e.direcao='saida_externa'
+                   AND e.id_externo=i.midia_ack_id AND (e.conversa_id<>i.conversa_id OR em.tipo IS DISTINCT FROM i.tipo_saida))) THEN i.midia_ack_id ELSE i.id_externo END
+               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND (i.envio_estado='aceito' OR (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM wa_evo_item e LEFT JOIN wa_evo_media em
+                  ON em.company_id=e.company_id AND em.conta_id=e.conta_id AND em.conversa_id=e.conversa_id AND em.item_id=e.id
+                 WHERE e.company_id=i.company_id AND e.conta_id=i.conta_id AND e.direcao='saida_externa'
+                   AND e.id_externo=i.midia_ack_id AND (e.conversa_id<>i.conversa_id OR em.tipo IS DISTINCT FROM i.tipo_saida))))))
              WHERE i.company_id=c.company_id AND i.conta_id=c.conta_id AND i.conversa_id=c.id
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
                WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id AND a.conversa_id=i.conversa_id
-                 AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
+                 AND (a.direcao='saida' AND ((a.envio_estado='aceito' AND a.id_externo=i.id_externo)
+                 OR (a.midia_fonte='provider' AND a.midia_ack_id=i.id_externo AND a.tipo_saida=coalesce(md.tipo,''))))) )
              ORDER BY date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 1) m ON true
            WHERE c.company_id=%s AND c.conta_id=%s
            ORDER BY coalesce(m.criada_em,c.criada_em) DESC,c.id DESC LIMIT 100""",
@@ -379,6 +389,11 @@ def resumo(env, q=""):
     return {"vinculada": True, "conversas": conversas, "perfis_ativos": profiles.enabled()}
 
 
+def _anexos_habilitados(env):
+    from . import evolution_chat_outbound_media as outgoing
+    return outgoing.disponivel(env)
+
+
 def ficha(env, conversa):
     _admin(env)
     _config(env)
@@ -390,8 +405,8 @@ def ficha(env, conversa):
     incerto = env.conn.execute(
         """SELECT (i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL)
            FROM wa_evo_item i WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
-           AND i.envio_estado='incerto' AND NOT EXISTS (
-             SELECT 1 FROM wa_evo_resolucao_manual r
+           AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND NOT EXISTS (
+             SELECT 1 FROM wa_evo_resolucao_efetiva() r
              WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
                AND r.item_id=i.id) LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
     nome, avatar = "", None
@@ -418,6 +433,7 @@ def ficha(env, conversa):
     result = {"id": str(conversa), "numero": "+" + cv[0], "nome": nome,
             "foto": foto, "perfil_pendente": profiles.enabled() and perfil is None, "consentido": bool(cv[2]),
             "bloqueado": bool(incerto) or not cloud_api.envio_real(),
+            "anexos_habilitados": _anexos_habilitados(env),
             "bloqueio": (bloqueio_cancelamento if incerto and bloqueio_cancelamento else
                          "Envio anterior sem confirmação. Registre a conferência para continuar."
                          if incerto and incerto[0] else
@@ -432,9 +448,9 @@ def ficha(env, conversa):
                            "recibo": receipts.ROTULOS.get(r[9], "") if receipts.habilitado() and len(r) > 9 else "",
                            "resolucao_motivo": r[10] if len(r) > 10 else None,
                            "cancelamento": r[11] if cancelamento_habilitado() and len(r) > 11 else "",
-                           "midia": {"tipo": r[5], "estado": r[6] if media.habilitado() else "indisponivel",
+                           "midia": {"tipo": r[5], "estado": r[6] if ((len(r)>12 and r[12] == 'provider') or media.habilitado()) else "indisponivel",
                                      "url": f"/chat/evolution/{conversa}/midia/{r[4]}"
-                                     if r[6] == "disponivel" and media.habilitado() else ""}
+                                     if r[6] == "disponivel" and ((len(r)>12 and r[12] == 'provider') or media.habilitado()) else ""}
                            if r[5] else None}
                           for r in reversed(rows)]}
     from . import evolution_chat_media_selected as selected
@@ -450,33 +466,46 @@ def ler(env, conversa):
     if not account or not _conversa(env, conversa, account[0]):
         raise ChatErro("Conversa indisponível.")
     rows = env.conn.execute(
-        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),i.envio_estado,i.id,m.tipo,m.estado,
+        """SELECT i.direcao,i.corpo,date_trunc('second',i.criada_em),(CASE WHEN (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) THEN 'aceito' ELSE i.envio_estado END),i.id,
+                 CASE WHEN i.midia_fonte='provider' THEN i.tipo_saida ELSE m.tipo END,
+                 CASE WHEN i.midia_fonte='provider' THEN 'disponivel' ELSE m.estado END,
                  r.item_id IS NOT NULL,
                  (i.direcao='saida' AND i.envio_estado='incerto' AND i.id_externo IS NULL
                    AND i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL),
                  rec.nivel, r.motivo,
-                 CASE WHEN i.direcao='saida' AND i.envio_estado='incerto'
+                 CASE WHEN i.direcao='saida' AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL)
                         AND i.id_externo IS NULL AND r.item_id IS NULL THEN
-                   CASE WHEN i.disparada_em IS NULL AND i.dispatch_token IS NULL
+                   CASE WHEN i.midia_fonte='provider' AND i.midia_token IS NOT NULL AND i.midia_terminal_em IS NOT NULL THEN 'encerrado_sem_confirmacao'
+                        WHEN i.midia_token IS NOT NULL THEN 'sem_prova'
+                        WHEN i.disparada_em IS NULL AND i.dispatch_token IS NULL
                              AND i.dispatch_terminado_em IS NULL THEN 'antes_disparo'
                         WHEN i.disparada_em IS NOT NULL AND i.dispatch_token IS NOT NULL
                              AND i.dispatch_terminado_em IS NOT NULL THEN 'encerrado_sem_confirmacao'
                         ELSE 'sem_prova' END
-                   ELSE '' END
+                   ELSE '' END, i.midia_fonte
            FROM wa_evo_item i LEFT JOIN wa_evo_media m
              ON m.company_id=i.company_id AND m.conta_id=i.conta_id AND m.conversa_id=i.conversa_id AND m.item_id=i.id
-           LEFT JOIN wa_evo_resolucao_manual r
+           LEFT JOIN wa_evo_resolucao_efetiva() r
              ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
            LEFT JOIN wa_evo_recibo rec
              ON rec.company_id=i.company_id AND rec.conta_id=i.conta_id AND rec.conversa_id=i.conversa_id
-               AND rec.id_externo=i.id_externo
-               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND i.envio_estado='aceito'))
+               AND rec.id_externo=CASE WHEN (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM wa_evo_item e LEFT JOIN wa_evo_media em
+                  ON em.company_id=e.company_id AND em.conta_id=e.conta_id AND em.conversa_id=e.conversa_id AND em.item_id=e.id
+                 WHERE e.company_id=i.company_id AND e.conta_id=i.conta_id AND e.direcao='saida_externa'
+                   AND e.id_externo=i.midia_ack_id AND (e.conversa_id<>i.conversa_id OR em.tipo IS DISTINCT FROM i.tipo_saida))) THEN i.midia_ack_id ELSE i.id_externo END
+               AND (i.direcao='saida_externa' OR (i.direcao='saida' AND (i.envio_estado='aceito' OR (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL AND NOT EXISTS (
+                 SELECT 1 FROM wa_evo_item e LEFT JOIN wa_evo_media em
+                  ON em.company_id=e.company_id AND em.conta_id=e.conta_id AND em.conversa_id=e.conversa_id AND em.item_id=e.id
+                 WHERE e.company_id=i.company_id AND e.conta_id=i.conta_id AND e.direcao='saida_externa'
+                   AND e.id_externo=i.midia_ack_id AND (e.conversa_id<>i.conversa_id OR em.tipo IS DISTINCT FROM i.tipo_saida))))))
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
              AND NOT (i.direcao='saida_externa' AND EXISTS (
                SELECT 1 FROM wa_evo_item a
                WHERE a.company_id=i.company_id AND a.conta_id=i.conta_id AND a.conversa_id=i.conversa_id
-                 AND a.direcao='saida' AND a.envio_estado='aceito' AND a.id_externo=i.id_externo))
-           ORDER BY coalesce(i.envio_estado='incerto' AND r.item_id IS NULL,false) DESC,
+                 AND (a.direcao='saida' AND ((a.envio_estado='aceito' AND a.id_externo=i.id_externo)
+                 OR (a.midia_fonte='provider' AND a.midia_ack_id=i.id_externo AND a.tipo_saida=coalesce(m.tipo,''))))) )
+           ORDER BY coalesce(i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND r.item_id IS NULL,false) DESC,
                     date_trunc('second',i.criada_em) DESC,i.id DESC LIMIT 100""",
         (env.company_id, account[0], conversa)).fetchall()
     # Keep a still-blocking item visible even after many inbound messages.
@@ -486,6 +515,12 @@ def ler(env, conversa):
 def arquivo_midia(env, conversa, item):
     """Read only the currently authenticated account/company and exact conversation."""
     _exigir_conta(env)
+    from . import evolution_chat_outbound_media as outgoing
+    from .evolution_chat_outbound_media_lab import AnexoErro
+    try:
+        return outgoing.arquivo(env, conversa, item)
+    except AnexoErro:
+        pass
     if not media.habilitado():
         raise ChatErro("Mídia indisponível.")
     account = _conta(env)
@@ -538,20 +573,21 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
         raise ChatErro("Vínculo com o cliente não está confirmado.")
     prev = env.conn.execute(
         """SELECT i.conversa_id,i.corpo,i.autor,
-              CASE WHEN i.envio_estado='incerto' AND r.item_id IS NOT NULL THEN 'resolvido_manual' ELSE i.envio_estado END
-           FROM wa_evo_item i LEFT JOIN wa_evo_resolucao_manual r
+              CASE WHEN i.envio_estado='incerto' AND r.item_id IS NOT NULL THEN 'resolvido_manual' ELSE i.envio_estado END, i.tipo_saida
+           FROM wa_evo_item i LEFT JOIN wa_evo_resolucao_efetiva() r
              ON r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id AND r.item_id=i.id
            WHERE i.company_id=%s AND i.conta_id=%s AND i.direcao='saida' AND i.chave=%s""",
         (cid, aid, str(nonce))).fetchone()
     if prev:
-        if prev[:3] != (conversa, corpo, env.user_id):
+        if prev[:3] != (conversa, corpo, env.user_id) or prev[4] != "texto":
             raise ChatErro("Identificador de tentativa já utilizado.")
         return None, prev[3]
     pendente = env.conn.execute(
-        """SELECT i.disparada_em,i.dispatch_token,i.dispatch_terminado_em FROM wa_evo_item i
+        """SELECT coalesce(i.disparada_em,i.midia_claim_em),coalesce(i.dispatch_token,i.midia_token),
+                  coalesce(i.dispatch_terminado_em,CASE WHEN i.midia_fonte='provider' THEN i.midia_terminal_em END) FROM wa_evo_item i
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
-           AND i.envio_estado='incerto' AND NOT EXISTS (
-             SELECT 1 FROM wa_evo_resolucao_manual r
+           AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND NOT EXISTS (
+             SELECT 1 FROM wa_evo_resolucao_efetiva() r
              WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
                AND r.item_id=i.id) LIMIT 1""", (cid, aid, conversa)).fetchone()
     if pendente:
@@ -595,7 +631,7 @@ def _claim(env, conversa, rid):
     row = env.conn.execute(
         """UPDATE wa_evo_item SET disparada_em=clock_timestamp(),dispatch_token=%s
            WHERE company_id=%s AND conta_id=%s AND id=%s AND conversa_id=%s AND autor=%s AND direcao='saida'
-           AND envio_estado='incerto' AND disparada_em IS NULL AND dispatch_token IS NULL RETURNING corpo""",
+           AND tipo_saida='texto' AND envio_estado='incerto' AND disparada_em IS NULL AND dispatch_token IS NULL RETURNING corpo""",
         (token, cid, account[0], rid, conversa, env.user_id)).fetchone()
     if not row:
         # A concurrent cancellation can win after reserva committed but before
@@ -633,7 +669,7 @@ def _marcar_terminal(env, conversa, rid, token):
     row = env.conn.execute(
         """UPDATE wa_evo_item SET dispatch_terminado_em=coalesce(dispatch_terminado_em,clock_timestamp())
            WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND id=%s AND autor=%s
-             AND direcao='saida' AND disparada_em IS NOT NULL AND dispatch_token=%s
+             AND direcao='saida' AND tipo_saida='texto' AND disparada_em IS NOT NULL AND dispatch_token=%s
            RETURNING id""", (env.company_id, account[0], conversa, rid, env.user_id, token)).fetchone()
     if not row:
         raise ChatErro(INCERTO)
@@ -703,7 +739,7 @@ def cancelar_tentativa(env, conversa, rid, nonce, *, modo, confirmar):
     previous = env.conn.execute(
         """SELECT autor,nonce,motivo FROM wa_evo_cancelamento
            WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND item_id=%s
-           UNION ALL SELECT autor,nonce,motivo FROM wa_evo_resolucao_manual
+           UNION ALL SELECT autor,nonce,motivo FROM wa_evo_resolucao_efetiva()
            WHERE company_id=%s AND conta_id=%s AND conversa_id=%s AND item_id=%s""",
         (cid, aid, conversa, rid, cid, aid, conversa, rid)).fetchall()
     if previous:
@@ -711,13 +747,16 @@ def cancelar_tentativa(env, conversa, rid, nonce, *, modo, confirmar):
             return False
         raise ChatErro("A decisão anterior sobre esta tentativa é imutável.")
     row = env.conn.execute(
-        """SELECT envio_estado,id_externo,disparada_em,dispatch_token,dispatch_terminado_em
+        """SELECT CASE WHEN midia_fonte='provider' AND midia_ack_id IS NOT NULL THEN 'aceito' ELSE envio_estado END,
+                  id_externo,coalesce(disparada_em,midia_claim_em),coalesce(dispatch_token,midia_token),
+                  coalesce(dispatch_terminado_em,CASE WHEN midia_fonte='provider' THEN midia_terminal_em END),
+                  midia_fonte
            FROM wa_evo_item WHERE company_id=%s AND conta_id=%s AND conversa_id=%s
              AND id=%s AND direcao='saida' FOR UPDATE""",
         (cid, aid, conversa, rid)).fetchone()
     if not row or row[:2] != ("incerto", None):
         raise ChatErro("Tentativa indisponível para cancelamento.")
-    motivo = _motivo_pendente(*row[2:])
+    motivo = _motivo_pendente(*row[2:5])
     if motivo == "sem_prova":
         raise TentativaPendente("sem_prova")
     if modo == "antes_disparo":
@@ -732,16 +771,19 @@ def cancelar_tentativa(env, conversa, rid, nonce, *, modo, confirmar):
     else:
         if motivo != "terminal":
             raise ChatErro("A tentativa ainda não foi disparada; escolha cancelar antes do disparo.")
-        try:
-            identity, _ = _identidade(env)
-        except cloud_api.WhatsAppErro:
-            raise ChatErro("Não foi possível confirmar a conta conectada.") from None
-        if identity.conta_ref != account[1]:
-            raise ChatErro("A conta mudou. Revise o vínculo antes de continuar.")
-        # Existing immutable record/terminal proof trigger. Preserve the attempt's
-        # incerto/id_externo=NULL, and never assert recipient confirmation.
+        typed = len(row)>5 and row[5] == 'provider'
+        if not typed:
+            try:
+                identity, _ = _identidade(env)
+            except cloud_api.WhatsAppErro:
+                raise ChatErro("Não foi possível confirmar a conta conectada.") from None
+            if identity.conta_ref != account[1]:
+                raise ChatErro("A conta mudou. Revise o vínculo antes de continuar.")
+        # Typed abandonment is local and only preserves uncertainty. Exact
+        # active account, claim token and terminal proof are already fenced.
+        ledger = "wa_evo_midia_resolucao" if typed else "wa_evo_resolucao_manual"
         env.conn.execute(
-            """INSERT INTO wa_evo_resolucao_manual
+            f"""INSERT INTO {ledger}
                (item_id,company_id,conta_id,conversa_id,autor,nonce,dispatch_token,motivo)
                VALUES (%s,%s,%s,%s,%s,%s,%s,'encerrado_sem_confirmacao')""",
             (rid, cid, aid, conversa, env.user_id, nonce, row[3]))
@@ -752,7 +794,7 @@ def _finalizar(env, rid, estado, mid=None):
     _admin(env)
     row = env.conn.execute(
         """UPDATE wa_evo_item SET envio_estado=%s,id_externo=%s WHERE company_id=%s AND id=%s
-           AND direcao='saida' AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
+           AND direcao='saida' AND tipo_saida='texto' AND autor=%s AND envio_estado='incerto' AND disparada_em IS NOT NULL RETURNING id""",
         (estado, mid, env.company_id, rid, env.user_id)).fetchone()
     if not row:
         raise ChatErro(INCERTO)

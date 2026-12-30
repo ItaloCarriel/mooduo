@@ -790,3 +790,11 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-evo-recover-selected time { display:block; color:var(--ch-muted-aa); font-size:13px; margin-top:4px; }
 .ch-evo-recover-dialog .ch-nova-acoes button { min-height:42px; }
 @media(max-width:480px) { .ch-evo-recover-row { gap:6px; } .ch-evo-recover-btn { min-height:40px; } }
+
+/* Native attachment preview. No external media URLs. */
+.ch-evo-upload-preview { display:flex; justify-content:center; align-items:center; max-height:50vh; overflow:auto; }
+.ch-evo-upload-preview img,.ch-evo-upload-preview video { max-width:100%; max-height:46vh; object-fit:contain; }
+.ch-evo-upload-preview audio { width:100%; }
+.ch-evo-upload-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+#evo-upload-name { overflow-wrap:anywhere; }
+#evo-upload-dialog [hidden] { display:none !important; }

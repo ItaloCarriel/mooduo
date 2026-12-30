@@ -125,7 +125,7 @@
     list.replaceChildren(fragment);
     if (search) search.dispatchEvent(new Event("input"));
   }
-  function setBlocked(value, reason, consentido) {
+  function setBlocked(value, reason, consentido, anexos) {
     if (composer) {
       for (const ctrl of composer.querySelectorAll("textarea,button[type=submit]")) ctrl.disabled = value;
       const emoji = composer.querySelector("[data-evo-emoji]");
@@ -134,7 +134,7 @@
         if (value) emoji.open = false;
       }
       document.dispatchEvent(new CustomEvent("mooduo:evo-composer", {
-        detail: {bloqueado: value === true, consentido}
+        detail: {bloqueado: value === true, consentido, anexos: anexos === true}
       }));
     }
     if (block) {
@@ -277,7 +277,7 @@
   }
   function addRecovery(bubble, row) {
     const m = row.midia, rec = m && m.recuperacao;
-    if (!rec || !["imagem", "audio"].includes(m.tipo) || !/^[0-9a-f-]{36}$/.test(row.id)) return;
+    if (!rec || !["imagem", "audio", "documento"].includes(m.tipo) || !/^[0-9a-f-]{36}$/.test(row.id)) return;
     if (rec.estado === "recuperado" && m.estado === "disponivel") {
       bubble.append(elem("span", "ch-evo-recover-ok", m.tipo === "imagem" ? "Imagem recuperada" : "Áudio recuperado"));
       return;
@@ -318,7 +318,7 @@
   function addMedia(bubble, row) {
     if (!row.midia) return;
     const m = row.midia, image = m.tipo === "imagem";
-    const title = image ? "Imagem" : "Áudio";
+    const title = image ? "Imagem" : m.tipo === "documento" ? "Documento" : "Áudio";
     const expected = "/chat/evolution/" + selected + "/midia/" + row.id;
     if (m.estado !== "disponivel" || m.url !== expected || !["imagem", "audio"].includes(m.tipo)) {
       bubble.append(elem("div", "cv-corpo", title + (m.estado === "rejeitada" ? (image ? " rejeitada" : " rejeitado") : " indisponível")));
@@ -330,6 +330,8 @@
       const a = elem("a"); a.href = expected; a.target = "_blank"; a.rel = "noopener";
       const img = elem("img"); img.src = expected; img.loading = "lazy"; img.alt = "Imagem do WhatsApp";
       a.append(img); li.append(a);
+    } else if (m.tipo === "documento") {
+      const link = elem("a", "", "Baixar documento TXT"); link.href = expected; link.download = "documento.txt"; li.append(link);
     } else {
       const player = elem("audio"); player.src = expected; player.controls = true; player.preload = "none";
       player.setAttribute("aria-label", "Áudio do WhatsApp");
@@ -464,7 +466,7 @@
         row.id === cancelling && row.estado === "incerto" && row.cancelamento === cancelMode)) {
       closeCancellation();
     }
-    setBlocked(info.bloqueado === true, info.bloqueio, info.consentido === true);
+    setBlocked(info.bloqueado === true, info.bloqueio, info.consentido === true, info.anexos_habilitados === true);
   }
   function warning(show) { if (status) status.hidden = !show; }
   function localState(active, info) {

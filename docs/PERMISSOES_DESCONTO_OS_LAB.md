@@ -73,3 +73,11 @@ gravação, recusa subtotal divergente da fórmula nativa (quantidade × preço
 com percentual da linha). Escrita interna que altera a base sem corrigir o
 total é recusada. Não define política geral de preço/comissão nem substitui
 a conciliação de arredondamentos, venda, fiscal ou sincronização.
+
+A precisão persistida também é conferida: quantidade (4 casas), preço
+unitário (6) e desconto da linha (4) são arredondados como no numeric do
+PostgreSQL. Se o subtotal nativo em centavos mudar após esse arredondamento,
+a mutação é recusada com mensagem para revisar as casas decimais, sem
+alterar silenciosamente quantidade, preço ou desconto. Valores excedentes
+de precisão que não causam divergência monetária permanecem válidos neste
+recorte. Não é validação global de comissão, tributação ou faturamento.

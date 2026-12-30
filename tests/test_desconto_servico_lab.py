@@ -125,6 +125,24 @@ def test_subtotal_derivado_nao_e_desconto_avulso(vals, erro):
         conferir_subtotal(vals, item)
 
 
+@pytest.mark.parametrize("qtd,preco,desc,total,diverge", [
+    ("1.23454", "1000", "0", "1234.54", True),
+    ("1000", "1.2345641", "0", "1234.56", False),
+    ("100000", "1.2345649", "0", "123456.49", True),
+    ("100000", "1", "1.23454", "98765.46", True),
+])
+def test_subtotal_diverge_apos_arredondamento_do_banco(qtd, preco, desc, total, diverge):
+    from mooduo.orm.desconto_servico_lab import conferir_subtotal
+
+    row = dict(quantidade=D(qtd), preco_unitario=D(preco), desconto=D(desc), subtotal=D(total))
+    if diverge:
+        with pytest.raises(ValueError, match="arredondamento do banco"):
+            conferir_subtotal(row)
+    else:
+        # Excesso de precisão sem divergência em centavos continua válido.
+        conferir_subtotal(row)
+
+
 def test_edicao_textual_exige_releitura_antes_dos_hooks(monkeypatch):
     from types import SimpleNamespace as NS
     from unittest.mock import Mock, call
@@ -267,6 +285,21 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             I.browse([iid]).write({"preco_unitario": D("90")})
             antigo.write({"descricao": "Peça QA atualizada"})
             assert I.browse([iid]).subtotal == D("85.50")
+            # Redução nominal não requer nova concessão, mas não pode gravar
+            # um total incompatível com a precisão efetiva da coluna.
+            with pytest.raises(ValueError, match="arredondamento do banco"):
+                I.browse([iid]).write({"quantidade": D("0.12345")})
+            assert I.browse([iid]).quantidade == D("1")
+            assert I.browse([iid]).subtotal == D("85.50")
+            with pytest.raises(ValueError, match="arredondamento do banco"):
+                I.create({**dados, "ordem_id": dest, "quantidade": D("1.23454"),
+                          "preco_unitario": D("1000")})
+            assert I.search_count(Filter.eq("ordem_id", dest)) == 0
+            compativel = I.create({**dados, "ordem_id": dest, "quantidade": D("1000"),
+                                  "preco_unitario": D("1.2345641")})
+            gravado = I.browse([compativel.id])
+            assert gravado.preco_unitario == D("1.234564")
+            assert gravado.subtotal == D("1234.56")
             with pytest.raises(ValueError, match="total do item"):
                 I.browse([iid])._do_write({"subtotal": D("1")}, "alterado")
             with pytest.raises(ValueError, match="total do item"):

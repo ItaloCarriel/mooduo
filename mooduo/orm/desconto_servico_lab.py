@@ -142,13 +142,30 @@ def conferir_subtotal(vals, item=None):
     def valor(campo):
         return vals.get(campo, getattr(item, campo) if item is not None else 0)
 
-    esperado = _subtotal_item(valor("quantidade"), valor("preco_unitario"), percentual(valor("desconto")))
+    qtd, preco, desc = valor("quantidade"), valor("preco_unitario"), percentual(valor("desconto"))
+    erro_total = "O total do item deve ser calculado pela quantidade, valor e desconto."
     try:
-        informado = Decimal(str(valor("subtotal")))
+        with localcontext() as ctx:
+            ctx.prec = 64
+            q, p = Decimal(str(qtd or 0)), Decimal(str(preco or 0))
+            if not q.is_finite() or not p.is_finite():
+                raise ValueError(erro_total)
+            esperado = _subtotal_item(q, p, desc)
+            informado = Decimal(str(valor("subtotal")))
+            # O hook nativo calcula antes de o PostgreSQL arredondar cada
+            # numeric. Não permita gravar um subtotal que estará incorreto
+            # após esse arredondamento. Não ajuste silenciosamente o preço.
+            esperado_db = _subtotal_item(
+                q.quantize(Decimal("0.0001"), ROUND_HALF_UP),
+                p.quantize(Decimal("0.000001"), ROUND_HALF_UP),
+                desc.quantize(Decimal("0.0001"), ROUND_HALF_UP))
     except (InvalidOperation, ValueError) as exc:
-        raise ValueError("O total do item deve ser calculado pela quantidade, valor e desconto.") from exc
+        raise ValueError(erro_total) from exc
     if not informado.is_finite() or informado != esperado:
-        raise ValueError("O total do item deve ser calculado pela quantidade, valor e desconto.")
+        raise ValueError(erro_total)
+    if informado != esperado_db:
+        raise ValueError("Revise as casas decimais de quantidade, valor unitário e desconto: "
+                         "o arredondamento do banco altera o total do item.")
 
 
 def validar_criacao(model, rows, *, preparado=False):

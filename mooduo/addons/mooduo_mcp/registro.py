@@ -13,6 +13,8 @@ from psycopg import errors as pgerr
 from ...orm import Filter
 from ...orm.env import AccessError
 from . import cadastros_mcp as CAD, chat_mcp as CH_MCP, conexoes as C, conhecimento as CONH, consultas as Q
+from . import whatsapp_mcp as WA
+from . import modelos_genericos as G
 
 OPERACOES = ("search", "read", "create", "write")
 PREFIXO = {"search": "buscar", "read": "ler", "create": "criar", "write": "atualizar"}
@@ -33,6 +35,7 @@ class Campo:
     minimo: int = 1  # texto: tamanho mínimo quando não aceita vazio
     padrao: bool = True  # liga por padrão ao registrar; dados pessoais ficam desligados
     vazio: bool = False  # texto: aceita vazio (grava nulo); por padrão o texto precisa ter conteúdo
+    somente_leitura: bool = False
 
 
 @dataclass(frozen=True)
@@ -45,9 +48,13 @@ class Contrato:
     operacoes: tuple = OPERACOES
     bruto: bool = False  # armazenado em tabela própria do MCP, sem modelo do ORM nem ACL do ORM
     geradores: tuple = ()  # módulos da tela "Gerar ferramenta" cujo modo "Todas" registra este contrato
+    generico: bool = False
 
 
 CONTRATOS = {
+    WA.MODELO: Contrato(WA.MODULO, "Conversas WhatsApp", "conversas_whatsapp", "nome", {
+        "corpo": Campo("Conteúdo das mensagens", "texto", (4096,), multilinha=True),
+    }, bruto=True, geradores=(WA.MODULO,)),
     "catalogo.marca": Contrato("mooduo_catalogo", "Marcas de produtos", "marcas_produtos", "nome", {
         "nome": Campo("Marca", "texto", (120,)),
     }, geradores=("mooduo_catalogo",)),
@@ -103,9 +110,15 @@ NOMES = {nome_da(m, op): (m, op) for m, c in CONTRATOS.items() for op in c.opera
 
 def contratos_disponiveis(env):
     """Contratos cujo módulo está instalado e cujo modelo existe nesta empresa."""
+    cache = getattr(env, "_mcp_contratos_disponiveis", None)
+    if cache is not None:
+        return cache
     instalados = {r[0] for r in env.conn.execute(
         "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
-    return {m: c for m, c in CONTRATOS.items() if c.modulo in instalados and (c.bruto or m in env)}
+    G.preencher(env, CONTRATOS, NOMES, Campo, Contrato, PREFIXO, instalados)
+    resultado = {m: c for m, c in list(CONTRATOS.items()) if c.modulo in instalados and (c.bruto or m in env)}
+    env._mcp_contratos_disponiveis = resultado
+    return resultado
 
 
 def listar(env):
@@ -115,9 +128,10 @@ def listar(env):
 
 
 def obter(env, id_):
+    disponiveis = contratos_disponiveis(env)
     f = env.conn.execute("""SELECT id,nome,modelo,operacao,ativa,limite_max FROM mcp_ferramenta
         WHERE company_id=%s AND id=%s""", (env.company_id, id_)).fetchone()
-    if not f or f[2] not in CONTRATOS:
+    if not f or f[2] not in disponiveis:
         return None
     campos = {c: (h, o) for c, h, o in env.conn.execute(
         "SELECT campo,habilitado,obrigatorio FROM mcp_ferramenta_campo WHERE company_id=%s AND ferramenta_id=%s",
@@ -158,6 +172,8 @@ def salvar(env, id_, ativa, limite_max, campos, usuarios):
         raise ErroRegistro("Selecione apenas usuários ativos desta empresa.")
     for campo in f["contrato"].campos:
         hab, obrig = campos.get(campo, (False, False))
+        if f["operacao"] in ("create", "write") and f["contrato"].campos[campo].somente_leitura:
+            hab = False
         if f["operacao"] != "create":
             obrig = False
         env.conn.execute("""UPDATE mcp_ferramenta_campo SET habilitado=%s,obrigatorio=%s
@@ -213,9 +229,16 @@ def _disponivel(env, f):
     if not env.conn.execute("SELECT 1 FROM mooduo_module_state WHERE name=%s AND state='installed'",
                             (c.modulo,)).fetchone():
         return False
+    if c.generico:
+        from ..mooduo_core import segmentos
+        if c.modulo in segmentos.desligados(env.conn, env.company_id):
+            return False
     if f["modelo"] == CH_MCP.MODELO:
         return (f["operacao"] in c.operacoes and CH_MCP.disponivel(env, f["operacao"])
                 and (f["operacao"] != "create" or f["campos"].get("corpo", (False, False))[0]))
+    if f["modelo"] == WA.MODELO:
+        return (f["operacao"] in c.operacoes and WA.disponivel(env, f["operacao"])
+                and f["campos"].get("corpo", (False, False))[0])
     if f["modelo"] in CAD.MODELOS:
         if not CAD.disponivel(env, f["modelo"], f["operacao"]):
             return False
@@ -245,19 +268,24 @@ def conexao_do_usuario(env, conexao):
 
 
 def protegido(modelo):
-    return modelo == CH_MCP.MODELO or modelo in CAD.MODELOS
+    return modelo in (CH_MCP.MODELO, WA.MODELO) or modelo in CAD.MODELOS or bool(
+        modelo in CONTRATOS and CONTRATOS[modelo].generico)
 
 
 def versao_protegida(env, f):
     modelo = f["modelo"]
     if not protegido(modelo):
         return None
+    if f["contrato"].generico:
+        return G.versao(env, f)
     return CH_MCP.versao(env, f["nome"], modelo=modelo, modulo=f["contrato"].modulo)
 
 
 def autorizada_conexao(env, f, conexao):
     if not protegido(f["modelo"]):
         return True
+    if f["contrato"].generico:
+        return G.autorizada(env, f, conexao)
     return CH_MCP.autorizada_conexao(env, conexao, f["nome"], f["operacao"],
                                      modelo=f["modelo"], modulo=f["contrato"].modulo)
 
@@ -288,12 +316,37 @@ def _propriedade(campo):
         return {"type": "integer", "minimum": campo.limite[0], "maximum": campo.limite[1]}
     if campo.tipo == "opcao":
         return {"type": "string", "enum": list(campo.limite)}
+    if campo.tipo == "uuid":
+        return {"type": "string", "format": "uuid"}
+    if campo.tipo in ("data", "datahora"):
+        return {"type": "string", "format": "date" if campo.tipo == "data" else "date-time"}
+    if campo.tipo == "decimal":
+        return {"type": "string", "maxLength": 40}
     return {"type": "boolean"}
 
 
 def definicao(f):
     c, op = f["contrato"], f["operacao"]
     props, req = {}, []
+    if f["modelo"] == WA.MODELO:
+        uid = {"type": "string", "format": "uuid"}
+        if op == "search":
+            props, descricao = {"busca": {"type": "string", "maxLength": 80}}, "Lista conversas da conta WhatsApp autorizada."
+        elif op == "read":
+            props, req, descricao = {"id": uid}, ["id"], "Lê mensagens da conversa WhatsApp autorizada."
+        elif op == "create":
+            props = {"numero": {"type": "string", "maxLength": 30}, "cliente_id": uid,
+                     "campo": {"type": "string", "enum": ["telefone", "telefone_2"]}}
+            descricao = "Abre uma conversa por número ou cliente cadastrado; não envia mensagem."
+        else:
+            props = {"id": uid, "nonce": uid, "corpo": {"type": "string", "maxLength": 4096},
+                     "consentimento": {"type": "boolean"}}
+            req = list(props)
+            descricao = "Envia uma mensagem WhatsApp real. Informe autorização do destinatário; use o mesmo nonce ao repetir. Estado aceito não comprova entrega."
+        return {"name": f["nome"], "description": descricao,
+                "inputSchema": {"type": "object", "properties": props, "required": req, "additionalProperties": False},
+                "annotations": {"readOnlyHint": op in ("search", "read"), "destructiveHint": False,
+                                "idempotentHint": True, "openWorldHint": op == "write"}}
     if f["modelo"] == CH_MCP.MODELO:
         uuid_prop = {"type": "string", "format": "uuid"}
         lim = {"type": "integer", "minimum": 1, "maximum": min(f["limite_max"], 30)}
@@ -319,6 +372,8 @@ def definicao(f):
         props = {"limite": {"type": "integer", "minimum": 1, "maximum": f["limite_max"]},
                  "busca": {"type": "string", "minLength": 2, "maxLength": 120}}
         if f["modelo"] in CAD.MODELOS and "nome" not in _habilitados(f):
+            props.pop("busca")
+        if c.generico and (not c.busca or c.busca not in _habilitados(f)):
             props.pop("busca")
         if c.bruto:
             props["categoria"] = _propriedade(c.campos["categoria"])
@@ -409,6 +464,11 @@ def executar(env, f, args):
         raise AccessError("Ferramenta indisponível.")
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]
     habilitados = _habilitados(f)
+    if c.generico:
+        with _restricoes(env):
+            return G.executar(env, f, args, habilitados)
+    if modelo == WA.MODELO:
+        return WA.executar(env, op, args)
     if modelo == CH_MCP.MODELO:
         if op == "search":
             return CH_MCP.buscar(env, args, habilitados, min(f["limite_max"], 30))

@@ -34,8 +34,8 @@ class ChatErro(ValueError):
 
 INCERTO = "Tentativa sem confirmação. Não reenvie até conferir a resposta."
 SEM_PROVA_TERMINAL = "Não foi possível comprovar o encerramento da tentativa. O suporte precisa verificar o processo de envio; não tente reenviar."
-PENDENTE_ANTES_DISPARO = "Há uma tentativa pendente sem disparo. Cancele-a antes de iniciar uma nova mensagem."
-PENDENTE_TERMINAL = "A tentativa anterior pode ter sido entregue. Registre a conferência ou o encerramento sem confirmação antes de iniciar uma nova mensagem."
+PENDENTE_ANTES_DISPARO = "Há uma tentativa pendente sem disparo. Cancele-a antes de tentar a mesma mensagem novamente."
+PENDENTE_TERMINAL = "A tentativa anterior pode ter sido entregue. Registre a conferência ou o encerramento sem confirmação antes de repetir o mesmo texto."
 
 
 class TentativaPendente(ChatErro):
@@ -402,10 +402,12 @@ def ficha(env, conversa):
     if not cv:
         raise ChatErro("Conversa indisponível.")
     rows = ler(env, conversa)
+    # Uncertain real sends are shown on their own bubble, not a conversation-wide lock.
+    # Synthetic typed reservations are still guarded outside the live composer.
     incerto = env.conn.execute(
         """SELECT (i.dispatch_token IS NOT NULL AND i.dispatch_terminado_em IS NOT NULL)
            FROM wa_evo_item i WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
-           AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND NOT EXISTS (
+           AND i.envio_estado='incerto' AND i.tipo_saida<>'texto' AND i.midia_fonte='laboratorio' AND NOT EXISTS (
              SELECT 1 FROM wa_evo_resolucao_efetiva() r
              WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
                AND r.item_id=i.id) LIMIT 1""", (env.company_id, account[0], conversa)).fetchone()
@@ -582,14 +584,19 @@ def reservar(env, conversa: UUID, nonce: UUID, corpo: str, *, consentimento: boo
         if prev[:3] != (conversa, corpo, env.user_id) or prev[4] != "texto":
             raise ChatErro("Identificador de tentativa já utilizado.")
         return None, prev[3]
+    # A pending attempt is never retried; a deliberately new, distinct text has its own nonce.
+    # Retain laboratory-only typed guards and keep all old rows/receipts immutable.
     pendente = env.conn.execute(
         """SELECT coalesce(i.disparada_em,i.midia_claim_em),coalesce(i.dispatch_token,i.midia_token),
                   coalesce(i.dispatch_terminado_em,CASE WHEN i.midia_fonte='provider' THEN i.midia_terminal_em END) FROM wa_evo_item i
            WHERE i.company_id=%s AND i.conta_id=%s AND i.conversa_id=%s
-           AND i.envio_estado='incerto' AND NOT (i.midia_fonte='provider' AND i.midia_ack_id IS NOT NULL) AND NOT EXISTS (
+           AND i.envio_estado='incerto'
+           AND ((i.tipo_saida='texto' AND i.corpo=%s)
+                OR (i.tipo_saida<>'texto' AND i.midia_fonte='laboratorio'))
+           AND NOT EXISTS (
              SELECT 1 FROM wa_evo_resolucao_efetiva() r
              WHERE r.company_id=i.company_id AND r.conta_id=i.conta_id AND r.conversa_id=i.conversa_id
-               AND r.item_id=i.id) LIMIT 1""", (cid, aid, conversa)).fetchone()
+               AND r.item_id=i.id) LIMIT 1""", (cid, aid, conversa, corpo)).fetchone()
     if pendente:
         motivo = _motivo_pendente(*pendente)
         if not cancelamento_habilitado() and motivo != "sem_prova":

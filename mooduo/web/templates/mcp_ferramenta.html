@@ -31,7 +31,7 @@
       <table class="o-list"><thead><tr><th>Campo</th><th>{{ 'Retornar' if f.operacao in ('search','read') else 'Permitir gravar' }}</th>{% if f.operacao == 'create' %}<th>Obrigatório</th>{% endif %}</tr></thead>
         <tbody>{% for campo,c in f.contrato.campos.items() %}{% set estado = f.campos.get(campo, (False, False)) %}<tr>
           <td data-label="Campo">{{ c.rotulo }}</td>
-          <td data-label="{{ 'Retornar' if f.operacao in ('search','read') else 'Permitir gravar' }}"><input type="checkbox" name="campo_{{ campo }}" value="1"{% if estado[0] %} checked{% endif %} aria-label="{{ c.rotulo }}"></td>
+          <td data-label="{{ 'Retornar' if f.operacao in ('search','read') else 'Permitir gravar' }}"><input type="checkbox" name="campo_{{ campo }}" value="1"{% if estado[0] %} checked{% endif %}{% if c.somente_leitura and f.operacao in ('create','write') %} disabled{% endif %} aria-label="{{ c.rotulo }}"></td>
           {% if f.operacao == 'create' %}<td data-label="Obrigatório"><input type="checkbox" name="obrig_{{ campo }}" value="1"{% if estado[1] %} checked{% endif %} aria-label="{{ c.rotulo }} obrigatório"></td>{% endif %}
         </tr>{% endfor %}</tbody>
       </table>

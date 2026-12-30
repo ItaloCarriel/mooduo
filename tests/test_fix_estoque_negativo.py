@@ -44,6 +44,42 @@ def test_permitir_vende_sem_estoque_e_nao_avisa(make_env):
         assert _saldo(env, arroz, ponto) == Decimal("-2")
 
 
+def test_opcao_do_caixa_bloqueia_independentemente_do_padrao_da_empresa(make_env):
+    with make_env("A") as env:
+        _limpa(env)
+        arroz = _produto(env)
+        caixa, _s, ponto = _loja(env)
+        assert caixa.validar_estoque is False
+        caixa.write({"validar_estoque": True})
+        venda = S.venda_do_caixa(env, caixa.id)
+        with pytest.raises(ValueError, match="Sem estoque"):
+            S.incluir_item(env, venda.id, arroz.id, 1)
+        _estoque(env, arroz, ponto, 1)
+        S.incluir_item(env, venda.id, arroz.id, 1)
+        env["estoque.movimento"].create({"ponto_id": ponto.id, "produto_id": arroz.id, "tipo": "saida",
+                                         "quantidade": Decimal("-1"), "origem": "teste"})
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        with pytest.raises(ValueError, match="Sem estoque"):
+            S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": "10.00"}])
+        assert env["pos.venda"].browse([venda.id]).estado == "rascunho"
+
+
+def test_caixa_valida_soma_de_linhas_do_mesmo_produto(make_env):
+    with make_env("A") as env:
+        _limpa(env)
+        arroz = _produto(env)
+        caixa, _s, ponto = _loja(env)
+        caixa.write({"validar_estoque": True})
+        _estoque(env, arroz, ponto, 1)
+        venda = S.venda_do_caixa(env, caixa.id)
+        S.incluir_item(env, venda.id, arroz.id, 1)
+        S.incluir_item(env, venda.id, arroz.id, 1)
+        dinheiro = _forma(env, "dinheiro", "Dinheiro")
+        with pytest.raises(ValueError, match="Sem estoque"):
+            S.finalizar(env, venda.id, [{"forma_id": dinheiro.id, "valor": "20.00"}])
+        assert _saldo(env, arroz, ponto) == Decimal("1")
+
+
 def test_avisar_vende_deixa_negativo_e_guarda_o_aviso(make_env):
     with make_env("A") as env:
         _limpa(env)
@@ -136,6 +172,7 @@ def test_venda_sincronizada_do_offline_nao_e_recusada_nem_avisada(make_env):
     with make_env("A") as env:
         _limpa(env)
         set_values(env, {CHAVE: "bloquear"})
+        set_values(env, {"estoque.validar_saida": True})
         dinheiro = _forma(env, "dinheiro", "Dinheiro")
         arroz = _produto(env)
         caixa, sessao, _p = _loja(env)

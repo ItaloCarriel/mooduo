@@ -22,6 +22,13 @@ def test_formas_do_modal_nao_repetem_entre_empresas(web_admin, cenario, make_env
         assert f'>{nome}</button>' in html
 
 
+def test_cadastro_caixa_apresenta_configuracao_de_estoque(web_admin, cenario):
+    r = web_admin.get(f"/pdv/caixas/{cenario['caixa_id']}")
+    assert r.status_code == 200
+    assert 'name="validar_estoque"' in r.text
+    assert "Validar estoque neste caixa" in r.text
+
+
 def test_finalizar_com_duas_formas_fecha_a_venda(web_admin, cenario, make_env):
     c = cenario["caixa_id"]
     web_admin.post(f"/pdv/caixa/{c}/item", data={"produto_id": cenario["produto_id"], "quantidade": "2"})

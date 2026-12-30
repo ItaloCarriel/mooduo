@@ -54,6 +54,16 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
         web_qa.sem_csrf_auto = False
     assert web_qa.post("/chat/evolution/vincular", data={"confirmar": "1"}, follow_redirects=False).status_code == 303
     assert len(hooks) == 1
+    pagina = web_qa.get("/chat/evolution")
+    assert "Registrar autorizações de contato" in pagina.text
+    token = re.search(r'name="evo_csrf" value="([^"]+)"', pagina.text)[1]
+    r = web_qa.post("/chat/evolution/autorizacoes", data={"numeros": "+14155550112", "confirmar": "1"}, follow_redirects=False)
+    assert r.status_code == 403
+    r = web_qa.post("/chat/evolution/autorizacoes", data={"numeros": "+14155550112", "confirmar": "1", "evo_csrf": token}, follow_redirects=False)
+    assert r.status_code == 303
+    r = web_qa.post("/chat/evolution/novo", data={"numero": "+14155550112"}, follow_redirects=False)
+    assert 'data-evo-consentido="1"' in web_qa.get(r.headers["location"]).text
+    assert not sends
     with env_commit(cid) as env:
         customer = env["core.parceiro"].create({"nome": "Cliente escolha sintético", "company_id": cid,
                                                 "eh_cliente": True, "telefone": DEST,
@@ -113,7 +123,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     poll = web_qa.get("/chat/evolution/estado")
     assert poll.status_code == 200 and "no-store" in poll.headers["cache-control"]
     rows = poll.json()["resumo"]["conversas"]
-    assert len(rows) == 3
+    assert len(rows) == 4
     found = next(row for row in rows if row["numero"] == "+" + DEST)
     detail = web_qa.get("/chat/evolution/estado?conversa=" + found["id"]).json()
     assert len(detail["conversa"]["mensagens"]) == 1
@@ -133,7 +143,7 @@ def test_native_chat_routes_and_incoming_poll(web_qa, monkeypatch):
     assert web_qa.post(webhook, json=reply, headers={"x-mooduo-segredo": secret}).status_code == 200
     assert web_qa.post(webhook, json=reply, headers={"x-mooduo-segredo": secret}).status_code == 200
     state = web_qa.get("/chat/evolution/estado?conversa=" + link.rsplit("/", 1)[1]).json()
-    assert len(state["resumo"]["conversas"]) == 3
+    assert len(state["resumo"]["conversas"]) == 4
     assert [m["corpo"] for m in state["conversa"]["mensagens"]] == ["manual", "Resposta sintética"]
     assert state["conversa"]["consentido"] is True
 

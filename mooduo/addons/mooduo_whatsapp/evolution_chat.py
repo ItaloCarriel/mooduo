@@ -257,6 +257,25 @@ def _iniciar(env, number, parceiro):
     return row[0]
 
 
+def registrar_autorizacoes(env, numeros, *, confirmar):
+    """Registra uma declaração explícita do administrador para cada número informado."""
+    _admin(env)
+    if confirmar is not True or not isinstance(numeros, str) or len(numeros) > 5000:
+        raise ChatErro("Confirme as autorizações antes de registrar.")
+    entradas = [n.strip() for n in numeros.splitlines() if n.strip()]
+    if not 1 <= len(entradas) <= 100:
+        raise ChatErro("Informe de 1 a 100 números, um por linha.")
+    # Valide o lote inteiro antes de gravar para não registrar parcialmente.
+    numeros_validos = list(dict.fromkeys(telefone(n) for n in entradas))
+    for numero in numeros_validos:
+        conversa = _iniciar(env, numero, None)
+        env.conn.execute(
+            """UPDATE wa_evo_conversa SET consentido_por=%s,consentido_em=now()
+               WHERE company_id=%s AND id=%s AND consentido_em IS NULL""",
+            (env.user_id, env.company_id, conversa))
+    return len(numeros_validos)
+
+
 def _conversa(env, conversa, account, *, lock=False):
     return env.conn.execute(
         """SELECT contato,parceiro_id,consentido_em FROM wa_evo_conversa

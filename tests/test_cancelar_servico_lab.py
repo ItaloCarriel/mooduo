@@ -78,4 +78,36 @@ def test_escrita_direta_revalida_lote(monkeypatch):
     b.movimento_id = None
     with pytest.raises(AccessError, match="permissão"):
         C.validar_estado_cancelado(model, {"estado": "cancelada", "company_id": "x"})
-    assert C.validar_estado_cancelado(model, {"estado": "cancelada"}) is model.browse.return_value
+    with pytest.raises(AccessError, match="Use a ação"):
+        C.validar_estado_cancelado(model, {"estado": "cancelada"})
+
+
+
+def test_origem_exata_e_fase(monkeypatch):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(conn=object(), user_id="u", company_id="c", acesso=NS(_sistema=False))
+    ordem = NS(id="o", company_id="c", estado="aberta", movimento_id=None)
+    sit = NS(id="s", fase="cancelada")
+    model = NS(env=env, ids=["o"], browse=Mock())
+    monkeypatch.setattr(C, "modo_lab", lambda _: True)
+    monkeypatch.setattr(C, "_autoridade", lambda _: True)
+    monkeypatch.setattr(C, "fase_cancelada", lambda env, vals: vals.get("situacao_id") == "s")
+    monkeypatch.setattr(L, "_pais", lambda *_: {"o": ordem})
+    dados = {"estado": "cancelada", "situacao_id": "s"}
+    with pytest.raises(AccessError, match="Use a ação"):
+        C.validar_estado_cancelado(model, dados)
+    with C.escrita_da_acao(env, ordem, sit):
+        assert C.validar_estado_cancelado(model, dados) is model.browse.return_value
+        with pytest.raises(AccessError, match="Use a ação"):
+            C.validar_estado_cancelado(model, {"estado": "aberta", "situacao_id": "s"})
+        with pytest.raises(AccessError, match="Use a ação"):
+            C.validar_estado_cancelado(model, {"estado": "cancelada", "situacao_id": "outra"})
+        with pytest.raises(AccessError, match="Use a ação"):
+            C.validar_estado_cancelado(model, {"situacao_id": "s"})
+        with pytest.raises(AccessError, match="Use a ação"):
+            with C.escrita_da_acao(env, ordem, sit):
+                pass
+    assert C._ORIGEM.get() is None
+    with pytest.raises(AccessError, match="Use a ação"):
+        C.validar_estado_cancelado(model, dados)

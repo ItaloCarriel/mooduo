@@ -600,6 +600,10 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
         cli = env["core.parceiro"].create({"nome": "QA OS Cancelar", "eh_cliente": True})
         dados = {"parceiro_id": cli.id, "defeito": "QA cancelar", "atende": "nenhum"}
         oid = env["svc.ordem"].create(dados).id
+        cancelada_id = S.situacao(env, "cancelada").id
+        from mooduo.addons.mooduo_settings.models import set_values
+
+        set_values(env, {"servicos.exigir_justificativa": True})
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     with env_commit(cid) as env:
         grupo = O.grupos_cancelar_servico_parcial_do_lab(env.conn)["servicos.cancelar"]
@@ -630,9 +634,31 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
                 m.setattr(C, "_papel", lambda _: False)
                 with pytest.raises(AccessError, match="cancelar a ordem"):
                     S.cancelar(actor, ordem)
+            # Mesmo com o grupo, edição direta não substitui ação auditada.
+            for vals in ({"estado": "cancelada"},
+                         {"estado": "cancelada", "situacao_id": cancelada_id},
+                         {"estado": "aberta", "situacao_id": cancelada_id}):
+                with pytest.raises(AccessError, match="Use a ação"):
+                    ordem.write(vals)
+            with pytest.raises(AccessError, match="Crie a ordem aberta"):
+                actor["svc.ordem"].create(dict(dados, estado="aberta", situacao_id=cancelada_id))
+            assert actor["svc.ordem"].browse([oid]).estado == "aberta"
+            with pytest.raises(S.OsErro, match="justificativa"):
+                S.cancelar(actor, ordem, justificativa="  ")
+            from mooduo.addons.mooduo_settings import justificativa as J
+
+            with monkeypatch.context() as m:
+                def falhar_registro(*args, **kwargs):
+                    raise RuntimeError("falha sintética do histórico")
+
+                m.setattr(J, "registrar_justificativa", falhar_registro)
+                with pytest.raises(RuntimeError, match="falha sintética"):
+                    S.cancelar(actor, ordem, justificativa="Teste de rollback")
+                assert actor["svc.ordem"].browse([oid]).estado == "aberta"
             # A ação nativa confere justificativa; use um texto sintético.
             atual = S.cancelar(actor, ordem, justificativa="Teste isolado de permissão")
             assert atual.estado == "cancelada"
+            assert atual.situacao_id == cancelada_id
             assert not atual.movimento_id and not atual.venda_id
     finally:
         with _admin() as adm:

@@ -174,7 +174,9 @@ def validar_criacao(model, rows, *, preparado=False):
     env = model.env
     if model._name == ORDEM:
         for row in rows:
-            if row.get("estado") == "cancelada":
+            from .cancelar_servico_lab import fase_cancelada
+
+            if row.get("estado") == "cancelada" or fase_cancelada(env, row):
                 raise AccessError("Crie a ordem aberta e use a ação de cancelamento.")
             empresa = _id(row.get("company_id", env.company_id))
             for tipo, campo in CAB.items():
@@ -322,7 +324,7 @@ def _itens(model, vals, perm):
 def validar_mutacao(model, vals, perm="write", action="alterado"):
     if not ativo(model):
         return model
-    if model._name == ORDEM and vals.get("estado") == "cancelada":
+    if model._name == ORDEM and {"estado", "situacao_id"} & vals.keys():
         from .cancelar_servico_lab import validar_estado_cancelado
 
         if perm != "write" or action != "alterado":

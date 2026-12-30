@@ -1225,7 +1225,10 @@ def _justificativa_os(env, texto, *chaves):
 
 
 def cancelar(env, ordem, justificativa: str | None = None):
-    from mooduo.orm.cancelar_servico_lab import validar_cancelamento
+    from contextlib import nullcontext
+
+    from mooduo.orm.cancelar_servico_lab import escrita_da_acao, validar_cancelamento
+    from mooduo.orm.operacoes import modo_lab
 
     ordem = env["svc.ordem"].browse([ordem.id])
     ordem = validar_cancelamento(env, ordem)
@@ -1233,11 +1236,16 @@ def cancelar(env, ordem, justificativa: str | None = None):
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
     texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa")
-    ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
-    if texto:
-        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+    # Estado e justificativa devem permanecer atômicos no laboratório, mesmo
+    # quando um chamador captura o erro de registro do histórico.
+    with (env.conn.transaction() if modo_lab(env.conn) else nullcontext()):
+        destino = situacao(env, "cancelada")
+        with escrita_da_acao(env, ordem, destino):
+            ordem.write({"estado": "cancelada", "situacao_id": destino.id})
+        if texto:
+            from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
 
-        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
+            registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
     return env["svc.ordem"].browse([ordem.id])
 
 

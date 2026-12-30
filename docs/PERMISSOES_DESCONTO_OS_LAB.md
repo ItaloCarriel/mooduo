@@ -102,7 +102,14 @@ O grupo não atribuído automaticamente `servicos.cancelar` protege a entrada
 em `cancelar` e a gravação da fase cancelada pelo ORM (inclusive após hooks).
 Exige ator real, grupo ativo, papel nativo de atendente/gerente, ACL/RLS,
 empresa ativa e OS aberta relida sob lock, sem fatura. Criação diretamente
-cancelada é recusada. A ação nativa conserva a justificativa configurada;
-o recorte não prova justificativa para toda escrita direta, nem a coerência
-entre a situação e a fase, reabertura, exclusão da OS, estorno financeiro,
-sync ou edição de vínculos. Não expõe a permissão como cobertura completa.
+cancelada é recusada. O recorte não cobre reabertura, exclusão da OS,
+estorno financeiro, sync ou edição de vínculos. Não expõe a permissão
+como cobertura completa.
+
+
+A escrita direta de estado/situação de cancelamento fica bloqueada mesmo
+com o grupo no laboratório. Somente a ação nativa, com escopo interno
+vinculado à mesma sessão, OS e situação de fase cancelada, pode efetuar a
+transição. Estado e histórico de justificativa são atômicos no savepoint.
+Criação com situação cancelada e estado aberto também é recusada. Não cobre
+reabertura, estorno, edição do cadastro de situações ou sincronização.

@@ -327,7 +327,7 @@
         {% for m in evo_ficha.mensagens %}
         {% set recibo = m.recibo if m.direcao == 'saida' and m.estado in ('aceito','') and m.recibo in ('entregue','lida') else '' %}
         <li class="ch-msg ch-evo-mensagem {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}{% if not loop.first and loop.previtem.direcao == m.direcao and (loop.previtem.quando|dt)[:10] == (m.quando|dt)[:10] %} ch-agrupada{% endif %}" data-evo-id="{{ m.id }}" data-evo-direcao="{{ m.direcao }}" data-evo-recibo="{{ recibo }}"
-            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia,m.cancelamento|default('',true),m.resolucao_motivo|default('',true)]|tojson|forceescape }}">
+            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url,m.midia.recuperacao|default(none)] if m.midia else none,m.conferencia,m.cancelamento|default('',true),m.resolucao_motivo|default('',true)]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
             {% if m.midia %}
@@ -337,6 +337,33 @@
                 {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% endif %}
                 </li></ul>
               {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
+            {% endif %}
+            {% set rec = m.midia.recuperacao|default(none) if m.midia else none %}
+            {% if rec %}
+              {% if rec.estado == 'recuperado' and m.midia.estado == 'disponivel' %}
+                <span class="ch-evo-recover-ok">{{ 'Imagem recuperada' if m.midia.tipo == 'imagem' else 'Áudio recuperado' }}</span>
+              {% elif m.midia.estado == 'indisponivel' %}
+                <div class="ch-evo-recover-row">
+                  {% if rec.estado == 'elegivel' %}
+                    <button type="button" class="ch-evo-recover-btn" data-evo-recover="{{ m.id }}"
+                      data-evo-nonce="{{ rec.nonce }}" data-evo-recover-tipo="{{ m.midia.tipo }}" data-evo-quando="{{ m.quando }}"
+                      aria-haspopup="dialog" aria-controls="evo-recover-dialog">Tentar recuperar</button>
+                  {% elif rec.estado == 'verificando' %}
+                    <span class="ch-evo-recover-progress" role="status">Verificando mídia…</span>
+                  {% else %}
+                    {% if rec.estado == 'recusado' %}
+                      <span class="ch-evo-recover-fail" role="status">Não foi possível validar a mídia.</span>
+                    {% else %}
+                      <button class="ch-evo-recover-btn" type="button" disabled>Tentar recuperar</button>
+                    {% endif %}
+                    <span class="ch-nova-ajuda">
+                      <button type="button" data-evo-recover-help aria-label="Por que a mídia está indisponível?"
+                        aria-describedby="evo-recover-tip-{{ m.id }}" aria-expanded="false">?</button>
+                      <span role="tooltip" id="evo-recover-tip-{{ m.id }}">{{ 'Não foi possível confirmar a origem ou a integridade deste arquivo.' if rec.estado == 'recusado' else 'Aguarde a janela inicial de recuperação.' if rec.estado == 'aguardar' else 'Não temos prova confiável da origem deste arquivo.' }}</span>
+                    </span>
+                  {% endif %}
+                </div>
+              {% endif %}
             {% endif %}
             <div class="ch-meta"><time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] }}</time>
               {% if recibo %}<span class="ch-evo-estado ch-evo-recibo ch-evo-{{ recibo }}" role="img" aria-label="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}" title="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}"></span>{% elif m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">{{ 'Aguardando disparo' if m.cancelamento|default('') == 'antes_disparo' else 'Sem confirmação' }}</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Registro manual não confirma entrega ou leitura">{{ 'Encerrada sem confirmação' if m.resolucao_motivo|default('') == 'encerrado_sem_confirmacao' else 'Conferida manualmente' }}</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
@@ -619,6 +646,21 @@
   </form>
 </dialog>
 {% if evo_ficha %}
+<dialog class="ch-nova-dialog ch-evo-recover-dialog" id="evo-recover-dialog" aria-labelledby="evo-recover-title" aria-describedby="evo-recover-description">
+  <div class="ch-nova-head">
+    <h2 id="evo-recover-title">Tentar recuperar mídia?</h2>
+    <button type="button" class="ch-nova-fechar" data-evo-recover-close aria-label="Fechar">×</button>
+  </div>
+  <div class="ch-evo-recover-selected">
+    <strong id="evo-recover-item"></strong><time id="evo-recover-date"></time>
+  </div>
+  <p id="evo-recover-description">Apenas este arquivo será consultado. Se tiver expirado ou não puder ser validado, continuará indisponível.</p>
+  <p id="evo-recover-error" role="status" hidden></p>
+  <div class="ch-nova-acoes">
+    <button type="button" class="o-btn o-btn-secondary" data-evo-recover-close>Cancelar</button>
+    <button type="button" class="o-btn o-btn-primary" id="evo-recover-submit" disabled>Tentar recuperar</button>
+  </div>
+</dialog>
 <dialog class="ch-nova-dialog ch-evo-consent-dialog" id="evo-consent-dialog" aria-labelledby="evo-consent-title" aria-describedby="evo-consent-description">
   <div class="ch-nova-head">
     <h2 id="evo-consent-title">Confirmar primeiro envio</h2>
@@ -738,5 +780,5 @@
 </div>
 <script src="/static/chat.js?v={{ version }}" defer></script>
 {% if not portal %}<script src="/static/chat_nova.js?v={{ version }}" defer></script>{% endif %}
-{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script>{% endif %}
+{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script><script src="/static/chat_evolution_recover.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

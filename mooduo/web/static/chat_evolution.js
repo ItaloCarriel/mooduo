@@ -261,7 +261,7 @@
   }
   function messageSignature(row) {
     return JSON.stringify([row.direcao, row.corpo, row.quando, row.estado,
-      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url] : null, row.conferencia === true,
+      row.midia ? [row.midia.tipo, row.midia.estado, row.midia.url, row.midia.recuperacao || null] : null, row.conferencia === true,
       row.cancelamento || "", row.resolucao_motivo || ""]);
   }
   function dateParts(value) {
@@ -275,6 +275,46 @@
     const parts = Object.fromEntries(formatter.formatToParts(clock).map(part => [part.type, part.value]));
     return {date: parts.day + "/" + parts.month + "/" + parts.year, hour: parts.hour + ":" + parts.minute};
   }
+  function addRecovery(bubble, row) {
+    const m = row.midia, rec = m && m.recuperacao;
+    if (!rec || !["imagem", "audio"].includes(m.tipo) || !/^[0-9a-f-]{36}$/.test(row.id)) return;
+    if (rec.estado === "recuperado" && m.estado === "disponivel") {
+      bubble.append(elem("span", "ch-evo-recover-ok", m.tipo === "imagem" ? "Imagem recuperada" : "Áudio recuperado"));
+      return;
+    }
+    if (m.estado !== "indisponivel") return;
+    const group = elem("div", "ch-evo-recover-row");
+    if (rec.estado === "verificando") {
+      const status = elem("span", "ch-evo-recover-progress", "Verificando mídia…");
+      status.setAttribute("role", "status"); group.append(status);
+    } else {
+      if (rec.estado === "recusado") {
+        const status = elem("span", "ch-evo-recover-fail", "Não foi possível validar a mídia.");
+        status.setAttribute("role", "status"); group.append(status);
+      } else {
+        const button = elem("button", "ch-evo-recover-btn", "Tentar recuperar");
+        button.type = "button";
+        if (rec.estado === "elegivel" && /^[0-9a-f-]{36}$/.test(rec.nonce || "")) {
+          button.dataset.evoRecover = row.id; button.dataset.evoNonce = rec.nonce;
+          button.dataset.evoRecoverTipo = m.tipo; button.dataset.evoQuando = row.quando;
+          button.setAttribute("aria-haspopup", "dialog"); button.setAttribute("aria-controls", "evo-recover-dialog");
+          group.append(button); bubble.append(group); return;
+        }
+        button.disabled = true; group.append(button);
+      }
+      const help = elem("span", "ch-nova-ajuda"), button = elem("button", "", "?");
+      button.type = "button"; button.dataset.evoRecoverHelp = "";
+      button.setAttribute("aria-label", "Por que a mídia está indisponível?");
+      button.setAttribute("aria-expanded", "false");
+      const tip = elem("span", "", rec.estado === "recusado" ?
+        "Não foi possível confirmar a origem ou a integridade deste arquivo." :
+        rec.estado === "aguardar" ? "Aguarde a janela inicial de recuperação." :
+        "Não temos prova confiável da origem deste arquivo.");
+      tip.id = "evo-recover-tip-" + row.id; tip.setAttribute("role", "tooltip");
+      button.setAttribute("aria-describedby", tip.id); help.append(button, tip); group.append(help);
+    }
+    bubble.append(group);
+  }
   function addMedia(bubble, row) {
     if (!row.midia) return;
     const m = row.midia, image = m.tipo === "imagem";
@@ -282,6 +322,7 @@
     const expected = "/chat/evolution/" + selected + "/midia/" + row.id;
     if (m.estado !== "disponivel" || m.url !== expected || !["imagem", "audio"].includes(m.tipo)) {
       bubble.append(elem("div", "cv-corpo", title + (m.estado === "rejeitada" ? (image ? " rejeitada" : " rejeitado") : " indisponível")));
+      if (m.estado === "indisponivel") addRecovery(bubble, row);
       return;
     }
     const ul = elem("ul", "ch-anexos"), li = elem("li", "ch-anexo ch-anexo-" + m.tipo);
@@ -294,7 +335,7 @@
       player.setAttribute("aria-label", "Áudio do WhatsApp");
       li.append(player);
     }
-    ul.append(li); bubble.append(ul);
+    ul.append(li); bubble.append(ul); addRecovery(bubble, row);
   }
   function receiptState(row) {
     return row.direcao === "saida" && ["aceito", ""].includes(row.estado) &&

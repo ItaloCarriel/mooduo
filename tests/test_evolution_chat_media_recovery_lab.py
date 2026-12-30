@@ -150,3 +150,71 @@ def test_buffer_hash_and_long_length_exact_with_lid():
     field["fileLength"] = {"low": len(PNG), "high": 0, "unsigned": True}
     evidence = lab.evidence_from_authenticated_event(ACCOUNT, event, now=NOW)
     assert evidence and lab.validate_recovered(evidence, source, response)
+
+
+@pytest.mark.parametrize("kind,raw,mime", [
+    ("imageMessage", PNG, "image/png"),
+    ("audioMessage", OGG, "audio/ogg; codecs=opus"),
+])
+def test_evolution_238_actual_node_typedarray_wire_matches_prisma_base64(kind, raw, mime):
+    import json
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node required for exact Evolution JSON representation")
+    event, source, response = fixture(kind, raw, mime)
+    field = event["data"]["message"][kind]
+    serialized = subprocess.run(
+        [node, "-e", "const h = new Uint8Array(Buffer.from(process.argv[1], 'base64'));"
+         "console.log(JSON.stringify({fileSha256:h,fileLength:{low:Number(process.argv[2]),high:0,unsigned:true}}));",
+         field["fileSha256"], str(len(raw))], check=True, capture_output=True, text=True, timeout=5,
+    )
+    field.update(json.loads(serialized.stdout))
+    evidence = lab.evidence_from_authenticated_event(ACCOUNT, event, now=NOW)
+    assert evidence and evidence.sha256 == hashlib.sha256(raw).digest()
+    assert lab.source_matches(evidence, source)
+    assert lab.validate_recovered(evidence, source, response).dados == raw
+    # A provider's stored digest or returned bytes cannot substitute for the
+    # independently authenticated original typed-array digest.
+    bad_source = copy.deepcopy(source)
+    bad_source["messages"]["records"][0]["message"][kind]["fileSha256"] = b64(b"x" * 32)
+    assert not lab.source_matches(evidence, bad_source)
+    assert lab.validate_recovered(evidence, bad_source, response) is None
+    assert lab.validate_recovered(evidence, source, {**response, "base64": b64(b"x" * len(raw))}) is None
+
+
+@pytest.mark.parametrize("mutation", [
+    "missing", "extra", "leading_zero", "negative_key", "boolean", "float",
+    "negative_byte", "over_byte", "string_byte", "list", "zero_padded_all",
+])
+def test_indexed_digest_must_be_exact_canonical_wire_shape(mutation):
+    event, _, _ = fixture()
+    field = event["data"]["message"]["imageMessage"]
+    value = dict(enumerate(hashlib.sha256(PNG).digest()))
+    value = {str(k): v for k, v in value.items()}
+    if mutation == "missing":
+        del value["0"]
+    elif mutation == "extra":
+        value["32"] = 0
+    elif mutation == "leading_zero":
+        value["00"] = value.pop("0")
+    elif mutation == "negative_key":
+        value["-1"] = value.pop("0")
+    elif mutation == "boolean":
+        value["0"] = True
+    elif mutation == "float":
+        value["0"] = 1.0
+    elif mutation == "negative_byte":
+        value["0"] = -1
+    elif mutation == "over_byte":
+        value["0"] = 256
+    elif mutation == "string_byte":
+        value["0"] = "1"
+    elif mutation == "list":
+        value = list(value.values())
+    elif mutation == "zero_padded_all":
+        value = {k.zfill(2): v for k, v in value.items()}
+    field["fileSha256"] = value
+    assert lab.evidence_from_authenticated_event(ACCOUNT, event, now=NOW) is None

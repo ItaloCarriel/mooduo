@@ -69,6 +69,7 @@ def _mock_worker(monkeypatch):
 
     monkeypatch.setattr(worker, "_configured", configured)
     monkeypatch.setattr(worker.queue, "limpar_expirados", lambda *_: 0)
+    monkeypatch.setattr(worker.selected, "limpar", lambda *_: None)
     monkeypatch.setattr(worker.queue, "reservar_proximo", claim)
     monkeypatch.setattr(worker.queue, "vinculo_valido", check)
     monkeypatch.setattr(worker.queue, "concluir", finish)

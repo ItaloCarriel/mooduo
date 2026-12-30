@@ -43,6 +43,8 @@ _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
 _PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
                  | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
 _ESCRITAS_PENDENTES_LAB = custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS
+_RELACOES_REVISADAS_LAB = (custo_compras_lab.MODELOS | {custo_estoque_lab.MODELO}
+                           | custo_entrada_lab.MODELOS_ENTRADA)
 
 
 def mensagem_escrita_lab(modelo):
@@ -170,7 +172,7 @@ def validar_relacoes(env, modelo, valores):
             raise ValueError("Referência não disponível nesta empresa.")
 
 
-def _relacao_compra_visivel_lab(env, campo, valor):
+def _relacao_visivel_lab(env, campo, valor):
     """Não revelar identificador relacionado sem ACL e empresa ativa no MCP."""
     if campo.ttype != "many2one" or valor is None:
         return True
@@ -317,8 +319,8 @@ def executar(env, f, args, habilitados):
                 continue
             linha = projecao[0]
             campos = {n: _normal(linha[n]) for n in habilitados if n in linha
-                      and (modelo not in custo_compras_lab.MODELOS
-                           or _relacao_compra_visivel_lab(env, registros._fields[n], linha[n]))}
+                      and (modelo not in _RELACOES_REVISADAS_LAB
+                           or _relacao_visivel_lab(env, registros._fields[n], linha[n]))}
             dados.append({"id": str(item.id), **campos})
     else:
         dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]

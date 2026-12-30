@@ -863,3 +863,12 @@ um novo valor. O comportamento regular e os métodos de negócio não
 mudam; UUIDs sem metadado relacional e os demais modelos ainda exigem
 revisão própria. Testes sintéticos exercitam read/search, revogação e
 referência histórica entre empresas.
+
+O mesmo recorte de projeção MCP agora inclui apenas o livro de estoque
+e os cinco modelos de entrada: os campos Many2one expostos (produto,
+ponto, nota, conferência etc.) precisam de leitura válida na empresa
+ativa. As FKs simples não garantem esse isolamento por si sós. Teste
+com vínculos sintéticos em duas empresas e modelos ainda acessíveis ao
+ator, sem alterar lançamentos ou permissões nativas. UUID de origem,
+estorno, chaves e outros identificadores sem metadado Many2one
+continuam em revisão; a fronteira financeira/fiscal não foi ampliada.

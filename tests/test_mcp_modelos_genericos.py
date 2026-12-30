@@ -331,7 +331,8 @@ def test_lab_mutacao_documental_preserva_registro_e_impede_escrita_antiga(make_e
 
 
 @pytest.mark.parametrize("op", ["read", "search"])
-def test_lab_compra_relacao_exige_leitura_na_empresa_ativa(monkeypatch, op):
+@pytest.mark.parametrize("modelo", sorted(G._RELACOES_REVISADAS_LAB))
+def test_lab_relacao_exige_leitura_na_empresa_ativa(monkeypatch, op, modelo):
     from types import SimpleNamespace
 
     from mooduo.orm import AccessError, Filter
@@ -358,10 +359,10 @@ def test_lab_compra_relacao_exige_leitura_na_empresa_ativa(monkeypatch, op):
         conn = object()
         company_id = empresa
 
-    env = Env({"compra.item": registros, "core.produto": SimpleNamespace(search=buscar_alvo)})
+    env = Env({modelo: registros, "core.produto": SimpleNamespace(search=buscar_alvo)})
     monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
     monkeypatch.setattr(G, "filtro", lambda e, m: Filter.eq("company_id", e.company_id))
-    f = {"modelo": "compra.item", "operacao": op, "contrato": SimpleNamespace(busca="descricao"),
+    f = {"modelo": modelo, "operacao": op, "contrato": SimpleNamespace(busca="descricao"),
          "limite_max": 30}
     args = {"id": str(pid)} if op == "read" else {"busca": "QA"}
     campos = list(registros._fields)
@@ -401,3 +402,46 @@ def test_lab_compra_relacao_historica_outra_empresa_oculta(make_env, companies, 
         f = _f(e, "compra.item", "read", campos)
         assert G.executar(e, f, {"id": str(item.id)}, campos)["registros"] == [
             {"id": str(item.id), "descricao": tag, "pedido_id": str(pa.id)}]
+
+
+def test_lab_estoque_entrada_relacoes_historicas_outra_empresa_ocultas(make_env, companies, monkeypatch):
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        a, b = companies["A"], companies["B"]
+        tag = "QA-vinculo-" + uuid4().hex
+        prod_a = base["core.produto"].create({"sku": tag + "-A", "nome": tag})
+        ponto = base["estoque.ponto"].create({"nome": tag})
+        prod_b = base.with_company(b)["core.produto"].create({"sku": tag + "-B", "nome": tag})
+        base.apply_db_context()
+        nota = base["entrada.nota"].create({"chave": f"{uuid4().int:044d}", "numero": "QA",
+            "xml": "<QA>ficticio</QA>", "totais": {}, "duplicatas": [], "pagamentos": [], "transporte": {}})
+        item = base["entrada.item"].create({"nota_id": nota.id, "n": 1, "descricao": tag,
+                                            "qtd_comprada": 1, "produto_id": prod_a.id})
+        mov = uuid4()
+        # Registros sintéticos com FK simples; a sessão tem A+B, mas o MCP é A.
+        base.conn.execute("""INSERT INTO estoque_movimento
+            (id,company_id,ponto_id,produto_id,tipo,quantidade,origem)
+            VALUES (%s,%s,%s,%s,'entrada',1,%s)""", (mov, a, ponto.id, prod_b.id, tag))
+        base.conn.execute("UPDATE entrada_item SET produto_id=%s WHERE id=%s", (prod_b.id, item.id))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        e = _admin(base)
+
+        def conferir(esperado_produto=None):
+            for modelo, rid, nome, vinculo, rid_vinculo in (
+                ("estoque.movimento", mov, "origem", "ponto_id", ponto.id),
+                ("entrada.item", item.id, "descricao", "nota_id", nota.id),
+            ):
+                campos = {nome, "produto_id", vinculo}
+                esperado = {"id": str(rid), nome: tag, vinculo: str(rid_vinculo)}
+                if esperado_produto:
+                    esperado["produto_id"] = str(esperado_produto)
+                for op, args in (("read", {"id": str(rid)}), ("search", {"busca": tag})):
+                    f = _f(e, modelo, op, campos)
+                    assert G.executar(e, f, args, campos)["registros"] == [esperado]
+
+        conferir()
+        base.apply_db_context()
+        base.conn.execute("UPDATE estoque_movimento SET produto_id=%s WHERE id=%s", (prod_a.id, mov))
+        base.conn.execute("UPDATE entrada_item SET produto_id=%s WHERE id=%s", (prod_a.id, item.id))
+        e.apply_db_context()
+        conferir(prod_a.id)

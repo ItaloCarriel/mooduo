@@ -166,16 +166,16 @@ def _pagina(request: Request, canal_id=None, q: str = "", pagina: int = 0, arqui
 
         evo = evo_ficha = None
         try:
-            evo = EVO.resumo(env, q)
-            if evo_id is not None:
-                evo_ficha = EVO.ficha(env, evo_id)
+            from . import evolution_inbox as INBOX
+
+            evo, evo_ficha = INBOX.carregar(env, request, q, evo_id)
         except EVO.ChatErro:
             if modo == "evolution":
                 raise HTTPException(404, "Chat Evolution indisponível") from None
         dados = dict(evo=evo, evo_ficha=evo_ficha, evo_chave=uuid.uuid4(),
                      whatsapp=WA.recentes(env, ctx, q), canais=meus, outros=[c for c in canais if not c["membro"]],
                      diretos=CH.diretos(env), leituras=leituras, visto_ate=visto_ate, portal=portal, equipe=equipe,
-                     hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
+                     chat_fuso=clock.fuso(env).key, hoje=hoje.strftime("%d/%m/%Y"), ontem=(hoje - timedelta(days=1)).strftime("%d/%m/%Y"),
                      arquivados=CH.arquivados(env) if arquivados and not portal else None,
                      q=q, atual=atual, conversa=conversa, lista=lista, modo=modo, busca=busca, responde=responde,
                      membros=membros, eu=env.user_id, limite_mb=ARM.limite_bytes(env) // (1024 * 1024),
@@ -434,11 +434,48 @@ def evolution_chat_estado(request: Request, q: str = "", conversa: uuid.UUID | N
     try:
         with env_of(ctx) as env:
             _exigir_chat(env)
-            resumo = EVO.resumo(env, q[:100])
-            ficha = EVO.ficha(env, conversa) if conversa else None
+            from . import evolution_inbox as INBOX
+
+            resumo, ficha = INBOX.carregar(env, request, q[:100], conversa)
     except EVO.ChatErro:
         raise HTTPException(404, "Chat Evolution indisponível") from None
     return JSONResponse({"resumo": resumo, "conversa": ficha}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/{cid}/lidas")
+async def evolution_chat_lidas(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from . import evolution_inbox as INBOX
+
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("snapshot", "entradas"))
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            INBOX.marcar_visiveis(env, request, cid, payload["snapshot"], payload["entradas"])
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Conversa indisponível.") from None
+    return JSONResponse({"ok": True}, headers={"Cache-Control": "private, no-store"})
+
+
+@router.post("/chat/evolution/{cid}/favorita")
+async def evolution_chat_favorita(request: Request, cid: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from . import evolution_inbox as INBOX
+
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("favorita",))
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            INBOX.favoritar(env, cid, payload["favorita"])
+    except (EVO.ChatErro, AccessError):
+        raise HTTPException(404, "Conversa indisponível.") from None
+    return JSONResponse({"favorita": payload["favorita"]}, headers={"Cache-Control": "private, no-store"})
 
 
 @router.post("/chat/evolution/vincular")
@@ -623,14 +660,16 @@ def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     except EVO.ChatErro:
         raise HTTPException(404, "Mídia indisponível") from None
     extensions = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp",
-                  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/webm": "webm"}
-    if (mime not in extensions or tipo not in ("imagem", "audio")
-            or mime.startswith("image/") != (tipo == "imagem")):
+                  "audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/webm": "webm", "text/plain": "txt"}
+    if (mime not in extensions or tipo not in ("imagem", "audio", "documento")
+            or (tipo == "documento" and mime != "text/plain")
+            or (tipo == "imagem" and not mime.startswith("image/"))
+            or (tipo == "audio" and not mime.startswith("audio/"))):
         raise HTTPException(404, "Mídia indisponível")
     headers = {"Cache-Control": "private, no-store", "Pragma": "no-cache", "Accept-Ranges": "bytes",
                "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
                "Cross-Origin-Resource-Policy": "same-origin",
-               "Content-Disposition": f'inline; filename="{tipo}.{extensions[mime]}"'}
+               "Content-Disposition": f'{"attachment" if tipo == "documento" else "inline"}; filename="{tipo}.{extensions[mime]}"'}
     size = len(dados)
     if request.method == "HEAD":
         return Response(status_code=200, media_type=mime, headers={**headers, "Content-Length": str(size)})
@@ -651,6 +690,31 @@ def evolution_chat_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     return Response(content=dados, media_type=mime, headers=headers)
 
 
+@router.post("/chat/evolution/{cid}/midia/{item}/recuperar")
+async def evolution_chat_recuperar_midia(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp import evolution_chat_media_selected as SELECTED
+    from . import evolution_inbox as INBOX
+
+    # Strict session/origin protection, including if global CSRF is set to log-only.
+    INBOX.exigir_csrf(request)
+    payload = await INBOX.ler_json(request, ("nonce", "confirmar"))
+    nonce = _uuid(payload["nonce"])
+    if (not nonce or str(nonce) != payload["nonce"] or payload["confirmar"] is not True):
+        raise HTTPException(422, "Confirme a mídia selecionada.")
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            result = SELECTED.solicitar(env, cid, item, nonce, confirmar=True)
+    except EVO.ChatErro:
+        raise HTTPException(409, "Recuperação indisponível. Atualize a conversa.") from None
+    except AccessError:
+        raise HTTPException(404, "Mídia indisponível.") from None
+    return JSONResponse({"estado": result}, status_code=202, headers={"Cache-Control": "private, no-store"})
+
+
 @router.post("/chat/evolution/{cid}/mensagens/{item}/conferencia")
 async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uuid.UUID):
     from ..addons.mooduo_whatsapp import evolution_chat as EVO
@@ -667,6 +731,92 @@ async def evolution_chat_conferencia(request: Request, cid: uuid.UUID, item: uui
     except EVO.ChatErro as exc:
         toast(request, "error", str(exc))
     return RedirectResponse(f"/chat/evolution/{cid}", 303)
+
+
+@router.post("/chat/evolution/{cid}/mensagens/{item}/cancelamento")
+async def evolution_chat_cancelamento(request: Request, cid: uuid.UUID, item: uuid.UUID):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    nonce = _uuid(form.get("chave"))
+    modo = form.get("modo")
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.cancelar_tentativa(env, cid, item, nonce, modo=modo, confirmar=form.get("confirmar") == "1")
+        toast(request, "success", "Decisão registrada. A tentativa anterior não será reenviada.")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse(f"/chat/evolution/{cid}", 303)
+
+
+
+@router.post("/chat/evolution/{cid}/anexos")
+async def evolution_chat_anexo(request: Request, cid: uuid.UUID):
+    """One explicitly selected file; require the session CSRF header even in
+    permissive middleware configurations. No URL or arbitrary form fields."""
+    from starlette.concurrency import run_in_threadpool
+    from starlette.datastructures import UploadFile
+
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from ..addons.mooduo_whatsapp import evolution_chat_outbound_media as OUT
+    from ..addons.mooduo_whatsapp import evolution_chat_outbound_media_lab as M
+    from ..addons.mooduo_whatsapp import evolution_chat_transport as T
+    from .evolution_inbox import exigir_csrf
+
+    exigir_csrf(request)
+    env_of, _fe, load_context, _render, _toast = _web()
+    ctx = load_context(request)
+    limite = M.MAX_BYTES + 16384
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            EVO.ficha(env, cid)
+            if not OUT.disponivel(env):
+                raise EVO.ChatErro("Envio de anexos indisponível.")
+        if not request.headers.get("content-type", "").lower().startswith("multipart/form-data;"):
+            raise HTTPException(415, "Selecione um arquivo local.")
+        tamanho = request.headers.get("content-length", "")
+        if not re.fullmatch(r"[0-9]{1,10}", tamanho) or not 0 < int(tamanho) <= limite:
+            raise HTTPException(413, "Anexo acima de 4 MiB.")
+        corpo = bytearray()
+        async for parte in request.stream():
+            if len(corpo) + len(parte) > limite:
+                raise HTTPException(413, "Anexo acima de 4 MiB.")
+            corpo.extend(parte)
+        if len(corpo) != int(tamanho):
+            raise HTTPException(400, "Upload incompleto.")
+        async def receive():
+            return {"type": "http.request", "body": bytes(corpo), "more_body": False}
+        bounded = Request(request.scope, receive=receive)
+        async with bounded.form(max_files=1, max_fields=4, max_part_size=4096) as form:
+            fields = {"arquivo", "chave", "origem", "confirmar", "consentimento"}
+            if set(form.keys()) - fields or any(len(form.getlist(k)) != 1 for k in form.keys()):
+                raise HTTPException(400, "Campos de anexo inválidos.")
+            arquivo = form.get("arquivo")
+            nonce = _uuid(form.get("chave"))
+            origem = form.get("origem")
+            if (not isinstance(arquivo, UploadFile) or not nonce or origem not in ("arquivo", "camera", "microfone")
+                    or form.get("confirmar") != "1"):
+                raise HTTPException(400, "Confirme o anexo selecionado.")
+            dados = await arquivo.read(M.MAX_BYTES + 1)
+            nome = arquivo.filename or ""
+            # Never use the path/name as a storage key or as a provider filename.
+            if len(nome)>255 or "/" in nome or "\\" in nome or any(ord(v)<32 for v in nome) or "." not in nome:
+                raise HTTPException(400, "Nome de arquivo inválido.")
+            nome = "arquivo." + nome.rsplit(".", 1)[1].lower()
+            mime = arquivo.content_type
+            if mime in ("audio/ogg; codecs=opus", "audio/ogg;codecs=opus"):
+                mime = "audio/ogg"
+            estado = await run_in_threadpool(OUT.enviar, user_id=ctx["user"]["id"], company_id=ctx["company_id"],
+                                            conversa=cid, nonce=nonce, dados=dados, mime=mime,
+                                            nome=nome, origem=origem, confirmar=True,
+                                            consentimento=form.get("consentimento") == "1")
+        return JSONResponse({"estado": estado}, headers={"Cache-Control": "private, no-store"})
+    except (EVO.ChatErro, M.AnexoErro, T.ContratoErro) as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 @router.post("/chat/evolution/{cid}/mensagens")

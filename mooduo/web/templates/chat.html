@@ -11,6 +11,9 @@
 {%- elif nome == 'arquivo' %}<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v12h14V8M10 12h4"/>
 {%- elif nome == 'estrela' %}<path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z"/>
 {%- elif nome == 'mais' %}<path d="M12 4v16M4 12h16"/>
+{%- elif nome == 'foto' %}<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="15.5" cy="8.5" r="1.5"/><path d="m3 17 5-5 4 4 3-3 6 6"/>
+{%- elif nome == 'documento' %}<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/>
+{%- elif nome == 'camera' %}<path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/>
 {%- elif nome == 'clipe' %}<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
 {%- elif nome == 'microfone' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>
 {%- elif nome == 'sorriso' %}<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" x2="9.01" y1="9" y2="9"/><line x1="15" x2="15.01" y1="9" y2="9"/>
@@ -184,19 +187,27 @@
       <div class="ch-lista-filtros" hidden data-ch-lista-filtros role="group" aria-label="Filtrar conversas">
         <button type="button" data-ch-filtro="tudo" aria-pressed="true">Tudo</button>
         <button type="button" data-ch-filtro="nao-lidas" aria-pressed="false">Não lidas</button>
+        <button type="button" data-ch-filtro="favoritas" aria-pressed="false" title="Conversas favoritas do WhatsApp"{% if not (evo and evo.estado_local_ativo) %} hidden{% endif %}>Favoritas</button>
         <button type="button" data-ch-filtro="canais" aria-pressed="false">Canais</button>
       </div>
     </header>
     {% endif %}
     {% if evo and evo.vinculada %}
     <h2>WhatsApp</h2>
-    <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
+    <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-fuso="{{ chat_fuso|default('America/Manaus') }}" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
       {% for wa in evo.conversas %}
-      <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>
-        <span class="ch-avatar-wrap">{% if wa.foto %}<img class="ch-avatar" src="{{ wa.foto }}" alt="" loading="lazy" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (wa.nome or 'W')|initials }}</span>{% endif %}</span>
+      <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if wa.favorita is defined and wa.favorita %} data-ch-favorita="1"{% endif %}{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>
+        <span class="ch-avatar-wrap">{% if wa.foto %}<img class="ch-avatar" src="{{ wa.foto }}" alt="" loading="lazy" style="object-fit:cover">{% else %}<span class="ch-avatar{% if not wa.nome %} ch-avatar-pessoa{% endif %}" aria-hidden="true">{{ wa.nome|initials if wa.nome else '' }}</span>{% endif %}</span>
         <span class="ch-conversa-corpo">
-          <span class="ch-conversa-topo"><span class="ch-nome">{{ wa.nome or wa.numero }}</span></span>
-          <span class="ch-conversa-baixo"><span class="ch-previa">{{ wa.previa or 'Sem mensagens' }}</span></span>
+          <span class="ch-conversa-topo"><span class="ch-nome{% if wa.nao_lidas is defined and wa.nao_lidas %} ch-tem-nao-lidas{% endif %}">{{ wa.nome or wa.numero }}</span>{% if wa.quando %}<time class="ch-quando{% if wa.nao_lidas is defined and wa.nao_lidas %} ch-quando-nova{% endif %}" datetime="{{ wa.quando }}" title="{{ wa.quando|dt }}">{{ quando_curto(wa.quando) }}</time>{% endif %}</span>
+          <span class="ch-conversa-baixo"><span class="ch-previa ch-evo-previa">
+            {% if wa.previa_direcao == 'saida' and wa.previa_estado in ('aceito', '') and wa.previa_recibo in ('entregue','lida') %}
+            <span class="ch-evo-recibo ch-evo-{{ wa.previa_recibo }}" role="img" aria-label="{{ 'Lida' if wa.previa_recibo == 'lida' else 'Entregue' }}" title="{{ 'Lida' if wa.previa_recibo == 'lida' else 'Entregue' }}"></span>
+            {% elif wa.previa_direcao == 'saida' and wa.previa_estado == 'aceito' %}<span class="ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% endif %}
+            {% if wa.previa_midia in ('imagem','audio') %}<span class="ch-evo-tipo ch-evo-tipo-{{ wa.previa_midia }}" role="img" aria-label="{{ 'Imagem' if wa.previa_midia == 'imagem' else 'Áudio' }}"></span>{% endif %}
+            <span class="ch-evo-previa-texto">{{ wa.previa or 'Sem mensagens' }}</span></span>
+            {% if wa.favorita is defined and wa.favorita %}<span class="ch-evo-favorita-marca" title="Conversa favorita" aria-label="Conversa favorita"></span>{% endif %}
+            {% if wa.nao_lidas is defined and wa.nao_lidas %}<span class="ch-nao-lidas" title="{{ wa.nao_lidas }} mensagens não lidas">{{ wa.nao_lidas if wa.nao_lidas < 100 else '99+' }}</span>{% endif %}</span>
         </span>
       </a></li>
       {% else %}<li class="ch-vazio">Nenhuma conversa no WhatsApp.</li>{% endfor %}
@@ -301,33 +312,83 @@
     {% if evo_ficha %}
     <header class="ch-cab">
       <a class="ch-voltar" href="/chat" aria-label="Voltar para as conversas">{{ ui.icon('chev-left') }}</a>
-      <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar" aria-hidden="true">{{ (evo_ficha.nome or 'W')|initials }}</span>{% endif %}</span>
-      <div class="ch-cab-texto" id="evo-perfil"><h1>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>{% if evo_ficha.nome %}{{ evo_ficha.numero }} · {% endif %}WhatsApp</p></div>
+      <span id="evo-perfil-avatar" class="ch-avatar-wrap">{% if evo_ficha.foto %}<img class="ch-avatar" src="{{ evo_ficha.foto }}" alt="" style="object-fit:cover">{% else %}<span class="ch-avatar{% if not evo_ficha.nome %} ch-avatar-pessoa{% endif %}" aria-hidden="true">{{ evo_ficha.nome|initials if evo_ficha.nome else '' }}</span>{% endif %}</span>
+      <div class="ch-cab-texto" id="evo-perfil"><h1{% if evo_ficha.nome %} title="{{ evo_ficha.numero }}"{% endif %}>{{ evo_ficha.nome or evo_ficha.numero }}</h1><p>WhatsApp</p></div>
+      <button type="button" class="ch-botao-icone ch-evo-favorita" id="evo-favorita" aria-label="Conversa favorita" title="Conversa favorita"
+              aria-pressed="{{ 'true' if evo_ficha.favorita is defined and evo_ficha.favorita else 'false' }}"{% if evo_ficha.favorita is not defined %} hidden{% endif %}>{{ icone('estrela') }}</button>
+      <details class="ch-menu ch-evo-destino" id="evo-destino"{% if not evo_ficha.nome %} hidden{% endif %}>
+        <summary aria-label="Número do WhatsApp: {{ evo_ficha.numero }}" title="Número do WhatsApp"><span aria-hidden="true">?</span></summary>
+        <div class="ch-menu-lista"><span class="ch-evo-destino-label">Número do WhatsApp</span><span id="evo-destino-numero">{{ evo_ficha.numero }}</span></div>
+      </details>
     </header>
+    <p id="evo-local-erro" class="ch-evo-local-erro" role="status" hidden></p>
     <div class="ch-rolagem" data-ch-rolagem>
-      <ol class="ch-fio" id="evo-mensagens">
+      <ol class="ch-fio" id="evo-mensagens"{% if evo_ficha.vistos_token is defined %} data-evo-vistos-token="{{ evo_ficha.vistos_token }}"{% endif %}>
         {% for m in evo_ficha.mensagens %}
-        <li class="ch-msg {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}" data-evo-id="{{ m.id }}"
-            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url] if m.midia else none,m.conferencia]|tojson|forceescape }}">
+        {% set recibo = m.recibo if m.direcao == 'saida' and m.estado in ('aceito','') and m.recibo in ('entregue','lida') else '' %}
+        <li class="ch-msg ch-evo-mensagem {{ 'ch-meu' if m.direcao == 'saida' else 'ch-outro' }}{% if not loop.first and loop.previtem.direcao == m.direcao and (loop.previtem.quando|dt)[:10] == (m.quando|dt)[:10] %} ch-agrupada{% endif %}" data-evo-id="{{ m.id }}" data-evo-direcao="{{ m.direcao }}" data-evo-recibo="{{ recibo }}"
+            data-evo-sig="{{ [m.direcao,m.corpo,m.quando,m.estado,[m.midia.tipo,m.midia.estado,m.midia.url,m.midia.recuperacao|default(none)] if m.midia else none,m.conferencia,m.cancelamento|default('',true),m.resolucao_motivo|default('',true)]|tojson|forceescape }}">
           <div class="ch-balao-col"><div class="ch-balao">
             {% if m.corpo and (not m.midia or m.corpo not in ('Imagem','Áudio')) %}<div class="cv-corpo">{{ m.corpo }}</div>{% endif %}
             {% if m.midia %}
               {% if m.midia.estado == 'disponivel' and m.midia.url %}
-                <ul class="ch-anexos"><li class="ch-anexo ch-anexo-{{ 'imagem' if m.midia.tipo == 'imagem' else 'audio' }}">
+                <ul class="ch-anexos"><li class="ch-anexo ch-anexo-{{ m.midia.tipo }}">
                 {% if m.midia.tipo == 'imagem' %}<a href="{{ m.midia.url }}" target="_blank" rel="noopener"><img src="{{ m.midia.url }}" loading="lazy" alt="Imagem do WhatsApp"></a>
-                {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% endif %}
+                {% elif m.midia.tipo == 'audio' %}<audio src="{{ m.midia.url }}" controls preload="none" aria-label="Áudio do WhatsApp">Seu navegador não toca este áudio.</audio>{% elif m.midia.tipo == 'documento' %}<a href="{{ m.midia.url }}" download>Baixar documento TXT</a>{% endif %}
                 </li></ul>
-              {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
+              {% else %}<div class="cv-corpo">{{ 'Imagem' if m.midia.tipo == 'imagem' else 'Documento' if m.midia.tipo == 'documento' else 'Áudio' }} {{ 'rejeitada' if m.midia.estado == 'rejeitada' and m.midia.tipo == 'imagem' else 'rejeitado' if m.midia.estado == 'rejeitada' else 'indisponível' }}</div>{% endif %}
             {% endif %}
-            <div class="ch-meta"><time datetime="{{ m.quando }}">{{ m.quando[11:16] }}</time>
-              {% if m.estado == 'aceito' %}<span>Aceita</span>{% elif m.estado == 'incerto' %}<span>Sem confirmação</span>{% elif m.estado == 'resolvido_manual' %}<span>Conferida manualmente</span>{% elif m.estado %}<span>Não enviada</span>{% endif %}
+            {% set rec = m.midia.recuperacao|default(none) if m.midia else none %}
+            {% if rec %}
+              {% if rec.estado == 'recuperado' and m.midia.estado == 'disponivel' %}
+                <span class="ch-evo-recover-ok">{{ 'Imagem recuperada' if m.midia.tipo == 'imagem' else 'Áudio recuperado' }}</span>
+              {% elif m.midia.estado == 'indisponivel' %}
+                <div class="ch-evo-recover-row">
+                  {% if rec.estado == 'elegivel' %}
+                    <button type="button" class="ch-evo-recover-btn" data-evo-recover="{{ m.id }}"
+                      data-evo-nonce="{{ rec.nonce }}" data-evo-recover-tipo="{{ m.midia.tipo }}" data-evo-quando="{{ m.quando }}"
+                      aria-haspopup="dialog" aria-controls="evo-recover-dialog">Tentar recuperar</button>
+                  {% elif rec.estado == 'verificando' %}
+                    <span class="ch-evo-recover-progress" role="status">Verificando mídia…</span>
+                  {% else %}
+                    {% if rec.estado == 'recusado' %}
+                      <span class="ch-evo-recover-fail" role="status">Não foi possível validar a mídia.</span>
+                    {% else %}
+                      <button class="ch-evo-recover-btn" type="button" disabled>Tentar recuperar</button>
+                    {% endif %}
+                    <span class="ch-nova-ajuda">
+                      <button type="button" data-evo-recover-help aria-label="Por que a mídia está indisponível?"
+                        aria-describedby="evo-recover-tip-{{ m.id }}" aria-expanded="false">?</button>
+                      <span role="tooltip" id="evo-recover-tip-{{ m.id }}">{{ 'Não foi possível confirmar a origem ou a integridade deste arquivo.' if rec.estado == 'recusado' else 'Aguarde a janela inicial de recuperação.' if rec.estado == 'aguardar' else 'Não temos prova confiável da origem deste arquivo.' }}</span>
+                    </span>
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endif %}
+            <div class="ch-meta"><time datetime="{{ m.quando }}" title="{{ m.quando|dt }}">{{ (m.quando|dt)[11:] }}</time>
+              {% if recibo %}<span class="ch-evo-estado ch-evo-recibo ch-evo-{{ recibo }}" role="img" aria-label="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}" title="{{ 'Lida' if recibo == 'lida' else 'Entregue' }}"></span>{% elif m.estado == 'aceito' %}<span class="ch-evo-estado ch-evo-aceito" role="img" aria-label="Aceita pelo provedor, entrega ainda não confirmada" title="Aceita pelo provedor, entrega ainda não confirmada"></span>{% elif m.estado == 'incerto' %}<span class="ch-evo-estado">{{ 'Aguardando disparo' if m.cancelamento|default('') == 'antes_disparo' else 'Sem confirmação' }}</span>{% elif m.estado == 'resolvido_manual' %}<span class="ch-evo-estado" title="Registro manual não confirma entrega ou leitura">{{ 'Encerrada sem confirmação' if m.resolucao_motivo|default('') == 'encerrado_sem_confirmacao' else 'Conferida manualmente' }}</span>{% elif m.estado == 'recusado' %}<span class="ch-evo-estado">Recusada</span>{% elif m.estado %}<span class="ch-evo-estado">Não enviada</span>{% endif %}
             </div>
-            {% if m.conferencia %}
-            <details class="ch-msg-menu">
+            {% if m.conferencia or m.cancelamento|default('') %}
+            <details class="ch-msg-menu{% if m.cancelamento|default('') %} ch-evo-cancel-menu{% endif %}">
               <summary aria-label="Opções da mensagem" title="Opções da mensagem">⌄</summary>
               <div class="ch-msg-menu-lista">
+                {% if m.conferencia %}
                 <button type="button" data-evo-review="{{ m.id }}" data-evo-corpo="{{ m.corpo }}"
                         data-evo-quando="{{ m.quando }}" aria-haspopup="dialog" aria-controls="evo-review-dialog">Registrar conferência</button>
+                {% endif %}
+                {% if m.cancelamento|default('') in ('antes_disparo','encerrado_sem_confirmacao') %}
+                <button type="button" data-evo-cancel="{{ m.id }}" data-evo-cancel-modo="{{ m.cancelamento }}"
+                        data-evo-corpo="{{ m.corpo }}" data-evo-quando="{{ m.quando }}"
+                        aria-haspopup="dialog" aria-controls="evo-cancel-dialog">{{ 'Cancelar tentativa' if m.cancelamento == 'antes_disparo' else 'Encerrar sem confirmação' }}</button>
+                {% elif m.cancelamento|default('') == 'sem_prova' %}
+                <div class="ch-evo-cancel-bloqueado">
+                  <span class="ch-evo-cancel-label" aria-disabled="true">Encerrar sem confirmação</span>
+                  <span class="ch-nova-ajuda">
+                    <button type="button" data-evo-cancel-help aria-label="Por que o encerramento está indisponível?" aria-expanded="false" aria-describedby="evo-cancel-tip-{{ m.id }}">?</button>
+                    <span role="tooltip" id="evo-cancel-tip-{{ m.id }}"><strong>Encerramento não comprovado</strong><br>O suporte precisa verificar se os processos de envio antigos foram encerrados. Não tente reenviar.</span>
+                  </span>
+                </div>
+                {% endif %}
               </div>
             </details>
             {% endif %}
@@ -336,18 +397,53 @@
         {% endfor %}
       </ol>
     </div>
-    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer">
+    <form class="ch-composer" method="post" action="/chat/evolution/{{ evo_ficha.id }}/mensagens" data-loading id="evo-composer" data-evo-consentido="{{ '1' if evo_ficha.consentido else '0' }}" data-evo-bloqueado="{{ '1' if evo_ficha.bloqueado else '0' }}" data-evo-anexos="{{ '1' if evo_ficha.anexos_habilitados else '0' }}" data-evo-conversa="{{ evo_ficha.id }}">
       {{ csrf_campo() }}
       <input type="hidden" name="chave" value="{{ evo_chave }}">
-      {% if not evo_ficha.consentido %}
-      <label><input type="checkbox" name="consentimento" value="1" required> Autorização do destinatário confirmada</label>
-      {% endif %}
+      <input type="hidden" id="evo-consent-value" name="consentimento" value="">
+      <div class="ch-evo-composer-row">
       <div class="ch-composer-linha">
-        <textarea name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
-        <button class="ch-enviar" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
+        {# Controls default disabled until both server gate and browser JS confirm. #}
+        <details class="ch-evo-media-menu" data-evo-media{% if evo_ficha.bloqueado %} hidden{% endif %}>
+          <summary class="ch-botao-icone" aria-label="Anexos" title="Anexos">{{ icone('mais') }}</summary>
+          <div class="ch-evo-media-panel" aria-label="Opções de anexo">
+            <p id="evo-media-reason">Envio de mídia ainda indisponível nesta conexão.</p>
+            <button type="button" disabled data-evo-pick="foto" aria-describedby="evo-media-reason">{{ icone('foto') }} Fotos</button>
+            <button type="button" disabled data-evo-pick="arquivo" aria-describedby="evo-media-reason">{{ icone('documento') }} Arquivos</button>
+            <button type="button" disabled data-evo-pick="camera" aria-describedby="evo-media-reason">{{ icone('camera') }} Câmera</button>
+          </div>
+        </details>
+        <details class="ch-emojis" data-evo-emoji{% if evo_ficha.bloqueado %} hidden{% endif %}>
+          <summary class="ch-botao-icone" aria-label="Inserir emoji" title="Emoji">{{ icone('sorriso') }}</summary>
+          <div class="ch-emojis-painel ch-emojis-cima">
+            {% for e in emojis_texto %}<button class="ch-emoji" type="button" data-ch-emoji="{{ e }}" aria-label="Inserir {{ e }}">{{ e }}</button>{% endfor %}
+          </div>
+        </details>
+        <textarea id="evo-corpo" name="corpo" rows="1" maxlength="4096" required aria-label="Mensagem" data-ch-campo placeholder="Digite uma mensagem"{% if evo_ficha.bloqueado %} disabled{% endif %}></textarea>
       </div>
+      <details class="ch-evo-media-menu ch-evo-mic" id="evo-mic" hidden>
+        <summary class="ch-enviar" aria-label="Gravar áudio (indisponível)" title="Gravar áudio indisponível">{{ icone('microfone') }}</summary>
+        <div class="ch-evo-media-panel ch-evo-mic-panel"><p id="evo-mic-reason" role="status">Envio de áudio ainda indisponível nesta conexão.</p><button type="button" data-evo-pick="microfone" disabled aria-describedby="evo-mic-reason">Gravar áudio</button><button type="button" data-evo-pick="audio" disabled>Selecionar áudio Ogg</button></div>
+      </details>
+      <button class="ch-enviar" id="evo-send" type="submit" aria-label="Enviar mensagem" title="Enviar"{% if evo_ficha.bloqueado %} disabled{% endif %}>{{ ui.icon('send') }}</button>
+      </div>
+      <noscript>{% if not evo_ficha.consentido %}<p>Ative JavaScript para confirmar o primeiro envio.</p>{% endif %}</noscript>
       <p id="evo-block" role="status"{% if not evo_ficha.bloqueado %} hidden{% endif %}>{{ evo_ficha.bloqueio }}</p>
     </form>
+    <input id="evo-upload-file" type="file" hidden>
+    <dialog class="ch-nova-dialog" id="evo-upload-dialog" aria-labelledby="evo-upload-title">
+      <h2 id="evo-upload-title">Enviar anexo</h2>
+      <div id="evo-upload-preview" class="ch-evo-upload-preview"></div>
+      <p id="evo-upload-status" role="status"></p>
+      <button type="button" class="o-btn o-btn-secondary" id="evo-upload-capture" hidden>Capturar foto</button>
+      <button type="button" class="o-btn o-btn-secondary" id="evo-upload-stop" hidden>Parar gravação</button>
+      <p id="evo-upload-name"></p>
+      <label id="evo-upload-consent" hidden><input type="checkbox" id="evo-upload-check"> Confirmo a autorização do destinatário para o primeiro contato.</label>
+      <div class="ch-evo-upload-actions">
+        <button type="button" class="o-btn o-btn-secondary" id="evo-upload-close">Cancelar</button>
+        <button type="button" class="o-btn o-btn-primary" id="evo-upload-send" disabled>Enviar anexo</button>
+      </div>
+    </dialog>
     {% elif evo and evo.vinculada %}
     <div class="ch-sem-conversa">{{ vz.vazio('Escolha uma conversa.', 'Inicie uma nova mensagem pelo menu acima.', compacto=True) }}</div>
     {% elif evo %}
@@ -562,6 +658,70 @@
     </div>
   </form>
 </dialog>
+{% if evo_ficha %}
+<dialog class="ch-nova-dialog ch-evo-recover-dialog" id="evo-recover-dialog" aria-labelledby="evo-recover-title" aria-describedby="evo-recover-description">
+  <div class="ch-nova-head">
+    <h2 id="evo-recover-title">Tentar recuperar mídia?</h2>
+    <button type="button" class="ch-nova-fechar" data-evo-recover-close aria-label="Fechar">×</button>
+  </div>
+  <div class="ch-evo-recover-selected">
+    <strong id="evo-recover-item"></strong><time id="evo-recover-date"></time>
+  </div>
+  <p id="evo-recover-description">Apenas este arquivo será consultado. Se tiver expirado ou não puder ser validado, continuará indisponível.</p>
+  <p id="evo-recover-error" role="status" hidden></p>
+  <div class="ch-nova-acoes">
+    <button type="button" class="o-btn o-btn-secondary" data-evo-recover-close>Cancelar</button>
+    <button type="button" class="o-btn o-btn-primary" id="evo-recover-submit" disabled>Tentar recuperar</button>
+  </div>
+</dialog>
+<dialog class="ch-nova-dialog ch-evo-consent-dialog" id="evo-consent-dialog" aria-labelledby="evo-consent-title" aria-describedby="evo-consent-description">
+  <div class="ch-nova-head">
+    <h2 id="evo-consent-title">Confirmar primeiro envio</h2>
+    <button type="button" class="ch-nova-fechar" data-evo-consent-close aria-label="Fechar">×</button>
+  </div>
+  <p id="evo-consent-description">Antes de enviar, confirme que este contato autorizou receber mensagens pelo WhatsApp.</p>
+  <div class="ch-nova-label ch-evo-consent-confirm">
+    <label for="evo-consent-confirm"><input id="evo-consent-confirm" type="checkbox" autocomplete="off"> O destinatário autorizou o contato.</label>
+    <span class="ch-nova-ajuda">
+      <button type="button" data-evo-consent-help aria-label="Ajuda sobre autorização" aria-expanded="false" aria-describedby="evo-consent-tip">?</button>
+      <span role="tooltip" id="evo-consent-tip">Marque somente se o destinatário realmente autorizou o recebimento. A confirmação fica registrada para esta conversa.</span>
+    </span>
+  </div>
+  <div class="ch-nova-acoes">
+    <button type="button" class="o-btn o-btn-secondary" data-evo-consent-close>Voltar</button>
+    <button type="button" class="o-btn o-btn-primary" id="evo-consent-submit" disabled>Confirmar e enviar</button>
+  </div>
+</dialog>
+{% endif %}
+<dialog class="ch-nova-dialog ch-evo-cancel-dialog" id="evo-cancel-dialog" aria-labelledby="evo-cancel-title">
+  <div class="ch-nova-head">
+    <h2 id="evo-cancel-title">Cancelar tentativa</h2>
+    <button type="button" data-evo-cancel-close class="ch-nova-fechar" aria-label="Fechar">×</button>
+  </div>
+  <form method="post" id="evo-cancel-form" data-loading>
+    {{ csrf_campo() }}
+    <input type="hidden" name="chave" value="">
+    <input type="hidden" name="modo" value="">
+    <p class="ch-nova-canal" id="evo-cancel-date"></p>
+    <div class="ch-balao"><p class="cv-corpo" id="evo-cancel-body"></p><span class="ch-meta" id="evo-cancel-status"></span></div>
+    <p class="ch-evo-cancel-note" id="evo-cancel-note" hidden>A tentativa ainda não foi disparada. O histórico será mantido e a mensagem não será reenviada.</p>
+    <div class="o-alert o-alert-warning" id="evo-cancel-warning" role="note" hidden>
+      <div><strong>A mensagem anterior pode ter sido entregue.</strong><br>Encerrar aqui não cancela o envio no WhatsApp.</div>
+    </div>
+    <div class="ch-nova-label ch-evo-cancel-confirm">
+      <label for="evo-cancel-confirm"><input id="evo-cancel-confirm" type="checkbox" name="confirmar" value="1" required>
+        <span id="evo-cancel-label"></span></label>
+      <span class="ch-nova-ajuda">
+        <button type="button" data-evo-cancel-help aria-label="Ajuda sobre a decisão" aria-expanded="false" aria-describedby="evo-cancel-tip">?</button>
+        <span role="tooltip" id="evo-cancel-tip"></span>
+      </span>
+    </div>
+    <div class="ch-nova-acoes">
+      <button type="button" class="o-btn o-btn-secondary" data-evo-cancel-close>Voltar</button>
+      <button type="submit" class="o-btn o-btn-primary" id="evo-cancel-submit" disabled>Cancelar tentativa</button>
+    </div>
+  </form>
+</dialog>
 {% endif %}
 <dialog class="ch-nova-dialog" id="ch-nova-dialog" aria-labelledby="ch-nova-title">
   <div class="ch-nova-head">
@@ -633,5 +793,5 @@
 </div>
 <script src="/static/chat.js?v={{ version }}" defer></script>
 {% if not portal %}<script src="/static/chat_nova.js?v={{ version }}" defer></script>{% endif %}
-{% if evo and evo.vinculada %}<script src="/static/chat_evolution.js?v={{ version }}" defer></script>{% endif %}
+{% if evo and evo.vinculada %}<script src="/static/chat_evolution_composer.js?v={{ version }}" defer></script><script src="/static/chat_evolution_upload.js?v={{ version }}" defer></script><script src="/static/chat_evolution.js?v={{ version }}" defer></script><script src="/static/chat_evolution_state.js?v={{ version }}" defer></script><script src="/static/chat_evolution_recover.js?v={{ version }}" defer></script>{% endif %}
 {% endblock %}

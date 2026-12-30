@@ -18,7 +18,7 @@
 .ch-lista ul { list-style: none; margin: 0; padding: 0; }
 .ch-conversa { display: flex; gap: 12px; align-items: center; padding: 10px 16px; min-height: 72px;
   color: var(--mooduo-text); text-decoration: none; }
-.ch-conversa:hover { background: var(--mooduo-primary-tint); }
+.ch-conversa:hover { background: var(--mooduo-primary-tint); text-decoration: none; }
 .ch-conversa[aria-current] { background: var(--mooduo-primary-soft); }
 button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 .ch-avatar-wrap { position: relative; flex: none; }
@@ -280,70 +280,70 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   --wa-hover: #f5f6f6; --wa-ativa: #f0f2f5; --wa-campo: #ffffff; --wa-sombra: 0 1px 0.5px rgb(11 20 26 / 13%); }
 :root[data-theme="light"] .ch-tela {
   color: var(--wa-texto); }
-:root[data-theme="light"] .ch-tela .ch-lista {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-lista {
   background: var(--wa-painel); border-right: 1px solid var(--wa-linha); }
-:root[data-theme="light"] .ch-tela .ch-conversa:hover {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa:hover {
   background: var(--wa-hover); }
-:root[data-theme="light"] .ch-tela .ch-conversa[aria-current] {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa[aria-current] {
   background: var(--wa-ativa); }
-:root[data-theme="light"] .ch-tela .ch-avatar {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-avatar {
   background: #dfe5e7; color: var(--wa-texto); }
-:root[data-theme="light"] .ch-tela .ch-avatar-canal {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-avatar-canal {
   background: #dfe5e7; color: var(--wa-cinza); }
-:root[data-theme="light"] .ch-tela .ch-ponto.ch-online {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-ponto.ch-online {
   background: var(--wa-verde); }
-:root[data-theme="light"] .ch-tela .ch-ponto {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-ponto {
   border-color: var(--wa-painel); }
-:root[data-theme="light"] .ch-tela .ch-quando, :root[data-theme="light"] .ch-tela .ch-previa {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-quando, :root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-previa {
   color: var(--wa-cinza); }
-:root[data-theme="light"] .ch-tela .ch-quando-nova {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-quando-nova {
   color: var(--wa-verde); font-weight: 600; }
-:root[data-theme="light"] .ch-tela .ch-nao-lidas {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-nao-lidas {
   color: #ffffff; background: var(--wa-verde); }
-:root[data-theme="light"] .ch-tela .ch-conversa-tela {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa-tela {
   background-color: var(--wa-fundo);
   background-image: url("/static/chat-wallpaper-light.svg");
   background-size: 528px 528px; }
-:root[data-theme="light"] .ch-tela .ch-cab {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-cab {
   background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
-:root[data-theme="light"] .ch-tela .ch-cab p {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-cab p {
   color: var(--wa-cinza); }
-:root[data-theme="light"] .ch-tela .ch-abas {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-abas {
   background: var(--wa-cabecalho); border-bottom: 1px solid var(--wa-linha); }
-:root[data-theme="light"] .ch-tela .ch-abas > a[aria-current] {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-abas > a[aria-current] {
   color: var(--wa-verde-escuro); box-shadow: inset 0 -2px var(--wa-verde); }
-:root[data-theme="light"] .ch-tela .ch-botao-icone, :root[data-theme="light"] .ch-tela .ch-menu summary {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-botao-icone, :root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-menu summary {
   color: var(--wa-cinza); }
-:root[data-theme="light"] .ch-tela .ch-botao-icone:hover, :root[data-theme="light"] .ch-tela .ch-menu summary:hover {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-botao-icone:hover, :root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-menu summary:hover {
   background: var(--wa-ativa); color: var(--wa-texto); }
-:root[data-theme="light"] .ch-tela .ch-balao {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-balao {
   background: var(--wa-entrada); border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-texto);
   font-size: 14.2px; }
-:root[data-theme="light"] .ch-tela .ch-outro .ch-balao {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-outro .ch-balao {
   border-top-left-radius: 0; }
-:root[data-theme="light"] .ch-tela .ch-meu .ch-balao {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-meu .ch-balao {
   background: var(--wa-saida); border-top-right-radius: 0; }
-:root[data-theme="light"] .ch-tela .ch-autor {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-autor {
   color: var(--wa-verde-escuro); }
-:root[data-theme="light"] .ch-tela .ch-meta {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-meta {
   color: rgb(17 27 33 / 60%); }
-:root[data-theme="light"] .ch-tela .ch-dia span {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-dia span {
   background: #ffffff; border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-cinza); }
-:root[data-theme="light"] .ch-tela .ch-citacao {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-citacao {
   background: rgb(0 0 0 / 5%); border-left-color: var(--wa-verde); border-radius: 6px; }
-:root[data-theme="light"] .ch-tela .ch-citacao b {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-citacao b {
   color: var(--wa-verde-escuro); }
-:root[data-theme="light"] .ch-tela .ch-composer {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer {
   background: var(--wa-cabecalho); }
-:root[data-theme="light"] .ch-tela .ch-composer-linha {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha {
   background: var(--wa-campo); border: 0; border-radius: 8px; padding: 6px 8px; box-shadow: none; }
-:root[data-theme="light"] .ch-tela .ch-composer-linha:focus-within {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha:focus-within {
   border-color: transparent; }
-:root[data-theme="light"] .ch-tela .ch-composer-linha textarea {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha textarea {
   color: var(--wa-texto); font-size: 15px; }
-:root[data-theme="light"] .ch-tela .ch-enviar {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-enviar {
   background: var(--wa-verde); color: #ffffff; border-radius: 50%; }
-:root[data-theme="light"] .ch-tela .ch-enviar:hover {
+:root[data-theme="light"] .ch-tela .ch-grade:not(.ch-grade-app) .ch-enviar:hover {
   background: var(--wa-verde-escuro); }
 
 @media (prefers-color-scheme: light) {
@@ -353,95 +353,108 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   --wa-hover: #f5f6f6; --wa-ativa: #f0f2f5; --wa-campo: #ffffff; --wa-sombra: 0 1px 0.5px rgb(11 20 26 / 13%); }
   :root:not([data-theme]) .ch-tela {
     color: var(--wa-texto); }
-  :root:not([data-theme]) .ch-tela .ch-lista {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-lista {
     background: var(--wa-painel); border-right: 1px solid var(--wa-linha); }
-  :root:not([data-theme]) .ch-tela .ch-conversa:hover {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa:hover {
     background: var(--wa-hover); }
-  :root:not([data-theme]) .ch-tela .ch-conversa[aria-current] {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa[aria-current] {
     background: var(--wa-ativa); }
-  :root:not([data-theme]) .ch-tela .ch-avatar {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-avatar {
     background: #dfe5e7; color: var(--wa-texto); }
-  :root:not([data-theme]) .ch-tela .ch-avatar-canal {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-avatar-canal {
     background: #dfe5e7; color: var(--wa-cinza); }
-  :root:not([data-theme]) .ch-tela .ch-ponto.ch-online {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-ponto.ch-online {
     background: var(--wa-verde); }
-  :root:not([data-theme]) .ch-tela .ch-ponto {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-ponto {
     border-color: var(--wa-painel); }
-  :root:not([data-theme]) .ch-tela .ch-quando, :root:not([data-theme]) .ch-tela .ch-previa {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-quando, :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-previa {
     color: var(--wa-cinza); }
-  :root:not([data-theme]) .ch-tela .ch-quando-nova {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-quando-nova {
     color: var(--wa-verde); font-weight: 600; }
-  :root:not([data-theme]) .ch-tela .ch-nao-lidas {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-nao-lidas {
     color: #ffffff; background: var(--wa-verde); }
-  :root:not([data-theme]) .ch-tela .ch-conversa-tela {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-conversa-tela {
     background-color: var(--wa-fundo);
   background-image: url("/static/chat-wallpaper-light.svg");
   background-size: 528px 528px; }
-  :root:not([data-theme]) .ch-tela .ch-cab {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-cab {
     background: var(--wa-cabecalho); border-bottom: 0; padding: 9px 16px; min-height: 59px; }
-  :root:not([data-theme]) .ch-tela .ch-cab p {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-cab p {
     color: var(--wa-cinza); }
-  :root:not([data-theme]) .ch-tela .ch-abas {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-abas {
     background: var(--wa-cabecalho); border-bottom: 1px solid var(--wa-linha); }
-  :root:not([data-theme]) .ch-tela .ch-abas > a[aria-current] {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-abas > a[aria-current] {
     color: var(--wa-verde-escuro); box-shadow: inset 0 -2px var(--wa-verde); }
-  :root:not([data-theme]) .ch-tela .ch-botao-icone, :root:not([data-theme]) .ch-tela .ch-menu summary {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-botao-icone, :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-menu summary {
     color: var(--wa-cinza); }
-  :root:not([data-theme]) .ch-tela .ch-botao-icone:hover, :root:not([data-theme]) .ch-tela .ch-menu summary:hover {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-botao-icone:hover, :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-menu summary:hover {
     background: var(--wa-ativa); color: var(--wa-texto); }
-  :root:not([data-theme]) .ch-tela .ch-balao {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-balao {
     background: var(--wa-entrada); border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-texto);
   font-size: 14.2px; }
-  :root:not([data-theme]) .ch-tela .ch-outro .ch-balao {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-outro .ch-balao {
     border-top-left-radius: 0; }
-  :root:not([data-theme]) .ch-tela .ch-meu .ch-balao {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-meu .ch-balao {
     background: var(--wa-saida); border-top-right-radius: 0; }
-  :root:not([data-theme]) .ch-tela .ch-autor {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-autor {
     color: var(--wa-verde-escuro); }
-  :root:not([data-theme]) .ch-tela .ch-meta {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-meta {
     color: rgb(17 27 33 / 60%); }
-  :root:not([data-theme]) .ch-tela .ch-dia span {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-dia span {
     background: #ffffff; border: 0; border-radius: 7.5px; box-shadow: var(--wa-sombra); color: var(--wa-cinza); }
-  :root:not([data-theme]) .ch-tela .ch-citacao {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-citacao {
     background: rgb(0 0 0 / 5%); border-left-color: var(--wa-verde); border-radius: 6px; }
-  :root:not([data-theme]) .ch-tela .ch-citacao b {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-citacao b {
     color: var(--wa-verde-escuro); }
-  :root:not([data-theme]) .ch-tela .ch-composer {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer {
     background: var(--wa-cabecalho); }
-  :root:not([data-theme]) .ch-tela .ch-composer-linha {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha {
     background: var(--wa-campo); border: 0; border-radius: 8px; padding: 6px 8px; box-shadow: none; }
-  :root:not([data-theme]) .ch-tela .ch-composer-linha:focus-within {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha:focus-within {
     border-color: transparent; }
-  :root:not([data-theme]) .ch-tela .ch-composer-linha textarea {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-composer-linha textarea {
     color: var(--wa-texto); font-size: 15px; }
-  :root:not([data-theme]) .ch-tela .ch-enviar {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-enviar {
     background: var(--wa-verde); color: #ffffff; border-radius: 50%; }
-  :root:not([data-theme]) .ch-tela .ch-enviar:hover {
+  :root:not([data-theme]) .ch-tela .ch-grade:not(.ch-grade-app) .ch-enviar:hover {
     background: var(--wa-verde-escuro); }
 }
 
-/* Conversas: navegação de mensageiro; o shell e as ações nativas permanecem. */
+/* Identidade Mooduo do Chat: cores semânticas próprias e geometria compacta. */
 .ch-tela {
-  --ch-painel: #171d21; --ch-trilho: #20282c; --ch-fundo: #11171b;
-  --ch-campo: #262e33; --ch-ativa: #30383d; --ch-linha: #343d42;
-  --ch-texto: #edf1f3; --ch-muted: #aebbc3; --ch-acao: #21c063;
-  --ch-ativo-fundo: #173d2e; --ch-entrada: #20292e; --ch-saida: #125c49;
-  --ch-papel: url("/static/chat-wallpaper-dark.svg");
+  font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+  --ch-painel: #1B2924; --ch-trilho: #0F1A17; --ch-fundo: #0F1A17;
+  --ch-campo: #263A33; --ch-ativa: #263A33; --ch-linha: #263A33;
+  --ch-texto: #E6EDEA; --ch-muted: #8FA39C; --ch-muted-aa: #8FA39C; --ch-acao: #17A673;
+  --ch-primary: #17A673; --ch-hover: #15976A; --ch-envio: #2DD4BF;
+  --ch-on-primary: #0F1A17; --ch-on-envio: #0F1A17; --ch-lida: #2DD4BF;
+  --ch-ativo-fundo: #064E3B; --ch-chip-text: #E6EDEA; --ch-chip-inativo: #263A33;
+  --ch-chip-inativo-text: #E6EDEA; --ch-entrada: #1B2924; --ch-saida: #064E3B;
+  --ch-avatar: #263A33; --ch-avatar-text: #B9CBC3; --ch-meta-saida: #B9CBC3;
+  --ch-unread: #17A673; --ch-unread-selected: #2DD4BF; --ch-papel: url("/static/chat-wallpaper-dark.svg");
 }
 :root[data-theme="light"] .ch-tela {
-  --ch-painel: #fff; --ch-trilho: #f0f2f5; --ch-fundo: #efeae2;
-  --ch-campo: #f0f2f5; --ch-ativa: #e8efeb; --ch-linha: #dce3e1;
-  --ch-texto: #111b21; --ch-muted: #52616a; --ch-acao: #087e66;
-  --ch-ativo-fundo: #dcf3e8; --ch-entrada: #fff; --ch-saida: #d9fdd3;
-  --ch-papel: url("/static/chat-wallpaper-light.svg");
+  --ch-painel: #FFFFFF; --ch-trilho: #F1F5F9; --ch-fundo: #EFEAE2;
+  --ch-campo: #F1F5F9; --ch-ativa: #F1F5F9; --ch-linha: #E2E8F0;
+  --ch-texto: #0F172A; --ch-muted: #64748B; --ch-muted-aa: #56657B; --ch-acao: #0B6E4F;
+  --ch-primary: #0B6E4F; --ch-hover: #08563D; --ch-envio: #00A884;
+  --ch-on-primary: #FFFFFF; --ch-on-envio: #0F172A; --ch-lida: #009676;
+  --ch-ativo-fundo: #D7F5E8; --ch-chip-text: #0B6E4F; --ch-chip-inativo: #F1F5F9;
+  --ch-chip-inativo-text: #475569; --ch-entrada: #FFFFFF; --ch-saida: #D9FDD3;
+  --ch-avatar: #E2E8F0; --ch-avatar-text: #475569; --ch-meta-saida: #56657B;
+  --ch-unread: #0B6E4F; --ch-unread-selected: #0B6E4F; --ch-papel: url("/static/chat-wallpaper-light.svg");
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) .ch-tela {
-    --ch-painel: #fff; --ch-trilho: #f0f2f5; --ch-fundo: #efeae2;
-    --ch-campo: #f0f2f5; --ch-ativa: #e8efeb; --ch-linha: #dce3e1;
-    --ch-texto: #111b21; --ch-muted: #52616a; --ch-acao: #087e66;
-    --ch-ativo-fundo: #dcf3e8; --ch-entrada: #fff; --ch-saida: #d9fdd3;
-    --ch-papel: url("/static/chat-wallpaper-light.svg");
+    --ch-painel: #FFFFFF; --ch-trilho: #F1F5F9; --ch-fundo: #EFEAE2;
+    --ch-campo: #F1F5F9; --ch-ativa: #F1F5F9; --ch-linha: #E2E8F0;
+    --ch-texto: #0F172A; --ch-muted: #64748B; --ch-muted-aa: #56657B; --ch-acao: #0B6E4F;
+    --ch-primary: #0B6E4F; --ch-hover: #08563D; --ch-envio: #00A884;
+    --ch-on-primary: #FFFFFF; --ch-on-envio: #0F172A; --ch-lida: #009676;
+    --ch-ativo-fundo: #D7F5E8; --ch-chip-text: #0B6E4F; --ch-chip-inativo: #F1F5F9;
+    --ch-chip-inativo-text: #475569; --ch-entrada: #FFFFFF; --ch-saida: #D9FDD3;
+    --ch-avatar: #E2E8F0; --ch-avatar-text: #475569; --ch-meta-saida: #56657B;
+    --ch-unread: #0B6E4F; --ch-unread-selected: #0B6E4F; --ch-papel: url("/static/chat-wallpaper-light.svg");
   }
 }
 .ch-grade-app { grid-template-columns: 64px clamp(310px, 28vw, 400px) minmax(0, 1fr); }
@@ -465,7 +478,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-lista-busca button, .ch-lista-busca a { width: 40px; height: 40px; display: grid; place-items: center;
   border: 0; background: none; color: var(--ch-muted); cursor: pointer; flex: none; }
 .ch-lista-busca input { flex: 1; width: 0; min-width: 0; height: 40px; border: 0; background: none; color: var(--ch-texto); font: inherit; outline: none; }
-.ch-lista-busca input::placeholder { color: var(--ch-muted); }
+.ch-lista-busca input::placeholder { color: var(--ch-muted-aa); }
 .ch-lista-busca:focus-within { border-color: var(--ch-acao); }
 .ch-lista-filtros { display: flex; gap: 7px; margin-top: 12px; flex-wrap: wrap; }
 .ch-lista-filtros button { border: 0; border-radius: 18px; padding: 8px 13px; font: inherit;
@@ -479,7 +492,7 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-grade-app .ch-conversa[aria-current] .ch-conversa-corpo { border-bottom-color: transparent; }
 .ch-grade-app .ch-previa, .ch-grade-app .ch-quando, .ch-grade-app .ch-lista h2 { color: var(--ch-muted); }
 .ch-grade-app .ch-avatar { background: var(--ch-ativa); color: var(--ch-texto); }
-.ch-grade-app .ch-nao-lidas { color: #fff; background: #087e66; }
+.ch-grade-app .ch-nao-lidas { color: var(--ch-on-primary); background: var(--ch-primary); }
 .ch-grade-app .ch-quando-nova { color: var(--ch-acao); }
 .ch-tela .ch-grade-app .ch-conversa-tela { background: var(--ch-fundo) var(--ch-papel) repeat; background-size: 528px 528px; }
 .ch-grade-app .ch-cab, .ch-grade-app .ch-abas { background: var(--ch-trilho); border-color: var(--ch-linha); color: var(--ch-texto); }
@@ -487,14 +500,14 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-grade-app .ch-balao { color: var(--ch-texto); background: var(--ch-entrada); border-color: transparent; }
 .ch-grade-app .ch-meu .ch-balao { background: var(--ch-saida); border-color: transparent; }
 .ch-grade-app .ch-meta { color: var(--ch-muted); }
-.ch-grade-app .ch-meu .ch-meta { color: color-mix(in srgb, var(--ch-texto) 80%, transparent); }
+.ch-grade-app .ch-meu .ch-meta { color: var(--ch-meta-saida); }
 .ch-grade-app .ch-dia span { color: var(--ch-muted); background: var(--ch-trilho); border-color: transparent; }
 .ch-grade-app .ch-composer { background: var(--ch-fundo); }
 .ch-grade-app .ch-composer-linha { background: var(--ch-campo); border: 1px solid transparent; border-radius: 25px; padding: 3px 9px; }
 .ch-grade-app .ch-composer-linha:focus-within { border-color: var(--ch-acao); }
 .ch-grade-app .ch-composer-linha textarea { color: var(--ch-texto); font-size: 14px; }
 .ch-grade-app .ch-enviar { background: var(--ch-acao); color: #101b16; }
-:root[data-theme="light"] .ch-grade-app .ch-enviar { color: #fff; }
+
 .ch-grade-app :is(button, a, summary):focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
 @media (max-width: 900px) {
   .ch-grade-app { grid-template-columns: 1fr; }
@@ -528,20 +541,20 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
 .ch-nova-abas { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 18px; }
 .ch-nova-abas button { border: 1px solid var(--ch-linha); border-radius: 6px; background: var(--ch-campo);
   color: var(--ch-texto); font: inherit; font-size: 13px; font-weight: 600; padding: 11px 5px; cursor: pointer; }
-.ch-nova-abas button[aria-selected="true"] { background: var(--ch-ativo-fundo); color: var(--ch-acao);
+.ch-nova-abas button[aria-selected="true"] { background: var(--ch-ativo-fundo); color: var(--ch-chip-text);
   border-color: var(--ch-acao); }
 .ch-nova-dialog .o-label { display: block; margin: 10px 0 6px; color: var(--ch-texto); font-weight: 600; }
 .ch-nova-dialog :is(input[type="search"], input[type="tel"], select) { box-sizing: border-box; width: 100%;
   height: 42px; padding: 8px 10px; border: 1px solid var(--ch-linha); border-radius: 6px;
   background: var(--ch-campo); color: var(--ch-texto); font: inherit; }
-.ch-nova-dialog :is(input, select)::placeholder { color: var(--ch-muted); }
+.ch-nova-dialog :is(input, select)::placeholder { color: var(--ch-muted-aa); }
 .ch-nova-dialog :is(button, a, input, select):focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
 .ch-nova-dialog :is(button, select):disabled { opacity: .55; cursor: not-allowed; }
 .ch-nova-resultados { display: grid; gap: 4px; max-height: 174px; overflow: auto; margin-top: 6px; }
 .ch-nova-resultados button { text-align: start; border: 1px solid var(--ch-linha); border-radius: 6px;
   background: var(--ch-painel); color: var(--ch-texto); font: inherit; padding: 10px 12px; cursor: pointer; }
 .ch-nova-resultados button:is(:hover,[aria-pressed="true"]) { background: var(--ch-ativo-fundo);
-  color: var(--ch-acao); border-color: var(--ch-acao); }
+  color: var(--ch-chip-text); border-color: var(--ch-acao); }
 .ch-nova-erro { font-size: 13px; margin: 8px 0; color: var(--ch-muted); }
 .ch-nova-erro[data-error="true"] { color: var(--mooduo-danger, #c33c3c); font-weight: 600; }
 .ch-nova-label { display: flex; align-items: baseline; gap: 6px; }
@@ -566,3 +579,222 @@ button.ch-equipe { width: 100%; border: 0; background: none; font: inherit; text
   .ch-nova-head h2 { font-size: 20px; }
   .ch-nova-abas button { font-size: 12px; }
 }
+
+/* Refinamento aprovado: mantém ações existentes e não simula estados do WhatsApp. */
+.ch-tela .ch-grade-app .ch-trilho a[aria-current] { background: var(--ch-ativo-fundo); color: var(--ch-chip-text); }
+.ch-tela .ch-grade-app .ch-nova-acao { background: var(--ch-primary); color: var(--ch-on-primary); min-height: 34px; }
+.ch-tela .ch-grade-app .ch-nova-acao:hover { background: var(--ch-hover); }
+.ch-tela .ch-grade-app .ch-lista-titulo h1 { font-weight: 600; letter-spacing: -.4px; }
+.ch-tela .ch-grade-app .ch-lista-filtros button { background: var(--ch-chip-inativo); color: var(--ch-chip-inativo-text); }
+.ch-tela .ch-grade-app .ch-lista-filtros button[aria-pressed="true"] { background: var(--ch-ativo-fundo); color: var(--ch-chip-text); }
+.ch-tela .ch-grade-app .ch-conversa-tela, .ch-tela .ch-grade-app .ch-lista { color: var(--ch-texto); }
+.ch-tela .ch-grade-app .ch-conversa { gap: 11px; min-height: 73px; padding-block: 0; border-radius: 6px; }
+.ch-tela .ch-grade-app .ch-conversa-corpo { gap: 4px; min-height: 73px; justify-content: center; padding-block: 8px; }
+.ch-tela .ch-grade-app .ch-nome { font-size: 17px; font-weight: 500; }
+.ch-tela .ch-grade-app .ch-previa { font-size: 14px; font-weight: 400; }
+.ch-tela .ch-grade-app .ch-quando { font-size: 12px; }
+.ch-tela .ch-grade-app .ch-conversa:is(:hover,[aria-current]) :is(.ch-previa,.ch-quando) { color: var(--ch-muted-aa); }
+.ch-tela .ch-grade-app .ch-nome.ch-tem-nao-lidas, .ch-tela .ch-grade-app .ch-quando-nova {
+  color: var(--ch-unread); font-weight: 650; }
+.ch-tela .ch-grade-app .ch-conversa:is(:hover,[aria-current]) :is(.ch-nome.ch-tem-nao-lidas,.ch-quando-nova) {
+  color: var(--ch-unread-selected); }
+.ch-tela .ch-grade-app .ch-nao-lidas { background: var(--ch-primary); color: var(--ch-on-primary); }
+.ch-tela .ch-grade-app .ch-avatar { width: 49px; height: 49px; background: var(--ch-avatar); color: var(--ch-avatar-text); font-weight: 500; }
+.ch-tela .ch-grade-app .ch-avatar-vazio { background: none; }
+.ch-tela .ch-grade-app .ch-avatar-pessoa::before { content: ""; width: 28px; height: 28px;
+  background: #94A3B8; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='7' r='4'/%3E%3Cpath d='M4 21v-3a8 8 0 0116 0v3z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-tela .ch-grade-app .ch-cab { background: var(--ch-painel); min-height: 66px; border-bottom: 1px solid var(--ch-linha); }
+.ch-tela .ch-grade-app .ch-cab .ch-avatar { width: 40px; height: 40px; }
+.ch-tela .ch-grade-app .ch-cab h1 { font-size: 17px; font-weight: 600; }
+.ch-tela .ch-grade-app .ch-cab p { color: var(--ch-muted); font-size: 12px; }
+.ch-tela .ch-grade-app .ch-ponto.ch-online { background: var(--ch-envio); }
+.ch-tela .ch-grade-app .ch-msg .ch-avatar { width: 32px; height: 32px; }
+.ch-tela .ch-grade-app .ch-balao { background: var(--ch-entrada); color: var(--ch-texto);
+  border: 0; border-radius: 8px; font-size: 14px; line-height: 1.4; box-shadow: 0 1px 1px #0001; }
+.ch-tela .ch-grade-app .ch-meu .ch-balao { background: var(--ch-saida); }
+.ch-tela .ch-grade-app .ch-outro:not(.ch-agrupada) .ch-balao { border-top-left-radius: 2px; }
+.ch-tela .ch-grade-app .ch-meu:not(.ch-agrupada) .ch-balao { border-top-right-radius: 2px; }
+.ch-tela .ch-grade-app .ch-meta { color: var(--ch-muted); font-size: 11px; }
+.ch-tela .ch-grade-app .ch-meu .ch-meta { color: var(--ch-meta-saida); }
+.ch-tela .ch-grade-app .ch-visto-lido { color: var(--ch-lida); }
+.ch-tela .ch-grade-app .ch-dia span { background: var(--ch-painel); color: var(--ch-muted); }
+.ch-tela .ch-grade-app .ch-composer { background: var(--ch-trilho); }
+.ch-tela .ch-grade-app .ch-composer-linha { background: var(--ch-painel); border-radius: 24px; padding: 3px 7px 3px 14px; }
+.ch-tela .ch-grade-app .ch-composer-linha:focus-within { border-color: var(--ch-primary); }
+.ch-tela .ch-grade-app .ch-enviar { background: var(--ch-envio); color: var(--ch-on-envio); border-radius: 50%; }
+.ch-tela .ch-grade-app .ch-enviar:hover:not(:disabled) { background: var(--ch-hover); color: var(--ch-on-primary); }
+.ch-tela .ch-grade-app .ch-enviar:disabled { opacity: .55; cursor: not-allowed; }
+#evo-block { color: var(--ch-texto); background: var(--ch-painel); border: 1px solid var(--ch-linha);
+  border-radius: 6px; padding: 8px 12px; margin: 6px 0 0; font-size: 13px; }
+#evo-block[hidden] { display: none; }
+.ch-tela .ch-grade-app :is(button,a,summary,input,textarea):focus-visible { outline-color: var(--ch-primary); }
+@media (max-width: 900px) {
+  .ch-tela .ch-grade-app .ch-cab { padding-inline: 10px; }
+  .ch-tela .ch-grade-app .ch-cab .ch-avatar { width: 40px; height: 40px; }
+}
+
+.ch-evo-estado { white-space: normal; }
+.ch-evo-estado[title] { cursor: help; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao { padding: 6px 10px 5px; }
+.ch-tela .ch-grade-app .ch-evo-mensagem:has(.ch-msg-menu) .ch-balao { padding-right: 30px; }
+/* Inline text allows metadata to share its last line, with normal wrapping on narrow screens. */
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao { display: flow-root; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .cv-corpo { display: inline; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-meta { float: right; display: inline-flex;
+  justify-content: flex-end; flex-wrap: wrap; margin: 3px 0 0 10px; max-width: 100%; }
+.ch-evo-aceito { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+.ch-evo-aceito::before { content: ""; display: block; width: 16px; height: 16px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m4 12 5 5L20 6' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+#evo-composer .ch-emojis[hidden] { display: none; }
+#evo-composer .ch-emojis .ch-emojis-cima { max-width: calc(100vw - 36px); }
+#evo-composer .ch-emojis .ch-emoji:focus-visible { outline: 2px solid var(--ch-primary); outline-offset: 1px; }
+.ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao-col { max-width: min(65%, 640px); }
+@media (max-width: 900px) {
+  .ch-tela .ch-grade-app .ch-evo-mensagem .ch-balao-col { max-width: 85%; }
+}
+
+/* As últimas mensagens ficam junto do composer quando o histórico é curto.
+   O espaço livre vira zero em históricos longos, preservando a rolagem nativa. */
+.ch-tela .ch-grade-app .ch-rolagem:has(> #evo-mensagens) { display: flex; flex-direction: column; }
+.ch-tela .ch-grade-app #evo-mensagens { flex: none; margin-top: auto; }
+
+/* Destino exato de contatos nomeados: tooltip no nome e divulgação
+   contextual nativa (teclado/toque), sem duplicar telefone no cabeçalho. */
+.ch-tela .ch-grade-app .ch-evo-destino[hidden] { display: none; }
+.ch-tela .ch-grade-app .ch-evo-destino { flex: none; }
+.ch-tela .ch-grade-app .ch-evo-destino summary { width: 40px; height: 40px; color: var(--ch-muted); }
+.ch-evo-destino summary span { display: grid; place-items: center; border: 1px solid currentColor; border-radius: 50%;
+  font-size: 12px; line-height: 1; width: 18px; height: 18px; }
+.ch-tela .ch-grade-app .ch-evo-destino .ch-menu-lista { background: var(--ch-painel); border-color: var(--ch-linha);
+  color: var(--ch-texto); padding: 10px 12px; min-width: 174px; font-variant-numeric: tabular-nums; }
+.ch-evo-destino-label { font-size: 12px; color: var(--ch-muted); margin-bottom: 3px; }
+
+/* Real inbox state, enabled only when the local/receipt services are enabled. */
+.ch-evo-previa { display: flex; gap: 5px; align-items: center; }
+.ch-evo-previa-texto { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-evo-previa > :not(.ch-evo-previa-texto) { flex: none; }
+.ch-evo-recibo, .ch-evo-tipo, .ch-evo-favorita-marca { display: inline-flex; width: 16px; height: 16px; align-items: center; flex: none; }
+.ch-evo-recibo::before, .ch-evo-tipo::before { content: ""; width: 16px; height: 16px; display: block; background: currentColor; }
+.ch-evo-recibo::before { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m2 12 5 5L18 6m-5 10 9-9' stroke='black' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-evo-tipo-imagem::before { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 7h4l2-3h6l2 3h4v13H3zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 1 0 0-7z' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-evo-tipo-audio::before { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3zm-7 9v1a7 7 0 0 0 14 0v-1M12 19v3m-4 0h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-tela .ch-grade-app .ch-evo-lida { color: var(--ch-lida); }
+.ch-evo-favorita-marca { color: var(--ch-muted); }
+.ch-evo-favorita-marca::before { content: ""; display: block; width: 16px; height: 16px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-tela .ch-grade-app .ch-evo-favorita { width: 40px; height: 40px; color: var(--ch-muted); }
+.ch-tela .ch-grade-app .ch-evo-favorita[aria-pressed="true"] { color: var(--ch-primary); background: var(--ch-ativo-fundo); }
+.ch-evo-favorita[aria-pressed="true"] .ch-icone { fill: currentColor; }
+.ch-evo-favorita[hidden] { display: none; }
+
+.ch-evo-local-erro[hidden] { display: none; }
+.ch-evo-local-erro { flex: none; margin: 0; padding: 8px 14px; background: var(--ch-painel);
+  color: var(--ch-texto); border-bottom: 1px solid var(--ch-linha); font-size: 13px; }
+
+/* Explicit cancellation decision, using the existing message menu and native dialog.
+   Place this menu below the bubble so the uncertain state remains visible. */
+.ch-tela .ch-evo-cancel-menu { position: static; }
+.ch-tela .ch-evo-cancel-menu > summary { position: absolute; top: 2px; right: 2px; }
+.ch-tela .ch-evo-cancel-menu > .ch-msg-menu-lista { top: calc(100% + 2px); }
+.ch-tela .ch-evo-cancel-menu.ch-abre-cima > .ch-msg-menu-lista { top: auto; bottom: calc(100% + 2px); }
+.ch-evo-cancel-bloqueado { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; min-height: 44px; color: var(--ch-muted-aa); border-radius: 6px;
+  background: var(--ch-campo); }
+.ch-evo-cancel-bloqueado > span:first-child { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.ch-evo-cancel-label::before { content: ""; display: inline-block; width: 16px; height: 16px; flex: none;
+  background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='5' y='10' width='14' height='11' rx='2' fill='none' stroke='black' stroke-width='1.8'/%3E%3Cpath d='M8 10V7a4 4 0 0 1 8 0v3' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda { flex: none; }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; width: min(250px, calc(100vw - 52px)); }
+.ch-evo-cancel-bloqueado .ch-nova-ajuda button:focus-visible { outline: 2px solid var(--ch-acao); outline-offset: 2px; }
+.ch-tela .ch-abre-cima .ch-evo-cancel-bloqueado .ch-nova-ajuda [role="tooltip"] { top: auto; bottom: 22px; }
+.ch-evo-cancel-dialog .ch-balao { display: flow-root; background: var(--ch-saida); color: var(--ch-texto);
+  border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }
+.ch-evo-cancel-dialog .ch-balao .cv-corpo { margin: 0; overflow-wrap: anywhere; }
+.ch-evo-cancel-dialog .ch-balao .ch-meta { display: block; text-align: right; margin-top: 6px; color: var(--ch-meta-saida); }
+.ch-evo-cancel-dialog .ch-evo-cancel-note { color: var(--ch-muted-aa); font-size: 13px; line-height: 1.45; margin: 0 0 16px; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm { align-items: flex-start; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm label { display: flex; align-items: flex-start; gap: 8px; flex: 1;
+  line-height: 1.4; font-size: 14px; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm input { flex: none; width: 16px; height: 16px;
+  margin: 2px 0 0; accent-color: var(--ch-primary); }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm .ch-nova-ajuda { flex: none; }
+.ch-evo-cancel-dialog .ch-evo-cancel-confirm .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; }
+.ch-evo-cancel-dialog .ch-nova-acoes > button { min-height: 42px; white-space: normal; }
+@media (max-width: 480px) {
+  .ch-evo-cancel-dialog .ch-nova-acoes { grid-template-columns: 1fr 1.5fr; }
+  .ch-evo-cancel-dialog .ch-nova-acoes > button { font-size: 13px; }
+}
+
+/* Composer Evolution: uma linha e confirmação contextual. Mantém o texto e os
+   controles nativos; mídia fica explicitamente indisponível até existir transporte. */
+.ch-evo-composer-row { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+.ch-tela .ch-grade-app .ch-evo-composer-row .ch-composer-linha {
+  flex: 1; min-width: 0; padding-inline: 5px 10px; align-items: flex-end;
+}
+.ch-evo-composer-row [hidden] { display: none !important; }
+.ch-evo-composer-row .ch-evo-media-menu { position: relative; flex: none; }
+.ch-evo-composer-row .ch-evo-media-menu > summary { list-style: none; }
+.ch-evo-composer-row .ch-evo-media-menu > summary::-webkit-details-marker { display: none; }
+.ch-evo-composer-row :is(summary,button):focus-visible { outline: 2px solid var(--ch-primary); outline-offset: 2px; }
+.ch-evo-composer-row .ch-evo-media-panel {
+  position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 41;
+  width: min(250px, calc(100vw - 28px)); box-sizing: border-box; padding: 8px;
+  background: var(--ch-painel); color: var(--ch-texto); border: 1px solid var(--ch-linha);
+  border-radius: 8px; box-shadow: var(--mooduo-shadow-pop);
+}
+.ch-evo-composer-row .ch-evo-media-menu:not([open]) .ch-evo-media-panel { display: none; }
+.ch-evo-composer-row .ch-evo-media-panel p { font-size: 12px; color: var(--ch-muted-aa); margin: 4px 8px 8px; }
+.ch-evo-composer-row .ch-evo-media-panel button {
+  width: 100%; display: flex; align-items: center; gap: 12px; font: inherit;
+  text-align: start; padding: 10px 8px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--ch-muted-aa);
+}
+.ch-evo-composer-row .ch-evo-media-panel button:disabled { cursor: not-allowed; }
+.ch-tela .ch-grade-app .ch-evo-mic > summary.ch-enviar,
+.ch-tela .ch-grade-app .ch-evo-mic > summary.ch-enviar:hover {
+  color: var(--ch-muted-aa); background: var(--ch-ativo-fundo); cursor: help;
+}
+.ch-evo-composer-row .ch-evo-mic-panel { left: auto; right: 0; font-size: 13px; }
+.ch-evo-consent-dialog #evo-consent-description { margin: 14px 0 16px; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm { align-items: center; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm label { display: flex; align-items: flex-start; gap: 8px; flex: 1; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm input { accent-color: var(--ch-primary); flex: none; margin-top: 3px; }
+.ch-evo-consent-dialog .ch-evo-consent-confirm .ch-nova-ajuda { flex: none; }
+.ch-evo-consent-dialog .ch-nova-ajuda [role="tooltip"] { left: auto; right: 0; bottom: 22px; top: auto; }
+@media (max-width: 480px) {
+  .ch-evo-composer-row { gap: 6px; }
+  .ch-tela .ch-grade-app .ch-evo-composer-row .ch-composer-linha { gap: 1px; padding-inline: 2px 5px; }
+  .ch-evo-composer-row .ch-botao-icone { width: 38px; }
+  .ch-evo-composer-row .ch-emojis-cima { left: -36px; width: min(296px, calc(100vw - 70px)); }
+}
+
+/* Selected historical media recovery: contextual controls, no composer change. */
+.ch-evo-recover-row { display:flex; align-items:center; flex-wrap:wrap; gap:7px; margin:7px 0 3px; }
+.ch-evo-recover-btn { display:inline-flex; align-items:center; gap:7px; border:1px solid var(--ch-primary);
+  background:var(--ch-painel); color:var(--ch-primary); border-radius:6px; padding:7px 10px;
+  font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+.ch-evo-recover-btn::before { content:""; display:block; width:13px; height:13px; border:2px solid currentColor;
+  border-right-color:transparent; border-radius:50%; box-sizing:border-box; }
+.ch-evo-recover-btn:hover:not(:disabled) { background:var(--ch-ativo-fundo); }
+.ch-evo-recover-btn:disabled { color:var(--ch-muted-aa); border-color:var(--ch-linha); background:var(--ch-fundo); cursor:not-allowed; }
+.ch-evo-recover-row :is(button,summary):focus-visible { outline:2px solid var(--ch-primary); outline-offset:2px; }
+.ch-evo-recover-progress,.ch-evo-recover-ok { display:inline-flex; align-items:center; gap:7px; color:var(--ch-primary);
+  font-size:12px; font-weight:600; margin:4px 0; }
+.ch-evo-recover-progress::before { content:""; display:block; width:14px; height:14px; border:2px solid var(--ch-linha);
+  border-top-color:var(--ch-primary); border-radius:50%; animation:ch-evo-recover-spin 1s linear infinite; }
+@keyframes ch-evo-recover-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion:reduce) { .ch-evo-recover-progress::before { animation:none; } }
+.ch-evo-recover-fail,#evo-recover-error { color:var(--mooduo-danger); font-size:13px; font-weight:600; }
+.ch-evo-recover-row .ch-nova-ajuda [role="tooltip"] { left:auto; right:0; top:auto; bottom:22px; }
+.ch-evo-recover-selected { padding:12px; margin:14px 0; border-radius:6px; background:var(--ch-fundo); color:var(--ch-texto); }
+.ch-evo-recover-selected time { display:block; color:var(--ch-muted-aa); font-size:13px; margin-top:4px; }
+.ch-evo-recover-dialog .ch-nova-acoes button { min-height:42px; }
+@media(max-width:480px) { .ch-evo-recover-row { gap:6px; } .ch-evo-recover-btn { min-height:40px; } }
+
+/* Native attachment preview. No external media URLs. */
+.ch-evo-upload-preview { display:flex; justify-content:center; align-items:center; max-height:50vh; overflow:auto; }
+.ch-evo-upload-preview img,.ch-evo-upload-preview video { max-width:100%; max-height:46vh; object-fit:contain; }
+.ch-evo-upload-preview audio { width:100%; }
+.ch-evo-upload-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:12px; }
+#evo-upload-name { overflow-wrap:anywhere; }
+#evo-upload-dialog [hidden] { display:none !important; }

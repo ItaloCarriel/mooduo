@@ -3,7 +3,7 @@
 Não concede autorização de recebimento, venda, fatura, sincronização ou
 movimentação. Não usa contexto sistema como prova da concessão.
 """
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from uuid import UUID
 
 from .desconto_pedido_lab import percentual
@@ -14,7 +14,8 @@ ORDEM = "svc.ordem"
 ITEM = "svc.item"
 CAB = {"peca": "desconto_peca", "servico": "desconto_servico"}
 CAMPOS_ORDEM = frozenset({*CAB.values(), "company_id", "item_ids"})
-CAMPOS_ITEM = frozenset({"desconto", "ordem_id", "tipo", "produto_id", "codigo", "company_id"})
+CAMPOS_ITEM = frozenset({"desconto", "ordem_id", "tipo", "produto_id", "codigo", "company_id",
+                        "quantidade", "preco_unitario"})
 _NEGADO = "Você não tem permissão para aumentar o desconto da ordem de serviço."
 _MOVER = "Não é permitido mover ou reclassificar item/OS com desconto neste laboratório."
 _FECHADA = "A OS fechada ou cancelada não aceita alteração de desconto."
@@ -56,6 +57,46 @@ def autorizar_item(antes, depois, cab_antes, cab_depois, mudou, empresa, direito
     if depois > antes and (not empresa or not direito):
         raise AccessError(_NEGADO)
     return depois > antes
+
+
+def _valores_desconto(qtd, preco, desc, header):
+    """Valores nominais do abatimento, antes e após arredondamento da linha.
+
+    Não é uma autorização de preço nem cálculo de faturamento. A escala
+    acompanha svc_item (16,4; 18,6; 8,4); evita ignorar aumento pequeno
+    que seria arredondado para cima no banco.
+    """
+    from mooduo.addons.mooduo_core.desconto import desconto_efetivo
+
+    with localcontext() as ctx:
+        ctx.prec = 64
+
+        def base(v):
+            try:
+                d = Decimal(str(v if v not in (None, "") else 0).replace(",", "."))
+                if not d.is_finite() or not 0 <= d < Decimal("1e12"):
+                    raise ValueError("Informe quantidade e valor unitário não negativos e válidos.")
+                return d
+            except InvalidOperation as exc:
+                raise ValueError("Informe quantidade e valor unitário válidos.") from exc
+
+        d, h = percentual(desc), percentual(header)
+        if not (d or h):
+            return Decimal(0), Decimal(0)
+        q, p = base(qtd), base(preco)
+        bruto = q * p * desconto_efetivo(d, h) / 100
+        persistido = (q.quantize(Decimal("0.0001"), ROUND_HALF_UP)
+                      * p.quantize(Decimal("0.000001"), ROUND_HALF_UP)
+                      * desconto_efetivo(d.quantize(Decimal("0.0001"), ROUND_HALF_UP),
+                                        h.quantize(Decimal("0.0001"), ROUND_HALF_UP)) / 100)
+        return bruto, persistido
+
+
+def autorizar_base(antes, depois, empresa, direito):
+    aumentou = any(d > a for a, d in zip(antes, depois, strict=True))
+    if aumentou and not (empresa and direito):
+        raise AccessError(_NEGADO)
+    return aumentou
 
 
 def _limite(env, tipo, antes, depois, cab_antigo, cab_novo):
@@ -155,7 +196,7 @@ def _ordens(model, vals):
     return model.browse(sorted(pais, key=str))
 
 
-def _itens(model, vals, perm):
+def _travar_itens(model, vals, perm):
     env = model.env
     atuais = model.browse(model.ids)
     if set(atuais.ids) != set(model.ids):
@@ -182,6 +223,30 @@ def _itens(model, vals, perm):
     for item in atuais:
         if vinculo(item) != esperado[item.id]:
             raise AccessError(_MOVER)
+    return atuais, pais, destino
+
+
+def validar_exclusao(model):
+    """Exclusão usa ACL nativa unlink e a mesma ordem de locks da edição.
+
+    Não concede exclusão pelo direito de desconto; impede excluir linha de
+    OS que fechou/mudou enquanto o ator aguardava o lock.
+    """
+    model.env.acesso.exigir(model._name, "read")
+    model.env.acesso.exigir(model._name, "unlink")
+    atuais, pais, _ = _travar_itens(model, {}, "unlink")
+    for item in atuais:
+        pai = pais[item.ordem_id]
+        _aberta(pai)
+        if item.company_id != pai.company_id or item.company_id != model.env.company_id:
+            raise AccessError(_MOVER)
+    return atuais
+
+
+def _itens(model, vals, perm):
+    env = model.env
+    atuais, pais, destino = _travar_itens(model, vals, perm)
+    for item in atuais:
         pai, novo = pais[item.ordem_id], pais[destino or item.ordem_id]
         _aberta(pai)
         _aberta(novo)
@@ -199,6 +264,15 @@ def _itens(model, vals, perm):
             raise AccessError(_MOVER)
         autorizar_item(item.desconto, desc, _cab(pai, item.tipo), _cab(novo, tipo),
                        mudou, empresa == item.company_id == env.company_id, _direito(env))
+        # Aumentar quantidade/preço de uma linha já descontada pode ampliar
+        # o abatimento mesmo mantendo/reduzindo o percentual. Revalide a
+        # concessão do valor e o limite atual, inclusive após os hooks.
+        if {"quantidade", "preco_unitario"} & vals.keys():
+            anterior = _valores_desconto(item.quantidade, item.preco_unitario, item.desconto, _cab(pai, item.tipo))
+            futuro = _valores_desconto(vals.get("quantidade", item.quantidade),
+                                     vals.get("preco_unitario", item.preco_unitario), desc, _cab(novo, tipo))
+            if autorizar_base(anterior, futuro, empresa == item.company_id == env.company_id, _direito(env)):
+                _limite(env, tipo, 0, desc, 0, _cab(novo, tipo))
         _limite(env, tipo, item.desconto, desc, _cab(pai, item.tipo), _cab(novo, tipo))
     return atuais
 

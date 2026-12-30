@@ -22,7 +22,7 @@ recebimento. Só opera com `MOODUO_ACESSO_OPERACIONAL_LAB=1` e banco
 - Validação antes/depois dos hooks e da grade, com savepoint, para que uma
   recusa não deixe alterações parciais.
 
-Não cobre exclusão, preço, quantidade, sincronização/replicação, cancelamento,
+Não cobre autorização geral de exclusão ou preço, sincronização/replicação, cancelamento,
 recebimento, venda/fatura derivada, estoque ou emissão fiscal. Não ativar em
 produção. Recebimento com desconto exige futura trilha de proveniência e
 revisão específica antes de qualquer mudança. Testes do recorte usam OS
@@ -52,3 +52,16 @@ revalida após essa etapa. Os testes interrompem na entrada da comissão
 ou da conta; não comprovam o fluxo inteiro de recebimento. A prova da origem e das alterações de preço/quantidade,
 a autorização do próprio recebimento e o tratamento de efeitos posteriores
 continuam pendentes. Modo fora do laboratório inalterado.
+
+
+Aumento de abatimento nominal: editar quantidade ou preço unitário de uma
+linha com desconto próprio/herdado trava a origem, relê a linha e exige a
+concessão atual de Serviços, inclusive se o percentual não aumenta. Compara
+valores antes e após arredondamento de armazenamento, reavalia o limite atual
+em caso de aumento e repete depois dos hooks. Reduzir o abatimento continua
+permitido pela ACL existente. Não é controle geral do preço de venda nem prova
+de cálculo/total fiscal. Exclusão de item adquire a mesma sequência de locks
+antes da conferência da OS aberta e da exclusão nativa; não autoriza exclusão
+pela concessão de desconto, nem cria direito novo. A grade e o método de
+exclusão usam a mesma ACL/RLS. Alterações via sincronização e operações de
+cancelamento/recebimento integral ainda exigem revisão.

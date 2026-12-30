@@ -38,6 +38,72 @@ def test_percentual_invalido(valor):
         autorizar_item(0, valor, 0, 0, False, True, True)
 
 
+@pytest.mark.parametrize("q,p,d,h,esperado", [
+    (1, 100, 5, 4, D("8.8")),
+    (2, 100, 4, 3, D("13.76")),
+    (1, 100, 0, 10, D("10")),
+    (2, 100, 0, 0, D("0")),
+    ("1,00", "100,00", 5, 4, D("8.8")),
+])
+def test_valor_nominal_desconto(q, p, d, h, esperado):
+    from mooduo.orm.desconto_servico_lab import _valores_desconto
+
+    assert _valores_desconto(q, p, d, h) == (esperado, esperado)
+
+
+def test_base_desconto_arredondamento_e_concessao():
+    from mooduo.orm.desconto_servico_lab import _valores_desconto, autorizar_base
+
+    antes = _valores_desconto(1, 100, 5, 4)
+    futuro = _valores_desconto(2, 100, 4, 4)
+    with pytest.raises(AccessError, match="aumentar o desconto"):
+        autorizar_base(antes, futuro, True, False)
+    with pytest.raises(AccessError, match="aumentar o desconto"):
+        autorizar_base(antes, futuro, False, True)
+    assert autorizar_base(antes, futuro, True, True)
+    assert not autorizar_base(antes, _valores_desconto(1, 90, 5, 4), True, False)
+    # Mesmo valor persistido, maior abatimento calculado antes do arredondamento.
+    pequeno = _valores_desconto("1.00001", 100, 5, 4)
+    assert pequeno[1] == antes[1] and pequeno[0] > antes[0]
+    with pytest.raises(AccessError):
+        autorizar_base(antes, pequeno, True, False)
+    with pytest.raises(ValueError):
+        _valores_desconto("NaN", 100, 5, 4)
+
+
+@pytest.mark.parametrize("estado,mesma_empresa,erro", [
+    ("aberta", True, None),
+    ("fechada", True, "fechada"),
+    ("cancelada", True, "fechada"),
+    ("aberta", False, "mover ou reclassificar"),
+])
+def test_exclusao_revalida_pai_apos_lock(monkeypatch, estado, mesma_empresa, erro):
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock, call
+
+    from mooduo.orm import desconto_servico_lab as L
+
+    cid, oid = uuid4(), uuid4()
+    item = NS(ordem_id=oid, company_id=cid)
+    pai = NS(estado=estado, company_id=cid if mesma_empresa else uuid4())
+    trava = Mock(return_value=([item], {oid: pai}, None))
+    monkeypatch.setattr(L, "_travar_itens", trava)
+    acesso = Mock()
+    model = NS(_name="svc.item", env=NS(company_id=cid, acesso=acesso))
+    if erro:
+        with pytest.raises(AccessError, match=erro):
+            L.validar_exclusao(model)
+    else:
+        assert L.validar_exclusao(model) == [item]
+    assert acesso.exigir.call_args_list == [call("svc.item", "read"), call("svc.item", "unlink")]
+    trava.assert_called_once_with(model, {}, "unlink")
+    acesso.exigir.side_effect = AccessError("ACL")
+    trava.reset_mock()
+    with pytest.raises(AccessError, match="ACL"):
+        L.validar_exclusao(model)
+    trava.assert_not_called()
+
+
 def _conceder(uid, grupo):
     with _admin() as adm:
         adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
@@ -105,6 +171,11 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             with pytest.raises(AccessError, match="mover ou reclassificar"):
                 antigo.write({"desconto": D("5")})
             assert I.browse([iid]).ordem_id == dest and I.browse([iid]).desconto == 0
+            # A exclusão stale usa vínculo e locks iguais aos da edição;
+            # mesmo com ACL nativa, não pode apagar a linha movida.
+            with pytest.raises(AccessError):
+                antigo.unlink()
+            assert I.browse([iid]).ordem_id == dest
             I.browse([iid]).write({"ordem_id": oid})
             with pytest.raises(AccessError):
                 I.create({**dados, "ordem_id": uuid4(), "desconto": 5})
@@ -118,6 +189,9 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             with pytest.raises(ValueError, match="seu limite"):
                 M.browse([oid])._do_write({"desconto_peca": D("6")}, "alterado")
             M.browse([oid]).write({"desconto_peca": D("4")})
+            I.browse([iid]).write({"quantidade": D("2")})
+            assert I.browse([iid]).quantidade == D("2")
+            I.browse([iid]).write({"quantidade": D("1")})
             with pytest.raises(AccessError, match="mover ou reclassificar"):
                 I.browse([iid]).write({"ordem_id": dest})
             with pytest.raises(AccessError, match="mover ou reclassificar"):
@@ -131,6 +205,24 @@ def test_os_origem_desconto_limite_grade_hook_e_revogacao(empresa_isolada, monke
             M, I = actor["svc.ordem"], actor["svc.item"]
             with pytest.raises(AccessError, match="aumentar o desconto"):
                 I.browse([iid]).write({"desconto": D("6")})
+            # Percentual igual/reduzido não autoriza ampliar o abatimento
+            # nominal por quantidade, preço, grade ou hook.
+            with pytest.raises(AccessError, match="aumentar o desconto"):
+                I.browse([iid]).write({"quantidade": D("2")})
+            with pytest.raises(AccessError, match="aumentar o desconto"):
+                I.browse([iid]).write({"preco_unitario": D("200"), "desconto": D("4")})
+            with pytest.raises(AccessError, match="aumentar o desconto"):
+                M.browse([oid]).write({"item_ids": [("update", iid, {"quantidade": D("2")})]})
+            def injetar_base(_model, vals, rec):
+                return {**vals, "quantidade": D("2")}
+            with monkeypatch.context() as mp:
+                mp.setattr(type(I), "_vals_hooks", [*type(I)._vals_hooks, injetar_base])
+                with pytest.raises(AccessError, match="aumentar o desconto"):
+                    I.browse([iid]).write({"descricao": "Não persistir hook"})
+            assert I.browse([iid]).descricao == "Peça QA"
+            assert I.browse([iid]).quantidade == D("1")
+            assert I.browse([iid]).preco_unitario == D("100")
+            I.browse([iid]).write({"preco_unitario": D("90")})
             I.browse([iid]).write({"desconto": D("4")})
             M.browse([oid]).write({"desconto_peca": D("3")})
             assert M.browse([oid]).estado == "aberta"

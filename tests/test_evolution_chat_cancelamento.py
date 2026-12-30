@@ -54,7 +54,7 @@ def test_cancel_service_exact_scope_and_immutable_decision(monkeypatch):
             if "SELECT autor,nonce,motivo FROM wa_evo_cancelamento" in sql:
                 assert args == (cid, aid, cv, rid, cid, aid, cv, rid)
                 return SimpleNamespace(fetchall=lambda: state["decision"])
-            if "SELECT envio_estado,id_externo,disparada_em" in sql:
+            if "coalesce(disparada_em,midia_claim_em)" in sql:
                 assert args == (cid, aid, cv, rid) and "FOR UPDATE" in sql
                 return SimpleNamespace(fetchone=lambda: state["row"])
             if "INSERT INTO wa_evo_cancelamento" in sql:

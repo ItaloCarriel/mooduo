@@ -47,7 +47,7 @@ def origin(url: str) -> str:
         raise ContratoErro("Endereço Evolution inválido para o Chat.", permanente=True) from None
 
 
-def _json(method: str, url: str, key: str, body=None, *, abrir=None):
+def _json(method: str, url: str, key: str, body=None, *, abrir=None, limite=LIMITE):
     if not isinstance(key, str) or not key or len(key) > 4096 or any(ord(c) < 32 for c in key):
         raise ContratoErro("Credencial Evolution indisponível.", permanente=True)
     if abrir is None:
@@ -59,8 +59,8 @@ def _json(method: str, url: str, key: str, body=None, *, abrir=None):
         with abrir(req, timeout=TIMEOUT) as response:
             if response.status not in (200, 201):
                 raise ContratoErro("Resposta Evolution não confirmada.")
-            data = response.read(LIMITE + 1)
-        if len(data) > LIMITE:
+            data = response.read(limite + 1)
+        if len(data) > limite:
             raise ContratoErro("Resposta Evolution não confirmada.")
         return json.loads(data)
     except Exception:  # noqa: BLE001 — fail closed; do not return URL, provider body or key

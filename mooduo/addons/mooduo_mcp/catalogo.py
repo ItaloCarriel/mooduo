@@ -13,6 +13,7 @@ from . import conexoes as C, consultas as Q, escrita as E
 MODELO = "core.produto"
 NOMES = {"search":"buscar_produtos","read":"ler_produto","create":"propor_criacao_produto",
          "write":"propor_edicao_produto"}
+DIRETOS = {"create": "criar_produto", "write": "atualizar_produto"}
 SCOPE = "produtos.catalogo"
 # A lista é ampliada a cada módulo que fornece um contrato de ferramentas revisado.
 # Não introspectar tabelas, campos nem métodos de módulos arbitrários.
@@ -178,12 +179,12 @@ def ler(env,sku):
     return {c:_mostrar(env,c,linha.get(c)) for c in sorted(CAMPOS)}
 
 
-def _validar(env,op,entrada):
+def _validar(env,op,entrada, *, direto=False):
     if not isinstance(entrada,dict) or not entrada or set(entrada)-CAMPOS:
         raise ValueError("Campos fora do catálogo permitido.")
     if (op=="create" and not {"nome","sku"}<=set(entrada)) or (op=="write" and "sku" in entrada):
         raise ValueError("A criação exige SKU e nome; a edição preserva o SKU.")
-    if set(entrada)&PRECOS and (op!="write" or set(entrada)-PRECOS):
+    if not direto and set(entrada)&PRECOS and (op!="write" or set(entrada)-PRECOS):
         raise ValueError("Preços exigem uma proposta de edição separada.")
     vals={}
     for campo,v in entrada.items():
@@ -212,6 +213,33 @@ def _validar(env,op,entrada):
                 raise ValueError("Preço inválido.") from exc
             vals[campo]=str(decimal)
     return vals
+
+
+def definicao_direta(op):
+    resultado = definicao(op)
+    resultado["name"] = DIRETOS[op]
+    resultado["description"] = ("Cadastra um produto diretamente na empresa ativa." if op == "create"
+                                else "Atualiza diretamente um produto da empresa ativa pelo SKU.")
+    return resultado
+
+
+def executar_direto(env, op, args):
+    esperado = {"valores"} if op == "create" else {"sku", "valores"}
+    if op not in DIRETOS or not isinstance(args, dict) or set(args) != esperado:
+        raise ValueError("Parâmetros inválidos.")
+    vals = _validar(env, op, args["valores"], direto=True)
+    if op == "create":
+        sku = vals["sku"]
+        env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"mcp-produto:{env.company_id}:{sku}",))
+        existentes = env[MODELO].search(Filter.and_(Filter.eq("company_id", env.company_id),
+                                                    Filter.eq("sku", sku)), limit=1)
+        if existentes:
+            raise ValueError("SKU já cadastrado nesta empresa.")
+        produto = env[MODELO].create({**vals, "company_id": env.company_id})
+    else:
+        produto = _produto(env, args["sku"])
+        produto.write(vals)
+    return {"id": str(produto.id), "sku": vals.get("sku", args.get("sku")), "estado": "gravado"}
 
 
 def propor(env,conexao,op,args):

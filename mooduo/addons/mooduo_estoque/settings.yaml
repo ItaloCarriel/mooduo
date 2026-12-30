@@ -1,0 +1,15 @@
+sections:
+  - key: estoque
+    label: Estoque
+    icon: estoque
+    order: 45
+    groups:
+      - key: saidas
+        label: Saídas de estoque
+        settings:
+          - key: estoque.validar_saida
+            label: Validar saldo em todas as saídas
+            help: Quando ativado, impede saídas maiores que o saldo do ponto, inclusive vendas e faturamento. Vendas já realizadas offline continuam sendo sincronizadas. Cada caixa também pode exigir validação.
+            type: bool
+            scope: company
+            default: false

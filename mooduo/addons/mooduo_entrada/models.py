@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
+from uuid import UUID
 
 from mooduo.orm import AccessError, Filter, Model, computed, fields
 
@@ -63,7 +64,7 @@ class Movimento(_Empresa):
 
         if rows and modo_lab(self.env.conn):
             raise AccessError("O livro de estoque só recebe lançamentos pelos serviços de origem.")
-        return super().create_batch(rows)
+        return self._create_batch_validando_saida(rows)
 
     def write(self, vals):
         from mooduo.orm.operacoes import modo_lab
@@ -84,10 +85,39 @@ class Movimento(_Empresa):
             cid = self.env.company_id
             if cid is None or any(r.get("company_id", cid) != cid for r in rows):
                 raise AccessError("O lançamento deve pertencer à empresa ativa.")
-        return super().create_batch(rows)
+        return self._create_batch_validando_saida(rows)
 
     def _registrar_movimento(self, row):
         return self._registrar_lote([row])
+
+    def _create_batch_validando_saida(self, rows):
+        """Validação geral compartilhada por saídas manuais, PDV, serviços e faturamento."""
+        from mooduo.addons.mooduo_settings.models import get_value
+
+        if not rows or isinstance(rows, dict):
+            return super().create_batch(rows)
+        self.env.acesso.exigir(self._name, "create")
+        saidas = [r for r in rows if r.get("tipo") == "saida" and r.get("produto_id") and r.get("ponto_id")]
+        if saidas and not getattr(self.env, "_estoque_venda_offline_confirmada", False):
+            ids = sorted({str(r["produto_id"]) for r in saidas})
+            self.env.conn.execute("SELECT id FROM core_produto WHERE id=ANY(%s::uuid[]) ORDER BY id FOR UPDATE", (ids,))
+            saldos = {}
+            for r in saidas:
+                company = UUID(str(r.get("company_id") or self.env.company_id))
+                if company not in self.env.company_ids:
+                    raise ValueError("Empresa do movimento não permitida.")
+                contexto = self.env.with_company(company)
+                if not get_value(contexto, "estoque.validar_saida"):
+                    continue
+                chave = (company, UUID(str(r["ponto_id"])), UUID(str(r["produto_id"])))
+                if chave not in saldos:
+                    linha = self.env.conn.execute("""SELECT coalesce(sum(quantidade),0) FROM estoque_movimento
+                        WHERE company_id=%s AND ponto_id=%s AND produto_id=%s""", chave).fetchone()
+                    saldos[chave] = Decimal(linha[0])
+                saldos[chave] += Decimal(str(r.get("quantidade", 0)))
+                if saldos[chave] < 0:
+                    raise ValueError("Saldo insuficiente no ponto de estoque para concluir esta saída.")
+        return super().create_batch(rows)
 
 
 class Nota(_Empresa):

@@ -388,6 +388,11 @@ def _dados_caixa(env, ctx, caixa_id: str) -> dict:
         Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "aberta")), limit=1)
     if not sessao:
         raise ValueError("Este caixa está fechado. Abra o caixa para vender.")
+    # As opções padrão pertencem à empresa do caixa, inclusive em empresas novas.
+    # A criação automática é um efeito interno; não dá ao operador acesso ao cadastro.
+    from ..addons.mooduo_settings.pagamento import garantir_formas_padrao
+    with env.acesso.sistema():
+        garantir_formas_padrao(env)
     venda = S.venda_do_caixa(env, c.id, ctx["user"]["id"])
     suspensas = env["pos.venda"].search(
         Filter.and_(Filter.eq("caixa_id", c.id), Filter.eq("estado", "suspensa")), order="suspensa_em", limit=50)

@@ -16,6 +16,7 @@ import pytest
 from mooduo import clock
 from mooduo.addons.mooduo_pos_retail import servico as S
 from mooduo.orm import Filter
+from tests.qa_helpers import empresa_isolada  # noqa: F401
 
 
 def _forma(env, tipo, nome):
@@ -61,6 +62,40 @@ def _liberar(monkeypatch, cancelar=True, desconto=True):
 
 
 # ---------------------------------------------------------------- venda simples e estoque
+def test_venda_sem_ponto_cria_estoque_na_empresa_do_caixa(make_env, empresa_isolada, companies):
+    from mooduo.orm.env import Environment
+    from tests.qa_helpers import env_commit
+
+    empresa_a, empresa_b = empresa_isolada.id, companies["B"]
+    with env_commit(empresa_a) as base:
+        env = Environment(base.conn, user_id=None, company_id=empresa_a, company_ids=[empresa_a, empresa_b],
+                          node_id=base.node_id, node_tag=base.node_tag)
+        env.apply_db_context()
+        outra = env.with_company(empresa_b)["estoque.ponto"].create({"nome": "Ponto outra empresa " + uuid.uuid4().hex[:6], "ativo": True})
+        caixa = env["fin.caixa"].create({"codigo": "T" + uuid.uuid4().hex[:6], "nome": "Caixa sem ponto"})
+        env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": "0"})
+        produto = _produto(env)
+        venda = _venda_com_itens(env, caixa, (produto, 1))
+        forma = _forma(env, "pix", "PIX")
+        S.finalizar(env, venda.id, [{"forma_id": forma.id, "valor": "10.00"}])
+        item = env["pos.venda_item"].search(Filter.eq("venda_id", venda.id), limit=1)
+        movimento = env["estoque.movimento"].browse([item.movimento_estoque_id])
+        ponto = env["estoque.ponto"].browse([movimento.ponto_id])
+        assert ponto.company_id == empresa_a and ponto.id != outra.id
+        assert movimento.quantidade == Decimal("-1")
+        assert env["pos.venda"].browse([venda.id]).estado == "paga"
+
+
+def test_ponto_existente_inativo_nao_e_reativado(empresa_isolada):
+    from tests.qa_helpers import env_commit
+
+    with env_commit(empresa_isolada.id) as env:
+        env["estoque.ponto"].create({"nome": "Principal", "ativo": False})
+        caixa = env["fin.caixa"].create({"codigo": "T" + uuid.uuid4().hex[:6], "nome": "Caixa QA"})
+        with pytest.raises(ValueError, match="não tem ponto de estoque ativo"):
+            S._ponto_do_caixa(env, caixa)
+
+
 def test_venda_simples_fecha_total_grava_caixa_e_baixa_estoque(make_env):
     with make_env("A") as env:
         dinheiro = _forma(env, "dinheiro", "Dinheiro")

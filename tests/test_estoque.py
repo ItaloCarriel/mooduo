@@ -43,12 +43,41 @@ def test_entrada_e_saida_mexem_no_saldo_e_guardam_quem_e_para_quem(make_env):
 
 
 def test_saida_maior_que_o_saldo_e_barrada(make_env):
+    from mooduo.addons.mooduo_settings.models import set_values
+
     with make_env("A") as env:
+        set_values(env, {"estoque.validar_saida": True})
         cabo = _item(env, "EST-CABO")
         E.lancar(env, produto_id=cabo.id, tipo="entrada", quantidade_=D("3"), motivo="compra")
         with pytest.raises(E.EstoqueErro, match="Saldo insuficiente"):
             E.lancar(env, produto_id=cabo.id, tipo="saida", quantidade_=D("4"), motivo="entrega")
         assert E.saldo(env, cabo.id) == D("3")
+
+
+def test_saida_sem_validacao_permite_saldo_negativo(make_env):
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        cabo = _item(env, "EST-NEGATIVO-QA")
+        set_values(env, {"estoque.validar_saida": False})
+        r = E.lancar(env, produto_id=cabo.id, tipo="saida", quantidade_=D("4"), motivo="entrega")
+        assert r["saldo"] == D("-4")
+        set_values(env, {"estoque.validar_saida": True})
+        with pytest.raises(E.EstoqueErro, match="Saldo insuficiente"):
+            E.lancar(env, produto_id=cabo.id, tipo="saida", quantidade_=D("1"), motivo="entrega")
+
+
+def test_validacao_global_aplica_a_saida_de_faturamento(make_env):
+    from mooduo.addons.mooduo_entrada.importacao import ponto_padrao
+    from mooduo.addons.mooduo_settings.models import set_values
+
+    with make_env("A") as env:
+        produto = _item(env, "EST-FATURA-QA")
+        ponto = ponto_padrao(env)
+        set_values(env, {"estoque.validar_saida": True})
+        with pytest.raises(ValueError, match="Saldo insuficiente"):
+            env["estoque.movimento"].create({"produto_id": produto.id, "ponto_id": ponto.id, "tipo": "saida",
+                                             "quantidade": D("-1"), "origem": "fatura_venda"})
 
 
 def test_estoque_baixo_avisa_e_aparece_no_filtro(make_env):

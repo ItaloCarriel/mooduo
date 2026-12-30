@@ -231,20 +231,29 @@ def lancar(env, *, produto_id, tipo: str, quantidade_: Decimal, parceiro_id=None
     nome, minimo, controla_lote, _ativo = row
     if controla_lote:
         raise EstoqueErro(f"{nome} controla lote e validade: a entrada vem pela NF-e e a saída escolhe o lote sozinha.")
+    from mooduo.addons.mooduo_settings.models import get_value
+
+    if tipo == "saida":
+        env.conn.execute("SELECT id FROM core_produto WHERE id=%s FOR UPDATE", (produto_id,))
     atual = saldo(env, produto_id)
-    if tipo == "saida" and quantidade_ > atual:
+    if tipo == "saida" and get_value(env, "estoque.validar_saida") and quantidade_ > atual:
         raise EstoqueErro(f"Saldo insuficiente: {nome} tem {qtd_texto(atual)} e a saída pede {qtd_texto(quantidade_)}.")
     if parceiro_id and not env["core.parceiro"].browse([parceiro_id]):
         raise EstoqueErro("Pessoa ou empresa não encontrada.")
     custo = custo_medio(env, produto_id)               # o ajuste vale pelo custo médio do momento
     if custo_unitario is not None:
         custo = Decimal(custo_unitario)                # preço pago na compra manual
-    env["estoque.movimento"]._registrar_movimento({
-        "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
-        "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": origem, "origem_id": origem_id,
-        "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
-        "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
-        "observacao": (observacao or "").strip() or None, "vencimento": vencimento, "criado_em": clock.now()})
+    try:
+        env["estoque.movimento"]._registrar_movimento({
+            "ponto_id": ponto_padrao(env).id, "produto_id": produto_id, "tipo": tipo,
+            "quantidade": quantidade_ if tipo == "entrada" else -quantidade_, "origem": origem, "origem_id": origem_id,
+            "usuario_id": env.user_id, "parceiro_id": parceiro_id or None, "motivo": motivo,
+            "motivo_ajuste": motivo_ajuste, "custo_unitario": custo if custo > 0 else None,
+            "observacao": (observacao or "").strip() or None, "vencimento": vencimento, "criado_em": clock.now()})
+    except ValueError as exc:
+        if str(exc).startswith("Saldo insuficiente"):
+            raise EstoqueErro(str(exc)) from exc
+        raise
     novo = atual + (quantidade_ if tipo == "entrada" else -quantidade_)
     return {"produto": nome, "saldo": novo, "minimo": Decimal(minimo), "baixo": _baixo(novo, Decimal(minimo))}
 

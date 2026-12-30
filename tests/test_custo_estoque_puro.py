@@ -59,7 +59,7 @@ def test_livro_entrada_publica_e_servico_privado(monkeypatch):
     from mooduo.orm.safe_eval import SandboxError
 
     a, b, rid = uuid4(), uuid4(), uuid4()
-    env = SimpleNamespace(conn=object(), company_id=a)
+    env = SimpleNamespace(conn=object(), company_id=a, acesso=SimpleNamespace(exigir=lambda *_: None))
     m = Movimento(env, [{"id": rid}])
     calls = []
     lab = True
@@ -77,10 +77,44 @@ def test_livro_entrada_publica_e_servico_privado(monkeypatch):
     assert m._registrar_movimento(row) is m
     assert calls == [("create", [row])]
     proxy = object.__new__(SafeModel)
-    for nome in ("_registrar_lote", "_registrar_movimento"):
+    for nome in ("_registrar_lote", "_registrar_movimento", "_create_batch_validando_saida"):
         with pytest.raises(SandboxError):
             proxy._safe_get(nome)
     lab = False
     assert m.create(row) is m
     assert m.write({"custo_unitario": 99}) is m
     assert calls == [("create", [row]), ("create", [row]), ("write", {"custo_unitario": 99})]
+
+
+def test_livro_nativo_preserva_validacao_de_saldo(monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.addons.mooduo_entrada.models import Movimento
+    from mooduo.addons.mooduo_settings import models as settings
+    from mooduo.orm import Model, operacoes
+
+    a, ponto, produto = uuid4(), uuid4(), uuid4()
+    chamadas = []
+
+    def execute(sql, params):
+        chamadas.append(sql)
+        return SimpleNamespace(fetchone=lambda: (Decimal("1"),))
+
+    env = SimpleNamespace(conn=SimpleNamespace(execute=execute), company_id=a, company_ids=[a],
+                          acesso=SimpleNamespace(exigir=lambda *_: None))
+    env.with_company = lambda _: env
+    m = Movimento(env, [])
+    monkeypatch.setattr(operacoes, "modo_lab", lambda _: True)
+    monkeypatch.setattr(settings, "get_value", lambda _, key: key == "estoque.validar_saida")
+    monkeypatch.setattr(Model, "create_batch", lambda _, rows: chamadas.append("gravaria") or m)
+    row = {"company_id": a, "produto_id": produto, "ponto_id": ponto, "tipo": "saida",
+           "quantidade": Decimal("-2")}
+    with pytest.raises(AccessError):
+        m.create(row)
+    assert not chamadas
+    with pytest.raises(ValueError, match="Saldo insuficiente"):
+        m._registrar_movimento(row)
+    assert "gravaria" not in chamadas
+    assert any("FOR UPDATE" in s for s in chamadas)
+    assert m._registrar_movimento({**row, "quantidade": Decimal("-1")}) is m
+    assert chamadas[-1] == "gravaria"

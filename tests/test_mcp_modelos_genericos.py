@@ -84,3 +84,83 @@ def test_referencia_de_outra_empresa_e_recusada(make_env, companies):
         b = env.with_company(companies["B"])["core.parceiro"].create({"nome": "Cliente B"})
         with pytest.raises(ValueError, match="nesta empresa"):
             G.validar_relacoes(env, "clientes.referencia_comercial", {"pessoa_id": b.id})
+
+
+def test_lab_produto_generico_respeita_projecao_e_revogacao(make_env, companies, monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.orm import operacoes as O
+    from mooduo.orm.politica_custo import VER_CUSTO, VER_MARGEM
+
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        uid = base["core.user"].create({"nome": "Consulta MCP QA", "login": "lab.mcp.generico." + uuid4().hex,
+                                         "company_id": base.company_id, "company_ids": [companies["A"], companies["B"]],
+                                         "nova_senha": "descartavel-qa-27"}).id
+        sku = "QA-GEN-" + uuid4().hex
+        p = base["core.produto"].create({"sku": sku, "nome": sku, "preco_base": 30,
+                                         "valor_compra": 20, "observacao": "Não revisado"})
+        outro = base.with_company(companies["B"])["core.produto"].create(
+            {"sku": sku + "-B", "nome": sku + "-B", "preco_base": 80, "valor_compra": 40})
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        gids = O.grupos_custo_parcial_do_lab(base.conn)
+        e = Environment(base.conn, user_id=uid, company_id=companies["A"], company_ids=[companies["A"], companies["B"]],
+                        node_id=base.node_id, node_tag=base.node_tag)
+        e.apply_db_context()
+        campos = {"nome", "preco_base", "valor_compra", "margem_varejo", "observacao"}
+        ler = _f(e, "core.produto", "read", campos)
+        buscar = _f(e, "core.produto", "search", campos)
+
+        def conferir(custo=False, margem=False):
+            linha = R.executar(e, ler, {"id": str(p.id)})["registros"][0]
+            assert linha == R.executar(e, buscar, {"busca": sku})["registros"][0]
+            assert linha["nome"] == sku and Decimal(linha["preco_base"]) == 30
+            assert "observacao" not in linha
+            assert ("valor_compra" in linha) == custo
+            assert ("margem_varejo" in linha) == margem
+            if custo:
+                assert Decimal(linha["valor_compra"]) == 20
+            if margem:
+                assert Decimal(linha["margem_varejo"]) == 50
+            assert R.executar(e, ler, {"id": str(outro.id)})["quantidade"] == 0
+
+        conferir()
+        for direito in (VER_MARGEM, VER_CUSTO):
+            base.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gids[direito]))
+            conferir(custo=direito == VER_CUSTO, margem=direito == VER_CUSTO)
+        base.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
+        conferir()
+
+
+@pytest.mark.parametrize("op", ["read", "search"])
+def test_generic_produto_serializa_apenas_campos_da_projecao(monkeypatch, op):
+    from types import SimpleNamespace
+
+    from mooduo.orm import Filter
+
+    pid = uuid4()
+    atual = {"id": pid, "nome": "Produto QA", "preco_base": None}
+    item = SimpleNamespace(id=pid, nome="Produto QA", preco_base=None, valor_compra=20,
+                           read=lambda: [dict(atual)])
+    registros = SimpleNamespace(search=lambda *args, **kwargs: [item])
+    env = {"core.produto": registros}
+
+    class Env(dict):
+        conn = object()
+
+    env = Env(env)
+    contrato = SimpleNamespace(busca="nome")
+    f = {"modelo": "core.produto", "operacao": op, "contrato": contrato,
+         "limite_max": 30}
+    args = {"id": str(pid)} if op == "read" else {"busca": "Produto"}
+    habilitados = ["nome", "preco_base", "valor_compra"]
+    monkeypatch.setattr(G, "filtro", lambda *_: Filter.TRUE)
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
+    esperado = {"id": str(pid), "nome": "Produto QA", "preco_base": None}
+    assert G.executar(env, f, args, habilitados) == {"registros": [esperado], "quantidade": 1}
+    atual["valor_compra"] = 20
+    assert G.executar(env, f, args, habilitados)["registros"] == [{**esperado, "valor_compra": 20}]
+    atual.pop("valor_compra")
+    assert G.executar(env, f, args, habilitados)["registros"] == [esperado]
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
+    assert G.executar(env, f, args, habilitados)["registros"] == [{**esperado, "valor_compra": 20}]

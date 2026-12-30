@@ -288,6 +288,20 @@ constitui liberação global de permissões nem mudança em produção.
   revogação dos grupos, histórico anterior ao opt-in e aprovação de alteração
   de nome. Não usa credenciais de produção nem executa publicação.
 
+### MCP genérico: leitura de produto (recorte adicional)
+
+- A resposta de busca/leitura de `core.produto` registrada por metadados usa
+  a projeção econômica atual de `read()`, em vez de ler atributos internos
+  diretamente. Só campos marcados e presentes na projeção são serializados.
+  A revogação de custo/margem vale mesmo se a ferramenta continuar registrada.
+- Testes sintéticos cobrem leitura, busca, origem ativa, concessão e revogação.
+  Escrita dos contratos genéricos, campos derivados de estoque/compras,
+  outros modelos genéricos e autorização completa de cada módulo ainda
+  precisam de revisão. Nenhuma permissão é ativada fora do laboratório.
+- A sincronização com a validação de saldo da main mantém o livro restrito
+  a serviços de origem no laboratório. O caminho privado de registro usa a
+  mesma validação de saldo e trava da main; não amplia o fluxo offline.
+
 ### Relatórios nativos e painel comercial (recorte)
 
 - Lista/registro de produtos com tabela de custo, inventário valorizado e

@@ -18,7 +18,10 @@ def test_qtd_texto_sem_casas_sobrando_e_com_virgula():
 
 
 def test_saldo_insuficiente_fala_numero_limpo(make_env):
+    from mooduo.addons.mooduo_settings.models import set_values
+
     with make_env("A") as env:
+        set_values(env, {"estoque.validar_saida": True})
         cabo = _produto(env, "FIXEST-CABO")
         E.lancar(env, produto_id=cabo.id, tipo="entrada", quantidade_=D("2.5"), motivo="compra")
         with pytest.raises(E.EstoqueErro) as e:

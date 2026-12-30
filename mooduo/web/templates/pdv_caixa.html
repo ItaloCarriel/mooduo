@@ -73,6 +73,7 @@
                     data-forma-id="{{ f.id }}" data-forma-tipo="{{ f.tipo }}">{{ f.nome }}</button>
             {% endfor %}
           </div>
+          {% if not formas_venda %}<p class="pdv-ajuda">Nenhuma forma ativa disponível. Um administrador pode ativá-las em Configurações → Formas de pagamento.</p>{% endif %}
           <input type="hidden" id="pagto-forma" value="">
           <h3>2. Informe o valor</h3>
           <div class="pdv-pag-valores">

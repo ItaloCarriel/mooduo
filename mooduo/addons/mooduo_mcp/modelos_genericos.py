@@ -6,7 +6,7 @@ import re
 from threading import RLock
 from uuid import UUID
 
-from ...orm import Filter
+from ...orm import Filter, operacoes as O
 from ...orm.domain import Raw, compile_domain
 from ...orm.registry import registry
 from ...segredos import _NOME_SECRETO
@@ -265,5 +265,14 @@ def executar(env, f, args, habilitados):
             raise ValueError("Registro não encontrado nesta empresa.")
         registro.write(valores)
         return {"id": str(registro.id), "estado": "atualizado"}
-    dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]
+    if modelo == "core.produto" and O.modo_lab(env.conn):
+        # O acesso a atributos mantém a linha privada para cálculos internos.
+        # A resposta MCP deve respeitar a projeção econômica atual do ORM,
+        # inclusive revogação de grupos, sem preencher campos ocultos.
+        dados = []
+        for item in linhas:
+            linha = item.read()[0]
+            dados.append({"id": str(item.id), **{n: _normal(linha[n]) for n in habilitados if n in linha}})
+    else:
+        dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]
     return {"registros": dados, "quantidade": len(dados)}

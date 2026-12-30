@@ -14,6 +14,11 @@ if "ponto_estoque_id" not in Caixa._fields:
         "estoque.ponto", "Ponto de estoque", check_company=True,
         help="De onde este terminal tira a mercadoria. Sem escolha, a venda usa o ponto padrão da empresa."))
 
+if "validar_estoque" not in Caixa._fields:
+    Caixa._add_field("validar_estoque", fields.Boolean(
+        "Validar estoque neste caixa", default=False,
+        help="Marcado, impede vender sem saldo. Desmarcado, segue a regra geral do PDV da empresa, que por padrão permite saldo negativo."))
+
 if "movimento_estoque_id" not in VendaItem._fields:
     VendaItem._add_field("movimento_estoque_id", fields.Many2one(
         "estoque.movimento", "Baixa de estoque",

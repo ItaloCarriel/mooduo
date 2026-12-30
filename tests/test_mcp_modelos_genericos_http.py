@@ -44,4 +44,3 @@ def test_registrar_modelo_e_autorizar_sem_ampliar_token_antigo(empresa_isolada, 
         novo = _autenticar(browser, api, cliente, True)["access_token"]
         assert nome in _nomes(api, novo)
         assert _call(api, novo, nome, {"nome": "Ponto teste MCP"})["estado"] == "criado"
-

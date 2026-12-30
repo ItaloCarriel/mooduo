@@ -242,3 +242,83 @@ def test_lab_documentos_genericos_projetam_economia_e_revalidam_grupos(make_env,
             conferir(**flags)
         base.conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gids[VER_CUSTO]))
         conferir(valorizacao=True, margem=True)
+
+
+@pytest.mark.parametrize("modelo", sorted(G.custo_entrada_lab.MODELOS))
+@pytest.mark.parametrize("op", ["create", "write"])
+def test_generic_mutacao_documental_bloqueada_antes_de_busca_e_escrita(monkeypatch, modelo, op):
+    from types import SimpleNamespace
+    from mooduo.orm.env import AccessError
+
+    class Env:
+        conn = object()
+
+        def __getitem__(self, _):
+            pytest.fail("Não deve consultar nem gravar registro por CRUD genérico")
+
+    env = Env()
+    contrato = SimpleNamespace(generico=True, operacoes=R.OPERACOES)
+    f = {"modelo": modelo, "operacao": op, "contrato": contrato, "ativa": True}
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
+    assert not R._disponivel(env, f)
+    with pytest.raises(AccessError, match="revisão de permissões"):
+        R.executar(env, f, {})
+    with pytest.raises(AccessError, match="revisão de permissões"):
+        G.executar(env, f, {}, [])
+    assert not G.escrita_bloqueada_lab(env, "estoque.ponto", op)
+    assert not G.escrita_bloqueada_lab(env, modelo, "read")
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
+    assert not G.escrita_bloqueada_lab(env, modelo, op)
+
+
+def test_generic_catalogo_lab_nao_muda_cache_ou_contrato_global(monkeypatch):
+    from types import SimpleNamespace
+
+    contrato = R.Contrato("mooduo_entrada", "Entrada QA", "qa", "nome", {}, generico=True)
+    cache = {"entrada.item": contrato, "estoque.ponto": contrato}
+    env = SimpleNamespace(conn=object(), _mcp_contratos_disponiveis=cache)
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
+    restrito = R.contratos_disponiveis(env)
+    assert restrito["entrada.item"].operacoes == ("search", "read")
+    assert restrito["estoque.ponto"] is contrato
+    assert cache["entrada.item"] is contrato and contrato.operacoes == R.OPERACOES
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
+    assert R.contratos_disponiveis(env) is cache
+
+
+def test_lab_mutacao_documental_preserva_registro_e_impede_escrita_antiga(make_env, monkeypatch):
+    from mooduo.orm.env import AccessError
+
+    garantir_modulo_mcp()
+    with make_env("A") as base:
+        env = _admin(base)
+        modelo = "entrada.item"
+        contrato = R.contratos_disponiveis(env)[modelo]
+        assert contrato.generico and "write" in contrato.operacoes
+        fid = R.registrar(env, modelo, "write")
+        R.salvar(env, fid, True, 30, {"descricao": (True, False)}, {env.user_id})
+        antes = R.obter(env, fid)
+        assert R._disponivel(env, antes)
+
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        assert R.contratos_disponiveis(env)[modelo].operacoes == ("search", "read")
+        assert not R._disponivel(env, antes)
+        assert R.ferramenta(env, antes["nome"]) is None
+        assert all(f["id"] != fid for f in R.disponiveis_do_usuario(env))
+        with pytest.raises(AccessError, match="revisão de permissões"):
+            R.executar(env, antes, {"id": str(uuid4()), "descricao": "Não executar"})
+        with pytest.raises(R.ErroRegistro, match="revisão de permissões"):
+            R.registrar(env, modelo, "create")
+        with pytest.raises(R.ErroRegistro, match="revisão de permissões"):
+            R.salvar(env, fid, True, 30, {"descricao": (True, False)}, {env.user_id})
+        assert R.obter(env, fid) == antes
+        assert R.CONTRATOS[modelo].operacoes == contrato.operacoes
+        assert "create" in R.contratos_disponiveis(env)["estoque.ponto"].operacoes
+        leitura = R.registrar(env, modelo, "read")
+        assert R.obter(env, leitura)["operacao"] == "read"
+
+        # Sem apagar a definição: o operador pode explicitamente desativá-la.
+        R.salvar(env, fid, False, 30, {"descricao": (True, False)}, {env.user_id})
+        assert not R.obter(env, fid)["ativa"]
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+        assert "write" in R.contratos_disponiveis(env)[modelo].operacoes

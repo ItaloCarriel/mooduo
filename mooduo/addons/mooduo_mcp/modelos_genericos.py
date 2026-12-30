@@ -9,6 +9,7 @@ from uuid import UUID
 from ...orm import Filter, operacoes as O
 from ...orm import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
 from ...orm.domain import Raw, compile_domain
+from ...orm.env import AccessError
 from ...orm.registry import registry
 from ...segredos import _NOME_SECRETO
 
@@ -41,6 +42,19 @@ _EXTRA_SEGREDOS = re.compile(r"credential|credencial|private.?key|digest|hash|jw
 _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
 _PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
                  | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
+
+
+def escrita_bloqueada_lab(env, modelo, op):
+    # Esses documentos já têm canais genéricos de escrita não revisados
+    # bloqueados no laboratório; metadados MCP não são uma autorização
+    # para executar CRUD em vez das ações de negócio nativas.
+    return (op in ("create", "write") and modelo in custo_entrada_lab.MODELOS
+            and O.modo_lab(env.conn))
+
+
+def exigir_escrita_revisada_lab(env, modelo, op):
+    if escrita_bloqueada_lab(env, modelo, op):
+        raise AccessError(custo_entrada_lab.mensagem(modelo))
 
 
 def _campo_seguro(modelo, nome, campo):
@@ -227,6 +241,7 @@ def _uuid(valor):
 
 def executar(env, f, args, habilitados):
     modelo, op, contrato = f["modelo"], f["operacao"], f["contrato"]
+    exigir_escrita_revisada_lab(env, modelo, op)
     registros = env[modelo]
     dominio = filtro(env, modelo)
     if op == "search":

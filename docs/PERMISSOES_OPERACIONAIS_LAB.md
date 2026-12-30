@@ -309,6 +309,21 @@ constitui liberação global de permissões nem mudança em produção.
   a serviços de origem no laboratório. O caminho privado de registro usa a
   mesma validação de saldo e trava da main; não amplia o fluxo offline.
 
+### MCP genérico: escrita de documentos não revisada
+
+- Somente no laboratório, os modelos documentais cobertos por
+  `custo_entrada_lab.MODELOS` (entrada, DF-e, financeiro, bancos, cobrança,
+  escrituração, emissão fiscal e frete) não oferecem criação/edição por
+  metadados MCP. A projeção de leitura permanece, sem conceder autorização.
+- O catálogo filtrado por ambiente não altera os contratos compartilhados.
+  Registro/ativação recusam as operações; ferramentas já registradas
+  ficam indisponíveis inclusive com token antigo, preservando seus dados
+  e permitindo desativação. A recusa ocorre antes da busca ou mutação no
+  executor e não interfere nas ações nativas do ERP.
+- Não se certifica escrita de produto, compras, estoque, outros modelos
+  nem vínculos genéricos; é uma barreira temporária, não uma liberação de
+  permissões. O comportamento fora do laboratório permanece o nativo.
+
 ### Relatórios nativos e painel comercial (recorte)
 
 - Lista/registro de produtos com tabela de custo, inventário valorizado e

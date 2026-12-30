@@ -854,3 +854,12 @@ lab, o domínio da conta é o mesmo da validação de gravação (empresa ativa
 ou compartilhada, não obsoleta/não arquivada), com ACL de leitura da regra
 e ACL/RLS da conta. A busca geral de contas não recebe esse recorte. Uma
 requisição adulterada ainda é recusada pelo ORM; nenhuma liberação nova.
+
+No recorte de compras do MCP genérico, uma referência many2one não nula
+da projeção de pedido/item só é devolvida quando o alvo é localizável
+com ACL/RLS e o mesmo filtro de empresa da leitura MCP. Um vínculo
+ausente, inacessível ou de outra empresa é omitido, não convertido em
+um novo valor. O comportamento regular e os métodos de negócio não
+mudam; UUIDs sem metadado relacional e os demais modelos ainda exigem
+revisão própria. Testes sintéticos exercitam read/search, revogação e
+referência histórica entre empresas.

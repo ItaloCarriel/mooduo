@@ -170,6 +170,21 @@ def validar_relacoes(env, modelo, valores):
             raise ValueError("Referência não disponível nesta empresa.")
 
 
+def _relacao_compra_visivel_lab(env, campo, valor):
+    """Não revelar identificador relacionado sem ACL e empresa ativa no MCP."""
+    if campo.ttype != "many2one" or valor is None:
+        return True
+    alvo = campo.comodel
+    if alvo not in env:
+        return False
+    try:
+        ref = env[alvo].search(
+            Filter.and_(Filter.eq("id", UUID(str(valor))), filtro(env, alvo)), limit=1)
+    except (AccessError, ValueError):
+        return False
+    return bool(ref)
+
+
 def versao(env, f):
     linha = env.conn.execute("""SELECT id::text, extract(epoch from alterado_em)::text FROM mcp_ferramenta
         WHERE company_id=%s AND id=%s""", (env.company_id, f["id"])).fetchone()
@@ -301,7 +316,10 @@ def executar(env, f, args, habilitados):
             if len(projecao) != 1 or str(projecao[0].get("id")) != str(item.id):
                 continue
             linha = projecao[0]
-            dados.append({"id": str(item.id), **{n: _normal(linha[n]) for n in habilitados if n in linha}})
+            campos = {n: _normal(linha[n]) for n in habilitados if n in linha
+                      and (modelo not in custo_compras_lab.MODELOS
+                           or _relacao_compra_visivel_lab(env, registros._fields[n], linha[n]))}
+            dados.append({"id": str(item.id), **campos})
     else:
         dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]
     return {"registros": dados, "quantidade": len(dados)}

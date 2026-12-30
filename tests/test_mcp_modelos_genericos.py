@@ -143,7 +143,9 @@ def test_generic_serializa_apenas_campos_da_projecao(monkeypatch, op, modelo):
     atual = {"id": pid, "nome": "Produto QA", "preco_base": None}
     item = SimpleNamespace(id=pid, nome="Produto QA", preco_base=None, valor_compra=20,
                            read=lambda: [dict(atual)])
-    registros = SimpleNamespace(search=lambda *args, **kwargs: [item])
+    registros = SimpleNamespace(search=lambda *args, **kwargs: [item],
+                               _fields={n: SimpleNamespace(ttype="char") for n in
+                                        ("nome", "preco_base", "valor_compra")})
     env = {modelo: registros}
 
     class Env(dict):
@@ -326,3 +328,76 @@ def test_lab_mutacao_documental_preserva_registro_e_impede_escrita_antiga(make_e
         assert not R.obter(env, fid)["ativa"]
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
         assert "write" in R.contratos_disponiveis(env)[modelo].operacoes
+
+
+@pytest.mark.parametrize("op", ["read", "search"])
+def test_lab_compra_relacao_exige_leitura_na_empresa_ativa(monkeypatch, op):
+    from types import SimpleNamespace
+
+    from mooduo.orm import AccessError, Filter
+    from mooduo.orm.domain import compile_domain
+
+    pid, ref, empresa = uuid4(), uuid4(), uuid4()
+    estado = {"permitido": True}
+    def buscar_alvo(dominio, **kwargs):
+        sql, params = compile_domain(dominio, {"id": "uuid", "company_id": "uuid"})
+        assert "company_id" in sql and ref in params and empresa in params
+        if estado["permitido"] == "acl":
+            raise AccessError("Sem leitura")
+        return [object()] if estado["permitido"] else []
+
+    linha = {"id": pid, "descricao": "QA", "produto_id": ref, "conta_id": None}
+    item = SimpleNamespace(id=pid, descricao="QA", produto_id=ref, conta_id=None,
+                           read=lambda: [dict(linha)])
+    registros = SimpleNamespace(search=lambda *a, **k: [item], _fields={
+        "descricao": SimpleNamespace(ttype="char"),
+        "produto_id": SimpleNamespace(ttype="many2one", comodel="core.produto"),
+        "conta_id": SimpleNamespace(ttype="many2one", comodel="fin.conta"),
+    })
+    class Env(dict):
+        conn = object()
+        company_id = empresa
+
+    env = Env({"compra.item": registros, "core.produto": SimpleNamespace(search=buscar_alvo)})
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: True)
+    monkeypatch.setattr(G, "filtro", lambda e, m: Filter.eq("company_id", e.company_id))
+    f = {"modelo": "compra.item", "operacao": op, "contrato": SimpleNamespace(busca="descricao"),
+         "limite_max": 30}
+    args = {"id": str(pid)} if op == "read" else {"busca": "QA"}
+    campos = list(registros._fields)
+    esperado = {"id": str(pid), "descricao": "QA", "conta_id": None}
+    assert G.executar(env, f, args, campos)["registros"] == [{**esperado, "produto_id": str(ref)}]
+    for acesso in (False, "acl"):
+        estado["permitido"] = acesso
+        assert G.executar(env, f, args, campos)["registros"] == [esperado]
+    del env["core.produto"]
+    assert G.executar(env, f, args, campos)["registros"] == [esperado]
+    monkeypatch.setattr(G.O, "modo_lab", lambda _: False)
+    assert G.executar(env, f, args, campos)["registros"] == [{**esperado, "produto_id": str(ref)}]
+
+
+def test_lab_compra_relacao_historica_outra_empresa_oculta(make_env, companies, monkeypatch):
+    garantir_modulo_mcp()
+    with make_env("A", allowed="AB") as base:
+        b = companies["B"]
+        pa = base["compra.pedido"].create({"ref": "QA origem A"})
+        pb = base.with_company(b)["compra.pedido"].create({"ref": "QA origem B"})
+        base.apply_db_context()
+        tag = "QA-relacao-" + uuid4().hex
+        item = base["compra.item"].create({"pedido_id": pa.id, "descricao": tag, "quantidade": 1,
+                                         "preco_unitario": 1})
+        # Simula referência legada entre duas empresas acessíveis à sessão,
+        # sem conceder ao MCP da empresa A o identificador da empresa B.
+        base.conn.execute("UPDATE compra_item SET pedido_id=%s WHERE id=%s", (pb.id, item.id))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        e = _admin(base)
+        campos = {"descricao", "pedido_id"}
+        for op, args in (("read", {"id": str(item.id)}), ("search", {"busca": tag})):
+            f = _f(e, "compra.item", op, campos)
+            assert G.executar(e, f, args, campos)["registros"] == [{"id": str(item.id), "descricao": tag}]
+        base.apply_db_context()
+        base.conn.execute("UPDATE compra_item SET pedido_id=%s WHERE id=%s", (pa.id, item.id))
+        e.apply_db_context()
+        f = _f(e, "compra.item", "read", campos)
+        assert G.executar(e, f, {"id": str(item.id)}, campos)["registros"] == [
+            {"id": str(item.id), "descricao": tag, "pedido_id": str(pa.id)}]

@@ -12,21 +12,23 @@ SOURCE = (STATIC / "chat_evolution_composer.js").read_text()
 TEMPLATE = (ROOT / "mooduo/web/templates/chat.html").read_text()
 
 
-def test_composer_never_claims_media_transport():
+def test_composer_defaults_to_disabled_media_until_server_gate():
     composer = TEMPLATE.split('id="evo-composer"')[1].split("</form>")[0]
     assert 'name="consentimento" value=""' in composer
     assert "Autorização do destinatário confirmada" not in composer
     assert 'id="evo-mic" hidden' in composer
     assert "Gravar áudio (indisponível)" in composer
-    assert composer.count('disabled aria-describedby="evo-media-reason"') == 3
+    assert composer.count('disabled data-evo-pick=') == 3
     assert 'type="file"' not in composer
+    assert 'id="evo-upload-file" type="file" hidden' in TEMPLATE
+    assert 'id="evo-upload-send" disabled' in TEMPLATE
     assert "getUserMedia" not in SOURCE and "MediaRecorder" not in SOURCE
     assert "fetch(" not in SOURCE and "form.submit(" not in SOURCE
     assert "aria-describedby=\"evo-consent-description\"" in TEMPLATE
     assert 'id="evo-consent-submit" disabled' in TEMPLATE
     assert 'id="evo-consent-confirm" type="checkbox" autocomplete="off"' in TEMPLATE
     assert "chat_evolution_composer.js" in TEMPLATE
-    assert 'detail: {bloqueado: value === true, consentido}' in (STATIC / "chat_evolution.js").read_text()
+    assert 'detail: {bloqueado: value === true, consentido, anexos: anexos === true}' in (STATIC / "chat_evolution.js").read_text()
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")

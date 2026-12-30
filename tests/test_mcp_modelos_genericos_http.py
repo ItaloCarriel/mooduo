@@ -26,7 +26,7 @@ def test_registrar_modelo_e_autorizar_sem_ampliar_token_antigo(empresa_isolada, 
         assert browser.post("/integracoes/mcp/servidor/gerar-ferramentas", data={
             "modulo": T.MODULO, "modo": "leitura", "mcp_csrf": _csrf(pagina_servidor.text)}).status_code == 303
         cliente = api.post(O.PREFIXO + "/register", json={"redirect_uris": [O.RETORNO_CHATGPT]}).json()["client_id"]
-        antigo = _autenticar(browser, api, cliente, True)["access_token"]
+        antigo = _autenticar(browser, api, cliente, False)["access_token"]
         pagina = browser.get("/integracoes/mcp/ferramentas")
         assert pagina.status_code == 200
         assert 'value="estoque.ponto|create"' in pagina.text
@@ -44,3 +44,4 @@ def test_registrar_modelo_e_autorizar_sem_ampliar_token_antigo(empresa_isolada, 
         novo = _autenticar(browser, api, cliente, True)["access_token"]
         assert nome in _nomes(api, novo)
         assert _call(api, novo, nome, {"nome": "Ponto teste MCP"})["estado"] == "criado"
+

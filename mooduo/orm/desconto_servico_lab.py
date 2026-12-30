@@ -1,0 +1,207 @@
+"""Autoridade de descontos na origem da OS, apenas no laboratório.
+
+Não concede autorização de recebimento, venda, fatura, sincronização ou
+movimentação. Não usa contexto sistema como prova da concessão.
+"""
+from decimal import Decimal
+from uuid import UUID
+
+from .desconto_pedido_lab import percentual
+from .env import AccessError
+from .operacoes import desconto_servico_parcial_no_lab, modo_lab
+
+ORDEM = "svc.ordem"
+ITEM = "svc.item"
+CAB = {"peca": "desconto_peca", "servico": "desconto_servico"}
+CAMPOS_ORDEM = frozenset({*CAB.values(), "company_id", "item_ids"})
+CAMPOS_ITEM = frozenset({"desconto", "ordem_id", "tipo", "produto_id", "codigo", "company_id"})
+_NEGADO = "Você não tem permissão para aumentar o desconto da ordem de serviço."
+_MOVER = "Não é permitido mover ou reclassificar item/OS com desconto neste laboratório."
+_FECHADA = "A OS fechada ou cancelada não aceita alteração de desconto."
+
+
+def ativo(model):
+    return model._name in (ORDEM, ITEM) and modo_lab(model.env.conn)
+
+
+def _direito(env):
+    return bool(env.user_id and not env.acesso._sistema and desconto_servico_parcial_no_lab(env))
+
+
+def _id(valor):
+    if valor is None:
+        raise AccessError(_MOVER)
+    return valor if isinstance(valor, UUID) else UUID(str(valor))
+
+
+def _tipo(valor):
+    if valor not in CAB:
+        raise ValueError("Informe o tipo de item da OS (peça ou serviço).")
+    return valor
+
+
+def _cab(pai, tipo):
+    return percentual(getattr(pai, CAB[_tipo(tipo)]))
+
+
+def _cabs(pai):
+    return tuple(_cab(pai, tipo) for tipo in CAB)
+
+
+def autorizar_item(antes, depois, cab_antes, cab_depois, mudou, empresa, direito):
+    antes, depois = percentual(antes), percentual(depois)
+    cab_antes, cab_depois = percentual(cab_antes), percentual(cab_depois)
+    if mudou and any((antes, depois, cab_antes, cab_depois)):
+        raise AccessError(_MOVER)
+    if depois > antes and (not empresa or not direito):
+        raise AccessError(_NEGADO)
+    return depois > antes
+
+
+def _limite(env, tipo, antes, depois, cab_antigo, cab_novo):
+    from mooduo.addons.mooduo_core.desconto import checar_limite_desconto, desconto_efetivo
+    from mooduo.addons.mooduo_service.servico import OsErro, _teto
+
+    efetivo = desconto_efetivo(depois, cab_novo)
+    anterior = desconto_efetivo(antes, cab_antigo)
+    teto = _teto(env, _tipo(tipo))
+    if efetivo > teto:
+        raise OsErro(f"O desconto efetivo passa do máximo configurado ({teto}%).")
+    checar_limite_desconto(env, efetivo, anterior=anterior)
+
+
+def _pais(env, ids):
+    env.acesso.exigir(ORDEM, "read")
+    env.acesso.exigir(ORDEM, "write")
+    pais = env[ORDEM].browse(sorted(ids, key=str))
+    if set(pais.ids) != ids:
+        raise AccessError(_MOVER)
+    pais._travar_regra_mutacao_lab("write")
+    por_id = {r.id: r for r in env[ORDEM].browse(pais.ids)}
+    if set(por_id) != ids:
+        raise AccessError(_MOVER)
+    return por_id
+
+
+def _aberta(pai):
+    if pai.estado != "aberta":
+        raise AccessError(_FECHADA)
+
+
+def validar_criacao(model, rows, *, preparado=False):
+    if not ativo(model):
+        return
+    env = model.env
+    if model._name == ORDEM:
+        for row in rows:
+            empresa = _id(row.get("company_id", env.company_id))
+            for tipo, campo in CAB.items():
+                desc = percentual(row.get(campo, 0))
+                if desc:
+                    if empresa != env.company_id or not _direito(env):
+                        raise AccessError(_NEGADO)
+                    _limite(env, tipo, 0, 0, 0, desc)
+        return
+    # Autoridade positiva antes dos hooks; depois deles, valide o tipo
+    # efetivamente derivado do cadastro e a empresa/teto real do pai.
+    positivos = [(row, percentual(row.get("desconto", 0))) for row in rows]
+    if not preparado:
+        if any(desc for _, desc in positivos) and not _direito(env):
+            raise AccessError(_NEGADO)
+        # Pai antes de qualquer hook de valores. A linha pode derivar o tipo.
+        pais = _pais(env, {_id(row.get("ordem_id")) for row, _ in positivos})
+        for pai in pais.values():
+            _aberta(pai)
+        return
+    pais = _pais(env, {_id(row.get("ordem_id")) for row, _ in positivos})
+    for row, desc in positivos:
+        pai = pais[_id(row["ordem_id"])]
+        _aberta(pai)
+        empresa = _id(row.get("company_id", env.company_id))
+        tipo = _tipo(row.get("tipo", "peca"))
+        header = _cab(pai, tipo)
+        # Nova linha sob cabeçalho com desconto também concede abatimento.
+        if (desc or header) and (empresa != env.company_id or pai.company_id != empresa or not _direito(env)):
+            raise AccessError(_NEGADO)
+        if pai.company_id != empresa:
+            raise AccessError(_MOVER)
+        _limite(env, tipo, 0, desc, 0, header)
+
+
+def _ordens(model, vals):
+    env = model.env
+    atuais = model.browse(model.ids)
+    if set(atuais.ids) != set(model.ids):
+        raise AccessError(_NEGADO)
+    pais = _pais(env, set(atuais.ids))
+    for pai in pais.values():
+        _aberta(pai)
+        nova_empresa = _id(vals.get("company_id", pai.company_id))
+        antigas = _cabs(pai)
+        novas = tuple(percentual(vals.get(campo, getattr(pai, campo))) for campo in CAB.values())
+        # Todos os itens visíveis do mesmo pai são considerados sob o lock.
+        maximos = {tipo: Decimal(0) for tipo in CAB}
+        for tipo, desc in env.conn.execute(
+                "SELECT tipo,COALESCE(max(desconto),0) FROM svc_item WHERE company_id=%s AND ordem_id=%s GROUP BY tipo",
+                (pai.company_id, pai.id)):
+            maximos[_tipo(tipo)] = percentual(desc)
+        if nova_empresa != pai.company_id and (any(antigas) or any(novas) or any(maximos.values())):
+            raise AccessError(_MOVER)
+        for tipo, antes, depois in zip(CAB, antigas, novas):
+            if depois > antes and (pai.company_id != env.company_id or nova_empresa != env.company_id or not _direito(env)):
+                raise AccessError(_NEGADO)
+            if CAB[tipo] in vals:
+                _limite(env, tipo, maximos[tipo], maximos[tipo], antes, depois)
+    return model.browse(sorted(pais, key=str))
+
+
+def _itens(model, vals, perm):
+    env = model.env
+    atuais = model.browse(model.ids)
+    if set(atuais.ids) != set(model.ids):
+        raise AccessError(_NEGADO)
+    origem = {r.id: r.ordem_id for r in atuais}
+    destino = _id(vals["ordem_id"]) if "ordem_id" in vals else None
+    ids = set(origem.values())
+    if destino is not None:
+        ids.add(destino)
+    pais = _pais(env, ids)
+    model._travar_regra_mutacao_lab(perm)
+    atuais = model.browse(model.ids)
+    if set(atuais.ids) != set(model.ids):
+        raise AccessError(_NEGADO)
+    for item in atuais:
+        if item.ordem_id != origem[item.id]:
+            raise AccessError(_MOVER)
+        pai, novo = pais[item.ordem_id], pais[destino or item.ordem_id]
+        _aberta(pai)
+        _aberta(novo)
+        empresa = _id(vals.get("company_id", item.company_id))
+        if pai.company_id != item.company_id or empresa != novo.company_id:
+            raise AccessError(_MOVER)
+        tipo = _tipo(vals.get("tipo", item.tipo))
+        desc = percentual(vals.get("desconto", item.desconto))
+        mudou_prod = any(k in vals and str(vals[k] or "") != str(getattr(item, k) or "")
+                         for k in ("produto_id", "codigo"))
+        mudou = (pai.id != novo.id or empresa != item.company_id or tipo != item.tipo or mudou_prod)
+        # Produto/código pode redefinir o tipo no hook; não transportar qualquer
+        # desconto existente ou herdado nessa operação ainda não validada.
+        if mudou and (desc or percentual(item.desconto) or any(_cabs(pai)) or any(_cabs(novo))):
+            raise AccessError(_MOVER)
+        autorizar_item(item.desconto, desc, _cab(pai, item.tipo), _cab(novo, tipo),
+                       mudou, empresa == item.company_id == env.company_id, _direito(env))
+        _limite(env, tipo, item.desconto, desc, _cab(pai, item.tipo), _cab(novo, tipo))
+    return atuais
+
+
+def validar_mutacao(model, vals, perm="write", action="alterado"):
+    if not ativo(model):
+        return model
+    campos = CAMPOS_ORDEM if model._name == ORDEM else CAMPOS_ITEM
+    if not campos & vals.keys():
+        return model
+    if perm != "write" or action != "alterado":
+        raise AccessError(_NEGADO)
+    model.env.acesso.exigir(model._name, "read")
+    model.env.acesso.exigir(model._name, "write")
+    return _ordens(model, vals) if model._name == ORDEM else _itens(model, vals, perm)

@@ -1,0 +1,27 @@
+# Desconto na origem da ordem de serviço (laboratório)
+
+Recorte do PR de auditoria operacional. O direito `servicos.desconto` é
+independente de `vendas.desconto`; não integra o catálogo de operações
+conectadas globalmente nem concede acesso ao módulo, aos registros ou ao
+recebimento. Só opera com `MOODUO_ACESSO_OPERACIONAL_LAB=1` e banco
+`mooduo_test*`, com grupos preparados explicitamente, sem adesão automática.
+
+- Cabeçalho: peças e serviços separados. Valida ator/empresa ativa e teto
+  efetivo sobre linhas, incluindo as alterações de grade antes do UPDATE.
+- Itens: criação, edição e chamada direta de escrita; valida percentual,
+  teto do tipo e limite individual. Nova linha com desconto herdado também
+  exige concessão. Manter/reduzir desconto existente continua sujeito aos
+  limites e ACL nativos.
+- Trava pais em ordem de ID antes de itens, relê vínculo e registros sob
+  ACL/RLS. Mudança de pai, empresa, tipo ou produto/código com descontos
+  existentes/herdados fica bloqueada neste recorte, inclusive para quem
+  tem a concessão. Não confia em hooks, contexto sistema ou referência
+  textual de origem como autorização.
+- Validação antes/depois dos hooks e da grade, com savepoint, para que uma
+  recusa não deixe alterações parciais.
+
+Não cobre exclusão, preço, quantidade, sincronização/replicação, cancelamento,
+recebimento, venda/fatura derivada, estoque ou emissão fiscal. Não ativar em
+produção. Recebimento com desconto exige futura trilha de proveniência e
+revisão específica antes de qualquer mudança. Testes do recorte usam OS
+sintética aberta e nunca a recebem.

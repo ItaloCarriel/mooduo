@@ -23,6 +23,7 @@ _RENOMEAR_DIARIO = "financeiro.renomear_diario"
 _EDITAR_NOTA_CONTA = "financeiro.editar_observacao_conta"
 _CREDITO_CLIENTE = "clientes.credito"
 _DESCONTO_PEDIDO = "vendas.desconto"
+_DESCONTO_SERVICO = "servicos.desconto"
 
 
 def modo_lab(conn) -> bool:
@@ -101,6 +102,15 @@ def grupos_desconto_pedido_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def desconto_pedido_parcial_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _DESCONTO_PEDIDO, frozenset({_DESCONTO_PEDIDO}))
+
+
+def grupos_desconto_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Desconto na origem da OS, separado de faturamento e operações globais."""
+    return _preparar_grupos(conn, frozenset({_DESCONTO_SERVICO}))
+
+
+def desconto_servico_parcial_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _DESCONTO_SERVICO, frozenset({_DESCONTO_SERVICO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

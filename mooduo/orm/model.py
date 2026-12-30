@@ -569,6 +569,13 @@ class Model:
                 with self.env.conn.transaction():
                     validar_criacao(self, rows)
                     return self._create_batch_vals(rows)
+        if self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
         if self._custo_consulta_no_lab():
             from .custo_escrita_lab import validar_entrada
 
@@ -607,6 +614,10 @@ class Model:
             from .desconto_item_lab import validar_criacao
 
             validar_criacao(self, prepared)
+        if self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import validar_criacao
+
+            validar_criacao(self, prepared, preparado=True)
         cols = sorted({c for r in prepared for c in r})
         params: list = []
         tuples = []
@@ -688,6 +699,15 @@ class Model:
                     with self.env.conn.transaction():
                         validar_mutacao(self, vals)
                         return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name in ("svc.ordem", "svc.item"):
+                from .desconto_servico_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        atual = validar_mutacao(self, vals)
+                        atual._write_vals_impl(vals, custo_lab=custo_lab)
+                        object.__setattr__(self, "_records", atual._records)
+                        return self
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab("write")
@@ -867,6 +887,15 @@ class Model:
                     with self.env.conn.transaction():
                         validar_mutacao(self, vals, perm, action)
                         return self._do_write_impl(dict(vals), action)
+            if self._name in ("svc.ordem", "svc.item"):
+                from .desconto_servico_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        atual = validar_mutacao(self, vals, perm, action)
+                        atual._do_write_impl(dict(vals), action)
+                        object.__setattr__(self, "_records", atual._records)
+                        return self
             if self._name in _CONFIG_CONTABIL_LAB:
                 with self.env.conn.transaction():
                     self._travar_regra_mutacao_lab(perm)
@@ -938,11 +967,21 @@ class Model:
             from .desconto_item_lab import validar_mutacao
 
             validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():
             for rec in self:
                 self._apply_o2m(self._fields[k], rec.id, cmds)
+        if self._name == "svc.ordem" and o2m:
+            from .desconto_servico_lab import validar_mutacao
+
+            # Os comandos de grade rodam antes do UPDATE do cabeçalho.
+            # Confirme os tetos novamente com as linhas efetivamente gravadas.
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         self._check_ranges(vals)
         sets, params = [], []
         for k, v in vals.items():

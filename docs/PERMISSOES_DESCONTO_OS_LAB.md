@@ -46,7 +46,9 @@ esses percentuais na grade; a autorização nativa de criação continua
 obrigatória. Não concede autorização derivada de uma OS anteriormente
 aprovada. O teste de autoridade interrompe a execução na entrada da rotina
 de conta, sem criar conta, venda, fatura, estoque ou documento fiscal.
-Isto não cobre efeitos anteriores do balcão (comissões) nem todo o fluxo
-de recebimento. A prova da origem e das alterações de preço/quantidade,
+No balcão, a mesma pré-validação adquire a trava da OS e recusa
+permissão insuficiente antes do lançamento de comissões. O recebimento
+revalida após essa etapa. Os testes interrompem na entrada da comissão
+ou da conta; não comprovam o fluxo inteiro de recebimento. A prova da origem e das alterações de preço/quantidade,
 a autorização do próprio recebimento e o tratamento de efeitos posteriores
 continuam pendentes. Modo fora do laboratório inalterado.

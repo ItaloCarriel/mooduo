@@ -179,6 +179,7 @@ def receber_no_balcao(env, ordem_id, pagamentos, usuario_id, chave: str = "", re
     troco = _troco(env, itens, recebido)
     faturou_agora = ordem.estado == "aberta"
     if faturou_agora:
+        ordem = SV.prevalidar_descontos_balcao_lab(env, ordem)
         if SV.ramo(env) in SV.RAMOS_ATENDIMENTO:         # a comissão do cadastro entra nas linhas antes de faturar
             try:
                 SV.lancar_comissao(env, ordem)

@@ -1052,12 +1052,37 @@ def falta_para_receber(env, ordem) -> dict | None:
     return None
 
 
+def _descontos_para_venda_lab(env, ordem, itens):
+    from mooduo.orm.desconto_servico_lab import validar_copia_para_venda
+
+    descontos = [_desconto_da_linha(env, ordem, it) for it in itens]
+    validar_copia_para_venda(env, ordem, itens, descontos)
+    return descontos
+
+
+def prevalidar_descontos_balcao_lab(env, ordem):
+    """Recusa uma cópia de desconto não autorizada antes de lançar comissão.
+
+    Não autoriza o recebimento. Mantém o lock da origem na transação do
+    balcão e a rotina receber revalida a cópia após calcular comissões.
+    """
+    from mooduo.orm.desconto_servico_lab import _pais
+    from mooduo.orm.operacoes import modo_lab
+
+    if not modo_lab(env.conn):
+        return ordem
+    ordem = _pais(env, {ordem.id})[ordem.id]
+    _exigir_aberta(ordem)
+    _descontos_para_venda_lab(env, ordem, _itens(env, ordem))
+    return ordem
+
+
 def receber(env, ordem, *, emitir_nfse: bool = True):
     """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes.
 
     ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
     no caixa)."""
-    from mooduo.orm.desconto_servico_lab import _pais, validar_copia_para_venda
+    from mooduo.orm.desconto_servico_lab import _pais
     from mooduo.orm.operacoes import modo_lab
 
     ordem = env["svc.ordem"].browse([ordem.id])
@@ -1081,8 +1106,7 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
         raise OsErro(falta["mensagem"])
     descontos = None
     if laboratorio:
-        descontos = [_desconto_da_linha(env, ordem, it) for it in itens]
-        validar_copia_para_venda(env, ordem, itens, descontos)
+        descontos = _descontos_para_venda_lab(env, ordem, itens)
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):

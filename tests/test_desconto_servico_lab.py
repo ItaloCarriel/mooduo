@@ -198,6 +198,7 @@ def test_os_item_e_cabecalho_concorrentes_preservam_limite(empresa_isolada, monk
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
 
 
+@pytest.mark.parametrize("balcao", [False, True])
 @pytest.mark.parametrize("direito,desconto,empresa_certa,acl,limite,erro", [
     (False, 5, True, True, 10, "copiar o desconto"),
     (True, 5, False, True, 10, "copiar o desconto"),
@@ -206,12 +207,12 @@ def test_os_item_e_cabecalho_concorrentes_preservam_limite(empresa_isolada, monk
     (True, 5, True, True, 10, None),
     (False, 0, True, False, 0, None),
 ])
-def test_copia_recusa_antes_da_conta_servico(monkeypatch, direito, desconto, empresa_certa, acl, limite, erro):
+def test_copia_recusa_antes_da_conta_servico(monkeypatch, balcao, direito, desconto, empresa_certa, acl, limite, erro):
     from types import SimpleNamespace as NS
     from unittest.mock import Mock
 
     from mooduo.addons.mooduo_core import desconto as core
-    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.addons.mooduo_service import balcao as B, servico as S
     from mooduo.orm import desconto_pedido_lab as V, desconto_servico_lab as L
 
     cid, oid = uuid4(), uuid4()
@@ -245,22 +246,40 @@ def test_copia_recusa_antes_da_conta_servico(monkeypatch, direito, desconto, emp
     monkeypatch.setattr(S, "_conta_servico", conta)
     for nome in ("confirmar_venda", "faturar_venda", "lancar", "_baixar_estoque", "emitir_nfse_automatica"):
         monkeypatch.setattr(S, nome, Mock(side_effect=AssertionError("efeito proibido")))
+    comissao = Mock(side_effect=PararAntesDeEfeito)
+    caixa = NS(sessao_para_receber=Mock(return_value=NS(id=uuid4())),
+               receber_titulo=Mock(side_effect=AssertionError("efeito proibido")))
+    monkeypatch.setattr(B, "_caixa", lambda *_: caixa)
+    monkeypatch.setattr(S, "ramo", lambda *_: next(iter(S.RAMOS_ATENDIMENTO)))
+    monkeypatch.setattr(S, "lancar_comissao", comissao)
+    def executar():
+        if balcao:
+            return B.receber_no_balcao(env, oid, [(uuid4(), "1.00")], uuid4())
+        return S.receber(env, ordem)
     if erro:
         with pytest.raises((AccessError, ValueError), match=erro):
-            S.receber(env, ordem)
+            executar()
         conta.assert_not_called()
+        comissao.assert_not_called()
     else:
         with pytest.raises(PararAntesDeEfeito):
-            S.receber(env, ordem)
-        conta.assert_called_once_with(env)
+            executar()
+        if balcao:
+            comissao.assert_called_once_with(env, ordem)
+            conta.assert_not_called()
+        else:
+            conta.assert_called_once_with(env)
+            comissao.assert_not_called()
+    caixa.receber_titulo.assert_not_called()
     for nome in ("confirmar_venda", "faturar_venda", "lancar", "_baixar_estoque", "emitir_nfse_automatica"):
         getattr(S, nome).assert_not_called()
 
 
 def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, monkeypatch):  # noqa: F811
     from unittest.mock import Mock
+    from types import SimpleNamespace as NS
 
-    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.addons.mooduo_service import balcao as B, servico as S
     from mooduo.addons.mooduo_settings.models import set_values
 
     cid, uid = empresa_isolada.id, empresa_isolada.user_id
@@ -288,6 +307,12 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
         pass
     conta = Mock(side_effect=PararAntesDeEfeito)
     monkeypatch.setattr(S, "_conta_servico", conta)
+    comissao = Mock(side_effect=PararAntesDeEfeito)
+    caixa = NS(sessao_para_receber=Mock(return_value=NS(id=uuid4())),
+               receber_titulo=Mock(side_effect=AssertionError("efeito proibido")))
+    monkeypatch.setattr(B, "_caixa", lambda *_: caixa)
+    monkeypatch.setattr(S, "ramo", lambda *_: next(iter(S.RAMOS_ATENDIMENTO)))
+    monkeypatch.setattr(S, "lancar_comissao", comissao)
     # Não testar fluxos de aprovação/checklist neste recorte.
     monkeypatch.setattr(S, "falta_para_receber", lambda *_: None)
     try:
@@ -297,6 +322,10 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
             ordem = actor["svc.ordem"].browse([oid])
             with pytest.raises(AccessError, match="copiar o desconto"):
                 S.receber(actor, ordem, emitir_nfse=False)
+            with pytest.raises(AccessError, match="copiar o desconto"):
+                B.receber_no_balcao(actor, oid, [(uuid4(), "1.00")], uid)
+            comissao.assert_not_called()
+            caixa.receber_titulo.assert_not_called()
             conta.assert_not_called()
             assert ordem.estado == "aberta"
             assert not ordem.venda_id and not ordem.movimento_id
@@ -311,9 +340,41 @@ def test_os_copia_desconto_sem_vendas_nao_inicia_recebimento(empresa_isolada, mo
             with pytest.raises(PararAntesDeEfeito):
                 S.receber(actor, ordem, emitir_nfse=False)
             conta.assert_called_once_with(actor)
+            with pytest.raises(PararAntesDeEfeito):
+                B.receber_no_balcao(actor, oid, [(uuid4(), "1.00")], uid)
+            comissao.assert_called_once()
+            caixa.receber_titulo.assert_not_called()
+            conta.assert_called_once_with(actor)
             assert actor["svc.item"].browse([iid]).desconto == 0
             assert not ordem.venda_id and not ordem.movimento_id
     finally:
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+@pytest.mark.parametrize("modo", [False, True])
+def test_prevalidacao_balcao_rele_estado_ou_preserva_modo_normal(monkeypatch, modo):
+    from types import SimpleNamespace as NS
+    from unittest.mock import Mock
+
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm import desconto_servico_lab as L
+
+    oid = uuid4()
+    env = NS(conn=object())
+    anterior = NS(id=oid, estado="aberta")
+    atual = NS(id=oid, estado="fechada")
+    pais = Mock(return_value={oid: atual})
+    linhas = Mock(side_effect=AssertionError("não ler itens neste estado"))
+    monkeypatch.setattr(O, "modo_lab", lambda _conn: modo)
+    monkeypatch.setattr(L, "_pais", pais)
+    monkeypatch.setattr(S, "_itens", linhas)
+    if modo:
+        with pytest.raises(S.OsErro, match="fechada"):
+            S.prevalidar_descontos_balcao_lab(env, anterior)
+        pais.assert_called_once_with(env, {oid})
+    else:
+        assert S.prevalidar_descontos_balcao_lab(env, anterior) is anterior
+        pais.assert_not_called()
+    linhas.assert_not_called()

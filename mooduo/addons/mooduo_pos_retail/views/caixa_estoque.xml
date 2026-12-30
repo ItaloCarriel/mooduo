@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mooduo>
+  <view id="mooduo_pos_retail.caixa_estoque" model="fin.caixa" type="form" priority="20"
+        inherit="mooduo_pos_base.caixa_form">
+    <xpath expr="//group[@name='ident_a']" position="inside">
+      <field name="ponto_estoque_id"/>
+      <field name="validar_estoque"/>
+    </xpath>
+  </view>
+</mooduo>

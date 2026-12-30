@@ -140,6 +140,10 @@ def _bloqueia_sem_estoque(env) -> bool:
     return modo_estoque_negativo(env) == "bloquear"
 
 
+def _bloqueia_no_caixa(env, caixa) -> bool:
+    return bool(caixa.validar_estoque) or _bloqueia_sem_estoque(env)
+
+
 def _avisar_estoque(env, texto: str) -> None:
     """Guarda o aviso de saldo para a tela mostrar ao operador (a venda não é recusada)."""
     if not hasattr(env, "avisos_estoque"):
@@ -190,7 +194,7 @@ def _conferir_estoque(env, caixa, produto, quantidade: Decimal) -> None:
     """Item maior que o saldo: ``bloquear`` recusa; ``avisar`` deixa passar e guarda o aviso; ``permitir`` não faz nada."""
     if not _tem(env, "estoque.movimento"):
         return
-    bloqueia = _bloqueia_sem_estoque(env)
+    bloqueia = _bloqueia_no_caixa(env, caixa)
     if not bloqueia and modo_estoque_negativo(env) != "avisar":
         return
     ponto = _ponto_do_caixa(env, caixa)
@@ -496,10 +500,14 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     ponto = _ponto_do_caixa(env, caixa) if _tem(env, "estoque.movimento") else None
     if not ponto and _tem(env, "estoque.movimento") and itens:
         raise ValueError("Este caixa não tem ponto de estoque. Escolha o ponto do terminal.")
-    if _bloqueia_sem_estoque(env) and ponto is not None and not ignorar_bloqueio:
+    if _bloqueia_no_caixa(env, caixa) and ponto is not None and not ignorar_bloqueio:
+        quantidades = {}
         for i in itens:
-            if _saldo(env, i.produto_id, ponto.id) < Decimal(str(i.quantidade)):
-                raise ValueError(f"Sem estoque de {i.descricao}: a venda foi recusada.")
+            qtd, descricao = quantidades.get(i.produto_id, (Decimal("0"), i.descricao))
+            quantidades[i.produto_id] = (qtd + Decimal(str(i.quantidade)), descricao)
+        for produto_id, (qtd, descricao) in quantidades.items():
+            if _saldo(env, produto_id, ponto.id) < qtd:
+                raise ValueError(f"Sem estoque de {descricao}: a venda foi recusada.")
 
     numero = _seq.proximo(env, "pos.venda")
     agora = clock.now()
@@ -519,10 +527,15 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
     for item in itens:
         if ponto is None or not _tem(env, "estoque.movimento"):
             break
-        mov = env["estoque.movimento"].create({
-            "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
-            "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
-            "criado_em": agora})
+        anterior = getattr(env, "_estoque_venda_offline_confirmada", False)
+        env._estoque_venda_offline_confirmada = bool(em_sincronizacao)
+        try:
+            mov = env["estoque.movimento"].create({
+                "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
+                "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
+                "criado_em": agora})
+        finally:
+            env._estoque_venda_offline_confirmada = anterior
         item.write({"movimento_estoque_id": mov.id})
 
     fechamento = {"estado": "paga", "numero": numero, "sessao_id": sessao.id, "total_bruto": t["total_bruto"],

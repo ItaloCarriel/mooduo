@@ -167,7 +167,7 @@ def finalizar(env, original, identidade, resposta=None):
     old = original.reserva
     r, estado, token, terminal, _mid, url, payload = _binding(env,old.conversa,old.item,old.nonce,identidade)
     if (estado!="incerto" or r!=old or token!=original.token or terminal is not None
-            or url!=original.url_offline or payload!=original.payload_offline):
+            or url!=original.url or payload!=original.payload):
         raise M.AnexoErro("Claim não confirmado.")
     try:
         mid = M.confirmar_ack(r,resposta)

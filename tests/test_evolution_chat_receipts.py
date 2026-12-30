@@ -61,7 +61,7 @@ def test_no_known_exact_conversation_no_write(monkeypatch, rows):
     cid, aid = uuid4(), uuid4()
     monkeypatch.setenv("MOODUO_WA_EVOLUTION_CHAT_RECEIPTS", "1")
     def execute(sql, args):
-        assert sql.startswith("SELECT DISTINCT") and args == (cid, aid, MID)
+        assert sql.startswith("SELECT DISTINCT") and args == (cid, aid, MID, MID)
         return SimpleNamespace(fetchall=lambda: rows)
     env = SimpleNamespace(company_id=cid, conn=SimpleNamespace(execute=execute))
     assert not R.gravar(env, aid, PID, DATA)

@@ -41,6 +41,7 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
     monkeypatch.setattr(segmentos, "_perfil_cache", [])
     sku = "oauth-p-"+uuid4().hex
     sku_new=sku+"-novo"
+    sku_direto=sku+"-direto"
     with make_env("A",rollback=False) as a:
         empresa=a.company_id
         anterior=a.conn.execute("SELECT ativo FROM core_company_module WHERE company_id=%s AND module=%s",
@@ -81,10 +82,10 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             assert navegador.post(gerador,data=config).status_code==303
             # Consentimento de produção: a tela mostra Leitura e "Permitir propostas" (campo escrita); as ferramentas
             # ficam fixadas no consentimento, e outro conjunto exige consentimento novo.
-            def autorizar(letra, escrita, estado):
+            def autorizar(letra, escrita, estado, escopo_extra=""):
                 verifier=letra*55
                 params={"client_id":cl,"redirect_uri":O.RETORNO_CHATGPT,"response_type":"code",
-                        "scope":O.ESCOPO+" "+K.SCOPE,"resource":O.ISSUER+"/mcp","state":estado,
+                        "scope":O.ESCOPO+" "+K.SCOPE+escopo_extra,"resource":O.ISSUER+"/mcp","state":estado,
                         "code_challenge":O._desafio(verifier),"code_challenge_method":"S256"}
                 tela=navegador.get(O.PREFIXO+"/authorize",params=params)
                 assert tela.status_code==200 and 'name="escrita"' in tela.text
@@ -110,6 +111,16 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
             token=tok["access_token"]
             assert {x["name"] for x in _rpc(app,token,"tools/list")["result"]["tools"]}==set(K.NOMES.values())|{F.NOME}
             assert [x["name"] for x in _rpc(app,token_antigo,"tools/list")["result"]["tools"]]==[K.NOMES["search"]]
+            direta=autorizar("g", True, "synthetic-direto", " "+O.ESCRITA)["access_token"]
+            assert set(K.DIRETOS.values()) <= {x["name"] for x in _rpc(app,direta,"tools/list")["result"]["tools"]}
+            dados={"name":K.DIRETOS["create"],"arguments":{"valores":{"sku":sku_direto,"nome":"Direto QA","preco_base":"13.50"}}}
+            assert _rpc(app,token,"tools/call",dados).get("error")
+            resultado=_rpc(app,direta,"tools/call",dados)
+            assert json.loads(resultado["result"]["content"][0]["text"])["estado"] == "gravado"
+            assert _rpc(app,direta,"tools/call",dados).get("error")
+            with make_env("A",rollback=False) as a:
+                row=a.conn.execute("SELECT nome,preco_base FROM core_produto WHERE company_id=%s AND sku=%s",(empresa,sku_direto)).fetchone()
+                assert row and row[0]=="Direto QA" and str(row[1])=="13.50"
 
             def call(op,args,erro=False):
                 corpo=_rpc(app,token,"tools/call",{"name":K.NOMES[op],"arguments":args})
@@ -167,7 +178,7 @@ def test_catalogo_operacoes_aprovacao_e_isolamento(make_env,monkeypatch):
                            (empresa, ["catalogo.marca", "catalogo.linha", "catalogo.categoria"]))
             a.conn.execute("DELETE FROM mcp_conexao WHERE company_id=%s AND id=%s",(empresa,id_antigo))
             a.conn.execute("UPDATE core_produto SET ativo=false WHERE company_id=%s AND sku=ANY(%s)",
-                           (empresa,[sku,sku_new]))
+                           (empresa,[sku,sku_new,sku_direto]))
             if anterior is None:
                 a.conn.execute("DELETE FROM core_company_module WHERE company_id=%s AND module=%s",(empresa,C.MODULO))
             else:

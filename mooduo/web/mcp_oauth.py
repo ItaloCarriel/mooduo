@@ -109,6 +109,8 @@ def _concessao(snapshot, escopos, escrita):
     ops = [*snapshot["leitura"], *(snapshot["escrita"] if escrita else [])]
     modulos = snapshot["modulos"]
     nomes = [K.NOMES[op] for op in ops if op in K.NOMES]
+    if ESCRITA in escopos:
+        nomes.extend(K.DIRETOS[op] for op in ops if op in K.DIRETOS)
     nomes.extend(nome for nome, op in P.TOOLS.items() if op in ops)
     if "write" in ops:
         nomes.append(F.NOME)  # a foto do produto é uma proposta de edição: segue a permissão de editar produtos
@@ -452,8 +454,10 @@ def instalar_rotas(router):
         return _pagina(request, ctx, "mcp_oauth_consentimento.html", destino=urlsplit(retorno).hostname,
                        empresa_nome=ctx["active_company"], tem_escrita=bool(snapshot["escrita"] or snapshot["reg_escrita"]),
                        chat_leitura=any(R.nome_da(R.CH_MCP.MODELO, op) in snapshot["reg_leitura"] for op in ("search", "read")),
+                       whatsapp_leitura=R.nome_da(R.WA.MODELO, "read") in snapshot["reg_leitura"],
                        chat_corpo=snapshot["chat_corpo"],
-                       chat_envio=R.nome_da(R.CH_MCP.MODELO, "create") in snapshot["reg_escrita"], rid=rid)
+                       chat_envio=R.nome_da(R.CH_MCP.MODELO, "create") in snapshot["reg_escrita"],
+                       whatsapp_envio=R.nome_da(R.WA.MODELO, "write") in snapshot["reg_escrita"], rid=rid)
 
     @router.post(PREFIXO+"/consent",include_in_schema=False)
     async def consentir(request: Request):

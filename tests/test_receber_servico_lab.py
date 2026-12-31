@@ -96,3 +96,98 @@ def test_efeitos_fechamento_escopo_exato(monkeypatch):
         with pytest.raises(AccessError, match="revogada"):
             R.validar_escrita_aberta(model, vals, pais)
     assert R._ORIGEM.get() is None
+
+
+@pytest.mark.parametrize("flag,tem_servico,empresa_ordem,empresa_mov,vinculo,registra", [
+    (False, True, "c", "c", "m", False),
+    (True, False, "c", "c", "m", False),
+    (True, True, "c", "c", "m", True),
+    (True, True, "x", "c", "m", False),
+    (True, True, "c", "x", "m", False),
+    (True, True, "c", "c", "outro", False),
+])
+def test_recebimento_nao_concede_emissao_fiscal_automatica(
+        monkeypatch, flag, tem_servico, empresa_ordem, empresa_mov, vinculo, registra):
+    from mooduo.addons.mooduo_fiscal_br import faturamento, servico as F
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm import operacoes as O
+
+    env = NS(conn=NS(transaction=Mock(side_effect=AssertionError("não iniciar emissão"))), company_id="c")
+    ordem = NS(id="o", company_id=empresa_ordem, movimento_id=vinculo, tem_servico=tem_servico)
+    mov = NS(id="m", company_id=empresa_mov)
+    monkeypatch.setattr(O, "modo_lab", lambda _: True)
+    monkeypatch.setattr(S, "_tipo_da_ordem", lambda *_: NS(emite_nfse_automatica=flag))
+    evento = Mock()
+    emite = Mock(side_effect=AssertionError("não transmitir"))
+    ambiente = Mock(side_effect=AssertionError("não consultar ambiente fiscal"))
+    monkeypatch.setattr(S, "registrar_evento", evento)
+    monkeypatch.setattr(faturamento, "emitir_fatura", emite)
+    monkeypatch.setattr(F, "ambiente_configurado", ambiente)
+    resultado = S.emitir_nfse_automatica(env, ordem, mov)
+    if flag and tem_servico:
+        assert "autorização fiscal ainda não validada" in resultado
+    else:
+        assert resultado is None
+    if registra:
+        evento.assert_called_once_with(env, "o", "nfse", resultado)
+    else:
+        evento.assert_not_called()
+    emite.assert_not_called()
+    ambiente.assert_not_called()
+    env.conn.transaction.assert_not_called()
+
+
+def test_conclusao_automatica_nao_contorna_autoridade_receber(monkeypatch):
+    from contextlib import nullcontext
+
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm import operacoes as O
+
+    ordem = NS(id="o", estado="aberta")
+
+    class Env(NS):
+        def __getitem__(self, modelo):
+            assert modelo == "svc.ordem"
+            return NS(browse=lambda _ids: ordem)
+
+    env = Env(conn=NS(transaction=nullcontext))
+    monkeypatch.setattr(O, "modo_lab", lambda _: True)
+    monkeypatch.setattr(S, "_tipo_da_ordem", lambda *_: NS(fatura_automatica=True))
+    guarda = Mock(side_effect=AccessError("sem permissão para receber"))
+    monkeypatch.setattr(R, "validar_entrada", guarda)
+    for nome in ("_conta_servico", "confirmar_venda", "faturar_venda", "lancar",
+                 "_baixar_estoque", "emitir_nfse_automatica"):
+        monkeypatch.setattr(S, nome, Mock(side_effect=AssertionError("efeito proibido")))
+    monkeypatch.setitem(S._CONCLUINDO, "ligado", False)
+    with pytest.raises(AccessError, match="sem permissão"):
+        S.concluir_automatico(env, ordem, NS(ao_concluir=True))
+    guarda.assert_called_once_with(env, ordem)
+    assert S._CONCLUINDO["ligado"] is False
+    for nome in ("_conta_servico", "confirmar_venda", "faturar_venda", "lancar",
+                 "_baixar_estoque", "emitir_nfse_automatica"):
+        getattr(S, nome).assert_not_called()
+
+
+def test_nfse_balcao_respeita_bloqueio_fiscal_lab(monkeypatch):
+    from mooduo.addons.mooduo_fiscal_br import faturamento
+    from mooduo.addons.mooduo_service import balcao as B, servico as S
+    from mooduo.orm import operacoes as O
+
+    ordem = NS(id="o", company_id="c", movimento_id="m", tem_servico=True)
+    mov = NS(id="m", company_id="c")
+
+    class Env(dict):
+        conn = object()
+        company_id = "c"
+
+    env = Env({"svc.ordem": NS(browse=lambda _: ordem), "fin.movimento": NS(browse=lambda _: mov)})
+    monkeypatch.setattr(O, "modo_lab", lambda _: True)
+    monkeypatch.setattr(S, "_tipo_da_ordem", lambda *_: NS(emite_nfse_automatica=True))
+    evento = Mock()
+    emissor = Mock(side_effect=AssertionError("não transmitir pelo balcão"))
+    monkeypatch.setattr(S, "registrar_evento", evento)
+    monkeypatch.setattr(faturamento, "emitir_fatura", emissor)
+    msg = B._nfse_depois_da_baixa(env, ordem.id)
+    assert "autorização fiscal ainda não validada" in msg
+    evento.assert_called_once_with(env, ordem.id, "nfse", msg)
+    emissor.assert_not_called()

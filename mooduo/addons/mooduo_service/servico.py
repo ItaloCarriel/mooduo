@@ -1186,6 +1186,17 @@ def emitir_nfse_automatica(env, ordem, mov) -> str | None:
     tipo = _tipo_da_ordem(env, ordem)
     if not tipo or not tipo.emite_nfse_automatica or not ordem.tem_servico:
         return None
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # Receber a OS não concede emissão fiscal. O direito fiscal ainda não
+        # tem guardas de ponta a ponta no laboratório; nem o administrador
+        # pode transmitir por este caminho até essa validação independente.
+        msg = "NFS-e automática não emitida: autorização fiscal ainda não validada no laboratório."
+        if (env.company_id and ordem.company_id == env.company_id and mov
+                and mov.company_id == env.company_id and ordem.movimento_id == mov.id):
+            registrar_evento(env, ordem.id, "nfse", msg)
+        return msg
     try:
         from ..mooduo_fiscal_br import faturamento
         from ..mooduo_fiscal_br import servico as fiscal

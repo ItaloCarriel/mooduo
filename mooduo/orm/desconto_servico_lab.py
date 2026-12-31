@@ -174,10 +174,9 @@ def validar_criacao(model, rows, *, preparado=False):
     env = model.env
     if model._name == ORDEM:
         for row in rows:
-            from .cancelar_servico_lab import fase_cancelada
+            from .cancelar_servico_lab import validar_criacao_aberta
 
-            if row.get("estado") == "cancelada" or fase_cancelada(env, row):
-                raise AccessError("Crie a ordem aberta e use a ação de cancelamento.")
+            validar_criacao_aberta(env, row)
             empresa = _id(row.get("company_id", env.company_id))
             for tipo, campo in CAB.items():
                 desc = percentual(row.get(campo, 0))

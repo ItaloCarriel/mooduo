@@ -715,6 +715,28 @@ def test_os_estorno_em_revisao_preserva_estado_e_vinculos(empresa_isolada, monke
             ordem = M.browse([oid])
             assert O.receber_servico_parcial_no_lab(actor) and O.reabrir_servico_parcial_no_lab(actor)
             assert ordem.estado == "fechada" and ordem.estoque_baixado
+            dados = {"parceiro_id": cli.id, "defeito": "QA tentativa de criação", "atende": "nenhum"}
+            for vals in ({"estado": "fechada"}, {"estado": "aberta", "situacao_id": fechada_id},
+                         {"estoque_baixado": True}, {"equipamento_inativado": True},
+                         {"venda_id": uuid4()}, {"movimento_id": uuid4()}):
+                with pytest.raises(AccessError, match="Crie a ordem aberta"):
+                    M.create(dict(dados, **vals))
+            validos = dict(dados, estado="aberta", situacao_id=aberta_id)
+            with pytest.raises(AccessError, match="Crie a ordem aberta"):
+                M.create_batch([validos, dict(dados, estoque_baixado=True)])
+            assert not M.search(Filter.eq("defeito", dados["defeito"]))
+
+            def injetar_flag(model, vals, rec):
+                return dict(vals, estoque_baixado=True)
+
+            with monkeypatch.context() as mp:
+                mp.setattr(type(M), "_vals_hooks", [*type(M)._vals_hooks, injetar_flag])
+                with pytest.raises(AccessError, match="Crie a ordem aberta"):
+                    M.create(validos)
+            assert not M.search(Filter.eq("defeito", dados["defeito"]))
+            nova = M.create(validos)
+            assert nova.estado == "aberta" and not nova.estoque_baixado
+            assert not nova.venda_id and not nova.movimento_id and not nova.equipamento_inativado
             with pytest.raises(AccessError, match=C.ESTORNO_EM_REVISAO.split(":")[0]):
                 S.estornar(actor, ordem)
             for vals in ({"estado": "aberta"}, {"situacao_id": aberta_id}, {"venda_id": None},

@@ -32,6 +32,26 @@ def fase_cancelada(env, vals):
     return bool(sit and sit.fase == "cancelada")
 
 
+def validar_criacao_aberta(env, vals):
+    """Uma OS nova ainda não percorreu recebimento, cancelamento ou estoque.
+
+    Chamado antes e depois dos hooks de criação, inclusive em lote. Não
+    aceita a fase fechada/cancelada nem indicadores de efeitos pré-existentes.
+    """
+    fase = vals.get("estado", "aberta")
+    if fase == "cancelada":
+        raise AccessError("Crie a ordem aberta e use a ação de cancelamento.")
+    if vals.get("situacao_id"):
+        sit = env["svc.situacao"].browse([vals["situacao_id"]])
+        if sit and sit.fase == "cancelada":
+            raise AccessError("Crie a ordem aberta e use a ação de cancelamento.")
+        if not sit or sit.fase != "aberta" or sit.company_id != env.company_id:
+            raise AccessError("Crie a ordem aberta com uma situação aberta da empresa ativa.")
+    if fase != "aberta" or any(vals.get(k) for k in (
+            "venda_id", "movimento_id", "estoque_baixado", "equipamento_inativado")):
+        raise AccessError("Crie a ordem aberta, sem vínculos de recebimento ou indicadores de estoque.")
+
+
 @contextmanager
 def escrita_da_acao(env, ordem, situacao):
     """Escopo interno, não derivado de parâmetros ou contexto da requisição."""

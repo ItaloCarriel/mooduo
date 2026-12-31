@@ -236,3 +236,31 @@ def test_vinculos_da_os_aberta_nao_bloqueiam_recebimento_legado_no_lab(monkeypat
     monkeypatch.setattr(C, "fase_cancelada", lambda *_: False)
     monkeypatch.setattr(L, "_pais", lambda *_: {"a": aberta})
     assert L.validar_mutacao(model, {"estoque_baixado": True}) is model
+
+@pytest.mark.parametrize("vals,fase,empresa,erro", [
+    ({}, "aberta", "c", False),
+    ({"estado": "aberta", "situacao_id": "s", "estoque_baixado": False}, "aberta", "c", False),
+    ({"estado": "fechada"}, "aberta", "c", True),
+    ({"estado": "cancelada"}, "aberta", "c", True),
+    ({"estado": "aberta", "situacao_id": "s"}, "fechada", "c", True),
+    ({"estado": "aberta", "situacao_id": "s"}, "cancelada", "c", True),
+    ({"situacao_id": "s"}, "aberta", "outra", True),
+    ({"situacao_id": "s"}, None, "c", True),
+    ({"venda_id": "v"}, "aberta", "c", True),
+    ({"movimento_id": "m"}, "aberta", "c", True),
+    ({"estoque_baixado": True}, "aberta", "c", True),
+    ({"equipamento_inativado": True}, "aberta", "c", True),
+])
+def test_criacao_os_sem_efeitos_preexistentes(vals, fase, empresa, erro):
+    class Env(NS):
+        def __getitem__(self, key):
+            assert key == "svc.situacao"
+            sit = NS(fase=fase, company_id=empresa) if fase else None
+            return NS(browse=lambda _: sit)
+
+    env = Env(company_id="c")
+    if erro:
+        with pytest.raises(AccessError, match="Crie a ordem aberta"):
+            C.validar_criacao_aberta(env, vals)
+    else:
+        C.validar_criacao_aberta(env, vals)

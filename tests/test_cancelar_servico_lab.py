@@ -225,17 +225,32 @@ def test_saida_fechada_e_vinculos_em_revisao(monkeypatch, vals):
     model.browse.assert_not_called()
 
 
-def test_vinculos_da_os_aberta_nao_bloqueiam_recebimento_legado_no_lab(monkeypatch):
+def test_vinculos_da_os_aberta_exigem_acao_nativa_no_lab(monkeypatch):
     from mooduo.orm import desconto_servico_lab as L
 
-    env = NS(company_id="c")
+    from mooduo.orm import receber_servico_lab as R
+
+    env = NS(company_id="c", conn=object())
     aberta = NS(id="a", estado="aberta")
     model = NS(_name=L.ORDEM, env=env, ids=["a"], browse=Mock())
     model.browse.return_value = model
     monkeypatch.setattr(L, "ativo", lambda _: True)
     monkeypatch.setattr(C, "fase_cancelada", lambda *_: False)
     monkeypatch.setattr(L, "_pais", lambda *_: {"a": aberta})
-    assert L.validar_mutacao(model, {"estoque_baixado": True}) is model
+    monkeypatch.setattr(R, "modo_lab", lambda _: True)
+    monkeypatch.setattr(R, "validar_entrada", lambda *_: aberta)
+    vals = {"estoque_baixado": True}
+    for dados in (vals, {"estado": "fechada"}, {"venda_id": None}, {"movimento_id": "m"},
+                  {"equipamento_inativado": True}):
+        with pytest.raises(AccessError, match="Use o recebimento"):
+            L.validar_mutacao(model, dados)
+    assert L.validar_mutacao(model, {"estado": "aberta"}) is model
+    with R.escrita_da_acao(env, aberta, vals):
+        assert L.validar_mutacao(model, vals) is model
+        with pytest.raises(AccessError, match="Use o recebimento"):
+            L.validar_mutacao(model, dict(vals, equipamento_inativado=True))
+    with pytest.raises(AccessError, match="Use o recebimento"):
+        L.validar_mutacao(model, vals)
 
 @pytest.mark.parametrize("vals,fase,empresa,erro", [
     ({}, "aberta", "c", False),

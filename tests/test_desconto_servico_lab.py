@@ -407,7 +407,9 @@ def test_copia_recusa_antes_da_conta_servico(monkeypatch, balcao, direito, desco
     if not acl:
         acesso.exigir.side_effect = AccessError("ACL")
     class Env:
-        conn = object()
+        from contextlib import nullcontext
+
+        conn = NS(transaction=nullcontext)
         company_id = cid
 
         def __getitem__(self, model):
@@ -737,6 +739,26 @@ def test_os_estorno_em_revisao_preserva_estado_e_vinculos(empresa_isolada, monke
             nova = M.create(validos)
             assert nova.estado == "aberta" and not nova.estoque_baixado
             assert not nova.venda_id and not nova.movimento_id and not nova.equipamento_inativado
+            for vals in ({"estado": "fechada"}, {"estado": "aberta", "situacao_id": fechada_id},
+                         {"venda_id": uuid4()}, {"movimento_id": uuid4()}, {"estoque_baixado": True},
+                         {"equipamento_inativado": True}):
+                with pytest.raises(AccessError, match="Use o recebimento"):
+                    nova.write(vals)
+            with monkeypatch.context() as mp:
+                mp.setattr(type(M), "_vals_hooks", [*type(M)._vals_hooks, injetar_flag])
+                with pytest.raises(AccessError, match="Use o recebimento"):
+                    nova.write({"estado": "aberta"})
+            nova.write({"estado": "aberta", "situacao_id": aberta_id})
+            assert nova.estado == "aberta" and not nova.estoque_baixado
+            # Escopo nativo sintético sem movimentar estoque nem criar fatura.
+            from mooduo.orm import receber_servico_lab as R
+            from mooduo.addons.mooduo_service import acesso as A
+            monkeypatch.setattr(A, "pode_receber_pagamento", lambda _: True)
+            vals = {"estoque_baixado": True}
+            with R.escrita_da_acao(actor, nova, vals):
+                nova.write(vals)
+            assert M.browse([nova.id]).estoque_baixado
+
             with pytest.raises(AccessError, match=C.ESTORNO_EM_REVISAO.split(":")[0]):
                 S.estornar(actor, ordem)
             for vals in ({"estado": "aberta"}, {"situacao_id": aberta_id}, {"venda_id": None},

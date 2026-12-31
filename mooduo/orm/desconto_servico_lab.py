@@ -326,7 +326,9 @@ def validar_mutacao(model, vals, perm="write", action="alterado"):
     if model._name == ORDEM:
         from .cancelar_servico_lab import CAMPOS_TRANSICAO, validar_estado_cancelado
 
-        if CAMPOS_TRANSICAO & vals.keys():
+        from .receber_servico_lab import escopo_ativo
+
+        if CAMPOS_TRANSICAO & vals.keys() or escopo_ativo(model):
             if perm != "write" or action != "alterado":
                 raise AccessError(_NEGADO)
             model = validar_estado_cancelado(model, vals)

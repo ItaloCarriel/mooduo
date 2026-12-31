@@ -1007,7 +1007,10 @@ def _baixar_estoque(env, ordem) -> None:
     if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and ordem.equipamento_id:
         env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": False})
         extra["equipamento_inativado"] = True
-    env["svc.ordem"].browse([ordem.id]).write(extra)
+    from mooduo.orm.receber_servico_lab import escrita_da_acao
+
+    with escrita_da_acao(env, ordem, extra):
+        env["svc.ordem"].browse([ordem.id]).write(extra)
 
 
 def _devolver_estoque(env, ordem) -> None:
@@ -1083,6 +1086,17 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
     ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
     no caixa)."""
     from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # O bloqueio tardio de uma escrita não pode deixar fatura ou estoque
+        # parcial quando o chamador decide tratar a exceção.
+        with env.conn.transaction():
+            return _receber_impl(env, ordem, emitir_nfse=emitir_nfse)
+    return _receber_impl(env, ordem, emitir_nfse=emitir_nfse)
+
+
+def _receber_impl(env, ordem, *, emitir_nfse):
+    from mooduo.orm.operacoes import modo_lab
     from mooduo.orm.receber_servico_lab import validar_entrada
 
     ordem = env["svc.ordem"].browse([ordem.id])
@@ -1149,10 +1163,14 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
         mov.write({"origem": ordem.nome, "ref": ordem.nome})
     mov = lancar(env, mov)
     _baixar_estoque(env, ordem)
-    env["svc.ordem"].browse([ordem.id]).write({
+    from mooduo.orm.receber_servico_lab import escrita_da_acao
+
+    efeitos = {
         "estado": "fechada", "situacao_id": situacao(env, "fechada").id,
         "venda_id": pedido.id, "movimento_id": mov.id, "orcamento_enviado": True,
-    })
+    }
+    with escrita_da_acao(env, ordem, efeitos, data_situacao=_hoje(env)):
+        env["svc.ordem"].browse([ordem.id]).write(efeitos)
     registrar_evento(env, ordem.id, "recebimento", f"Recebimento lançado na fatura {getattr(mov, 'nome', '') or ''}".strip())
     if emitir_nfse:
         emitir_nfse_automatica(env, env["svc.ordem"].browse([ordem.id]), mov)

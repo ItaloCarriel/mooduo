@@ -175,7 +175,12 @@ def validar_estado_cancelado(model, vals):
             # Não contornar o estorno por edição de estado, situação ou retirada
             # dos vínculos/indicadores que representam os efeitos do recebimento.
             raise AccessError(ESTORNO_EM_REVISAO)
-        return _validar_saida_cancelada(model, vals, pais)
+        if any(ordem.estado == "cancelada" for ordem in pais.values()):
+            return _validar_saida_cancelada(model, vals, pais)
+        from .receber_servico_lab import validar_escrita_aberta
+
+        validar_escrita_aberta(model, vals, pais)
+        return model.browse(model.ids)
     if (not _autoridade(env)
             or ("company_id" in vals and str(vals["company_id"]) != str(env.company_id))):
         raise AccessError(_NEGADO)
@@ -189,6 +194,7 @@ def validar_estado_cancelado(model, vals):
             raise AccessError(_FATURA)
     origem = _ORIGEM.get()
     if (origem is None or origem[0] is not env or list(model.ids) != [origem[1]]
+            or set(vals) - {"estado", "situacao_id", "data_situacao"}
             or vals.get("estado") != "cancelada"
             or str(vals.get("situacao_id")) != str(origem[2])
             or not fase_cancelada(env, vals)):

@@ -62,3 +62,37 @@ def test_empresa_muda_depois_do_lock(monkeypatch):
     monkeypatch.setattr(L, "_pais", lambda *_: {"o": NS(id="o", company_id="outra")})
     with pytest.raises(AccessError, match="receber a ordem"):
         R.validar_entrada(env, ordem)
+
+
+def test_efeitos_fechamento_escopo_exato(monkeypatch):
+    class Env(NS):
+        def __getitem__(self, key):
+            assert key == "svc.situacao"
+            return NS(browse=lambda ids: NS(id=ids[0], company_id="c", fase="fechada"))
+
+    env = Env(conn=object(), company_id="c")
+    ordem = NS(id="o", estado="aberta")
+    model = NS(env=env, ids=["o"])
+    vals = {"estado": "fechada", "situacao_id": "s", "venda_id": "v",
+            "movimento_id": "m", "orcamento_enviado": True}
+    pais = {"o": ordem}
+    monkeypatch.setattr(R, "modo_lab", lambda _: True)
+    autoridade = Mock(return_value=ordem)
+    monkeypatch.setattr(R, "validar_entrada", autoridade)
+    with pytest.raises(AccessError, match="Use o recebimento"):
+        R.validar_escrita_aberta(model, vals, pais)
+    with R.escrita_da_acao(env, ordem, vals, data_situacao="hoje"):
+        R.validar_escrita_aberta(model, vals, pais)
+        R.validar_escrita_aberta(model, dict(vals, data_situacao="hoje"), pais)
+        for alterado in (dict(vals, movimento_id="outro"), dict(vals, data_situacao="ontem"),
+                         dict(vals, equipamento_inativado=True), dict(vals, parceiro_id="outro"), {}):
+            with pytest.raises(AccessError, match="Use o recebimento"):
+                R.validar_escrita_aberta(model, alterado, pais)
+        with pytest.raises(AccessError, match="Use o recebimento"):
+            R.validar_escrita_aberta(NS(env=env, ids=["o", "p"]), vals, pais)
+        with pytest.raises(AccessError, match="Use o recebimento"):
+            R.validar_escrita_aberta(NS(env=Env(conn=env.conn, company_id="c"), ids=["o"]), vals, pais)
+        autoridade.side_effect = AccessError("permissão revogada")
+        with pytest.raises(AccessError, match="revogada"):
+            R.validar_escrita_aberta(model, vals, pais)
+    assert R._ORIGEM.get() is None

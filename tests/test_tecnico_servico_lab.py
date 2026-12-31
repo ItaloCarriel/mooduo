@@ -73,10 +73,52 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
         cached.write({"defeito": "QA alteração preexistente"})
         cached.write({"defeito": "Outra"})
         lote_cached = M.browse([minha.id, outra.id])
+        A = actor["svc.anexo"]
+        anexos = []
+        for os in (minha, outra):
+            aid = uuid4()
+            env.conn.execute("INSERT INTO svc_anexo(id,company_id,ordem_id,tipo,arquivo,legenda) "
+                             "VALUES (%s,%s,%s,'documento',%s,'QA')",
+                             (aid, a, os.id, b"%PDF-1.4 QA"))
+            anexos.append(aid)
+        anexos_lote = A.browse(anexos)
+        anexo_outra = A.browse([anexos[1]])
+        assert anexo_outra
+        anexo_outra.write({"legenda": "QA anterior"})
+        anexo_outra.write({"legenda": "QA"})
+        # A FK simples permitia anexar documento à OS alheia.
+        temporario = A.create({"ordem_id": outra.id, "tipo": "documento", "arquivo": b"%PDF-1.4 QA"})
+        temporario.unlink()
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         assert set(M.browse(ids).ids) == {minha.id, equipe.id}
         assert M.search_count(Filter.in_("id", ids)) == 2
         assert not M.browse([outra.id, estrangeira])
+        assert A.browse(anexos).ids == [anexos[0]]
+        from mooduo.addons.mooduo_service import execucao as EX
+
+        for vals in ({"ordem_id": outra.id}, {"ordem_id": estrangeira},
+                     {"ordem_id": minha.id, "company_id": b}):
+            with pytest.raises(AccessError, match="anexos desta OS"):
+                A.create({"tipo": "documento", "arquivo": b"%PDF-1.4 QA", **vals})
+        with pytest.raises(AccessError, match="anexos desta OS"):
+            A.create_batch([{"ordem_id": minha.id, "arquivo": b"%PDF-1.4 QA"},
+                            {"ordem_id": outra.id, "arquivo": b"%PDF-1.4 QA"}])
+        with pytest.raises(AccessError, match="inacessíveis para alteração"):
+            anexo_outra.write({"legenda": "QA negado"})
+        with pytest.raises(AccessError, match="inacessíveis para alteração"):
+            anexo_outra._do_write({"legenda": "QA negado"}, "alterado")
+        with pytest.raises(AccessError, match="inacessíveis para arquivamento"):
+            anexos_lote.unlink()
+        with pytest.raises(AccessError, match="anexos desta OS"):
+            A.browse([anexos[0]]).write({"ordem_id": outra.id})
+        with actor.acesso.sistema(), pytest.raises(AccessError, match="anexos desta OS"):
+            A.create({"ordem_id": outra.id, "arquivo": b"%PDF-1.4 QA"})
+        novo = EX.adicionar_anexo(actor, M.browse([minha.id]), b"%PDF-1.4 QA", tipo="documento")
+        novo.write({"legenda": "QA permitido"})
+        assert A.browse(novo.ids).legenda == "QA permitido"
+        EX.remover_anexo(actor, novo)
+        assert not A.browse(novo.ids)
+        assert A.browse([anexos[0]])
         assert set(I.browse(item_ids).ids) == set(item_ids[:2])
         assert I.search_count(Filter.in_("id", item_ids)) == 2
         assert I.sum_of("preco_unitario", Filter.in_("id", item_ids)) == 20
@@ -96,6 +138,19 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
         with actor.acesso.sistema(), pytest.raises(AccessError, match="responsáveis ou a equipe"):
             E.create({"ordem_id": outra.id, "tecnico_id": func.id})
         from mooduo.orm.registry import pre_write_hooks
+
+        def injetar_pai_anexo(registros, vals):
+            if registros._name == "svc.anexo":
+                vals["ordem_id"] = outra.id
+
+        pre_write_hooks.append(injetar_pai_anexo)
+        try:
+            with pytest.raises(AccessError, match="anexos desta OS"):
+                A.browse([anexos[0]]).write({"legenda": "QA hook negado"})
+        finally:
+            pre_write_hooks.remove(injetar_pai_anexo)
+        assert A.browse([anexos[0]]).ordem_id == minha.id
+        assert A.browse([anexos[0]]).legenda == "QA"
 
         chamadas = []
 
@@ -146,6 +201,8 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
         voltar(env)
         assert env["svc.ordem"].browse([outra.id]).defeito == "Outra"
         assert env["svc.ordem"].browse([equipe.id]).defeito == "Equipe"
+        assert env.conn.execute("SELECT ordem_id, legenda FROM svc_anexo WHERE id=%s",
+                                (anexos[1],)).fetchone() == (outra.id, "QA")
 
 
 @pytest.mark.parametrize(("nome", "vals", "criacao"), [
@@ -190,19 +247,50 @@ def test_vinculo_nao_interfere_nas_acoes_de_execucao(monkeypatch):
 
 
 @pytest.mark.parametrize("perm", ["read", "write", "unlink"])
-def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm):
+@pytest.mark.parametrize("nome", ["svc.ordem", "svc.anexo"])
+def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm, nome):
     from mooduo.orm.model import Model
 
     acesso = Mock()
     acesso.dominio.return_value = Filter.TRUE
     env = NS(conn=Mock(), user_id="u", company_id="A", company_ids=["A"], acesso=acesso)
-    model = NS(_name="svc.ordem", env=env, _rule_domain=lambda: Filter.TRUE)
+    model = NS(_name=nome, env=env, _rule_domain=lambda: Filter.TRUE)
     monkeypatch.setattr(T, "modo_lab", lambda _: True)
     sql, params = compile_domain(Model._regra_final(model, perm), {})
-    acesso.exigir.assert_called_once_with("svc.ordem", perm)
+    acesso.exigir.assert_called_once_with(nome, perm)
     acesso.dominio.assert_called_once_with(model, perm)
-    assert "os.id=t.id" in sql
+    assert f"os.id={'t.id' if nome == 'svc.ordem' else 't.ordem_id'}" in sql
     assert params == ["u", "A", "A"]
     monkeypatch.setattr(T, "modo_lab", lambda _: False)
     _, params = compile_domain(Model._regra_final(model, perm), {})
     assert not params
+
+
+def test_pai_anexo_requer_escopo_e_empresa_parametrizados(monkeypatch):
+    cid, oid, uid = uuid4(), uuid4(), uuid4()
+    pai = Mock()
+    pai._regra_final.return_value = Filter.TRUE
+    pai._base_domain.return_value = Filter.TRUE
+    pai._column_types.return_value = {"id": "uuid", "company_id": "uuid"}
+    env = MagicMock()
+    env.user_id, env.company_id, env.company_ids = uid, cid, [cid]
+    env.__getitem__.return_value = pai
+    model = NS(_name="svc.anexo", env=env)
+    monkeypatch.setattr(T, "modo_lab", lambda _: True)
+    env.conn.execute.return_value.fetchone.return_value = (oid,)
+    T.conferir_pais_anexos(model, [{"ordem_id": oid}, {"ordem_id": oid, "company_id": cid}])
+    pai._regra_final.assert_called_once_with("read")
+    consulta, params = env.conn.execute.call_args.args
+    assert "FOR SHARE OF t" in consulta and str(oid) not in consulta
+    assert params == [oid, cid]
+    with pytest.raises(AccessError, match="anexos desta OS"):
+        T.conferir_pais_anexos(model, [{"ordem_id": oid, "company_id": uuid4()}])
+    with pytest.raises(AccessError, match="anexos desta OS"):
+        T.conferir_pais_anexos(model, [{"ordem_id": "inválido"}])
+    env.conn.execute.return_value.fetchone.return_value = None
+    with pytest.raises(AccessError, match="anexos desta OS"):
+        T.conferir_pais_anexos(model, [{"ordem_id": oid}])
+    env.conn.execute.reset_mock()
+    env.user_id = None
+    T.conferir_pais_anexos(model, [{"ordem_id": oid}])
+    env.conn.execute.assert_not_called()

@@ -1,10 +1,12 @@
-"""Escopo de leitura de OS e linhas e de mutação do cabeçalho, no laboratório.
+"""Escopo de leitura de OS e linhas e mutação do cabeçalho/anexos, no laboratório.
 
 O bloqueio da tela não protege search/browse/count/sum, exportação ou Studio.
 O vínculo do técnico precisa ser conferido na consulta, não após paginar.
-Não é uma política completa de ações na OS, edição de linhas, agenda, tokens ou anexos externos.
+Não é uma política completa de ações na OS, demais linhas, agenda, tokens ou anexos externos.
 """
-from .domain import Filter, Raw
+from uuid import UUID
+
+from .domain import Filter, Raw, compile_domain
 from .env import AccessError
 from .operacoes import modo_lab
 
@@ -95,3 +97,52 @@ def conferir_vinculo(model, vals, *, criacao=False):
         (sorted(map(str, empresas)), env.user_id, env.company_id)).fetchone()
     if not usuario or (not usuario[0] and usuario[1]):
         raise AccessError(_NEGADO)
+
+
+_NEGADO_ANEXO = "Você não tem permissão para alterar anexos desta OS ou vincular outra empresa."
+
+
+def anexo_ativo(model):
+    return (model._name == "svc.anexo" and model.env.user_id is not None
+            and modo_lab(model.env.conn))
+
+
+def conferir_pais_anexos(model, rows):
+    """Valida o pai real, inclusive destino de um vínculo alterado.
+
+    A FK simples só prova a existência da OS; não prova visibilidade nem
+    igualdade de empresa. O lock e a regra nativa do pai complementam o
+    escopo da linha; não atribuem novos direitos de modelo.
+    """
+    if not anexo_ativo(model):
+        return
+    env = model.env
+    pares = {(str(row.get("company_id", env.company_id) or ""), str(row.get("ordem_id") or ""))
+             for row in rows}
+    pai = env["svc.ordem"]
+    for empresa, ordem_id in sorted(pares):
+        if not empresa or not ordem_id or empresa not in set(map(str, env.company_ids)):
+            raise AccessError(_NEGADO_ANEXO)
+        try:
+            oid, cid = UUID(ordem_id), UUID(empresa)
+        except ValueError as exc:
+            raise AccessError(_NEGADO_ANEXO) from exc
+        where, params = compile_domain(Filter.and_(pai._regra_final("read"), pai._base_domain(),
+            Filter.eq("id", oid), Filter.eq("company_id", cid)), pai._column_types())
+        if not env.conn.execute("SELECT t.id FROM svc_ordem t WHERE " + where +
+                                " FOR SHARE OF t", params).fetchone():
+            raise AccessError(_NEGADO_ANEXO)
+
+
+def conferir_mutacao_anexos(model, vals, perm):
+    """Trava e relê origens; verifica também cada pai de destino antes dos hooks."""
+    if not anexo_ativo(model):
+        return
+    model._travar_regra_mutacao_lab(perm)
+    rows = model.env.conn.execute(
+        "SELECT company_id, ordem_id FROM svc_anexo WHERE id=ANY(%s::uuid[]) ORDER BY id",
+        (model.ids,)).fetchall()
+    if len(rows) != len(model.ids):
+        raise AccessError(_NEGADO_ANEXO)
+    origens = [dict(company_id=c, ordem_id=o) for c, o in rows]
+    conferir_pais_anexos(model, origens + [{**r, **vals} for r in origens])

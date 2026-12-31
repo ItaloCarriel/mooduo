@@ -199,7 +199,7 @@ class Model:
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
         regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
-        if perm == "read" or (self._name == "svc.ordem" and perm in ("write", "unlink")):
+        if perm == "read" or (self._name in ("svc.ordem", "svc.anexo") and perm in ("write", "unlink")):
             from .tecnico_servico_lab import MODELOS, dominio_leitura
 
             if self._name in MODELOS:
@@ -550,6 +550,13 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        if self._name == "svc.anexo":
+            from .tecnico_servico_lab import anexo_ativo, conferir_pais_anexos
+
+            if anexo_ativo(self):
+                with self.env.conn.transaction():
+                    conferir_pais_anexos(self, rows)
+                    return self._create_batch_vals(rows)
         if self._name == "svc.ordem_tecnico":
             from .operacoes import modo_lab
             from .tecnico_servico_lab import conferir_vinculo
@@ -625,6 +632,10 @@ class Model:
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
+        if self._name == "svc.anexo":
+            from .tecnico_servico_lab import conferir_pais_anexos
+
+            conferir_pais_anexos(self, prepared)
         if self._name == "core.parceiro":
             from .credito_cliente_lab import validar_criacao
 
@@ -710,6 +721,13 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name == "svc.anexo":
+                from .tecnico_servico_lab import anexo_ativo, conferir_mutacao_anexos
+
+                if anexo_ativo(self):
+                    with self.env.conn.transaction():
+                        conferir_mutacao_anexos(self, vals, "write")
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name in ("svc.ordem", "svc.ordem_tecnico"):
                 from .tecnico_servico_lab import conferir_vinculo
 
@@ -865,6 +883,16 @@ class Model:
 
             self.env.acesso.exigir(self._name, "unlink")
             conferir_vinculo(self, {})
+        if self._name == "svc.anexo":
+            from .tecnico_servico_lab import anexo_ativo, conferir_mutacao_anexos
+
+            if anexo_ativo(self):
+                with self.env.conn.transaction():
+                    conferir_mutacao_anexos(self, {}, "unlink")
+                    return self._unlink_embedded()
+        return self._unlink_embedded()
+
+    def _unlink_embedded(self):
         rule_sql, rule_params = compile_domain(
             Filter.and_(self._regra_final("unlink"), Filter.in_("id", self.ids)), self._column_types())
         q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)
@@ -934,6 +962,13 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
+            if self._name == "svc.anexo":
+                from .tecnico_servico_lab import anexo_ativo, conferir_mutacao_anexos
+
+                if anexo_ativo(self):
+                    with self.env.conn.transaction():
+                        conferir_mutacao_anexos(self, vals, perm)
+                        return self._do_write_impl(dict(vals), action)
             if self._name in ("svc.ordem", "svc.ordem_tecnico"):
                 from .tecnico_servico_lab import conferir_vinculo
 
@@ -1068,6 +1103,10 @@ class Model:
             from .tecnico_servico_lab import conferir_vinculo
 
             conferir_vinculo(self, vals)
+        if self._name == "svc.anexo":
+            from .tecnico_servico_lab import conferir_mutacao_anexos
+
+            conferir_mutacao_anexos(self, vals, "unlink" if action == "arquivado" else "write")
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

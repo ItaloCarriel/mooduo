@@ -7,7 +7,8 @@ no serviço. A ausência de um usuário humano nunca concede esse direito.
 from .env import AccessError
 from .operacoes import _desativados, _instalados, modo_lab
 
-_NEGADO = "Só o gerente ou administrador ativo desta empresa pode alterar os acessos aos serviços."
+_NEGADO = ("Você não tem permissão para alterar os acessos aos serviços. "
+           "Apenas o gerente ou administrador ativo desta empresa pode fazer isso.")
 
 
 def _autoridade(env):

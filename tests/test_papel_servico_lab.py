@@ -108,7 +108,8 @@ def test_papeis_orm_acl_gerente_e_empresa(make_env, companies, monkeypatch):
 
         cols = ["id", "papel"]
         imp = importar_linhas(actor, "svc.papel", cols, [[str(rid), "gerente"]], cols)
-        assert imp["atualizados"] == 0 and "gerente" in imp["erros"][0]["mensagem"]
+        assert imp["atualizados"] == imp["criados"] == 0
+        assert imp["erros"] == [{"linha": 2, "mensagem": P._NEGADO}]
         assert roles.browse([rid]).papel == "atendente"
 
         g = Environment(env.conn, user_id=gerente, company_id=a, company_ids=[a,b], node_id=env.node_id)

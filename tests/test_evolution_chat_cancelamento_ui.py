@@ -117,6 +117,9 @@ def test_real_jinja_template_renders_each_approved_state():
         DictLoader({"base.html": "{% block content %}{% endblock %}"}),
         FileSystemLoader(str(ROOT / "mooduo/web/templates")),
     ]), autoescape=True)
+    from mooduo.web.csrf import instalar_jinja
+
+    instalar_jinja(env)
     env.filters["dt"] = lambda v: datetime.fromisoformat(v).astimezone(
         ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M") if v else ""
     env.filters["initials"] = lambda v: "".join(w[:1].upper() for w in v.split()[:2])
@@ -127,8 +130,9 @@ def test_real_jinja_template_renders_each_approved_state():
                    estado="incerto", midia=None, conferencia=False)
     context = dict(portal=False, modo="evolution", atual=None, arquivados=None,
                    evo={"vinculada": True, "conversas": [fake]},
-                   evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution")),
-                   ui=SimpleNamespace(icon=lambda *_: ""), csrf_campo=lambda: "", hoje="29/12/2026",
+                   evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution"),
+            scope={"session": {"csrf": "synthetic-csrf-token"}}),
+                   ui=SimpleNamespace(icon=lambda *_: ""), hoje="29/12/2026",
                    ontem="28/12/2026", q="", pessoas_dm=[], equipe=[], canais=[], diretos=[], outros=[], whatsapp=[])
     template = env.get_template("chat.html")
     def render(**changes):
@@ -136,6 +140,8 @@ def test_real_jinja_template_renders_each_approved_state():
         return template.render(**context, evo_ficha=ficha)
 
     pre = render(cancelamento="antes_disparo")
+    assert 'name="csrf_token" value="synthetic-csrf-token"' in pre
+    assert 'name="evo_csrf" value="synthetic-csrf-token"' in pre
     assert f'data-evo-cancel="{rid}" data-evo-cancel-modo="antes_disparo"' in pre
     assert "Aguardando disparo" in pre and "&lt;sintético&gt;" in pre
     post = render(cancelamento="encerrado_sem_confirmacao", conferencia=True)

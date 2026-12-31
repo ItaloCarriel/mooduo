@@ -1,4 +1,4 @@
-"""Escopo de leitura de OS e linhas e mutação do cabeçalho/anexos/apontamentos, no laboratório.
+"""Escopo de leitura de OS e linhas e mutação do cabeçalho/anexos/apontamentos/checklist, no laboratório.
 
 O bloqueio da tela não protege search/browse/count/sum, exportação ou Studio.
 O vínculo do técnico precisa ser conferido na consulta, não após paginar.
@@ -99,10 +99,13 @@ def conferir_vinculo(model, vals, *, criacao=False):
         raise AccessError(_NEGADO)
 
 
-_TABELAS_EXECUCAO = {"svc.anexo": "svc_anexo", "svc.apontamento": "svc_apontamento"}
+_TABELAS_EXECUCAO = {
+    "svc.anexo": "svc_anexo", "svc.apontamento": "svc_apontamento", "svc.ordem_check": "svc_ordem_check",
+}
 _NEGADO_EXECUCAO = {
     "svc.anexo": "Você não tem permissão para alterar anexos desta OS ou vincular outra empresa.",
     "svc.apontamento": "Você não tem permissão para alterar apontamentos desta OS ou vincular outra empresa.",
+    "svc.ordem_check": "Você não tem permissão para alterar o checklist desta OS ou vincular outra empresa.",
 }
 
 

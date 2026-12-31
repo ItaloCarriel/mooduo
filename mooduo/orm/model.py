@@ -199,7 +199,7 @@ class Model:
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
         regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
-        if perm == "read" or (self._name in ("svc.ordem", "svc.anexo", "svc.apontamento") and perm in ("write", "unlink")):
+        if perm == "read" or (self._name in ("svc.ordem", "svc.anexo", "svc.apontamento", "svc.ordem_check") and perm in ("write", "unlink")):
             from .tecnico_servico_lab import MODELOS, dominio_leitura
 
             if self._name in MODELOS:
@@ -550,7 +550,7 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
-        if self._name in ("svc.anexo", "svc.apontamento"):
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import linha_execucao_ativa, conferir_pais_execucao
 
             if linha_execucao_ativa(self):
@@ -632,7 +632,7 @@ class Model:
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
-        if self._name in ("svc.anexo", "svc.apontamento"):
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import conferir_pais_execucao
 
             conferir_pais_execucao(self, prepared)
@@ -721,7 +721,7 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
-            if self._name in ("svc.anexo", "svc.apontamento"):
+            if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
                 from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
 
                 if linha_execucao_ativa(self):
@@ -883,7 +883,7 @@ class Model:
 
             self.env.acesso.exigir(self._name, "unlink")
             conferir_vinculo(self, {})
-        if self._name in ("svc.anexo", "svc.apontamento"):
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
 
             if linha_execucao_ativa(self):
@@ -962,7 +962,7 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
-            if self._name in ("svc.anexo", "svc.apontamento"):
+            if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
                 from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
 
                 if linha_execucao_ativa(self):
@@ -1103,7 +1103,7 @@ class Model:
             from .tecnico_servico_lab import conferir_vinculo
 
             conferir_vinculo(self, vals)
-        if self._name in ("svc.anexo", "svc.apontamento"):
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import conferir_mutacao_execucao
 
             conferir_mutacao_execucao(self, vals, "unlink" if action == "arquivado" else "write")

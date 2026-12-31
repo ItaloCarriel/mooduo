@@ -247,7 +247,7 @@ def test_vinculo_nao_interfere_nas_acoes_de_execucao(monkeypatch):
 
 
 @pytest.mark.parametrize("perm", ["read", "write", "unlink"])
-@pytest.mark.parametrize("nome", ["svc.ordem", "svc.anexo", "svc.apontamento"])
+@pytest.mark.parametrize("nome", ["svc.ordem", "svc.anexo", "svc.apontamento", "svc.ordem_check"])
 def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm, nome):
     from mooduo.orm.model import Model
 
@@ -266,7 +266,7 @@ def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm, nome):
     assert not params
 
 
-@pytest.mark.parametrize(("nome", "rotulo"), [("svc.anexo", "anexos desta OS"), ("svc.apontamento", "apontamentos desta OS")])
+@pytest.mark.parametrize(("nome", "rotulo"), [("svc.anexo", "anexos desta OS"), ("svc.apontamento", "apontamentos desta OS"), ("svc.ordem_check", "checklist desta OS")])
 def test_pai_execucao_requer_escopo_e_empresa_parametrizados(monkeypatch, nome, rotulo):
     cid, oid, uid = uuid4(), uuid4(), uuid4()
     pai = Mock()
@@ -389,3 +389,93 @@ def test_apontamentos_origem_destino_e_horas_nativas(make_env, companies, monkey
         voltar(env)
         assert env.conn.execute("SELECT ordem_id,observacao,minutos FROM svc_apontamento WHERE id=%s",(alheio.id,)).fetchone()==(alheia.id,"QA",30)
         assert env["svc.ordem"].browse([alheia.id]).tempo_gasto=="0h30"
+
+
+def test_checklist_origem_destino_e_operacao_nativa(make_env, companies, monkeypatch):
+    """A ACL ampla não autoriza alterar checklist de uma OS fora do escopo."""
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm.registry import pre_write_hooks
+    from tests.msg_helpers import como, os_, tecnico, voltar
+
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with make_env("A", allowed="AB") as env:
+        b = companies["B"]
+        uid, func = tecnico(env, "qa.checklist." + uuid4().hex[:8])
+        env.conn.execute("INSERT INTO core_user_company(user_id,company_id) VALUES (%s,%s)", (uid, b))
+        gid = uuid4()
+        env.conn.execute("INSERT INTO acesso_grupo(id,nome,categoria,nivel,ativo) VALUES (%s,%s,%s,10,true)",
+                         (gid, "QA checklist", "qa-checklist-" + gid.hex[:8]))
+        for m in ("svc.ordem", "svc.ordem_check", "svc.checklist"):
+            env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read,perm_write,perm_create,perm_unlink) "
+                             "VALUES (%s,%s,%s,true,true,true,true)", (uuid4(), gid, m))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gid))
+        propria = os_(env, "Checklist próprio", funcionario_id=func.id)
+        alheia = os_(env, "Checklist alheio")
+        estrangeira = uuid4()
+        env.conn.execute("INSERT INTO svc_ordem(id,company_id,defeito) VALUES (%s,%s,'QA outra empresa')",
+                         (estrangeira, b))
+        actor = como(env, uid)
+        C = actor["svc.ordem_check"]
+        alheio = C.create({"ordem_id": alheia.id, "descricao": "QA alheio"})
+        alheio.write({"feito": True})
+        alheio.write({"feito": False})
+        proprio = C.create({"ordem_id": propria.id, "descricao": "QA próprio"})
+        lote = C.browse([proprio.id, alheio.id])
+        temporario = C.create({"ordem_id": alheia.id, "descricao": "QA temporário"})
+        temporario.unlink()
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        assert C.browse([proprio.id, alheio.id]).ids == [proprio.id]
+        chamadas = []
+
+        def registrar_hook(records, vals):
+            if records._name == "svc.ordem_check":
+                chamadas.append(records.ids)
+
+        pre_write_hooks.append(registrar_hook)
+        try:
+            for vals in ({"ordem_id": alheia.id}, {"ordem_id": estrangeira},
+                         {"ordem_id": propria.id, "company_id": b}):
+                with pytest.raises(AccessError, match="checklist desta OS"):
+                    C.create({"descricao": "QA negado", **vals})
+            with pytest.raises(AccessError, match="checklist desta OS"):
+                C.create_batch([{"ordem_id": propria.id, "descricao": "QA lote"},
+                                {"ordem_id": alheia.id, "descricao": "QA lote negado"}])
+            with actor.acesso.sistema(), pytest.raises(AccessError, match="checklist desta OS"):
+                C.create({"ordem_id": alheia.id, "descricao": "QA negado"})
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                alheio.write({"ordem_id": propria.id, "feito": True})
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                alheio._do_write({"feito": True}, "alterado")
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                lote.write({"feito": True})
+            with pytest.raises(AccessError, match="inacessíveis para arquivamento"):
+                lote.unlink()
+            with pytest.raises(AccessError, match="checklist desta OS"):
+                proprio.write({"ordem_id": alheia.id})
+            assert not chamadas
+        finally:
+            pre_write_hooks.remove(registrar_hook)
+
+        def injetar_pai(records, vals):
+            if records._name == "svc.ordem_check":
+                vals["ordem_id"] = alheia.id
+
+        pre_write_hooks.append(injetar_pai)
+        try:
+            with pytest.raises(AccessError, match="checklist desta OS"):
+                proprio.write({"feito": True})
+        finally:
+            pre_write_hooks.remove(injetar_pai)
+        assert C.browse([proprio.id]).ordem_id == propria.id
+        assert not C.browse([proprio.id]).feito
+        # Mesmo caminho de geração e marcação usado pelas telas nativas.
+        S.abrir_checklist(actor, actor["svc.ordem"].browse([propria.id]))
+        itens = C.search(Filter.eq("ordem_id", propria.id))
+        assert len(itens) > 1
+        proprio.write({"feito": True})
+        assert C.browse([proprio.id]).feito
+        proprio.unlink()
+        assert not C.browse([proprio.id])
+        voltar(env)
+        assert env.conn.execute("SELECT ordem_id,feito FROM svc_ordem_check WHERE id=%s",
+                                (alheio.id,)).fetchone() == (alheia.id, False)

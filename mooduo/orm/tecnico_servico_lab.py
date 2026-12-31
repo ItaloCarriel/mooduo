@@ -1,4 +1,4 @@
-"""Escopo de leitura de OS e linhas e mutação do cabeçalho/anexos, no laboratório.
+"""Escopo de leitura de OS e linhas e mutação do cabeçalho/anexos/apontamentos, no laboratório.
 
 O bloqueio da tela não protege search/browse/count/sum, exportação ou Studio.
 O vínculo do técnico precisa ser conferido na consulta, não após paginar.
@@ -99,22 +99,26 @@ def conferir_vinculo(model, vals, *, criacao=False):
         raise AccessError(_NEGADO)
 
 
-_NEGADO_ANEXO = "Você não tem permissão para alterar anexos desta OS ou vincular outra empresa."
+_TABELAS_EXECUCAO = {"svc.anexo": "svc_anexo", "svc.apontamento": "svc_apontamento"}
+_NEGADO_EXECUCAO = {
+    "svc.anexo": "Você não tem permissão para alterar anexos desta OS ou vincular outra empresa.",
+    "svc.apontamento": "Você não tem permissão para alterar apontamentos desta OS ou vincular outra empresa.",
+}
 
 
-def anexo_ativo(model):
-    return (model._name == "svc.anexo" and model.env.user_id is not None
+def linha_execucao_ativa(model):
+    return (model._name in _TABELAS_EXECUCAO and model.env.user_id is not None
             and modo_lab(model.env.conn))
 
 
-def conferir_pais_anexos(model, rows):
+def conferir_pais_execucao(model, rows):
     """Valida o pai real, inclusive destino de um vínculo alterado.
 
     A FK simples só prova a existência da OS; não prova visibilidade nem
     igualdade de empresa. O lock e a regra nativa do pai complementam o
     escopo da linha; não atribuem novos direitos de modelo.
     """
-    if not anexo_ativo(model):
+    if not linha_execucao_ativa(model):
         return
     env = model.env
     pares = {(str(row.get("company_id", env.company_id) or ""), str(row.get("ordem_id") or ""))
@@ -122,27 +126,28 @@ def conferir_pais_anexos(model, rows):
     pai = env["svc.ordem"]
     for empresa, ordem_id in sorted(pares):
         if not empresa or not ordem_id or empresa not in set(map(str, env.company_ids)):
-            raise AccessError(_NEGADO_ANEXO)
+            raise AccessError(_NEGADO_EXECUCAO[model._name])
         try:
             oid, cid = UUID(ordem_id), UUID(empresa)
         except ValueError as exc:
-            raise AccessError(_NEGADO_ANEXO) from exc
+            raise AccessError(_NEGADO_EXECUCAO[model._name]) from exc
         where, params = compile_domain(Filter.and_(pai._regra_final("read"), pai._base_domain(),
             Filter.eq("id", oid), Filter.eq("company_id", cid)), pai._column_types())
         if not env.conn.execute("SELECT t.id FROM svc_ordem t WHERE " + where +
                                 " FOR SHARE OF t", params).fetchone():
-            raise AccessError(_NEGADO_ANEXO)
+            raise AccessError(_NEGADO_EXECUCAO[model._name])
 
 
-def conferir_mutacao_anexos(model, vals, perm):
+def conferir_mutacao_execucao(model, vals, perm):
     """Trava e relê origens; verifica também cada pai de destino antes dos hooks."""
-    if not anexo_ativo(model):
+    if not linha_execucao_ativa(model):
         return
     model._travar_regra_mutacao_lab(perm)
+    tabela = _TABELAS_EXECUCAO[model._name]  # mapa fechado, nunca input de requisição
     rows = model.env.conn.execute(
-        "SELECT company_id, ordem_id FROM svc_anexo WHERE id=ANY(%s::uuid[]) ORDER BY id",
+        f"SELECT company_id, ordem_id FROM {tabela} WHERE id=ANY(%s::uuid[]) ORDER BY id",
         (model.ids,)).fetchall()
     if len(rows) != len(model.ids):
-        raise AccessError(_NEGADO_ANEXO)
+        raise AccessError(_NEGADO_EXECUCAO[model._name])
     origens = [dict(company_id=c, ordem_id=o) for c, o in rows]
-    conferir_pais_anexos(model, origens + [{**r, **vals} for r in origens])
+    conferir_pais_execucao(model, origens + [{**r, **vals} for r in origens])

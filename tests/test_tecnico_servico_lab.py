@@ -247,7 +247,7 @@ def test_vinculo_nao_interfere_nas_acoes_de_execucao(monkeypatch):
 
 
 @pytest.mark.parametrize("perm", ["read", "write", "unlink"])
-@pytest.mark.parametrize("nome", ["svc.ordem", "svc.anexo"])
+@pytest.mark.parametrize("nome", ["svc.ordem", "svc.anexo", "svc.apontamento"])
 def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm, nome):
     from mooduo.orm.model import Model
 
@@ -266,7 +266,8 @@ def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm, nome):
     assert not params
 
 
-def test_pai_anexo_requer_escopo_e_empresa_parametrizados(monkeypatch):
+@pytest.mark.parametrize(("nome", "rotulo"), [("svc.anexo", "anexos desta OS"), ("svc.apontamento", "apontamentos desta OS")])
+def test_pai_execucao_requer_escopo_e_empresa_parametrizados(monkeypatch, nome, rotulo):
     cid, oid, uid = uuid4(), uuid4(), uuid4()
     pai = Mock()
     pai._regra_final.return_value = Filter.TRUE
@@ -275,22 +276,116 @@ def test_pai_anexo_requer_escopo_e_empresa_parametrizados(monkeypatch):
     env = MagicMock()
     env.user_id, env.company_id, env.company_ids = uid, cid, [cid]
     env.__getitem__.return_value = pai
-    model = NS(_name="svc.anexo", env=env)
+    model = NS(_name=nome, env=env)
     monkeypatch.setattr(T, "modo_lab", lambda _: True)
     env.conn.execute.return_value.fetchone.return_value = (oid,)
-    T.conferir_pais_anexos(model, [{"ordem_id": oid}, {"ordem_id": oid, "company_id": cid}])
+    T.conferir_pais_execucao(model, [{"ordem_id": oid}, {"ordem_id": oid, "company_id": cid}])
     pai._regra_final.assert_called_once_with("read")
     consulta, params = env.conn.execute.call_args.args
     assert "FOR SHARE OF t" in consulta and str(oid) not in consulta
     assert params == [oid, cid]
-    with pytest.raises(AccessError, match="anexos desta OS"):
-        T.conferir_pais_anexos(model, [{"ordem_id": oid, "company_id": uuid4()}])
-    with pytest.raises(AccessError, match="anexos desta OS"):
-        T.conferir_pais_anexos(model, [{"ordem_id": "inválido"}])
+    with pytest.raises(AccessError, match=rotulo):
+        T.conferir_pais_execucao(model, [{"ordem_id": oid, "company_id": uuid4()}])
+    with pytest.raises(AccessError, match=rotulo):
+        T.conferir_pais_execucao(model, [{"ordem_id": "inválido"}])
     env.conn.execute.return_value.fetchone.return_value = None
-    with pytest.raises(AccessError, match="anexos desta OS"):
-        T.conferir_pais_anexos(model, [{"ordem_id": oid}])
+    with pytest.raises(AccessError, match=rotulo):
+        T.conferir_pais_execucao(model, [{"ordem_id": oid}])
     env.conn.execute.reset_mock()
     env.user_id = None
-    T.conferir_pais_anexos(model, [{"ordem_id": oid}])
+    T.conferir_pais_execucao(model, [{"ordem_id": oid}])
     env.conn.execute.assert_not_called()
+
+
+def test_apontamentos_origem_destino_e_horas_nativas(make_env, companies, monkeypatch):
+    """A ACL ampla não autoriza editar ou mover apontamento de outra OS."""
+    import datetime as dt
+
+    from mooduo import clock
+    from mooduo.addons.mooduo_service import execucao as EX
+    from mooduo.orm.registry import pre_write_hooks
+    from tests.msg_helpers import como, os_, tecnico, voltar
+
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with make_env("A", allowed="AB") as env:
+        b = companies["B"]
+        uid, func = tecnico(env, "qa.apontamento." + uuid4().hex[:8])
+        env.conn.execute("INSERT INTO core_user_company(user_id,company_id) VALUES (%s,%s)", (uid,b))
+        gid = uuid4()
+        env.conn.execute("INSERT INTO acesso_grupo(id,nome,categoria,nivel,ativo) VALUES (%s,%s,%s,10,true)",
+                         (gid,"QA horas","qa-horas-"+gid.hex[:8]))
+        for m in ("svc.ordem", "svc.apontamento", "svc.ordem_tecnico"):
+            env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read,perm_write,perm_create,perm_unlink) "
+                             "VALUES (%s,%s,%s,true,true,true,true)",(uuid4(),gid,m))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)",(uid,gid))
+        propria = os_(env,"Horas próprias",funcionario_id=func.id)
+        alheia = os_(env,"Horas alheias")
+        env["svc.tipo"].browse([propria.tipo_id]).write({"usa_apontamento":True})
+        estrangeira=uuid4()
+        env.conn.execute("INSERT INTO svc_ordem(id,company_id,defeito) VALUES (%s,%s,'QA outra empresa')",(estrangeira,b))
+        actor=como(env,uid)
+        P=actor["svc.apontamento"]
+        now=clock.now()
+        inicio=now-dt.timedelta(minutes=30)
+        # Reproduz a mutação legítima no código anterior (só banco sintético).
+        alheio=P.create({"ordem_id":alheia.id,"tecnico_id":func.id,"inicio":inicio,"fim":now,"observacao":"QA"})
+        alheio.write({"observacao":"QA anterior"})
+        alheio.write({"observacao":"QA"})
+        proprio=P.create({"ordem_id":propria.id,"tecnico_id":func.id,"inicio":inicio,"fim":now})
+        lote=P.browse([proprio.id,alheio.id])
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB","1")
+        assert P.browse([proprio.id,alheio.id]).ids==[proprio.id]
+        assert actor["svc.ordem"].browse([propria.id]).tempo_gasto=="0h30"
+        chamadas=[]
+
+        def registrar_hook(records, vals):
+            if records._name=="svc.apontamento":
+                chamadas.append(records.ids)
+
+        pre_write_hooks.append(registrar_hook)
+        try:
+            for vals in ({"ordem_id":alheia.id},{"ordem_id":estrangeira},
+                         {"ordem_id":propria.id,"company_id":b}):
+                with pytest.raises(AccessError,match="apontamentos desta OS"):
+                    P.create({"inicio":inicio,"fim":now,**vals})
+            with pytest.raises(AccessError,match="apontamentos desta OS"):
+                P.create_batch([{"ordem_id":propria.id,"inicio":inicio,"fim":now},
+                                {"ordem_id":alheia.id,"inicio":inicio,"fim":now}])
+            with actor.acesso.sistema(), pytest.raises(AccessError,match="apontamentos desta OS"):
+                P.create({"ordem_id":alheia.id,"inicio":inicio,"fim":now})
+            # Mesmo destino autorizado não libera a origem proibida.
+            with pytest.raises(AccessError,match="inacessíveis para alteração"):
+                alheio.write({"ordem_id":propria.id,"observacao":"Mover"})
+            with pytest.raises(AccessError,match="inacessíveis para alteração"):
+                alheio._do_write({"observacao":"QA negado"},"alterado")
+            with pytest.raises(AccessError,match="inacessíveis para alteração"):
+                lote.write({"observacao":"QA lote negado"})
+            with pytest.raises(AccessError,match="inacessíveis para arquivamento"):
+                lote.unlink()
+            with pytest.raises(AccessError,match="apontamentos desta OS"):
+                proprio.write({"ordem_id":alheia.id})
+            assert not chamadas
+        finally:
+            pre_write_hooks.remove(registrar_hook)
+
+        def injetar_pai(records, vals):
+            if records._name=="svc.apontamento":
+                vals["ordem_id"]=alheia.id
+
+        pre_write_hooks.append(injetar_pai)
+        try:
+            with pytest.raises(AccessError,match="apontamentos desta OS"):
+                proprio.write({"observacao":"QA hook negado"})
+        finally:
+            pre_write_hooks.remove(injetar_pai)
+        assert P.browse([proprio.id]).ordem_id==propria.id
+        # Caminho nativo de apontamento continua calculando as horas na OS autorizada.
+        novo=EX.iniciar_apontamento(actor,actor["svc.ordem"].browse([propria.id]),func.id)
+        novo.write({"inicio":novo.inicio-dt.timedelta(minutes=60)})
+        EX.parar_apontamento(actor,actor["svc.ordem"].browse([propria.id]))
+        assert actor["svc.ordem"].browse([propria.id]).tempo_gasto=="1h30"
+        assert float(actor["svc.ordem"].browse([propria.id]).horas)==1.5
+        assert P.search_count(Filter.eq("ordem_id",propria.id))==2
+        voltar(env)
+        assert env.conn.execute("SELECT ordem_id,observacao,minutos FROM svc_apontamento WHERE id=%s",(alheio.id,)).fetchone()==(alheia.id,"QA",30)
+        assert env["svc.ordem"].browse([alheia.id]).tempo_gasto=="0h30"

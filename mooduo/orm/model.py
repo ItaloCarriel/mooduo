@@ -198,7 +198,13 @@ class Model:
 
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
-        return Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
+        regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
+        if perm == "read":
+            from .tecnico_servico_lab import MODELOS, dominio_leitura
+
+            if self._name in MODELOS:
+                regra = Filter.and_(regra, dominio_leitura(self))
+        return regra
 
     def _rule_domain(self) -> Node:
         """Regra de registro global por empresa (semântica de ``ir.rule``)."""

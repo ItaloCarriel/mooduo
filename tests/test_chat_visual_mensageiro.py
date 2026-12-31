@@ -113,6 +113,9 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
         DictLoader({"base.html": "{% block content %}{% endblock %}"}),
         FileSystemLoader(str(ROOT / "mooduo/web/templates")),
     ]), autoescape=True)
+    from mooduo.web.csrf import instalar_jinja
+
+    instalar_jinja(env)
     env.filters["dt"] = lambda v: datetime.fromisoformat(v).astimezone(
         ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M") if v else ""
     env.filters["initials"] = lambda v: "".join(w[:1].upper() for w in v.split()[:2])
@@ -128,12 +131,15 @@ def test_evolution_template_renderizado_com_dados_sinteticos():
     ficha = dict(fake, consentido=False, bloqueado=True, bloqueio="Envio sem confirmação.", mensagens=messages)
     context = dict(
         portal=False, modo="evolution", atual=None, arquivados=None, evo={"vinculada": True, "conversas": [fake]},
-        evo_ficha=ficha, evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution")),
-        ui=SimpleNamespace(icon=lambda *_: ""), csrf_campo=lambda: "", hoje="29/12/2026", ontem="28/12/2026",
+        evo_ficha=ficha, evo_chave="synthetic", request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution"),
+            scope={"session": {"csrf": "synthetic-csrf-token"}}),
+        ui=SimpleNamespace(icon=lambda *_: ""), hoje="29/12/2026", ontem="28/12/2026",
         q="", pessoas_dm=[], equipe=[], canais=[], diretos=[], outros=[], whatsapp=[],
     )
     template = env.get_template("chat.html")
     html = template.render(**context)
+    assert 'name="csrf_token" value="synthetic-csrf-token"' in html
+    assert 'name="evo_csrf" value="synthetic-csrf-token"' in html
     assert 'ch-avatar-pessoa' in html
     assert 'title="29/12/2026 08:00">08:00' in html
     assert "ch-meu ch-agrupada" in html

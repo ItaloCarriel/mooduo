@@ -154,3 +154,17 @@ def conferir_mutacao_execucao(model, vals, perm):
         raise AccessError(_NEGADO_EXECUCAO[model._name])
     origens = [dict(company_id=c, ordem_id=o) for c, o in rows]
     conferir_pais_execucao(model, origens + [{**r, **vals} for r in origens])
+
+
+
+def conferir_evento(model, *, nativo=False):
+    """Linha do tempo somente gerada pelo serviço, não pelo CRUD do ator.
+
+    A criação nativa conserva a ACL existente e os ganchos de espelho. A
+    exceção é um argumento privado de código, não um campo ou flag de sessão.
+    O fluxo sem usuário (incluindo a resposta pública validada por token)
+    mantém o comportamento anterior. Não é uma restrição SQL global.
+    """
+    if (model._name == "svc.evento" and model.env.user_id is not None
+            and modo_lab(model.env.conn) and not nativo):
+        raise AccessError("A linha do tempo da OS é gerada pelo sistema e não pode ser alterada manualmente.")

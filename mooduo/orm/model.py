@@ -198,6 +198,10 @@ class Model:
 
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
+        if self._name == "svc.evento" and perm in ("write", "unlink"):
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
         regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
         if perm == "read" or (self._name in ("svc.ordem", "svc.anexo", "svc.apontamento", "svc.ordem_check") and perm in ("write", "unlink")):
             from .tecnico_servico_lab import MODELOS, dominio_leitura
@@ -615,7 +619,11 @@ class Model:
                 return self._create_batch_vals(rows, custo_lab=True)
         return self._create_batch_vals(rows)
 
-    def _create_batch_vals(self, rows, *, custo_lab=False):
+    def _create_batch_vals(self, rows, *, custo_lab=False, evento_nativo=False):
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self, nativo=evento_nativo)
         for r in rows:
             bad = [k for k in r if k in self._fields and self._fields[k].readonly and k != "id"
                    and not (k == "shared" and self._company_shareable)]
@@ -721,6 +729,10 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name == "svc.evento":
+                from .tecnico_servico_lab import conferir_evento
+
+                conferir_evento(self)
             if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
                 from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
 
@@ -804,6 +816,10 @@ class Model:
         return self._write_vals_impl(vals, custo_lab=custo_lab)
 
     def _write_vals_impl(self, vals, *, custo_lab=False):
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
         vals = dict(vals)
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
@@ -1055,6 +1071,10 @@ class Model:
             raise AccessError(f"{self._name}: registros inacessíveis para {verbo}")
 
     def _do_write_impl(self, vals: dict, action: str) -> "Model":
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})

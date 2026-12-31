@@ -479,3 +479,75 @@ def test_checklist_origem_destino_e_operacao_nativa(make_env, companies, monkeyp
         voltar(env)
         assert env.conn.execute("SELECT ordem_id,feito FROM svc_ordem_check WHERE id=%s",
                                 (alheio.id,)).fetchone() == (alheia.id, False)
+
+
+def test_eventos_da_os_nao_sao_editaveis_pelo_usuario_lab(make_env, companies, monkeypatch):
+    from mooduo.addons.mooduo_service import servico as S
+    from tests.msg_helpers import como, os_, tecnico, voltar
+
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with make_env("A", allowed="AB") as env:
+        uid, func = tecnico(env, "qa.evento." + uuid4().hex[:8])
+        gid = uuid4()
+        env.conn.execute("INSERT INTO acesso_grupo(id,nome,categoria,nivel,ativo) VALUES (%s,%s,%s,10,true)",
+                         (gid, "QA eventos", "qa-eventos-" + gid.hex[:8]))
+        for m in ("svc.ordem", "svc.evento"):
+            env.conn.execute("INSERT INTO acesso_permissao(id,grupo_id,model,perm_read,perm_write,perm_create,perm_unlink) "
+                             "VALUES (%s,%s,%s,true,true,true,true)", (uuid4(), gid, m))
+        env.conn.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, gid))
+        minha = os_(env, "Minha", funcionario_id=func.id)
+        outra = os_(env, "Outra")
+        outra.write({"item_ids": [("create", {"descricao": "QA suporte", "tipo": "servico",
+                                              "quantidade": 1, "preco_unitario": 10})]})
+        pedido = S.pedir_aprovacao(env, env["svc.ordem"].browse([outra.id]))
+        actor = como(env, uid)
+        E = actor["svc.evento"]
+        vals = {"ordem_id": minha.id, "tipo": "aprovacao", "descricao": "QA falso", "usuario": "QA falso"}
+        anterior = E.create(vals)
+        anterior.write({"descricao": "QA editado"})
+        assert anterior.descricao == "QA editado"
+        anterior.unlink()
+        cached = E.search(Filter.eq("ordem_id", outra.id), limit=1)
+        assert cached
+        proprio = E.search(Filter.eq("ordem_id", minha.id), limit=1)
+        original = proprio.descricao
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        assert not E.browse(cached.ids)
+        for row in (vals, {**vals, "ordem_id": outra.id}):
+            with pytest.raises(AccessError, match="linha do tempo"):
+                E.create(row)
+        with pytest.raises(AccessError, match="linha do tempo"):
+            E.create_batch([vals, {**vals, "ordem_id": outra.id}])
+        with pytest.raises(AccessError, match="linha do tempo"):
+            E._create_batch_vals([vals])
+        for rec in (proprio, cached):
+            with pytest.raises(AccessError, match="linha do tempo"):
+                rec.write({"descricao": "QA falso"})
+            with pytest.raises(AccessError, match="linha do tempo"):
+                rec._do_write({"ordem_id": outra.id}, "alterado")
+            with pytest.raises(AccessError, match="linha do tempo"):
+                rec.unlink()
+        with actor.acesso.sistema(), pytest.raises(AccessError, match="linha do tempo"):
+            E.create(vals)
+        with pytest.raises(AccessError, match="linha do tempo"):
+            actor["svc.ordem"].browse([minha.id]).write({"evento_ids": [("create", vals)]})
+        assert E.browse(proprio.ids).descricao == original
+        # Abertura e troca de situação continuam gravadas pelo gancho nativo.
+        ag = actor["svc.situacao"].search(Filter.eq("codigo", "oficina_aguardando"), limit=1)
+        S.mudar_situacao(actor, actor["svc.ordem"].browse([minha.id]), ag.id)
+        assert E.search(Filter.and_(Filter.eq("ordem_id", minha.id),
+                                    Filter.eq("descricao", "Situação: Aguardando aprovação")))
+        # A gravação nativa continua derivando autor e horário, inclusive nos ganchos do sistema.
+        S.registrar_evento(actor, minha.id, "teste", "QA legítimo")
+        nativo = E.search(Filter.eq("descricao", "QA legítimo"))
+        assert len(nativo.ids) == 1 and nativo.usuario and nativo.quando
+        voltar(env)
+        assert env.conn.execute("SELECT count(*) FROM svc_evento WHERE descricao='QA falso'").fetchone()[0] == 0
+        assert env.conn.execute("SELECT count(*) FROM msg_mensagem WHERE origem_modelo='svc.evento' "
+                                "AND origem_id=%s AND corpo='QA legítimo'", (nativo.id,)).fetchone()[0] == 1
+        S.registrar_evento(env, outra.id, "teste", "QA sistema")
+        assert env["svc.evento"].search(Filter.eq("descricao", "QA sistema"))
+        # Resposta pública já autenticada pelo token, sem usuário interno.
+        S.responder_aprovacao(env, pedido.token, True, "QA cliente")
+        assert env["svc.evento"].search(Filter.eq("descricao", "Orçamento aprovado por QA cliente"))
+        assert S.aprovada(env, env["svc.ordem"].browse([outra.id]))

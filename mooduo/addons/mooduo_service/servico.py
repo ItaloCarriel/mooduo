@@ -380,8 +380,18 @@ def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
     except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
         usuario = None
     descricao = termos_do_ramo(descricao, ramo(env))
-    env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
-                              "usuario": usuario})
+    evento = env["svc.evento"]
+    valores = {"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
+               "usuario": usuario}
+    from mooduo.orm.operacoes import modo_lab
+
+    if env.user_id is not None and modo_lab(env.conn):
+        # Somente esta rotina interna fornece autor e horário e grava o histórico.
+        # Mantém ACL, preparação ORM, RLS e os ganchos nativos de espelhamento.
+        env.acesso.exigir("svc.evento", "create")
+        evento._create_batch_vals([valores], evento_nativo=True)
+    else:
+        evento.create(valores)
 
 
 def destinos(env, situacao_id) -> list:

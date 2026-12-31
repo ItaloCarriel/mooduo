@@ -51,7 +51,11 @@ if _publicar_faturas not in env_close_hooks:
 def garantir(conn) -> None:
     """Reenvia uma vez o que já existia antes da sincronização do financeiro (hlc ainda vazio)."""
     from mooduo.db import env_transaction
+    from mooduo.orm import AccessError
+    from mooduo.orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
+    from mooduo.orm.operacoes import modo_lab
     from mooduo.orm.registry import registry
+    from psycopg import sql
 
     if "fin.movimento" not in registry:
         return
@@ -60,7 +64,22 @@ def garantir(conn) -> None:
         return
     total = 0
     with env_transaction(conn, user_id=None, company_id=ids[0], company_ids=ids) as env:
+        restritos = set()
+        if modo_lab(conn):
+            # A inicialização sem ator só verifica a EXISTÊNCIA de legado
+            # pendente. Não libera HLC no ORM, não carrega documentos e não
+            # republica registros restritos. Verifica todos antes de escrever.
+            restritos = set(PUBLICADOS) & MODELOS_FINANCEIROS_RESTRITOS
+            for modelo in sorted(restritos):
+                consulta = sql.SQL(
+                    "SELECT 1 FROM {} WHERE company_id=ANY(%s::uuid[]) AND hlc='' LIMIT 1"
+                ).format(sql.Identifier(registry[modelo]._table))
+                if conn.execute(consulta, (list(env.company_ids),)).fetchone():
+                    raise AccessError("Há pendências de sincronização financeira; "
+                                      "a republicação automática ainda não foi revisada neste laboratório.")
         for modelo in PUBLICADOS:
+            if modelo in restritos:
+                continue
             for rec in env[modelo].search(Filter.eq("hlc", ""), limit=1_000_000):
                 if modelo == "fin.diario":
                     from mooduo.orm.diario_lab import republicar_legado

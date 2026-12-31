@@ -45,3 +45,35 @@ def test_backfill_bancario_vazio_nao_bloqueia_boot_lab(make_env, companies, monk
             R.preencher_existentes(env)
         assert env.conn.execute("SELECT conta_id FROM fin_conta_bancaria WHERE id=%s",
                                 (pendente,)).fetchone() == (None,)
+
+
+def test_sincronizacao_financeira_sem_pendencias_e_bloqueio_de_legado(make_env, companies, monkeypatch):
+    from mooduo.addons.mooduo_fatura import sincronizacao as S
+    from tests.test_extrato import _conta
+
+    with make_env("B", allowed="AB") as env:
+        cb = _conta(env)
+        cid = cb.id
+        assert env.conn.execute("SELECT hlc FROM fin_conta_bancaria WHERE id=%s", (cid,)).fetchone()[0]
+        # O processo de inicialização nativo não deve mudar a fila nem expor
+        # o HLC em uma consulta de usuário/Studio.
+        antes = env.conn.execute("SELECT count(*) FROM sync_outbox").fetchone()[0]
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        S.garantir(env.conn)
+        env.apply_db_context()
+        assert env.conn.execute("SELECT count(*) FROM sync_outbox").fetchone()[0] == antes
+        with pytest.raises(AccessError):
+            env["fin.conta_bancaria"].search(Filter.eq("hlc", ""))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+        dia = env["fin.diario"].create({"codigo": "QA" + uuid4().hex[:8], "nome": "QA legado", "tipo": "geral"})
+        did = dia.id
+        antes = env.conn.execute("SELECT count(*) FROM sync_outbox").fetchone()[0]
+        env.conn.execute("UPDATE fin_diario SET hlc='' WHERE id=%s", (did,))
+        env.conn.execute("UPDATE fin_conta_bancaria SET hlc='' WHERE id=%s", (cid,))
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        with pytest.raises(AccessError, match="pendências de sincronização financeira"):
+            S.garantir(env.conn)
+        env.apply_db_context()
+        assert env.conn.execute("SELECT hlc FROM fin_conta_bancaria WHERE id=%s", (cid,)).fetchone() == ("",)
+        assert env.conn.execute("SELECT count(*) FROM sync_outbox").fetchone()[0] == antes
+        assert env.conn.execute("SELECT hlc FROM fin_diario WHERE id=%s", (did,)).fetchone() == ("",)

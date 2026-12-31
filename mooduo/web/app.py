@@ -1498,10 +1498,6 @@ APPS: list[dict] = [
     # Chat interno da equipe (mooduo_mensagens): liga por empresa em Módulos por empresa ("Chat interno", segmentos.py).
     {"key": "chat", "name": "Chat", "href": "/chat", "module": "mooduo_mensagens", "prefixes": ("/chat",),
      "menus": [("Canais", "/chat"), ("Novo canal", "/chat/novo")]},
-    # Treinamentos: catálogo privado, instalação e ativação explícitas por empresa.
-    {"key": "treinamentos", "name": "Treinamentos", "href": "/treinamentos/cursos", "module": "mooduo_treinamentos",
-     "prefixes": ("/treinamentos",), "custom": True, "icon": "file-text", "color": "#0B6E4F",
-     "menus": [("Cursos", "/treinamentos/cursos")]},
     # Ponto eletrônico (mooduo_ponto, instalado sob demanda): bater o ponto e ver as marcações.
     {"key": "ponto", "name": "Ponto", "href": "/ponto", "module": "mooduo_ponto",
      "prefixes": ("/ponto",),
@@ -1541,6 +1537,10 @@ APPS: list[dict] = [
                       ("Regras de automação", "/studio/automacoes"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
+    # Treinamentos: catálogo privado, instalação e ativação explícitas por empresa.
+    {"key": "treinamentos", "name": "Treinamentos", "href": "/treinamentos/cursos", "module": "mooduo_treinamentos",
+     "prefixes": ("/treinamentos",), "custom": True, "icon": "file-text", "color": "#0B6E4F",
+     "menus": [("Cursos", "/treinamentos/cursos")]},
     # Locação (opcional, por empresa): contratos, retirada e devolução com estoque; os cadastros de bens e cláusulas.
     # ``custom``: ícone de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para locação.
     {"key": "locacao", "name": "Locação", "href": "/locacao/contratos", "module": "mooduo_locacao", "prefixes": ("/locacao",),

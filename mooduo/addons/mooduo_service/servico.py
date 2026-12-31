@@ -1251,6 +1251,9 @@ def cancelar(env, ordem, justificativa: str | None = None):
 
 def estornar(env, ordem, justificativa: str | None = None):
     """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
+    from mooduo.orm.cancelar_servico_lab import exigir_estorno_revisado
+
+    exigir_estorno_revisado(env)
     ordem = env["svc.ordem"].browse([ordem.id])
     if not ordem or ordem.estado != "fechada":
         raise OsErro("Só uma OS fechada pode ser estornada.")

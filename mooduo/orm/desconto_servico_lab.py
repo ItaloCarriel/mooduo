@@ -324,12 +324,13 @@ def _itens(model, vals, perm):
 def validar_mutacao(model, vals, perm="write", action="alterado"):
     if not ativo(model):
         return model
-    if model._name == ORDEM and {"estado", "situacao_id"} & vals.keys():
-        from .cancelar_servico_lab import validar_estado_cancelado
+    if model._name == ORDEM:
+        from .cancelar_servico_lab import CAMPOS_TRANSICAO, validar_estado_cancelado
 
-        if perm != "write" or action != "alterado":
-            raise AccessError(_NEGADO)
-        model = validar_estado_cancelado(model, vals)
+        if CAMPOS_TRANSICAO & vals.keys():
+            if perm != "write" or action != "alterado":
+                raise AccessError(_NEGADO)
+            model = validar_estado_cancelado(model, vals)
     campos = CAMPOS_ORDEM if model._name == ORDEM else CAMPOS_ITEM
     # Mesmo edição textual em svc.item executa o hook que recalcula o
     # subtotal. A linha deve ser relida e travada antes desse cálculo.

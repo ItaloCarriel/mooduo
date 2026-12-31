@@ -181,3 +181,58 @@ def test_reabrir_so_pela_acao_e_sem_alterar_vinculo(monkeypatch):
         with pytest.raises(AccessError, match="Use a ação"):
             C.validar_estado_cancelado(model, vals)
     assert C._REABERTURA.get() is None
+
+
+def test_estorno_pendente_nega_antes_de_qualquer_efeito(monkeypatch):
+    from mooduo.addons.mooduo_service import servico as S
+
+    class Env(NS):
+        def __getitem__(self, key):
+            raise AssertionError(f"Não acessar modelo antes da revisão: {key}")
+
+    env = Env(conn=object())
+    monkeypatch.setattr(C, "modo_lab", lambda _: True)
+    for nome in ("_justificativa_os", "estornar_movimento", "_devolver_estoque", "situacao"):
+        monkeypatch.setattr(S, nome, Mock(side_effect=AssertionError("não executar")))
+    with pytest.raises(AccessError, match="Estorno de ordem de serviço indisponível"):
+        S.estornar(env, NS(id="o"), justificativa="Teste sintético")
+    for nome in ("_justificativa_os", "estornar_movimento", "_devolver_estoque", "situacao"):
+        getattr(S, nome).assert_not_called()
+    monkeypatch.setattr(C, "modo_lab", lambda _: False)
+    C.exigir_estorno_revisado(env)
+
+
+@pytest.mark.parametrize("vals", [
+    {"estado": "aberta"}, {"situacao_id": "aberta"},
+    {"venda_id": None}, {"movimento_id": None},
+    {"estoque_baixado": False}, {"equipamento_inativado": False},
+    {"estado": "aberta", "movimento_id": None, "estoque_baixado": False},
+])
+def test_saida_fechada_e_vinculos_em_revisao(monkeypatch, vals):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(company_id="c")
+    aberta = NS(id="a", estado="aberta")
+    fechada = NS(id="b", estado="fechada")
+    model = NS(_name=L.ORDEM, env=env, ids=["a", "b"], browse=Mock())
+    monkeypatch.setattr(L, "ativo", lambda _: True)
+    monkeypatch.setattr(C, "fase_cancelada", lambda *_: False)
+    lock = Mock(return_value={"a": aberta, "b": fechada})
+    monkeypatch.setattr(L, "_pais", lock)
+    with pytest.raises(AccessError, match="Estorno de ordem de serviço indisponível"):
+        L.validar_mutacao(model, vals)
+    lock.assert_called_once_with(env, {"a", "b"})
+    model.browse.assert_not_called()
+
+
+def test_vinculos_da_os_aberta_nao_bloqueiam_recebimento_legado_no_lab(monkeypatch):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(company_id="c")
+    aberta = NS(id="a", estado="aberta")
+    model = NS(_name=L.ORDEM, env=env, ids=["a"], browse=Mock())
+    model.browse.return_value = model
+    monkeypatch.setattr(L, "ativo", lambda _: True)
+    monkeypatch.setattr(C, "fase_cancelada", lambda *_: False)
+    monkeypatch.setattr(L, "_pais", lambda *_: {"a": aberta})
+    assert L.validar_mutacao(model, {"estoque_baixado": True}) is model

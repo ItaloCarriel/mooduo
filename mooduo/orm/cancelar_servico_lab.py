@@ -13,6 +13,16 @@ _ORIGEM = ContextVar("cancelamento_os_lab", default=None)
 _REABERTURA = ContextVar("reabertura_os_lab", default=None)
 _NEGADO_REABRIR = "Você não tem permissão para reabrir a ordem de serviço nesta empresa."
 _ACAO_REABRIR = "Use a ação de reabertura da ordem de serviço."
+ESTORNO_EM_REVISAO = ("Estorno de ordem de serviço indisponível neste laboratório: "
+                      "as permissões financeiras, fiscais e de estoque ainda estão em revisão.")
+CAMPOS_TRANSICAO = frozenset({"estado", "situacao_id", "venda_id", "movimento_id",
+                             "estoque_baixado", "equipamento_inativado"})
+
+
+def exigir_estorno_revisado(env):
+    """Não iniciar efeitos financeiros/fiscais cujo fluxo ainda não foi revisado."""
+    if modo_lab(env.conn):
+        raise AccessError(ESTORNO_EM_REVISAO)
 
 
 def fase_cancelada(env, vals):
@@ -139,8 +149,13 @@ def validar_estado_cancelado(model, vals):
 
     env = model.env
     if vals.get("estado") != "cancelada" and not fase_cancelada(env, vals):
-        # Releitura sob lock: uma atualização concorrente pode ter cancelado a OS.
-        return _validar_saida_cancelada(model, vals, _pais(env, set(model.ids)))
+        # Releitura sob lock: uma atualização concorrente pode ter encerrado a OS.
+        pais = _pais(env, set(model.ids))
+        if any(ordem.estado == "fechada" for ordem in pais.values()):
+            # Não contornar o estorno por edição de estado, situação ou retirada
+            # dos vínculos/indicadores que representam os efeitos do recebimento.
+            raise AccessError(ESTORNO_EM_REVISAO)
+        return _validar_saida_cancelada(model, vals, pais)
     if (not _autoridade(env)
             or ("company_id" in vals and str(vals["company_id"]) != str(env.company_id))):
         raise AccessError(_NEGADO)

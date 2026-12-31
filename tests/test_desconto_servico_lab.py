@@ -684,3 +684,47 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+def test_os_estorno_em_revisao_preserva_estado_e_vinculos(empresa_isolada, monkeypatch):  # noqa: F811
+    from mooduo.addons.mooduo_service import servico as S
+    from mooduo.orm import cancelar_servico_lab as C
+
+    cid, uid = empresa_isolada.id, empresa_isolada.user_id
+    monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+    with env_commit(cid) as env:
+        cli = env["core.parceiro"].create({"nome": "QA OS Estorno Vedado", "eh_cliente": True})
+        oid = env["svc.ordem"].create({"parceiro_id": cli.id, "defeito": "QA estorno", "atende": "nenhum"}).id
+        fechada_id = S.situacao(env, "fechada").id
+        aberta_id = S.situacao(env, "aberta").id
+    with _admin() as adm:
+        # Estado fictício de fechamento, sem faturar, lançar estoque ou chamar SEFAZ.
+        adm.execute("UPDATE svc_ordem SET estado='fechada',situacao_id=%s,estoque_baixado=true "
+                    "WHERE company_id=%s AND id=%s", (fechada_id, cid, oid))
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='servicos' AND nome='Usuário' AND ativo").fetchone()
+        assert base
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        receber = O.grupos_receber_servico_parcial_do_lab(env.conn)["servicos.receber"]
+        reabrir = O.grupos_reabrir_servico_parcial_do_lab(env.conn)["servicos.reabrir"]
+    for grupo in (base[0], receber, reabrir):
+        _conceder(uid, grupo)
+    try:
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            M = actor["svc.ordem"]
+            ordem = M.browse([oid])
+            assert O.receber_servico_parcial_no_lab(actor) and O.reabrir_servico_parcial_no_lab(actor)
+            assert ordem.estado == "fechada" and ordem.estoque_baixado
+            with pytest.raises(AccessError, match=C.ESTORNO_EM_REVISAO.split(":")[0]):
+                S.estornar(actor, ordem)
+            for vals in ({"estado": "aberta"}, {"situacao_id": aberta_id}, {"venda_id": None},
+                         {"movimento_id": None}, {"estoque_baixado": False}, {"equipamento_inativado": False}):
+                with pytest.raises(AccessError, match="Estorno de ordem de serviço indisponível"):
+                    ordem.write(vals)
+            atual = M.browse([oid])
+            assert atual.estado == "fechada" and atual.situacao_id == fechada_id and atual.estoque_baixado
+            assert not atual.venda_id and not atual.movimento_id
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

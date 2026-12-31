@@ -8,7 +8,7 @@ from mooduo.orm.catalogo_operacoes import (
 
 
 def test_catalogo_identificadores_distintos_e_ajuda():
-    assert len(OPERACOES) == len(POR_CODIGO) == 131
+    assert len(OPERACOES) == len(POR_CODIGO) == 132
     assert all(op.modulo.startswith("mooduo_") and op.rotulo and op.ajuda for op in OPERACOES)
     assert CONECTADAS_NO_LAB <= set(POR_CODIGO)
     assert "financeiro.renomear_diario" not in CONECTADAS_NO_LAB
@@ -36,3 +36,10 @@ def test_ajuste_regra_contabil_ainda_nao_disponivel_como_direito_conectado():
     assert codigo in {op.codigo for op in disponiveis({"mooduo_financeiro"})}
     assert codigo not in {op.codigo for op in disponiveis({"mooduo_financeiro"}, conectadas=True)}
     assert codigo not in {op.codigo for op in disponiveis({"mooduo_financeiro"}, {"mooduo_financeiro"})}
+
+
+def test_estorno_servico_em_revisao_nao_oferecido_como_conectado():
+    codigo = "servicos.estornar"
+    assert POR_CODIGO[codigo].modulo == "mooduo_service"
+    assert codigo not in CONECTADAS_NO_LAB
+    assert codigo not in {op.codigo for op in disponiveis({"mooduo_service"}, conectadas=True)}

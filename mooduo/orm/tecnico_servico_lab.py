@@ -1,8 +1,8 @@
-"""Escopo de leitura de OS e suas linhas, apenas no laboratório.
+"""Escopo de leitura de OS e linhas e de mutação do cabeçalho, no laboratório.
 
 O bloqueio da tela não protege search/browse/count/sum, exportação ou Studio.
 O vínculo do técnico precisa ser conferido na consulta, não após paginar.
-Não é uma política completa de edição, agenda, tokens ou anexos externos.
+Não é uma política completa de ações na OS, edição de linhas, agenda, tokens ou anexos externos.
 """
 from .domain import Filter, Raw
 from .env import AccessError

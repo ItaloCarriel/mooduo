@@ -199,7 +199,7 @@ class Model:
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
         regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
-        if perm == "read":
+        if perm == "read" or (self._name == "svc.ordem" and perm in ("write", "unlink")):
             from .tecnico_servico_lab import MODELOS, dominio_leitura
 
             if self._name in MODELOS:
@@ -752,6 +752,8 @@ class Model:
 
                 if ativo(self):
                     with self.env.conn.transaction():
+                        if self._name == "svc.ordem" and self.env.user_id is not None:
+                            self._travar_regra_mutacao_lab("write")
                         atual = validar_mutacao(self, vals)
                         atual._write_vals_impl(vals, custo_lab=custo_lab)
                         object.__setattr__(self, "_records", atual._records)
@@ -974,6 +976,8 @@ class Model:
 
                 if ativo(self):
                     with self.env.conn.transaction():
+                        if self._name == "svc.ordem" and self.env.user_id is not None:
+                            self._travar_regra_mutacao_lab(perm)
                         atual = validar_mutacao(self, vals, perm, action)
                         atual._do_write_impl(dict(vals), action)
                         object.__setattr__(self, "_records", atual._records)

@@ -70,6 +70,9 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
         anterior = E.create({"ordem_id": outra.id, "tecnico_id": func.id})
         anterior.unlink()
         cached = M.browse([outra.id])
+        cached.write({"defeito": "QA alteração preexistente"})
+        cached.write({"defeito": "Outra"})
+        lote_cached = M.browse([minha.id, outra.id])
         monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
         assert set(M.browse(ids).ids) == {minha.id, equipe.id}
         assert M.search_count(Filter.in_("id", ids)) == 2
@@ -94,6 +97,30 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
             E.create({"ordem_id": outra.id, "tecnico_id": func.id})
         from mooduo.orm.registry import pre_write_hooks
 
+        chamadas = []
+
+        def registrar_hook(registros, vals):
+            if registros._name == "svc.ordem":
+                chamadas.append(registros.ids)
+
+        pre_write_hooks.append(registrar_hook)
+        try:
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                cached.write({"defeito": "QA não autorizado"})
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                cached._do_write({"defeito": "QA não autorizado"}, "alterado")
+            with pytest.raises(AccessError, match="inacessíveis para alteração"):
+                lote_cached.write({"defeito": "QA lote não autorizado"})
+            with actor.acesso.interno(), pytest.raises(AccessError, match="inacessíveis para alteração"):
+                cached.write({"defeito": "QA não autorizado"})
+            assert not chamadas
+            # Uma ação de execução em OS própria não perde a permissão de mutação.
+            M.browse([minha.id]).write({"horas": 1})
+            assert M.browse([minha.id]).horas == 1
+            assert chamadas
+        finally:
+            pre_write_hooks.remove(registrar_hook)
+
         def injetar(registros, vals):
             if registros._name == "svc.ordem":
                 vals["funcionario_id"] = None
@@ -107,13 +134,18 @@ def test_tecnico_consulta_orm_e_linhas_na_empresa_ativa(make_env, companies, mon
         assert M.browse([minha.id]).funcionario_id == func.id
         assert M.browse([minha.id]).defeito == "Responsável"
         assert not M.browse([outra.id])
-        # Revogação de associação na mesma sessão: a próxima consulta não usa cache do papel/vínculo.
+        # Revogação de associação na mesma sessão: leitura e mutação não usam cache do vínculo.
+        cached_equipe = M.browse([equipe.id])
         voltar(env)
         env.conn.execute("DELETE FROM svc_ordem_tecnico WHERE id=%s", (link,))
         actor.apply_db_context()
         assert M.browse(ids).ids == [minha.id]
         assert not I.browse(item_ids[1:])
+        with pytest.raises(AccessError, match="inacessíveis para alteração"):
+            cached_equipe.write({"defeito": "QA vínculo revogado"})
         voltar(env)
+        assert env["svc.ordem"].browse([outra.id]).defeito == "Outra"
+        assert env["svc.ordem"].browse([equipe.id]).defeito == "Equipe"
 
 
 @pytest.mark.parametrize(("nome", "vals", "criacao"), [
@@ -155,3 +187,22 @@ def test_vinculo_nao_interfere_nas_acoes_de_execucao(monkeypatch):
     model._name = "svc.anexo"
     T.conferir_vinculo(model, {"ordem_id": "x"}, criacao=True)
     env.conn.execute.assert_not_called()
+
+
+@pytest.mark.parametrize("perm", ["read", "write", "unlink"])
+def test_regra_do_cabecalho_preserva_acl_e_escopo(monkeypatch, perm):
+    from mooduo.orm.model import Model
+
+    acesso = Mock()
+    acesso.dominio.return_value = Filter.TRUE
+    env = NS(conn=Mock(), user_id="u", company_id="A", company_ids=["A"], acesso=acesso)
+    model = NS(_name="svc.ordem", env=env, _rule_domain=lambda: Filter.TRUE)
+    monkeypatch.setattr(T, "modo_lab", lambda _: True)
+    sql, params = compile_domain(Model._regra_final(model, perm), {})
+    acesso.exigir.assert_called_once_with("svc.ordem", perm)
+    acesso.dominio.assert_called_once_with(model, perm)
+    assert "os.id=t.id" in sql
+    assert params == ["u", "A", "A"]
+    monkeypatch.setattr(T, "modo_lab", lambda _: False)
+    _, params = compile_domain(Model._regra_final(model, perm), {})
+    assert not params

@@ -3,13 +3,16 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from .env import AccessError
-from .operacoes import cancelar_servico_parcial_no_lab, modo_lab
+from .operacoes import cancelar_servico_parcial_no_lab, modo_lab, reabrir_servico_parcial_no_lab
 
 _NEGADO = "Você não tem permissão para cancelar a ordem de serviço nesta empresa."
 _FATURA = "Esta OS já tem fatura. Estorne o recebimento em vez de cancelar."
 _ABERTA = "Só uma OS aberta pode ser cancelada."
 _ACAO = "Use a ação de cancelamento da ordem de serviço."
 _ORIGEM = ContextVar("cancelamento_os_lab", default=None)
+_REABERTURA = ContextVar("reabertura_os_lab", default=None)
+_NEGADO_REABRIR = "Você não tem permissão para reabrir a ordem de serviço nesta empresa."
+_ACAO_REABRIR = "Use a ação de reabertura da ordem de serviço."
 
 
 def fase_cancelada(env, vals):
@@ -65,13 +68,79 @@ def validar_cancelamento(env, ordem):
     return atual
 
 
+def _autoridade_reabertura(env):
+    return bool(env.user_id and not env.acesso._sistema and env.company_id
+                and reabrir_servico_parcial_no_lab(env) and _papel(env))
+
+
+def _ordem_reabrivel(env, ordem):
+    if not ordem or ordem.company_id != env.company_id or not _autoridade_reabertura(env):
+        raise AccessError(_NEGADO_REABRIR)
+    if ordem.estado != "cancelada":
+        raise AccessError("Só uma OS cancelada pode ser reaberta por esta ação.")
+    if ordem.movimento_id or ordem.venda_id or ordem.estoque_baixado or ordem.equipamento_inativado:
+        raise AccessError("OS com vínculo financeiro ou estoque exige revisão antes de reabrir.")
+
+
+def validar_reabertura(env, ordem):
+    if not modo_lab(env.conn):
+        return ordem
+    from .desconto_servico_lab import _pais
+
+    _ordem_reabrivel(env, ordem)
+    atual = _pais(env, {ordem.id})[ordem.id]
+    _ordem_reabrivel(env, atual)
+    return atual
+
+
+def _destino_reabertura(env, sit):
+    # Uma situação configurada para concluir automaticamente pode faturar.
+    # Esta liberação não autoriza esse efeito.
+    return (sit and sit.fase == "aberta" and sit.codigo == "aberta"
+            and sit.company_id == env.company_id and sit.ativo
+            and not sit.tipo_id and not sit.ao_concluir)
+
+
+@contextmanager
+def escrita_da_reabertura(env, ordem, situacao):
+    if not modo_lab(env.conn):
+        yield
+        return
+    if _REABERTURA.get() is not None or not _destino_reabertura(env, situacao):
+        raise AccessError(_ACAO_REABRIR)
+    token = _REABERTURA.set((env, ordem.id, situacao.id))
+    try:
+        yield
+    finally:
+        _REABERTURA.reset(token)
+
+
+def _validar_saida_cancelada(model, vals, pais):
+    env = model.env
+    canceladas = [r for r in pais.values() if r.estado == "cancelada"]
+    if not canceladas:
+        return model.browse(model.ids)
+    for ordem in canceladas:
+        _ordem_reabrivel(env, ordem)
+    origem = _REABERTURA.get()
+    if (origem is None or origem[0] is not env or list(model.ids) != [origem[1]]
+            or set(vals) != {"estado", "situacao_id"} or vals["estado"] != "aberta"
+            or str(vals["situacao_id"]) != str(origem[2])):
+        raise AccessError(_ACAO_REABRIR)
+    sit = env["svc.situacao"].browse([origem[2]])
+    if not _destino_reabertura(env, sit):
+        raise AccessError(_ACAO_REABRIR)
+    return model.browse(model.ids)
+
+
 def validar_estado_cancelado(model, vals):
     """Protege a escrita da fase, inclusive depois dos hooks; não libera estorno."""
-    if vals.get("estado") != "cancelada" and not fase_cancelada(model.env, vals):
-        return model
     from .desconto_servico_lab import _pais
 
     env = model.env
+    if vals.get("estado") != "cancelada" and not fase_cancelada(env, vals):
+        # Releitura sob lock: uma atualização concorrente pode ter cancelado a OS.
+        return _validar_saida_cancelada(model, vals, _pais(env, set(model.ids)))
     if (not _autoridade(env)
             or ("company_id" in vals and str(vals["company_id"]) != str(env.company_id))):
         raise AccessError(_NEGADO)

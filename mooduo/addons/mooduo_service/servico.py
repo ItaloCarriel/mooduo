@@ -1275,8 +1275,13 @@ def estornar(env, ordem, justificativa: str | None = None):
 
 
 def reabrir(env, ordem):
+    from mooduo.orm.cancelar_servico_lab import escrita_da_reabertura, validar_reabertura
+
     ordem = env["svc.ordem"].browse([ordem.id])
+    ordem = validar_reabertura(env, ordem)
     if not ordem or ordem.estado != "cancelada":
         raise OsErro("Só uma OS cancelada reabre por aqui. OS fechada se estorna.")
-    ordem.write({"estado": "aberta", "situacao_id": situacao(env, "aberta").id})
+    destino = situacao(env, "aberta")
+    with escrita_da_reabertura(env, ordem, destino):
+        ordem.write({"estado": "aberta", "situacao_id": destino.id})
     return env["svc.ordem"].browse([ordem.id])

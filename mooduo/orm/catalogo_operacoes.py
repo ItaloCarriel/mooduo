@@ -135,6 +135,7 @@ OPERACOES = (
         ("fechar", "Finalizar ordem de serviço", "Concluir atendimento conforme situação."),
         ("receber", "Receber ordem de serviço", "Registrar recebimento autorizado."),
         ("cancelar", "Cancelar ordem de serviço", "Cancelar ordem conforme situação."),
+        ("reabrir", "Reabrir ordem de serviço", "Reabrir ordem cancelada sem faturamento; não autoriza estorno."),
     )),
     *_grupo("mooduo_petshop", "petshop", (
         ("prontuario", "Ver prontuário do pet", "Consultar registros de saúde e atendimento autorizados."),

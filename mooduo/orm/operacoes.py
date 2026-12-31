@@ -26,6 +26,7 @@ _DESCONTO_PEDIDO = "vendas.desconto"
 _DESCONTO_SERVICO = "servicos.desconto"
 _RECEBER_SERVICO = "servicos.receber"
 _CANCELAR_SERVICO = "servicos.cancelar"
+_REABRIR_SERVICO = "servicos.reabrir"
 
 
 def modo_lab(conn) -> bool:
@@ -131,6 +132,15 @@ def grupos_cancelar_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
 
 def cancelar_servico_parcial_no_lab(env) -> bool:
     return modo_lab(env.conn) and _permitido(env, _CANCELAR_SERVICO, frozenset({_CANCELAR_SERVICO}))
+
+
+def grupos_reabrir_servico_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Reabertura de OS cancelada, independente de cancelar ou estornar."""
+    return _preparar_grupos(conn, frozenset({_REABRIR_SERVICO}))
+
+
+def reabrir_servico_parcial_no_lab(env) -> bool:
+    return modo_lab(env.conn) and _permitido(env, _REABRIR_SERVICO, frozenset({_REABRIR_SERVICO}))
 
 
 def _preparar_grupos(conn, codigos) -> dict[str, uuid.UUID]:

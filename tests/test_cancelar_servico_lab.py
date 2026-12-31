@@ -111,3 +111,73 @@ def test_origem_exata_e_fase(monkeypatch):
     assert C._ORIGEM.get() is None
     with pytest.raises(AccessError, match="Use a ação"):
         C.validar_estado_cancelado(model, dados)
+
+
+@pytest.mark.parametrize("direito,empresa,papel,revogado,fatura,erro", [
+    (False, True, True, False, False, "permissão"),
+    (True, False, True, False, False, "permissão"),
+    (True, True, False, False, False, "permissão"),
+    (True, True, True, True, False, "permissão"),
+    (True, True, True, False, True, "financeiro"),
+    (True, True, True, False, False, None),
+])
+def test_reabertura_releitura(monkeypatch, direito, empresa, papel, revogado, fatura, erro):
+    from mooduo.orm import desconto_servico_lab as L
+
+    env = NS(conn=object(), user_id="u", company_id="c", acesso=NS(_sistema=False))
+    ordem = NS(id="o", company_id="c" if empresa else "x", estado="cancelada", movimento_id=None,
+               venda_id=None, estoque_baixado=False, equipamento_inativado=False)
+    atual = NS(**vars(ordem))
+    atual.movimento_id = "f" if fatura else None
+    lock = Mock(return_value={"o": atual})
+    monkeypatch.setattr(C, "modo_lab", lambda _: True)
+    monkeypatch.setattr(C, "reabrir_servico_parcial_no_lab", Mock(side_effect=[direito, not revogado]))
+    monkeypatch.setattr(C, "_papel", lambda _: papel)
+    monkeypatch.setattr(L, "_pais", lock)
+    if erro:
+        with pytest.raises(AccessError, match=erro):
+            C.validar_reabertura(env, ordem)
+    else:
+        assert C.validar_reabertura(env, ordem) is atual
+    if direito and empresa and papel:
+        lock.assert_called_once_with(env, {"o"})
+    else:
+        lock.assert_not_called()
+
+
+def test_reabrir_so_pela_acao_e_sem_alterar_vinculo(monkeypatch):
+    from mooduo.orm import desconto_servico_lab as L
+
+    sit = NS(id="s", codigo="aberta", fase="aberta", company_id="c", ativo=True,
+             tipo_id=None, ao_concluir=False)
+
+    class Env(NS):
+        def __getitem__(self, key):
+            assert key == "svc.situacao"
+            return NS(browse=lambda _: sit)
+
+    env = Env(conn=object(), user_id="u", company_id="c", acesso=NS(_sistema=False))
+    ordem = NS(id="o", company_id="c", estado="cancelada", movimento_id=None,
+               venda_id=None, estoque_baixado=False, equipamento_inativado=False)
+    model = NS(env=env, ids=["o"], browse=Mock())
+    monkeypatch.setattr(C, "modo_lab", lambda _: True)
+    monkeypatch.setattr(C, "_autoridade_reabertura", lambda _: True)
+    monkeypatch.setattr(C, "fase_cancelada", lambda *_: False)
+    monkeypatch.setattr(L, "_pais", lambda *_: {"o": ordem})
+    vals = {"estado": "aberta", "situacao_id": "s"}
+    with pytest.raises(AccessError, match="Use a ação"):
+        C.validar_estado_cancelado(model, vals)
+    with C.escrita_da_reabertura(env, ordem, sit):
+        assert C.validar_estado_cancelado(model, vals) is model.browse.return_value
+        for v in ({"estado": "aberta"}, {"situacao_id": "s"}, dict(vals, movimento_id=None),
+                  dict(vals, situacao_id="outra")):
+            with pytest.raises(AccessError, match="Use a ação"):
+                C.validar_estado_cancelado(model, v)
+        sit.ao_concluir = True
+        with pytest.raises(AccessError, match="Use a ação"):
+            C.validar_estado_cancelado(model, vals)
+        sit.ao_concluir = False
+        sit.ativo = False
+        with pytest.raises(AccessError, match="Use a ação"):
+            C.validar_estado_cancelado(model, vals)
+    assert C._REABERTURA.get() is None

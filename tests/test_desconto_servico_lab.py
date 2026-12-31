@@ -607,6 +607,7 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     with env_commit(cid) as env:
         grupo = O.grupos_cancelar_servico_parcial_do_lab(env.conn)["servicos.cancelar"]
+        grupo_reabrir = O.grupos_reabrir_servico_parcial_do_lab(env.conn)["servicos.reabrir"]
     with _admin() as adm:
         base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='servicos' AND nome='Usuário' AND ativo").fetchone()
         assert base
@@ -659,6 +660,25 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
             atual = S.cancelar(actor, ordem, justificativa="Teste isolado de permissão")
             assert atual.estado == "cancelada"
             assert atual.situacao_id == cancelada_id
+            assert not atual.movimento_id and not atual.venda_id
+            assert not O.reabrir_servico_parcial_no_lab(actor)
+            with pytest.raises(AccessError, match="reabrir a ordem"):
+                S.reabrir(actor, atual)
+            with pytest.raises(AccessError, match="reabrir a ordem"):
+                atual.write({"estado": "aberta"})
+            assert actor["svc.ordem"].browse([oid]).estado == "cancelada"
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, grupo))
+        _conceder(uid, grupo_reabrir)
+        with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
+            atual = actor["svc.ordem"].browse([oid])
+            assert O.reabrir_servico_parcial_no_lab(actor)
+            assert not O.cancelar_servico_parcial_no_lab(actor)
+            aberta_id = actor["svc.situacao"].search(Filter.eq("codigo", "aberta"), limit=1).id
+            with pytest.raises(AccessError, match="Use a ação"):
+                atual.write({"estado": "aberta", "situacao_id": aberta_id})
+            atual = S.reabrir(actor, atual)
+            assert atual.estado == "aberta" and atual.situacao_id == aberta_id
             assert not atual.movimento_id and not atual.venda_id
     finally:
         with _admin() as adm:

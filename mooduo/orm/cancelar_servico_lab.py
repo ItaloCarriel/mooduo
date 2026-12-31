@@ -52,15 +52,26 @@ def validar_criacao_aberta(env, vals):
         raise AccessError("Crie a ordem aberta, sem vínculos de recebimento ou indicadores de estoque.")
 
 
+def _destino_cancelamento(env, sit):
+    return (sit and sit.fase == "cancelada" and sit.codigo == "cancelada"
+            and sit.company_id == env.company_id and sit.ativo
+            and not sit.tipo_id and not sit.ao_concluir)
+
+
+def escopo_transicao_ativo(model):
+    return any(origem is not None and origem[0] is model.env
+               for origem in (_ORIGEM.get(), _REABERTURA.get()))
+
+
 @contextmanager
-def escrita_da_acao(env, ordem, situacao):
+def escrita_da_acao(env, ordem, situacao, *, data_situacao=None):
     """Escopo interno, não derivado de parâmetros ou contexto da requisição."""
     if not modo_lab(env.conn):
         yield
         return
-    if _ORIGEM.get() is not None or situacao.fase != "cancelada":
+    if _ORIGEM.get() is not None or _REABERTURA.get() is not None or not _destino_cancelamento(env, situacao):
         raise AccessError(_ACAO)
-    token = _ORIGEM.set((env, ordem.id, situacao.id))
+    token = _ORIGEM.set((env, ordem.id, situacao.id, data_situacao))
     try:
         yield
     finally:
@@ -93,9 +104,15 @@ def validar_cancelamento(env, ordem):
         raise AccessError(_NEGADO)
     if atual.estado != "aberta":
         raise AccessError(_ABERTA)
-    if atual.movimento_id:
-        raise AccessError(_FATURA)
+    _sem_efeitos_cancelamento(atual)
     return atual
+
+
+def _sem_efeitos_cancelamento(ordem):
+    if ordem.movimento_id:
+        raise AccessError(_FATURA)
+    if ordem.venda_id or ordem.estoque_baixado or ordem.equipamento_inativado:
+        raise AccessError("OS com vínculo de venda ou estoque exige revisão antes de cancelar.")
 
 
 def _autoridade_reabertura(env):
@@ -136,7 +153,7 @@ def escrita_da_reabertura(env, ordem, situacao):
     if not modo_lab(env.conn):
         yield
         return
-    if _REABERTURA.get() is not None or not _destino_reabertura(env, situacao):
+    if _ORIGEM.get() is not None or _REABERTURA.get() is not None or not _destino_reabertura(env, situacao):
         raise AccessError(_ACAO_REABRIR)
     token = _REABERTURA.set((env, ordem.id, situacao.id))
     try:
@@ -168,6 +185,20 @@ def validar_estado_cancelado(model, vals):
     from .desconto_servico_lab import _pais
 
     env = model.env
+    # Mesmo que um hook retire todos os campos de transição, não transforme
+    # a ação auditada em um no-op ou em uma edição de outra natureza.
+    cancelamento, reabertura = _ORIGEM.get(), _REABERTURA.get()
+    if cancelamento is not None and cancelamento[0] is env:
+        if (list(model.ids) != [cancelamento[1]]
+                or set(vals) - {"estado", "situacao_id", "data_situacao"}
+                or vals.get("estado") != "cancelada"
+                or str(vals.get("situacao_id")) != str(cancelamento[2])
+                or ("data_situacao" in vals and vals["data_situacao"] != cancelamento[3])):
+            raise AccessError(_ACAO)
+    if reabertura is not None and reabertura[0] is env:
+        if (list(model.ids) != [reabertura[1]] or set(vals) != {"estado", "situacao_id"}
+                or vals["estado"] != "aberta" or str(vals["situacao_id"]) != str(reabertura[2])):
+            raise AccessError(_ACAO_REABRIR)
     if vals.get("estado") != "cancelada" and not fase_cancelada(env, vals):
         # Releitura sob lock: uma atualização concorrente pode ter encerrado a OS.
         pais = _pais(env, set(model.ids))
@@ -177,6 +208,8 @@ def validar_estado_cancelado(model, vals):
             raise AccessError(ESTORNO_EM_REVISAO)
         if any(ordem.estado == "cancelada" for ordem in pais.values()):
             return _validar_saida_cancelada(model, vals, pais)
+        if reabertura is not None and reabertura[0] is env:
+            raise AccessError(_ACAO_REABRIR)
         from .receber_servico_lab import validar_escrita_aberta
 
         validar_escrita_aberta(model, vals, pais)
@@ -190,13 +223,14 @@ def validar_estado_cancelado(model, vals):
             raise AccessError(_NEGADO)
         if ordem.estado != "aberta":
             raise AccessError(_ABERTA)
-        if ordem.movimento_id or vals.get("movimento_id"):
+        _sem_efeitos_cancelamento(ordem)
+        if vals.get("movimento_id"):
             raise AccessError(_FATURA)
     origem = _ORIGEM.get()
     if (origem is None or origem[0] is not env or list(model.ids) != [origem[1]]
             or set(vals) - {"estado", "situacao_id", "data_situacao"}
             or vals.get("estado") != "cancelada"
             or str(vals.get("situacao_id")) != str(origem[2])
-            or not fase_cancelada(env, vals)):
+            or not _destino_cancelamento(env, env["svc.situacao"].browse([origem[2]]))):
         raise AccessError(_ACAO)
     return model.browse(model.ids)

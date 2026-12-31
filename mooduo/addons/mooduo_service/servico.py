@@ -1258,7 +1258,7 @@ def cancelar(env, ordem, justificativa: str | None = None):
     # quando um chamador captura o erro de registro do histórico.
     with (env.conn.transaction() if modo_lab(env.conn) else nullcontext()):
         destino = situacao(env, "cancelada")
-        with escrita_da_acao(env, ordem, destino):
+        with escrita_da_acao(env, ordem, destino, data_situacao=_hoje(env)):
             ordem.write({"estado": "cancelada", "situacao_id": destino.id})
         if texto:
             from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa

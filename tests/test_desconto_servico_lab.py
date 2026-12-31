@@ -658,6 +658,15 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
                 with pytest.raises(RuntimeError, match="falha sintética"):
                     S.cancelar(actor, ordem, justificativa="Teste de rollback")
                 assert actor["svc.ordem"].browse([oid]).estado == "aberta"
+            # Hook tardio não pode esvaziar ou substituir a ação de cancelamento.
+            def retirar_transicao(model, vals, rec):
+                return {} if vals.get("estado") == "cancelada" else vals
+
+            with monkeypatch.context() as m:
+                m.setattr(type(ordem), "_vals_hooks", [*type(ordem)._vals_hooks, retirar_transicao])
+                with pytest.raises(AccessError, match="Use a ação"):
+                    S.cancelar(actor, ordem, justificativa="Teste sem transição")
+            assert actor["svc.ordem"].browse([oid]).estado == "aberta"
             # A ação nativa confere justificativa; use um texto sintético.
             atual = S.cancelar(actor, ordem, justificativa="Teste isolado de permissão")
             assert atual.estado == "cancelada"
@@ -679,6 +688,14 @@ def test_os_cancelamento_tem_grupo_independente(empresa_isolada, monkeypatch):  
             aberta_id = actor["svc.situacao"].search(Filter.eq("codigo", "aberta"), limit=1).id
             with pytest.raises(AccessError, match="Use a ação"):
                 atual.write({"estado": "aberta", "situacao_id": aberta_id})
+            def retirar_reabertura(model, vals, rec):
+                return {} if vals.get("estado") == "aberta" else vals
+
+            with monkeypatch.context() as m:
+                m.setattr(type(atual), "_vals_hooks", [*type(atual)._vals_hooks, retirar_reabertura])
+                with pytest.raises(AccessError, match="Use a ação"):
+                    S.reabrir(actor, atual)
+            assert actor["svc.ordem"].browse([oid]).estado == "cancelada"
             atual = S.reabrir(actor, atual)
             assert atual.estado == "aberta" and atual.situacao_id == aberta_id
             assert not atual.movimento_id and not atual.venda_id

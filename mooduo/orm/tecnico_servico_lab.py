@@ -5,6 +5,7 @@ O vínculo do técnico precisa ser conferido na consulta, não após paginar.
 Não é uma política completa de edição, agenda, tokens ou anexos externos.
 """
 from .domain import Filter, Raw
+from .env import AccessError
 from .operacoes import modo_lab
 
 _LINHAS = frozenset({
@@ -55,3 +56,42 @@ def dominio_leitura(model):
         )""",
         (env.user_id, env.company_id, env.company_id),
     )
+
+
+_EQUIPE = "svc.ordem_tecnico"
+_CAMPOS_VINCULO = frozenset({"funcionario_id", "tecnico_ids", "company_id"})
+_NEGADO = "Você não tem permissão para alterar os responsáveis ou a equipe desta OS."
+
+
+def conferir_vinculo(model, vals, *, criacao=False):
+    """Impedir que o técnico fabrique seu próprio direito de leitura.
+
+    Nas OS existentes, a restrição cobre também o responsável principal e
+    comandos na grade. O fluxo de criação de OS por agenda é outro recorte.
+    Ações nativas de situação, horas e anexos não alteram esses vínculos.
+    """
+    env = model.env
+    if model._name != _EQUIPE and (model._name != "svc.ordem" or criacao
+                                  or not _CAMPOS_VINCULO.intersection(vals)):
+        return
+    if not modo_lab(env.conn) or env.user_id is None:
+        return
+    if not env.company_id or env.company_id not in env.company_ids:
+        raise AccessError(_NEGADO)
+    empresas = {env.company_id}
+    if vals.get("company_id"):
+        empresas.add(vals["company_id"])
+    if not criacao:
+        empresas.update(r.company_id for r in model if r.company_id)
+    # Releia o papel; não aceite is_admin ou flags do contexto como prova.
+    usuario = env.conn.execute(
+        """SELECT u.is_admin, EXISTS (
+             SELECT 1 FROM svc_papel p WHERE p.user_id=u.id AND p.ativo
+               AND p.papel='tecnico' AND p.company_id=ANY(%s::uuid[])
+           ) FROM core_user u JOIN core_user_company uc ON uc.user_id=u.id
+             JOIN core_company c ON c.id=uc.company_id
+           WHERE u.id=%s AND uc.company_id=%s AND u.ativo AND c.ativo
+             AND NOT COALESCE((to_jsonb(u)->>'portal')::boolean,false)""",
+        (sorted(map(str, empresas)), env.user_id, env.company_id)).fetchone()
+    if not usuario or (not usuario[0] and usuario[1]):
+        raise AccessError(_NEGADO)

@@ -550,6 +550,15 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        if self._name == "svc.ordem_tecnico":
+            from .operacoes import modo_lab
+            from .tecnico_servico_lab import conferir_vinculo
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    for row in rows:
+                        conferir_vinculo(self, row, criacao=True)
+                    return self._create_batch_vals(rows)
         if self._name == "svc.papel":
             from .operacoes import modo_lab
             from .papel_servico_lab import validar_criacao
@@ -636,6 +645,11 @@ class Model:
             from .papel_servico_lab import validar_criacao
 
             validar_criacao(self, prepared)
+        if self._name == "svc.ordem_tecnico":
+            from .tecnico_servico_lab import conferir_vinculo
+
+            for row in prepared:
+                conferir_vinculo(self, row, criacao=True)
         cols = sorted({c for r in prepared for c in r})
         params: list = []
         tuples = []
@@ -696,6 +710,14 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+                from .tecnico_servico_lab import conferir_vinculo
+
+                conferir_vinculo(self, vals)
+                if self._name == "svc.ordem_tecnico":
+                    with self.env.conn.transaction():
+                        self._travar_regra_mutacao_lab("write")
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name == "svc.papel":
                 from .papel_servico_lab import validar_mutacao
 
@@ -836,6 +858,11 @@ class Model:
             raise ValueError(f"{self._name}: cadastros não são apagados; use arquivar")
         if not self._records:
             return
+        if self._name == "svc.ordem_tecnico":
+            from .tecnico_servico_lab import conferir_vinculo
+
+            self.env.acesso.exigir(self._name, "unlink")
+            conferir_vinculo(self, {})
         rule_sql, rule_params = compile_domain(
             Filter.and_(self._regra_final("unlink"), Filter.in_("id", self.ids)), self._column_types())
         q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)
@@ -905,6 +932,14 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
+            if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+                from .tecnico_servico_lab import conferir_vinculo
+
+                conferir_vinculo(self, vals)
+                if self._name == "svc.ordem_tecnico":
+                    with self.env.conn.transaction():
+                        self._travar_regra_mutacao_lab(perm)
+                        return self._do_write_impl(dict(vals), action)
             if self._name == "svc.papel":
                 from .papel_servico_lab import validar_mutacao
 
@@ -1025,6 +1060,10 @@ class Model:
             if self._name == "svc.item" and ativo(self):
                 for item in atual:
                     conferir_subtotal(vals, item)
+        if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+            from .tecnico_servico_lab import conferir_vinculo
+
+            conferir_vinculo(self, vals)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

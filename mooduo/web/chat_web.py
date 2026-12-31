@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import re
 import uuid
+import hmac
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request
@@ -589,6 +590,32 @@ async def evolution_chat_novo(request: Request):
         toast(request, "error", str(exc))
         return RedirectResponse("/chat/evolution", 303)
     return RedirectResponse(f"/chat/evolution/{conversa}", 303)
+
+
+@router.post("/chat/evolution/autorizacoes")
+async def evolution_chat_autorizacoes(request: Request):
+    from ..addons.mooduo_whatsapp import evolution_chat as EVO
+    from .csrf import CSRFMiddleware
+
+    env_of, _fe, load_context, _render, toast = _web()
+    ctx = load_context(request)
+    form = await request.form()
+    esperado, recebido = request.session.get("csrf"), form.get("evo_csrf")
+    headers = {k.lower(): v for k, v in request.scope.get("headers", [])}
+    if (not request.session.get("uid") or not isinstance(esperado, str) or not esperado
+            or not isinstance(recebido, str) or not hmac.compare_digest(esperado, recebido)
+            or request.headers.get("authorization") or request.headers.get("origin") == "null"
+            or request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none")
+            or CSRFMiddleware._origem_estranha(headers)):
+        raise HTTPException(403, "Sessão ou origem inválida.")
+    try:
+        with env_of(ctx) as env:
+            _exigir_chat(env)
+            total = EVO.registrar_autorizacoes(env, form.get("numeros"), confirmar=form.get("confirmar") == "1")
+        toast(request, "success", f"Autorizações registradas para {total} número(s).")
+    except EVO.ChatErro as exc:
+        toast(request, "error", str(exc))
+    return RedirectResponse("/chat/evolution", 303)
 
 
 @router.get("/chat/evolution/{cid}", response_class=HTMLResponse)

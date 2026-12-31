@@ -194,6 +194,16 @@
     {% endif %}
     {% if evo and evo.vinculada %}
     <h2>WhatsApp</h2>
+    <details class="ch-autorizacoes">
+      <summary>Registrar autorizações de contato</summary>
+      <form method="post" action="/chat/evolution/autorizacoes">
+        {{ csrf_campo() }}<input type="hidden" name="evo_csrf" value="{{ csrf_token() }}">
+        <label for="evo-numeros-autorizados">Números autorizados, um por linha (com DDI e DDD)</label>
+        <textarea id="evo-numeros-autorizados" name="numeros" rows="4" maxlength="5000" required></textarea>
+        <p>Ao registrar, confirmo que cada destinatário da lista autorizou o contato pelo WhatsApp.</p>
+        <button type="submit" class="o-btn o-btn-secondary" name="confirmar" value="1">Registrar autorizações</button>
+      </form>
+    </details>
     <ul data-ch-grupo="diretos" id="evo-conversas" data-evo-fuso="{{ chat_fuso|default('America/Manaus') }}" data-evo-poll data-evo-q="{{ q or '' }}"{% if evo_ficha %} data-evo-id="{{ evo_ficha.id }}"{% endif %}>
       {% for wa in evo.conversas %}
       <li><a class="ch-conversa" href="/chat/evolution/{{ wa.id }}"{% if wa.favorita is defined and wa.favorita %} data-ch-favorita="1"{% endif %}{% if evo_ficha and evo_ficha.id == wa.id %} aria-current="page"{% endif %}>

@@ -544,6 +544,14 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        if self._name == "svc.papel":
+            from .operacoes import modo_lab
+            from .papel_servico_lab import validar_criacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
         if self._name == "fin.regra_contabil":
             from .regra_contabil_lab import validar_criacao
 
@@ -618,6 +626,10 @@ class Model:
             from .desconto_servico_lab import validar_criacao
 
             validar_criacao(self, prepared, preparado=True)
+        if self._name == "svc.papel":
+            from .papel_servico_lab import validar_criacao
+
+            validar_criacao(self, prepared)
         cols = sorted({c for r in prepared for c in r})
         params: list = []
         tuples = []
@@ -678,6 +690,14 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            if self._name == "svc.papel":
+                from .papel_servico_lab import validar_mutacao
+
+                with self.env.conn.transaction():
+                    atual = validar_mutacao(self, vals, "write")
+                    atual._write_vals_impl(vals, custo_lab=custo_lab)
+                    object.__setattr__(self, "_records", atual._records)
+                    return self
             if self._name == "core.parceiro":
                 from .credito_cliente_lab import ativo, validar_mutacao
 
@@ -819,6 +839,19 @@ class Model:
 
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
+        if self._name == "svc.papel":
+            from .operacoes import modo_lab
+            from .papel_servico_lab import validar_mutacao
+
+            if modo_lab(self.env.conn) and self._records:
+                with self.env.conn.transaction():
+                    self.env.acesso.exigir(self._name, "unlink")
+                    atual = validar_mutacao(self, {"ativo": False}, "unlink")
+                    with self.env.acesso.arquivando():
+                        for rec in atual:
+                            rec.write({"ativo": False})
+                    object.__setattr__(self, "_records", self.browse(self.ids)._records)
+                    return self
         if "deleted_at" not in self._fields and isinstance(self._fields.get(self._active_field), F.Boolean):
             self.env.acesso.exigir(self._name, "unlink")
             with self.env.acesso.arquivando():
@@ -866,6 +899,14 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
+            if self._name == "svc.papel":
+                from .papel_servico_lab import validar_mutacao
+
+                with self.env.conn.transaction():
+                    atual = validar_mutacao(self, vals, perm)
+                    atual._do_write_impl(dict(vals), action)
+                    object.__setattr__(self, "_records", atual._records)
+                    return self
             if self._name == "core.parceiro":
                 from .credito_cliente_lab import ativo, validar_mutacao
 
@@ -955,6 +996,10 @@ class Model:
                 from .conta_nota_lab import validar_saida
 
                 validar_saida(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "svc.papel":
+            from .papel_servico_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
         elif self._name == "core.parceiro":
             from .credito_cliente_lab import validar_mutacao
 

@@ -113,3 +113,28 @@ vinculado à mesma sessão, OS e situação de fase cancelada, pode efetuar a
 transição. Estado e histórico de justificativa são atômicos no savepoint.
 Criação com situação cancelada e estado aberto também é recusada. Não cobre
 reabertura, estorno, edição do cadastro de situações ou sincronização.
+
+### Administração dos papéis de Serviços (recorte independente)
+
+A tela de acesso e de tokens exige gerente (servico_web.bloqueio e
+acesso_web._gerente), mas essa decisão não era aplicada pelo modelo
+`svc.papel`, que tem somente o hook de validação do cadastro. Uma ACL
+genérica de escrita não deve permitir que o atendente promova a si próprio.
+O laboratório verifica gerente nativo ou administrador ativo, usuário
+interno, vínculo real à empresa ativa e módulo instalado/habilitado,
+antes de criar/alterar/arquivar e novamente após hooks. A ACL e a regra
+nativas continuam necessárias; lotes usam savepoint. Sem usuário ou em
+contexto sistema, a alteração não é autorizada. O modelo não possui
+semente nativa de papéis; a ausência de cadastro conserva o papel
+atendente. Permite pôr um acesso inativo, inclusive para um usuário que
+saiu da empresa, sem transferir o acesso a outro CNPJ.
+
+Não muda o comportamento legado nem concede papel ou grupo. A configuração
+de tipo/situação/transição ainda exige decisão de autoridade e análise da
+semente (garantir_tipos, garantir_situacoes e presets de ramos). A revisão
+desses cadastros deve abordar sincronização, preços, comissões, aprovação,
+estoque e emissão automática; não restringir suas sementes por este
+recorte. A prova de revogação simultânea entre transações, regras de
+leitura dos técnicos, vínculos de funcionário e administração de tokens
+também continua pendente. Cenários de teste são sintéticos; sem emitir,
+receber, cancelar ou movimentar estoque real.

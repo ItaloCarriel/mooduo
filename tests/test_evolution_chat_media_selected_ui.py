@@ -18,6 +18,9 @@ def test_selected_ssr_states_and_nonce_only_for_eligible():
 
     env = Environment(loader=ChoiceLoader([DictLoader({"base.html": "{% block content %}{% endblock %}"}),
                                             FileSystemLoader(str(ROOT / "mooduo/web/templates"))]), autoescape=True)
+    from mooduo.web.csrf import instalar_jinja
+
+    instalar_jinja(env)
     env.filters["dt"] = lambda v: datetime.fromisoformat(v).astimezone(
         ZoneInfo("America/Manaus")).strftime("%d/%m/%Y %H:%M") if v else ""
     env.filters["initials"] = lambda v: "AE"
@@ -38,9 +41,12 @@ def test_selected_ssr_states_and_nonce_only_for_eligible():
     fiche=dict(fake,consentido=True,bloqueado=False,bloqueio="",mensagens=rows)
     html=env.get_template("chat.html").render(portal=False,modo="evolution",atual=None,arquivados=None,
         evo={"vinculada":True,"conversas":[fake]},evo_ficha=fiche,evo_chave="synthetic",
-        request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution")),ui=SimpleNamespace(icon=lambda *_:""),
-        csrf_campo=lambda:"",hoje="29/12/2026",ontem="28/12/2026",q="",pessoas_dm=[],equipe=[],canais=[],
+        request=SimpleNamespace(url=SimpleNamespace(path="/chat/evolution"),
+            scope={"session": {"csrf": "synthetic-csrf-token"}}),ui=SimpleNamespace(icon=lambda *_:""),
+        hoje="29/12/2026",ontem="28/12/2026",q="",pessoas_dm=[],equipe=[],canais=[],
         diretos=[],outros=[],whatsapp=[])
+    assert 'name="csrf_token" value="synthetic-csrf-token"' in html
+    assert 'name="evo_csrf" value="synthetic-csrf-token"' in html
     assert html.count('data-evo-recover="') == 1
     assert f'data-evo-nonce="{nonce}"' in html
     assert "Não temos prova confiável da origem deste arquivo." in html

@@ -69,5 +69,9 @@ def enviar(user_id, company_id, conexao, nome, args):
                 raise AccessError("Ferramenta indisponível.")
             yield env
 
-    estado = EVO._enviar(fresh, conversa, nonce, args["corpo"], consentimento=args["consentimento"])
+    try:
+        estado = EVO._enviar(fresh, conversa, nonce, args["corpo"], consentimento=args["consentimento"])
+    except EVO.TentativaPendente as exc:
+        # Fixed native message: distinguish duplicate uncertainty from invalid arguments.
+        raise R.ErroRegistro(str(exc)) from None
     return {"estado": estado}

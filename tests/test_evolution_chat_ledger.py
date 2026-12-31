@@ -35,6 +35,18 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
         account = C.vincular(e, confirmar=True)
         assert C.vincular(e, confirmar=True) == account
         with pytest.raises(C.ChatErro):
+            C.registrar_autorizacoes(e, "+14155550111", confirmar=False)
+        with pytest.raises(C.ChatErro):
+            C.registrar_autorizacoes(e, "+14155550111\ninvalido", confirmar=True)
+        with pytest.raises(C.ChatErro):
+            C.registrar_autorizacoes(como(env, common), "+14155550111", confirmar=True)
+        e.apply_db_context()
+        assert C.registrar_autorizacoes(e, "+14155550111\n+14155550112", confirmar=True) == 2
+        preautorizada = C.iniciar_numero(e, "+14155550111")
+        assert C.ficha(e, preautorizada)["consentido"]
+        teste, estado = C.reservar(e, preautorizada, uuid4(), "mensagem sintetica", consentimento=False)
+        assert teste and estado == "incerto"
+        with pytest.raises(C.ChatErro):
             C.iniciar(e, other)
         assert C.buscar_clientes(e, "Cliente sintético") == [{"id": str(partner), "nome": "Cliente sintético"}]
         assert C.buscar_clientes(e, "%_") == []
@@ -100,7 +112,7 @@ def test_tenant_binding_consent_nonce_and_inbound(make_env, companies, monkeypat
             assert not C.receber(incoming, account, secret, {**payload, "data": {**payload["data"], "key": bad}})
         assert C.receber(incoming, account, secret, payload)
         assert C.receber(incoming, account, secret, payload)
-        assert env.conn.execute("SELECT count(*) FROM wa_evo_item").fetchone()[0] == 3
+        assert env.conn.execute("SELECT count(*) FROM wa_evo_item WHERE corpo <> 'mensagem sintetica'").fetchone()[0] == 3
         assert env.conn.execute("SELECT conversa_id FROM wa_evo_item WHERE direcao='entrada' AND chave='mock-in'").fetchone()[0] == cv
         e.apply_db_context()
         assert C.ficha(e, cv)["nome"] == "Cliente sintético"

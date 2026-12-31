@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% import "_treinamentos_campos.html" as tf %}
+{% set v=d.versao %}{% set root='/treinamentos/cursos/' ~ d.curso.id %}{% set action=root ~ '/versoes/' ~ v.id ~ '/' ~ editor ~ ('/' ~ item.id ~ '/editar' if item else '/novo') %}
+{% set rotulo='Seção' if editor=='secao' else 'Lição' %}
+{% block title %}{{ rotulo }} · Treinamentos{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/treinamentos.css?v={{ version }}"><script src="/static/treinamentos.js?v={{ version }}" defer></script>{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Cursos','/treinamentos/cursos'),(v.titulo,root ~ '?versao=' ~ v.id),(rotulo,none)]) }}</div></div>
+<div class="o-content o-form-renderer treinamentos"><form class="o-form-sheet trein-form{% if editor=='licao' %} trein-editor{% endif %}" method="post" action="{{ action }}" enctype="multipart/form-data" data-spa="off">
+{{ csrf_campo() }}<input type="hidden" name="revisao" value="{{ values.get('revisao',v.revisao) }}">
+{% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }} {{ erro }}</div>{% endif %}
+<div class="o-title"><h1>{{ 'Editar' if item else 'Nova' }} {{ rotulo|lower }}</h1></div>
+<div class="o-inner-group"><div class="o-group">
+{{ tf.campo('titulo','Título',values.get('titulo',''),'Ex.: Conhecendo o sistema',required=true,maxlen=180) }}
+{% if editor=='licao' %}<div class="o-field">{{ tf.rotulo('secao_id','Seção','',true) }}<div class="o-field-widget"><select id="f-secao_id" name="secao_id" required>{% for s in d.secoes %}<option value="{{ s.id }}"{% if s.id|string==values.get('secao_id','')|string %} selected{% endif %}>{{ s.titulo }}</option>{% endfor %}</select></div></div>{% endif %}
+</div><div class="o-group">{{ tf.campo('ordem','Ordem',values.get('ordem',10),type='number',required=true,min=0,max=99999,help='As seções e lições são exibidas em ordem crescente.') }}
+{% if editor=='licao' %}{{ tf.check('obrigatoria','Obrigatória',values.get('obrigatoria',false)) }}{% endif %}</div></div>
+{% if editor=='licao' %}<div class="o-group-title o-section-title">Conteúdo</div>
+{{ tf.select('tipo','Tipo',tipos,values.get('tipo','artigo')) }}
+<div class="trein-formatacao" data-trein-tipo="artigo" role="group" aria-label="Formatação do artigo"><button type="button" class="o-btn o-btn-sm o-btn-secondary" data-trein-tag="strong" title="Negrito" aria-label="Negrito"><strong>B</strong></button><button type="button" class="o-btn o-btn-sm o-btn-secondary" data-trein-tag="em" title="Itálico" aria-label="Itálico"><em>I</em></button><button type="button" class="o-btn o-btn-sm o-btn-secondary" data-trein-tag="h2" title="Título" aria-label="Título">H2</button><button type="button" class="o-btn o-btn-sm o-btn-secondary" data-trein-tag="p" title="Parágrafo" aria-label="Parágrafo">¶</button><button type="button" class="o-btn o-btn-sm o-btn-secondary" data-trein-tag="ul" title="Lista" aria-label="Lista">{{ ui.icon('list') }}</button></div>
+{{ tf.area('texto','Texto / descrição',values.get('texto',''),'Selecione o texto e use os controles de formatação. O conteúdo será validado ao salvar.',8,100000) }}
+<div data-trein-tipo="video_url">{{ tf.campo('url','URL do vídeo',values.get('url',''),'Ex.: https://www.youtube.com/watch?v=…',type='url',help='Para Vídeo por URL. Somente YouTube e Vimeo; não há busca automática pelo servidor.',maxlen=2048) }}</div>
+<div class="o-field" data-trein-tipo="imagem,pdf,video_arquivo">{{ tf.rotulo('arquivo','Arquivo','Para imagem, PDF ou vídeo. JPG, PNG, WEBP, PDF, MP4 ou WEBM até 5 MB.') }}<div class="o-field-widget"><input id="f-arquivo" type="file" name="arquivo" accept="image/jpeg,image/png,image/webp,application/pdf,video/mp4,video/webm">{% if item and item.tem_arquivo %}<a href="{{ root }}/versoes/{{ v.id }}/licao/{{ item.id }}/arquivo">{{ ui.icon('download') }} Arquivo atual</a>{% endif %}</div></div>
+{% endif %}
+<div class="trein-acoes"><button class="o-btn o-btn-primary" type="submit">Salvar</button><a class="o-btn o-btn-secondary" href="{{ root }}?versao={{ v.id }}">Cancelar</a></div></form></div>
+{% endblock %}

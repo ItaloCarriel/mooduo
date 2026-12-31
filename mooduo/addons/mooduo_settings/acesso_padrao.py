@@ -86,10 +86,11 @@ def garantir(conn, apps: list[tuple[str, str]]) -> dict:
         return feitos
     with conn.transaction():
         for chave, nome in apps:
-            usuario, novo_u = _grupo(conn, chave, "Usuário", 10, f"Usa o aplicativo {nome}.", padrao=True)
+            usuario, novo_u = _grupo(conn, chave, "Usuário", 10, f"Usa o aplicativo {nome}.", padrao=chave != "treinamentos")
             admin, novo_a = _grupo(conn, chave, "Administrador", 20, f"Administra o aplicativo {nome}.")
             if novo_u:
-                _dar_a_todos(conn, usuario)
+                if chave != "treinamentos":
+                    _dar_a_todos(conn, usuario)
                 feitos["grupos"] += 1
             if novo_a:
                 conn.execute("INSERT INTO acesso_grupo_implica (grupo_id, implica_id) VALUES (%s,%s) ON CONFLICT DO NOTHING", (admin, usuario))

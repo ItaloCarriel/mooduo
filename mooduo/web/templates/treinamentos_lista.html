@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% import "_vazio.html" as vz %}
+{% block title %}Cursos · Treinamentos{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/treinamentos.css?v={{ version }}">{% endblock %}
+{% macro url(view_=view, f_=f, q_=q, p_=1) -%}/treinamentos/cursos?view={{ view_ }}&f={{ f_|urlencode }}&q={{ q_|urlencode }}&page={{ p_ }}{%- endmacro %}
+{% macro selo(estado) -%}<span class="o-badge {{ 'o-badge-ok' if estado=='publicado' else 'o-badge-muted' }}">{{ estados[estado] }}</span>{%- endmacro %}
+{% block content %}
+{% set ns=namespace(facets=[]) %}
+{% if q %}{% set ns.facets=ns.facets+[{'kind':'search','label':q,'remove':url(q_='')}] %}{% endif %}
+{% if f %}{% set ns.facets=ns.facets+[{'kind':'filter','label':estados[f],'remove':url(f_='')}] %}{% endif %}
+{% set filtros %}<div class="o-search-col"><h3>{{ ui.icon('filter') }} Filtros</h3>
+<a class="o-search-opt{{ ' on' if not f }}" href="{{ url(f_='') }}">Todos</a>
+{% for chave,rotulo in estados.items() %}<a class="o-search-opt{{ ' on' if f==chave }}" href="{{ url(f_=chave) }}">{{ rotulo }}<span class="o-count">{{ contagens.get(chave,0) }}</span></a>{% endfor %}</div>{% endset %}
+<div class="o-control-panel" data-control-panel>
+  <div class="o-cp-left"><a class="o-btn o-btn-primary" href="/treinamentos/cursos/novo">Novo</a>{{ ui.breadcrumbs([('Cursos',none)]) }}</div>
+  <div class="o-cp-center">{{ ui.searchview('/treinamentos/cursos',q,ns.facets,hidden={'view':view,'f':f},placeholder='Buscar curso…',custom_filters=filtros) }}</div>
+  <div class="o-cp-right">{{ ui.view_switcher(view,('kanban',) if mobile else ('list','kanban','painel'),urls={'list':url('list'),'kanban':url('kanban'),'painel':url('painel')}) }}</div>
+</div>
+<div class="o-content treinamentos">
+{% if view=='painel' %}<div class="o-kanban trein-desktop" aria-label="Cursos por situação">
+  {% for chave,rotulo in estados.items() %}<a class="o-kanban-record" href="{{ url('list',chave) }}"><span class="o-k-title">{{ rotulo }}</span><strong class="trein-kpi">{{ contagens.get(chave,0) }}</strong></a>{% endfor %}
+</div>{% endif %}
+{% if cursos %}
+{% if view=='list' %}<div class="trein-desktop"><table class="o-list"><thead><tr><th>Curso</th><th>Categoria</th><th>Nível</th><th>Responsável</th><th>Duração (min)</th><th>Lições</th><th>Versão</th><th>Situação</th></tr></thead>
+<tbody>{% for c in cursos %}<tr><td><a class="o-row-link" href="/treinamentos/cursos/{{ c.id }}">{{ c.titulo }}</a></td><td>{{ c.categoria or '—' }}</td><td>{{ niveis[c.nivel] }}</td><td>{{ c.responsavel }}</td><td>{{ c.duracao_min }}</td><td>{{ c.licoes }}</td><td>v{{ c.numero }}{% if not c.publicada_em and c.publicada_id %} (rascunho){% endif %}</td><td>{{ selo(c.estado) }}</td></tr>{% endfor %}</tbody></table></div>{% endif %}
+<div class="o-kanban{% if view!='kanban' %} trein-mobile{% endif %}">
+{% for c in cursos %}<a class="o-kanban-record" href="/treinamentos/cursos/{{ c.id }}">
+  {% if c.tem_capa %}<img class="o-k-foto" src="/treinamentos/cursos/{{ c.id }}/versoes/{{ c.versao_id }}/capa" alt="Capa de {{ c.titulo }}" loading="lazy">{% endif %}
+  <strong class="o-k-title">{{ c.titulo }}</strong><span class="o-muted">{{ c.categoria or 'Sem categoria' }} · {{ niveis[c.nivel] }}</span>
+  <span>{{ c.responsavel }} · {{ c.licoes }} lições · {{ c.duracao_min }} min</span><div class="o-k-foot">{{ selo(c.estado) }}<span>v{{ c.numero }}{% if not c.publicada_em and c.publicada_id %} · Rascunho{% endif %}</span></div>
+</a>{% endfor %}</div>
+{% if view!='painel' or mobile %}<div class="trein-pager"><span>{{ (page-1)*50+1 }}–{{ [(page-1)*50+50,total]|min }} de {{ total }}</span>{% if page>1 %}<a class="o-btn o-btn-secondary" href="{{ url(p_=page-1) }}" aria-label="Página anterior">{{ ui.icon('chev-left') }}</a>{% endif %}{% if page*50<total %}<a class="o-btn o-btn-secondary" href="{{ url(p_=page+1) }}" aria-label="Próxima página">{{ ui.icon('chev-right') }}</a>{% endif %}</div>{% endif %}
+{% elif view!='painel' %}{{ vz.vazio('Nenhum curso encontrado','Crie um curso ou altere os filtros.',url='/treinamentos/cursos/novo',botao='Novo curso') }}{% endif %}
+</div>
+{% endblock %}

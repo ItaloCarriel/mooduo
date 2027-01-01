@@ -107,3 +107,66 @@ def test_painel_saldos_direito_exclusivo_sem_liberar_detalhes(web_qa, monkeypatc
         with _admin() as adm:
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id IN (%s,%s)",
                         (uid,gid,base))
+
+
+def test_contas_rotas_proprias_nao_contornam_revisao_financeira(web_qa, monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.addons.mooduo_fatura import relatorios_contas as R, servico as S
+    from mooduo.web import contas_relatorios as CR, contas_relatorios_selecao as SE
+    from mooduo.web.app import brl
+    from tests.test_saldos_painel_lab import _criar_titulo
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with env_commit(cid) as e:
+        _, parcela = _criar_titulo(e, "venda", Decimal("876.54"))
+        gid = None
+    with _admin() as adm:
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='financeiro' AND nome='Usuário'").fetchone()[0]
+        adicionou_base = adm.execute(
+            "INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING 1",
+            (uid, base)).fetchone()
+    url_kanban = "/contas/receber?pd=1&view=kanban"
+    try:
+        # A visão nativa sem o modo de revisão continua funcionando.
+        resp = web_qa.get(url_kanban, follow_redirects=False)
+        assert resp.status_code == 200 and brl(Decimal("876.54")) in resp.text
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        resp = web_qa.get(url_kanban, follow_redirects=False)
+        assert resp.status_code == 403, (resp.status_code, brl(Decimal("876.54")) in resp.text)
+        assert resp.headers["Cache-Control"] == "private, no-store"
+        assert brl(Decimal("876.54")) not in resp.text
+
+        with env_commit(cid) as e:
+            gid = O.grupos_saldos_parcial_do_lab(e.conn)["financeiro.ver_saldos"]
+        with _admin() as adm:
+            adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s)", (uid, gid))
+
+        def nunca(*args, **kwargs):
+            pytest.fail("Visão ou relatório de contas em revisão alcançou a operação legada.")
+
+        for nome in ("titulos_contas", "painel_contas", "baixas_painel_contas", "linhas_em_aberto"):
+            monkeypatch.setattr(S, nome, nunca)
+        monkeypatch.setattr(R, "carregar", nunca)
+        monkeypatch.setattr(SE, "_parcelas", nunca)
+        urls = [("GET", "/contas/relatorios")]
+        urls.extend(("GET", f"/contas/relatorios/{modo}") for modo in CR.MODOS)
+        for papel in ("pagar", "receber"):
+            urls.append(("GET", f"/contas/{papel}"))
+            urls.append(("GET", f"/contas/{papel}/painel/detalhe?recorte=aberto"))
+            urls.extend(("GET", f"/contas/{papel}?pd=1&view={visao}") for visao in ("list", "kanban", "painel"))
+            urls.append(("GET", f"/contas/{papel}?pd=1&view=list&recorte=baixado_mes"))
+            urls.extend(("POST", f"/contas/{papel}/imprimir/{modo}/pdf") for modo in SE.OPCOES[papel])
+        for metodo, url in urls:
+            resp = web_qa.request(metodo, url, data={"ids": str(parcela)} if metodo == "POST" else None,
+                                  follow_redirects=False)
+            assert resp.status_code == 403, (metodo, url, resp.status_code)
+            assert C.MENSAGEM in resp.text
+            assert resp.headers["Cache-Control"] == "private, no-store"
+    finally:
+        with _admin() as adm:
+            if adicionou_base:
+                adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, base))
+            if gid:
+                adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gid))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

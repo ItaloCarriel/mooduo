@@ -21,15 +21,18 @@ from urllib.parse import urlencode
 from uuid import UUID
 from decimal import Decimal
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import AccessError, Filter
 from .app import brl, eh_celular, env_of, load_context, render, url_with
 from .records import list_page
+from .custo_financeiro_lab import revisao_financeira
 from .contas_relatorios_selecao import opcoes_selecao, router as _selecao_router
 
-router = APIRouter()
+# As visões próprias e seus dois roteadores de relatórios ainda usam
+# consultas de detalhe legadas; o direito parcial do painel não as libera.
+router = APIRouter(dependencies=[Depends(revisao_financeira)])
 
 MODELO = "fin.movimento_linha"
 VISOES = ("list", "kanban", "painel")

@@ -17,6 +17,7 @@ from mooduo.addons.mooduo_pos_base.models import PESO, _desconto_da_linha
 from mooduo.addons.mooduo_settings import sequencia as _seq
 from mooduo.addons.mooduo_settings.models import get_value
 from mooduo.orm import Filter
+from mooduo.orm.operacoes import modo_lab
 
 from . import models as _varejo  # noqa: F401  (ponto de estoque do caixa)
 
@@ -481,6 +482,13 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
             raise ValueError(f"Faltam {_reais(diferenca)} para fechar a venda.")
         raise ValueError(f"Os pagamentos passaram {_reais(-diferenca)} do total da venda.")
 
+    # A gravação monetária ainda não foi homologada nesta política de laboratório.
+    # Recusar antes de cadastrar consumidor, numerar ou registrar pagamentos, mesmo
+    # se o chamador capturar a exceção e confirmar a transação externa.
+    if modo_lab(env.conn):
+        raise ValueError("Finalização de venda ainda não validada neste laboratório. "
+                         "Mantenha a venda em andamento para revisão.")
+
     if not venda.cliente_id and not venda.cliente_documento:   # sem cliente nem CPF: consumidor final da empresa
         venda.write({"cliente_id": consumidor_padrao(env, venda).id, "cliente_nome": CONSUMIDOR_NOME})
 
@@ -806,10 +814,16 @@ def sincronizar_venda(env, dados: dict) -> dict:
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("pos.venda.offline:" + str(uuid_local),))
     existe = env["pos.venda"].search(Filter.eq("uuid_local", uuid_local), limit=1)
     if existe:
+        if modo_lab(env.conn) and (existe.estado != "paga" or not existe.numero):
+            raise ValueError("Venda offline já consta sem confirmação de pagamento. "
+                             "Preserve a venda local e revise no escritório antes de reenviar.")
         return {"uuid": str(uuid_local), "numero": existe.numero, "duplicada": True}
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao or sessao.caixa_id != caixa_id:
         raise ValueError("A venda offline é de um caixa ou de uma sessão que não existe nesta loja.")
+    if modo_lab(env.conn):
+        raise ValueError("Recepção de venda offline ainda não validada neste laboratório. "
+                         "Preserve a venda local e revise no escritório antes de reenviar.")
     agora = clock.now()
     vendida_em = _instante(dados.get("criado_em"))
     aviso_relogio = conferir_relogio(vendida_em, _instante(dados.get("relogio_caixa")), sessao, agora)

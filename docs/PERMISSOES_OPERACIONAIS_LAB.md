@@ -904,3 +904,23 @@ venda e cria movimento via ORM. Isto é evidência de código, não teste
 exaustivo de todas as autorizações, efeitos anteriores à recusa ou
 recuperação offline. Validar entradas reais em laboratório, inclusive
 rollback do fluxo de venda, antes de liberar qualquer caminho.
+
+### Vendas do PDV: recusa antes dos efeitos (01/01)
+
+Em PostgreSQL sintético, um operador comum enviou venda offline válida
+com produto, estoque, sessão e pagamento. HTTP recusou a inclusão na
+venda suspensa e reverteu a transação; porém, a chamada direta ao
+serviço, se o chamador capturasse a recusa, persistia a venda suspensa
+sem itens. A finalização direta de um rascunho chegava à proteção de
+movimento de caixa depois de gravar consumidor, pagamento e consumir
+numeração; esses efeitos também persistiam se a exceção fosse capturada.
+Não se trata de evidência de incidente em produção.
+
+Enquanto a fronteira contábil monetária do laboratório não for validada,
+a finalização recusa antes desses efeitos; a recepção offline recusa
+antes de criar a venda, mantendo o UUID e a mensagem clara para revisão.
+O navegador conserva a venda local com estado de erro, não a marca como
+enviada nem insiste automaticamente. Reenvio de venda já paga e numerada
+continua idempotente, e registro parcial não é tratado como sucesso.
+A venda em andamento não é descartada, nem é solicitada emissão fiscal.
+Modo legado inalterado; não foram concedidos direitos de caixa/financeiro.

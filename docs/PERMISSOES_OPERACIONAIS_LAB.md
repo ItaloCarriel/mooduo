@@ -1093,3 +1093,8 @@ econômicos; fora do LAB, comportamento legado permanece. Não é
 restauração completa do fluxo monetário: fechamento positivo, venda,
 suprimento, sangria, transferência, recebimento e restaurante com
 pagamento permanecem em revisão. Sem ativação, publicação ou dados reais.
+
+A prova contábil e as consultas específicas pertencem ao serviço
+`mooduo_pos_base.abertura_contabil_lab`. O ORM contém apenas a trava
+e a referência de autorização de uso interno, sem depender do addon
+opcional do PDV; os testes de manifesto preservam essa separação.

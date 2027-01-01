@@ -25,8 +25,9 @@ from contextlib import nullcontext
 from decimal import Decimal
 
 from mooduo.orm import AccessError, Filter, fields
-from mooduo.orm.caixa_registro_lab import abrir_com_fundo, criar_zero, encerrar_zero
+from mooduo.orm.caixa_registro_lab import criar_zero, encerrar_zero
 
+from .abertura_contabil_lab import abrir_com_fundo
 from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 
 log = logging.getLogger(__name__)

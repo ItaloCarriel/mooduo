@@ -223,7 +223,19 @@ def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
 
 def fechar_comanda(env, comanda_id):
     """Fecha a comanda com tudo entregue e a conta quitada (taxa de serviço incluída)."""
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _fechar_comanda(env, comanda_id)
+    return _fechar_comanda(env, comanda_id)
+
+
+def _fechar_comanda(env, comanda_id):
+    from mooduo.orm.rest_comanda_lab import encerrar, travar
+    from mooduo.orm.operacoes import modo_lab
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     vivos = [i for i in itens if i.estado != "cancelado"]
     if not vivos:
@@ -240,15 +252,29 @@ def fechar_comanda(env, comanda_id):
         raise RestauranteErro(f"Falta pagar {reais(c['a_pagar'])} da conta.")
     if c["total"] > 0 or c["pago"] > 0:
         exigir_caixa_revisado(env)
-    comanda.write({"estado": "fechada", "fechada_em": clock.now()})
-    from .faturamento import ao_fechar
+    comanda = encerrar(env, comanda, {"estado": "fechada", "fechada_em": clock.now()})
+    if modo_lab(env.conn):
+        comanda.write({"fiscal_obs": "Faturamento da comanda em revisão; nenhuma nota foi emitida."})
+    else:
+        from .faturamento import ao_fechar
 
-    ao_fechar(env, comanda.id)
+        ao_fechar(env, comanda.id)
     return env["rest.comanda"].browse([comanda.id])
 
 
 def cancelar_comanda(env, comanda_id, *, motivo: str):
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _cancelar_comanda(env, comanda_id, motivo=motivo)
+    return _cancelar_comanda(env, comanda_id, motivo=motivo)
+
+
+def _cancelar_comanda(env, comanda_id, *, motivo):
+    from mooduo.orm.rest_comanda_lab import encerrar, sem_pagamento_ativo, travar
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
     if not (motivo or "").strip():
         raise RestauranteErro("Informe o motivo do cancelamento.")
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
@@ -261,13 +287,14 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
         from .conta import exigir_caixa_revisado
 
         exigir_caixa_revisado(env)
+    sem_pagamento_ativo(env, comanda)
     for p in pagamentos:
         if p.estado == "pendente":
             p.write({"estado": "cancelado"})
     for i in itens:
         if i.estado != "cancelado":
             i.write({"estado": "cancelado", "motivo_cancelamento": motivo.strip()})
-    comanda.write({"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
+    comanda = encerrar(env, comanda, {"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
     avisar_kds(env)
     return comanda
 

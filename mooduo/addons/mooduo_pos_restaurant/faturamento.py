@@ -41,10 +41,19 @@ def faturar_comanda(env, comanda_id):
     comanda = env["rest.comanda"].browse([comanda_id])
     if not comanda:
         raise RestauranteErro("Comanda não encontrada nesta empresa.")
+    from mooduo.orm.operacoes import modo_lab
+
     if comanda.movimento_id:
-        return env["fin.movimento"].browse([comanda.movimento_id])
+        mov = env["fin.movimento"].browse([comanda.movimento_id])
+        if modo_lab(env.conn) and (comanda.company_id != env.company_id or comanda.estado != "fechada"
+                                   or not mov or mov.company_id != env.company_id or mov.tipo != "venda"
+                                   or not comanda.venda_id or mov.venda_id != comanda.venda_id):
+            raise RestauranteErro("Vínculo fiscal da comanda em revisão.")
+        return mov
     if comanda.estado != "fechada":
         raise RestauranteErro("Só a comanda fechada vira fatura.")
+    if modo_lab(env.conn):
+        raise RestauranteErro("Faturamento da comanda em revisão; nenhum documento novo foi gerado.")
     itens = [i for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), order="sequencia, id", limit=2000)
              if i.estado != "cancelado"]
     if not itens:
@@ -84,6 +93,10 @@ def emitir_nfce(env, comanda_id, *, levantar: bool = True) -> str | None:
     from ..mooduo_fiscal_br import faturamento as FB
     from ..mooduo_fiscal_br import servico as FS
 
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        raise RestauranteErro("Emissão fiscal da comanda em revisão; nenhuma nota foi emitida.")
     mov = faturar_comanda(env, comanda_id)
     try:
         res = FB.emitir_fatura(env, mov.id, documento="nfce", permitir_producao=FS.ambiente_configurado(env) == 1)
@@ -102,6 +115,10 @@ def ao_fechar(env, comanda_id) -> None:
 
     Falha fica anotada; a comanda já está fechada. NFC-e em contingência é autorizada quando a SEFAZ responde.
     """
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        raise RestauranteErro("Emissão fiscal da comanda em revisão; nenhuma nota foi emitida.")
     try:
         from ..mooduo_fiscal_br import servico as FS
 

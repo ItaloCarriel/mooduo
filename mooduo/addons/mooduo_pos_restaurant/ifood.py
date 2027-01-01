@@ -271,6 +271,9 @@ def _cancelar_comanda(env, p, motivo: str) -> None:
     comanda = env["rest.comanda"].browse([p.comanda_id])
     if comanda.estado != "aberta":
         return
+    from mooduo.orm.rest_comanda_lab import encerrar, travar
+
+    comanda = travar(env, comanda)
     pags = pagamentos_cancelamento(env, p)
     if pags is None:
         pags = env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=200)
@@ -280,7 +283,7 @@ def _cancelar_comanda(env, p, motivo: str) -> None:
     for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=500):
         if i.estado != "cancelado":
             i.write({"estado": "cancelado", "motivo_cancelamento": motivo[:120]})
-    comanda.write({"estado": "cancelada", "motivo_cancelamento": motivo, "total": 0})
+    encerrar(env, comanda, {"estado": "cancelada", "motivo_cancelamento": motivo, "total": 0})
     avisar_kds(env)
 
 

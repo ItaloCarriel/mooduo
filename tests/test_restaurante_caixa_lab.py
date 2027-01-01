@@ -402,3 +402,128 @@ def test_restaurante_comanda_pai_recusa_grade_sem_efeitos(web_qa, restaurante, m
         c.write({"observacao": "alterada", "pagamento_ids": []})
         assert c.observacao == "alterada" and c.estado == "aberta"
         assert not env["rest.pagamento"].search(Filter.eq("comanda_id", c.id))
+
+
+def test_comanda_estado_e_vinculos_diretos_recusados_sem_efeitos(web_qa, restaurante, monkeypatch):
+    from mooduo import clock
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), _, _ = restaurante
+    with env_commit(cid) as env:
+        parceiro = env["core.parceiro"].create({"nome": "Documento alheio sintético", "eh_cliente": True})
+        venda = env["venda.pedido"].create({"parceiro_id": parceiro.id})
+        mov = env["fin.movimento"].create({"tipo": "compra", "parceiro_id": parceiro.id})
+        venda_id, mov_id = venda.id, mov.id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M = env["rest.comanda"]
+        recusadas = []
+        for fn in (
+            lambda: M.browse([nova]).write({"estado": "fechada", "fechada_em": clock.now()}),
+            lambda: M.browse([pendente]).write({"estado": "cancelada", "motivo_cancelamento": "falso"}),
+            lambda: M.browse([paga]).write({"venda_id": venda_id, "movimento_id": mov_id}),
+            lambda: M.browse([nova])._do_write({"estado": "fechada"}, "alterado"),
+            lambda: M.create_batch([{"tipo": "retirada"}, {"tipo": "retirada", "estado": "fechada"}]),
+            lambda: M.create({"tipo": "retirada", "movimento_id": mov_id}),
+        ):
+            try:
+                fn()
+            except AccessError:
+                recusadas.append(True)
+        assert len(recusadas) == 6
+        def injeta_estado(model, vals, rec):
+            return {**vals, "estado": "fechada"}
+        with monkeypatch.context() as mp:
+            mp.setattr(type(M), "_vals_hooks", [*type(M)._vals_hooks, injeta_estado])
+            with pytest.raises(AccessError, match="Situação e vínculos"):
+                M.browse([nova]).write({"observacao": "gancho"})
+            with pytest.raises(AccessError, match="Situação e vínculos"):
+                M.create({"tipo": "retirada"})
+    assert _snapshot(cid) == antes
+
+
+def test_comanda_nativa_cancelamento_juncao_e_zero_sem_emissao(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import faturamento as FT, migracao as MG
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with env_commit(cid) as env:
+        mesas = [env["rest.mesa"].create({"nome": n, "lugares": 4}) for n in ("A-nativa", "B-nativa", "C-nativa")]
+        a, b, c = [RS.abrir_comanda(env, mesa_id=m.id) for m in mesas]
+        prato = env["rest.item"].create({"nome": "Prato cortesia", "preco": 0})
+        RS.adicionar_item(env, a.id, prato.id)
+        RS.adicionar_item(env, b.id, prato.id)
+        RS.adicionar_item(env, c.id, prato.id)
+        CT.definir_taxa(env, c.id, 0)
+        RS.enviar_a_cozinha(env, c.id)
+        for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c.id)):
+            i.write({"estado": "entregue"})
+        cancelavel = RS.abrir_comanda(env, tipo="retirada")
+        ids, mid = (a.id, b.id, c.id, cancelavel.id), (mesas[0].id, mesas[1].id)
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    chamadas = []
+    monkeypatch.setattr(FT, "ao_fechar", lambda *a: chamadas.append(a))
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        a, b, c, cancelavel = ids
+        assert RS.cancelar_comanda(env, cancelavel, motivo="Sem itens").estado == "cancelada"
+        assert MG.migrar_mesa(env, *mid, modo="juntar")[0] == "juntar"
+        assert env["rest.comanda"].browse([a]).estado == "cancelada"
+        assert len(env["rest.comanda_item"].search(Filter.eq("comanda_id", b))) == 2
+        assert RS.fechar_comanda(env, c).estado == "fechada"
+        assert "nenhuma nota" in env["rest.comanda"].browse([c]).fiscal_obs
+        with pytest.raises(RS.RestauranteErro, match="Faturamento da comanda em revisão"):
+            FT.faturar_comanda(env, c)
+        with pytest.raises(RS.RestauranteErro, match="Emissão fiscal da comanda em revisão"):
+            FT.emitir_nfce(env, c)
+        with pytest.raises(AccessError, match="Situação e vínculos"):
+            env["rest.comanda"].browse([a]).write({"estado": "aberta"})
+    depois = _snapshot(cid)
+    assert not chamadas
+    assert all(depois[k] == antes[k] for k in antes if k != "comandas")
+
+
+def test_comanda_nativa_recusa_juncao_pendente_e_gancho_malformado_sem_parcial(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import migracao as MG
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, _), _, _ = restaurante
+    with env_commit(cid) as env:
+        c = RS.abrir_comanda(env, tipo="retirada")
+        prato = env["rest.item"].create({"nome": "Cancelável", "preco": 1})
+        RS.adicionar_item(env, c.id, prato.id)
+        cancelavel = c.id
+        mid = tuple(env["rest.comanda"].browse([i]).mesa_id for i in (pendente, nova))
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    def snapshot():
+        with _admin() as adm:
+            return (_snapshot(cid), adm.execute("""SELECT id,comanda_id,estado,subtotal,motivo_cancelamento
+                FROM rest_comanda_item WHERE company_id=%s ORDER BY id""", (cid,)).fetchall())
+    antes = snapshot()
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        with pytest.raises(AccessError, match="Não cobre novamente"):
+            MG.migrar_mesa(env, *mid, modo="juntar")
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda" and vals.get("estado") == "cancelada":
+                vals["estado"] = "fechada"
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="Situação e vínculos"):
+                RS.cancelar_comanda(env, cancelavel, motivo="Cancelamento legítimo")
+    assert snapshot() == antes

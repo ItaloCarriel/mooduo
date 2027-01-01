@@ -564,11 +564,13 @@ class Model:
         if self._name == "rest.comanda":
             from .operacoes import modo_lab
             from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
 
             if modo_lab(self.env.conn):
                 with self.env.conn.transaction():
                     for row in rows:
                         validar_grade_comanda(self, row)
+                        validar_estado_comanda(self, row)
                     return self._create_batch_vals(rows)
         if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import linha_execucao_ativa, conferir_pais_execucao
@@ -642,9 +644,11 @@ class Model:
             conferir_evento(self, nativo=evento_nativo)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
 
             for row in rows:
                 validar_grade_comanda(self, row)
+                validar_estado_comanda(self, row)
         for r in rows:
             bad = [k for k in r if k in self._fields and self._fields[k].readonly and k != "id"
                    and not (k == "shared" and self._company_shareable)]
@@ -654,9 +658,11 @@ class Model:
             rows = [self._run_vals_hooks(dict(r), None) for r in rows]
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
 
             for row in rows:
                 validar_grade_comanda(self, row)
+                validar_estado_comanda(self, row)
         if custo_lab:
             from .custo_escrita_lab import validar_resultado_cost_inputs
 
@@ -764,9 +770,11 @@ class Model:
                 validar_pagamento(self, "write", vals)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
+                from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
 
                 with self.env.conn.transaction():
                     validar_grade_comanda(self, vals)
+                    validar_estado_comanda(self, vals, 0)
                     return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name == "svc.evento":
                 from .tecnico_servico_lab import conferir_evento
@@ -1034,9 +1042,11 @@ class Model:
             self.env.acesso.exigir(self._name, perm)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
+                from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
 
                 with self.env.conn.transaction():
                     validar_grade_comanda(self, vals)
+                    validar_estado_comanda(self, vals, 1)
                     return self._do_write_impl(dict(vals), action)
             if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
                 from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
@@ -1137,8 +1147,10 @@ class Model:
             conferir_evento(self)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
 
             validar_grade_comanda(self, vals)
+            validar_estado_comanda(self, vals, 2)
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
@@ -1193,8 +1205,10 @@ class Model:
             conferir_mutacao_execucao(self, vals, "unlink" if action == "arquivado" else "write")
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
 
             validar_grade_comanda(self, vals)
+            validar_estado_comanda(self, vals, 3)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():

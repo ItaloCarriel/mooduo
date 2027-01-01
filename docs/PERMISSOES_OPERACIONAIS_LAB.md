@@ -1029,10 +1029,32 @@ online validada. Testes exercitam lote, grade, vinculação, chamada
 direta do ORM e um gancho que introduz comandos posteriormente.
 Não há ACL nova nem mudança de comportamento do legado.
 
-O controle de estado e dos vínculos contábeis da comanda continua
-pendente: provas isoladas de alteração direta de estado e vínculo
-indicam que sua revisão deve abranger abertura, fechamento,
-cancelamento e faturamento nativos, sem fabricar quitação ou nota.
+### Estado, vínculos e encerramento da comanda (01/01)
+
+Provas PostgreSQL com o Caixa/PDV comum mostraram que a escrita direta
+podia fechar comanda não paga, cancelar Pix pendente e vincular pedido ou
+fatura alheios da mesma empresa, inclusive confirmando a transação.
+Em LAB, a criação só admite estado aberto e nenhum vínculo/encerramento;
+a alteração direta de situação, data/motivo de encerramento e vínculos
+é recusada antes dos ganchos e novamente antes dos efeitos. Uma autorização
+interna de uso único, ligada ao ambiente, ID, payload exato e às quatro
+etapas do ORM, permite somente encerrar pelo fluxo nativo validado.
+A ACL de escrita, a regra de registro, a empresa ativa e a trava do pai
+e das linhas precedem os efeitos; os savepoints também desfazem itens
+alterados se um gancho adulterar a transição. Cancelamento sem recebimento,
+junção de comandas sem recebimento na origem e cancelamento de marketplace
+já conciliado podem encerrar; Pix pendente não é cancelado implicitamente.
+O fechamento em valor zero exige itens entregues sem valor e nenhum
+pagamento ativo; fica explícita a revisão fiscal, sem emissão de nota.
+O faturamento novo e a emissão NFC-e de comanda permanecem bloqueados
+em LAB: não se comprovou a criação e o vínculo contábil atômicos.
+Leitura idempotente de fatura existente conserva validação de empresa,
+tipo, situação e vínculo. Nenhuma transmissão ou efeito em dados reais.
+A cobertura não prova toda a concorrência dos filhos, nem protege todos
+os campos da comanda, nem audita todos os metadados genéricos MCP.
+As transições de itens e mudança de empresa exigem revisão adicional.
+O legado fora do LAB segue sem alteração de política.
+
 Não liberar a política LAB. A abertura de caixa com fundo não zero
 também continua bloqueada: o gancho contábil atual absorve erros,
 de modo que uma fronteira futura precisa verificar empresa ativa,

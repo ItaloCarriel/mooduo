@@ -20,14 +20,17 @@ def _seq(env, codigo):
 
 def test_pedido_da_filial_confirmado_com_a_matriz_ativa_usa_a_sequencia_da_filial(make_env, companies):
     matriz, filial = companies["A"], companies["B"]
+    data_pedido = dt.date(2026, 11, 24)
+    # O período configurado é o da data do pedido, não o ano do relógio da CI.
+    periodo = S.periodo("ano", data_pedido)
     with make_env("B", allowed="AB") as env_filial:
-        S.obter(env_filial, "venda.pedido").write({"prefixo": "FIL/{ano}/", "proximo": 50})
+        S.obter(env_filial, "venda.pedido").write({"prefixo": "FIL/{ano}/", "proximo": 50, "periodo_atual": periodo})
         cli = env_filial["core.parceiro"].create({"nome": "Cliente da filial", "tipo_pessoa": "fisica", "eh_cliente": True})
         prod = _produto(env_filial, "FIL-1", valor_compra=D("4.00"))
-        ped = env_filial["venda.pedido"].create({"parceiro_id": cli.id, "data": dt.date(2026, 11, 24), "item_ids": [
+        ped = env_filial["venda.pedido"].create({"parceiro_id": cli.id, "data": data_pedido, "item_ids": [
             ("create", {"produto_id": prod.id, "descricao": "Item", "quantidade": D("1"), "preco_unitario": D("10")})]})
         env_matriz = env_filial.with_company(matriz)                 # o usuário troca para a matriz e confirma
-        S.obter(env_matriz, "venda.pedido").write({"prefixo": "MAT/{ano}/", "proximo": 7})
+        S.obter(env_matriz, "venda.pedido").write({"prefixo": "MAT/{ano}/", "proximo": 7, "periodo_atual": periodo})
         ped = F.confirmar_venda(env_matriz, ped)
         assert ped.company_id == filial and ped.nome == "FIL/2026/00050"
         assert _seq(env_filial, "venda.pedido").proximo == 51

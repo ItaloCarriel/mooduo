@@ -120,13 +120,15 @@ window.fetch=async (path, opts)=>{window.posts.push([path,opts]);return {ok:true
 '''
     page = tmp_path / "synthetic.html"
     page.write_text(setup + dialog + "<script>" + SOURCE + "</script><script>" + case + "</script>")
+    # O orçamento virtual da página continua em 5s. O limite real inclui a
+    # inicialização do Chrome e do perfil em runners compartilhados sob carga.
     for size in ("1280,720", "390,844"):
         proc = subprocess.run([chrome, "--headless", "--no-sandbox", "--disable-dev-shm-usage",
                                "--disable-background-networking", "--disable-component-update",
                                "--no-first-run", "--disable-sync", "--virtual-time-budget=5000",
                                "--user-data-dir=" + str(tmp_path / ("profile-" + size)),
                                "--window-size=" + size, "--dump-dom", page.as_uri()],
-                              capture_output=True, text=True, timeout=30, check=False,
+                              capture_output=True, text=True, timeout=90, check=False,
                               env={**os.environ, "NO_PROXY": "*"})
         assert proc.returncode == 0, proc.stderr[-1000:]
         assert '<p id="result">PASS</p>' in proc.stdout, proc.stdout[-1000:]

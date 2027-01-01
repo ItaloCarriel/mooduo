@@ -924,3 +924,26 @@ enviada nem insiste automaticamente. Reenvio de venda já paga e numerada
 continua idempotente, e registro parcial não é tratado como sucesso.
 A venda em andamento não é descartada, nem é solicitada emissão fiscal.
 Modo legado inalterado; não foram concedidos direitos de caixa/financeiro.
+
+### Importação e ferramentas MCP de registros de caixa (01/01)
+
+Os três modelos de registro operacional do caixa não estão no catálogo
+de rotas de importação nativas. A chamada HTTP ao caminho de importação
+genérico retorna 404; isto não é uma rota de importação disponível.
+Mesmo se o serviço genérico receber uma planilha mapeada com valores e
+referências válidos, a fronteira ORM recusa criação e edição, e o
+savepoint por linha preserva os registros. A mensagem genérica do
+importador não identifica essa causa com precisão.
+
+O painel MCP, por outro lado, anunciava criação e edição dos três
+modelos. Uma configuração administrativa podia registrar, habilitar e
+conceder edição por OAuth embora a escrita no ORM estivesse bloqueada
+no laboratório. A partir deste recorte, as operações genéricas de
+criação/edição desses três modelos não são ofertadas nem podem ser
+registradas ou ativadas em modo lab; concessões anteriores deixam de
+expor/executar essas ferramentas enquanto o modo estiver ativo. Mantêm-se
+a leitura autorizada, os escopos e a verificação de versão do token,
+assim como a política legada. Não se concede escrita a operador comum:
+o OAuth ampliado continua reservado ao administrador. Não se altera
+a configuração persistida de ferramentas anteriormente registradas.
+Nenhuma integração real, escrita de caixa ou ativação em produção.

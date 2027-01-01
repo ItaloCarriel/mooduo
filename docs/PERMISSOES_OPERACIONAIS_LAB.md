@@ -1068,8 +1068,8 @@ liberar leitura/escrita do livro ao operador.
 
 O recorte valida somente abertura positiva por usuário interno ativo
 do PDV na empresa ativa, com vínculo empresarial, ACL de leitura/criação,
-regra de registro e caixa ativo sem dispositivo vinculado. Lojas com
-computador vinculado ainda aguardam prova do token na mesma transação.
+regra de registro e caixa ativo. Inicialmente, lojas com computador
+vinculado aguardavam prova do token na mesma transação (veja abaixo).
 Exige regra automática explícita `pdv_suprimento`, duas contas de caixa
 distintas e elegíveis da empresa/plano compartilhado, um diário geral
 e sequência contábil existentes e ativa. Trava o caixa e configuração
@@ -1098,3 +1098,20 @@ A prova contábil e as consultas específicas pertencem ao serviço
 `mooduo_pos_base.abertura_contabil_lab`. O ORM contém apenas a trava
 e a referência de autorização de uso interno, sem depender do addon
 opcional do PDV; os testes de manifesto preservam essa separação.
+
+
+### Abertura positiva com computador vinculado (LAB)
+
+As rotas nativas de abertura passam exclusivamente o cookie do computador
+ao serviço interno. Sob os mesmos locks do caixa e da contabilização,
+a prova exige terminal ativo, em estado ativo, da empresa ativa e hash
+correspondente ao token, com leitura nativa autorizada e vinculação única.
+O lock do terminal impede alteração de identidade/estado durante a prova;
+o do caixa impede mudança do vínculo. Não se confia na guarda HTTP anterior
+nem em ID fornecido pelo cliente, nem se aceita a desativação da opção de
+controle como dispensa de token. Caixa avulso em loja com outro terminal
+vinculado permanece bloqueado no LAB. Nenhum novo direito ou fluxo fora do
+LAB. Testes cobrem as duas rotas nativas, estados inválidos, chamada direta
+sem prova, terminal de outra empresa, abertura concorrente, conta e lançamento
+exatos e ausência de efeitos nas recusas. Não comprova concorrência de todas
+as alterações administrativas do vínculo ou de outros fluxos monetários.

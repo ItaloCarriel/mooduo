@@ -259,7 +259,7 @@ def _log(env, tipo: str, sessao_id, usuario_id, detalhe: dict) -> None:
 
 
 # ------------------------------------------------------------------ abertura
-def abrir(env, caixa_id, fundo=0, usuario_id=None):
+def abrir(env, caixa_id, fundo=0, usuario_id=None, *, token_terminal=None):
     """Abre o caixa com o fundo de troco: a sessão e o movimento de abertura (o lançamento do fundo sai pelo gancho)."""
     caixa = env["fin.caixa"].browse([_id(caixa_id)])
     if not caixa:
@@ -269,7 +269,7 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
     if financeiro_em_revisao(env) and valor != ZERO:
-        return abrir_com_fundo(env, caixa.id, valor, usuario_id)
+        return abrir_com_fundo(env, caixa.id, valor, usuario_id, token_terminal=token_terminal)
     with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
         sessao = criar_zero(env, "fin.sessao_caixa", {"caixa_id": caixa.id, "fundo_troco": valor,
                                                          "aberta_por": usuario_id})

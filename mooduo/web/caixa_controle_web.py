@@ -148,7 +148,8 @@ def abrir(request: Request, caixa_id: str, fundo: str = Form("0")):
     def fn(env, ctx):
         cid = _uuid(caixa_id)
         _checar_computador(request, env, cid)
-        return C.abrir(env, cid, _valor(fundo, "Fundo de troco"), ctx["user"]["id"])
+        return C.abrir(env, cid, _valor(fundo, "Fundo de troco"), ctx["user"]["id"],
+                       token_terminal=PT.token_do_pedido(request))
 
     return _acao(request, fn, "Caixa aberto.",
                  lambda s: f"{BASE}/sessao/{s.id}?imprimir=abertura:{s.id}" if s is not None else BASE)

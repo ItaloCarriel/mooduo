@@ -61,13 +61,22 @@ def sequencia(cid):
             WHERE company_id=%s AND codigo='fin.movimento.lancamento'""",(cid,)).fetchall()
 
 
-def test_abertura_monetaria_nativa_com_contabilizacao_web(web_qa, preparado):
+@pytest.mark.parametrize("rota", ["controle_sem_vinculo", "controle_vinculado", "pdv_vinculado"])
+def test_abertura_monetaria_nativa_com_contabilizacao_web(web_qa, preparado, rota):
     cid, uid, caixas, contas = preparado
+    token = None
+    if rota != "controle_sem_vinculo":
+        token = T.novo_token()
+        with env_commit(cid) as env:
+            terminal = T.registrar_terminal(env, token)
+            T.vincular(env, terminal.id, caixas[0])
+        web_qa.cookies.set(T.COOKIE, token)
     antes = snapshot(cid)
     seq_antes = sequencia(cid)
     with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
         assert not env.acesso.pode("fin.movimento", "create")
-    r = web_qa.post(f"/pdv/controle/{caixas[0]}/abrir", data={"fundo":"37,25"}, follow_redirects=False)
+    url = "/pdv/abrir" if rota.startswith("pdv_") else f"/pdv/controle/{caixas[0]}/abrir"
+    r = web_qa.post(url, data={"fundo":"37,25", "caixa_id":str(caixas[0])}, follow_redirects=False)
     assert r.status_code == 303 and "?imprimir=abertura:" in r.headers["location"], r.headers
     with _admin() as adm:
         sid, ator, valor = adm.execute("""SELECT id,aberta_por,fundo_troco FROM fin_sessao_caixa
@@ -92,7 +101,7 @@ def test_abertura_monetaria_nativa_com_contabilizacao_web(web_qa, preparado):
         with env.acesso.sistema(), pytest.raises(AccessError, match="Campo econômico"):
             L._existente(env, f"auto:pdv_abertura:{sid}")
         with pytest.raises(C.CaixaErro, match="já tem um caixa aberto"):
-            C.abrir(env, caixas[0], "37.25", uid)
+            C.abrir(env, caixas[0], "37.25", uid, token_terminal=token)
         with pytest.raises(AccessError):
             env["fin.sessao_caixa"].create({"caixa_id":caixas[1],"fundo_troco":37,"aberta_por":uid})
     depois = snapshot(cid)
@@ -149,15 +158,22 @@ def test_abertura_falha_sem_efeitos_mesmo_com_commit(preparado, monkeypatch, fal
     assert sequencia(cid) == seq_antes
 
 
-def test_duas_aberturas_concorrentes_uma_partida(preparado):
+@pytest.mark.parametrize("vinculado", [False, True])
+def test_duas_aberturas_concorrentes_uma_partida(preparado, vinculado):
     cid, uid, caixas, _ = preparado
+    token = None
+    if vinculado:
+        token = T.novo_token()
+        with env_commit(cid) as env:
+            terminal = T.registrar_terminal(env, token)
+            T.vincular(env, terminal.id, caixas[0])
     antes = snapshot(cid)
     barreira = Barrier(2)
     def abrir():
         with db.pooled_env(user_id=uid,company_id=cid,company_ids=[cid]) as env:
             barreira.wait(timeout=10)
             try:
-                C.abrir(env,caixas[0],"12",uid)
+                C.abrir(env,caixas[0],"12",uid,token_terminal=token)
                 return True
             except C.CaixaErro as exc:
                 assert "já tem um caixa aberto" in str(exc)
@@ -202,3 +218,64 @@ def test_outra_empresa_permitida_nao_autoriza_caixa_ou_conta(preparado, companie
                                          ([caixa.id, caixas[0]],)).fetchone()
             raise DescartarFixture()
     assert snapshot(cid)==antes
+
+
+@pytest.mark.parametrize("falha", ["ausente", "incorreto", "outro_caixa", "bloqueado", "pendente", "inativo", "desvinculado"])
+def test_token_terminal_invalido_nao_confirma_abertura(preparado, falha):
+    cid, uid, caixas, _ = preparado
+    token = T.novo_token()
+    with env_commit(cid) as env:
+        terminal = T.registrar_terminal(env, token)
+        T.vincular(env, terminal.id, caixas[0])
+        if falha == "outro_caixa":
+            outro_token = T.novo_token()
+            outro = T.registrar_terminal(env, outro_token)
+            T.vincular(env, outro.id, caixas[1])
+            token = outro_token
+        elif falha == "desvinculado":
+            outro = T.registrar_terminal(env, token + "-novo")
+            token += "-novo"
+        elif falha in ("bloqueado", "pendente", "inativo"):
+            # Estado divergente sintético: a FK ainda aponta ao dispositivo.
+            vals = {"ativo":False} if falha == "inativo" else {"estado":falha}
+            terminal.write(vals)
+    if falha == "ausente":
+        token = None
+    elif falha == "incorreto":
+        token = T.novo_token()
+    antes, seq_antes = snapshot(cid), sequencia(cid)
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        with pytest.raises(C.CaixaErro, match="validação contábil"):
+            C.abrir(env, caixas[0], "12", uid, token_terminal=token)
+    assert snapshot(cid) == antes and sequencia(cid) == seq_antes
+
+
+def test_terminal_de_outra_empresa_nao_autoriza_caixa(preparado, companies):
+    from mooduo.orm import Environment
+
+    cid, uid, caixas, _ = preparado
+    outra = companies["B"]
+    antes, seq_antes = snapshot(cid), sequencia(cid)
+    token = T.novo_token()
+
+    class DescartarFixture(Exception):
+        pass
+
+    with pytest.raises(DescartarFixture):
+        with db.pooled_env(user_id=None, company_id=outra, company_ids=[cid,outra]) as setup:
+            setup.conn.execute("INSERT INTO core_user_company(user_id,company_id) VALUES (%s,%s)", (uid,outra))
+            terminal = T.registrar_terminal(setup, token)
+            terminal.write({"estado":"ativo"})
+            # Vínculo inválido simulado pela FK simples, não pela API nativa.
+            setup.conn.execute("UPDATE fin_caixa SET terminal_id=%s WHERE id=%s AND company_id=%s",
+                               (terminal.id,caixas[0],cid))
+            ator = Environment(setup.conn,user_id=uid,company_id=cid,company_ids=[cid,outra],
+                              node_id=setup.node_id,node_tag=setup.node_tag)
+            ator.apply_db_context()
+            assert ator["pos.terminal"].browse([terminal.id])
+            with pytest.raises(C.CaixaErro,match="validação contábil"):
+                C.abrir(ator,caixas[0],"10",uid,token_terminal=token)
+            assert not setup.conn.execute("SELECT 1 FROM fin_sessao_caixa WHERE caixa_id=%s",
+                                         (caixas[0],)).fetchone()
+            raise DescartarFixture()
+    assert snapshot(cid)==antes and sequencia(cid)==seq_antes

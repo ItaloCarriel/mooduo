@@ -9,8 +9,8 @@ from mooduo.orm.caixa_registro_lab import _abertura, _criar_exato
 from mooduo.orm.operacoes import modo_lab
 
 
-def abrir_com_fundo(env, caixa_id, valor, usuario_id):
-    """Uma abertura não vinculada a dispositivo, com lançamento nativo comprovado.
+def abrir_com_fundo(env, caixa_id, valor, usuario_id, *, token_terminal=None):
+    """Uma abertura com dispositivo comprovado, quando vinculado, e lançamento nativo.
 
     A ACL do operador autoriza a sessão; o gancho automático existente
     contabiliza a abertura. O efeito de sistema diferido é concluído só para
@@ -20,7 +20,7 @@ def abrir_com_fundo(env, caixa_id, valor, usuario_id):
     from psycopg import sql
 
     from mooduo.addons.mooduo_financeiro import regras_contabeis as R
-    from . import caixa as C
+    from . import caixa as C, terminal as T
     from mooduo.uuid7 import uuid7
     from mooduo.orm.acesso import limpar
     from mooduo.orm.domain import Filter, compile_domain
@@ -58,9 +58,25 @@ def abrir_com_fundo(env, caixa_id, valor, usuario_id):
             recusar()
         estado = conn.execute("""SELECT ativo,terminal_id FROM fin_caixa
             WHERE id=%s AND company_id=%s FOR UPDATE""", (caixa_id, cid)).fetchone()
-        # Para dispositivos vinculados ainda falta a prova do token na mesma
-        # transação. Não transformar uma chamada direta em autorização de PC.
-        if estado != (True, None) or conn.execute("""SELECT 1 FROM fin_caixa
+        if not estado or not estado[0]:
+            recusar()
+        terminal_id = estado[1]
+        if terminal_id:
+            # A guarda HTTP anterior não substitui esta prova: revalidar
+            # o cookie contra a vinculação e identidade atuais sob lock.
+            # O índice único impede vincular este terminal a outro caixa
+            # enquanto a linha do caixa estiver travada. Mesmo com a opção
+            # de controle desligada, uma abertura monetária LAB exige prova.
+            if not isinstance(token_terminal, str) or not token_terminal or len(token_terminal) > 256:
+                recusar()
+            if not env["pos.terminal"].browse([terminal_id]):
+                recusar()
+            if not conn.execute("""SELECT 1 FROM pos_terminal
+                WHERE id=%s AND company_id=%s AND ativo AND estado='ativo'
+                  AND token_hash=%s FOR SHARE""",
+                                (terminal_id, cid, T.hash_token(token_terminal))).fetchone():
+                recusar()
+        elif conn.execute("""SELECT 1 FROM fin_caixa
             WHERE company_id=%s AND ativo AND terminal_id IS NOT NULL LIMIT 1""", (cid,)).fetchone():
             recusar()
         if conn.execute("""SELECT 1 FROM fin_sessao_caixa

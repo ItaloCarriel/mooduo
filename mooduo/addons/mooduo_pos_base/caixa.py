@@ -30,6 +30,9 @@ from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 log = logging.getLogger(__name__)
 
 MENSAGEM_FINANCEIRO_LAB = "Recebimentos de títulos e operações bancárias em revisão de permissões neste laboratório."
+MENSAGEM_CONTABIL_CAIXA_LAB = (
+    "Movimentações e fechamento com valores aguardam a validação contábil neste laboratório. Nada foi registrado."
+)
 
 
 class CaixaFinanceiroEmRevisao(AccessError):
@@ -96,6 +99,16 @@ DIARIO_DA_FORMA = {
 
 class CaixaErro(ValueError):
     """Operação de caixa recusada: a mensagem diz o que fazer."""
+
+
+def _exigir_caixa_sem_valores_no_lab(env, *valores):
+    """O gancho legado registra a falha contábil e permite o commit do caixa.
+
+    Até validar uma fronteira de lançamento atômica, não confirmar operações
+    monetárias neste laboratório. Não conceder acesso financeiro ao operador.
+    """
+    if financeiro_em_revisao(env) and any(_dinheiro(v) != ZERO for v in valores):
+        raise CaixaErro(MENSAGEM_CONTABIL_CAIXA_LAB)
 
 
 def _reais(valor) -> str:
@@ -249,6 +262,7 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
     if not caixa.ativo:
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
+    _exigir_caixa_sem_valores_no_lab(env, valor)
     sessao = env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
     env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
                                        "usuario_id": usuario_id})
@@ -257,6 +271,7 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
 
 # ------------------------------------------------------------------ sangria, suprimento e transferência
 def _movimento_dinheiro(env, sessao, tipo: str, valor, motivo: str, usuario_id, **extra):
+    _exigir_caixa_sem_valores_no_lab(env, valor)
     forma = forma_dinheiro(env)
     mov = env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": tipo, "valor": valor,
                                              "forma_id": forma.id if forma else None, "motivo": motivo,
@@ -563,14 +578,28 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
     return sorted(linhas, key=lambda l: l["nome"] or "")
 
 
-def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict]:
-    """Fecha o caixa conferindo forma a forma. ``contagens``: {forma_id: valor contado}. A diferença do dinheiro vira
-    quebra (falta/sobra) e o dinheiro contado volta ao caixa geral (ganchos contábeis da conferência)."""
-    sessao = sessao_travada(env, sessao_id)
+def _validar_contagens(env, sessao, contagens):
     sistema = sistema_por_forma(env, sessao)
     contados = {_id(k) if not isinstance(k, _uuid.UUID) else k: _dinheiro(v) for k, v in contagens.items()}
     if any(v < 0 for v in contados.values()):
         raise CaixaErro("O valor contado não pode ser negativo.")
+    # Verificar inclusive valores sem forma e o valor esperado quando o
+    # operador informa zero: uma falta também exige lançamento contábil.
+    _exigir_caixa_sem_valores_no_lab(env, *sistema.values(), *contados.values())
+    return sistema, contados
+
+
+def validar_fechamento_remoto_no_lab(env, sessao_id, contagens):
+    """A mesma validação sob lock antes de registrar o histórico remoto."""
+    if financeiro_em_revisao(env):
+        _validar_contagens(env, sessao_travada(env, sessao_id), contagens)
+
+
+def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict]:
+    """Fecha o caixa conferindo forma a forma. ``contagens``: {forma_id: valor contado}. A diferença do dinheiro vira
+    quebra (falta/sobra) e o dinheiro contado volta ao caixa geral (ganchos contábeis da conferência)."""
+    sessao = sessao_travada(env, sessao_id)
+    sistema, contados = _validar_contagens(env, sessao, contagens)
     linhas = []
     for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
         if forma_id is None:

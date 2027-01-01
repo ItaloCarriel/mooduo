@@ -27,6 +27,9 @@ def revisao_financeira(request: Request):
 def revisao_fatura(request: Request):
     # Usar a rota reconhecida, não um parâmetro/URL controlado pelo usuário.
     path = request.scope["route"].path
+    # O GET exato do painel usa a projeção autorizada e independente.
+    if path == "/financeiro/painel" and request.method == "GET":
+        return
     if path.startswith("/financeiro/") or path in {
         "/compras/{rid}/confirmar", "/compras/{rid}/faturas", "/compras/{rid}/carrinho",
     }:

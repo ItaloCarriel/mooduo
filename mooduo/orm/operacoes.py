@@ -27,6 +27,7 @@ _DESCONTO_SERVICO = "servicos.desconto"
 _RECEBER_SERVICO = "servicos.receber"
 _CANCELAR_SERVICO = "servicos.cancelar"
 _REABRIR_SERVICO = "servicos.reabrir"
+_VER_SALDOS = "financeiro.ver_saldos"
 
 
 def modo_lab(conn) -> bool:
@@ -50,6 +51,17 @@ def _desativados(conn, empresa) -> set[str]:
     if estado is None:
         return {m for m, d in segmentos.OPCIONAIS.items() if d.get("so_a_mao")}
     return {m for m, ativo in estado.items() if not ativo}
+
+
+def grupos_saldos_parcial_do_lab(conn) -> dict[str, uuid.UUID]:
+    """Somente totais de títulos em aberto, sem acesso aos detalhes ou bancos."""
+    return _preparar_grupos(conn, frozenset({_VER_SALDOS}))
+
+
+def ver_saldos_parcial_no_lab(env) -> bool:
+    return (modo_lab(env.conn) and _permitido(env, _VER_SALDOS, frozenset({_VER_SALDOS}))
+            and "mooduo_fatura" in _instalados(env.conn)
+            and "mooduo_fatura" not in _desativados(env.conn, env.company_id))
 
 
 def grupos_do_lab(conn) -> dict[str, uuid.UUID]:

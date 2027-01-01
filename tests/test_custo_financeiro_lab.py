@@ -65,3 +65,45 @@ def test_lab_relatorios_e_acoes_financeiras_recusados_antes_dos_servicos(web_qa,
             adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id IN (%s,%s)",
                         (uid, gids[VER_CUSTO], gids[VER_MARGEM]))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+def test_painel_saldos_direito_exclusivo_sem_liberar_detalhes(web_qa, monkeypatch):
+    from decimal import Decimal
+    from mooduo.addons.mooduo_fatura import servico
+    from mooduo.web.app import brl
+    from tests.test_saldos_painel_lab import _criar_titulo
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with env_commit(cid) as e:
+        _criar_titulo(e, "venda", Decimal("123.45"))
+        _criar_titulo(e, "compra", Decimal("67.89"))
+        dados = servico.contas_em_aberto(e)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as e:
+        gid = O.grupos_saldos_parcial_do_lab(e.conn)["financeiro.ver_saldos"]
+    with _admin() as adm:
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='financeiro' AND nome='Usuário'").fetchone()[0]
+        adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s)", (uid, base))
+    try:
+        assert web_qa.get("/financeiro/painel", follow_redirects=False).status_code == 403
+        with _admin() as adm:
+            adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s)", (uid, gid))
+        def nunca(*args, **kwargs):
+            pytest.fail("O painel autorizado não deve usar a consulta legada.")
+
+        monkeypatch.setattr(servico, "contas_em_aberto", nunca)
+        resp = web_qa.get("/financeiro/painel", follow_redirects=False)
+        assert resp.status_code == 200, resp.text[:500]
+        assert resp.headers["Cache-Control"] == "private, no-store"
+        assert "Contas a pagar" in resp.text and "Contas a receber" in resp.text
+        assert brl(dados["pagar"]["total"]) in resp.text
+        assert brl(dados["receber"]["total"]) in resp.text
+        # A permissão não muda o restante da fronteira.
+        urls = ["/financeiro/lancamentos?f=contas_pagar", "/financeiro/movimentos",
+                "/financeiro/relatorios/dre", f"/financeiro/lancamentos/{uuid4()}/pagamento"]
+        for url in urls:
+            assert web_qa.get(url, follow_redirects=False).status_code == 403
+    finally:
+        with _admin() as adm:
+            adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id IN (%s,%s)",
+                        (uid,gid,base))

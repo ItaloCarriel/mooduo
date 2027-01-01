@@ -478,12 +478,18 @@ def _pagamento_ctx(env, rid, **extra):
 def painel_financeiro(request: Request):
     """Tela inicial do Financeiro: contas a pagar e a receber em aberto, com o total de cada uma."""
     from ..addons.mooduo_fatura.servico import contas_em_aberto
+    from ..addons.mooduo_fatura.painel_saldos_lab import saldos_painel
+    from ..orm.operacoes import modo_lab
 
     ctx = load_context(request)
     with env_of(ctx) as env:
-        n = contas_em_aberto(env)
+        lab = modo_lab(env.conn)
+        n = saldos_painel(env) if lab else contas_em_aberto(env)
         dados = {k: {"total": brl(v["total"]), "quantidade": v["quantidade"]} for k, v in n.items()}
-    return render(request, "financeiro_painel.html", ctx, pagar=dados["pagar"], receber=dados["receber"])
+    resp = render(request, "financeiro_painel.html", ctx, pagar=dados["pagar"], receber=dados["receber"])
+    if lab:
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @router.get("/financeiro/lancamentos/{rid}/pagamento", response_class=HTMLResponse)

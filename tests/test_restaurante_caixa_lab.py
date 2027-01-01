@@ -689,3 +689,47 @@ def test_item_nasce_novo_e_nao_reabre_etapa_concluida(web_qa, restaurante, monke
         assert RS.mover_item(env, nova.id, "iniciar").estado == "preparando"
         assert RS.mover_item(env, nova.id, "pronto").estado == "pronto"
         assert RS.mover_item(env, nova.id, "entregar").estado == "entregue"
+
+
+def test_item_envio_exige_acao_nativa_e_hora_do_servidor(web_qa, restaurante, monkeypatch):
+    from mooduo import clock
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, _), _, _ = restaurante
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I = env["rest.comanda_item"]
+        nova = I.create({"comanda_id": comanda, "descricao": "Enviar"})
+        def snapshot():
+            return env.conn.execute("""SELECT estado,enviado_em,descricao FROM rest_comanda_item
+                WHERE id=%s""", (nova.id,)).fetchone()
+        antes = snapshot()
+        for fn in (
+            lambda: nova.write({"estado": "enviado"}),
+            lambda: nova.write({"enviado_em": clock.now()}),
+            lambda: nova._do_write({"estado": "enviado", "enviado_em": clock.now()}, "alterado"),
+        ):
+            with pytest.raises(AccessError, match="andamento do item"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda_item" and vals.get("estado") == "enviado":
+                vals["enviado_em"] = None
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="andamento do item"):
+                RS.enviar_a_cozinha(env, comanda)
+        assert snapshot() == antes
+        agora = clock.now()
+        assert RS.enviar_a_cozinha(env, comanda) == 1
+        estado, hora, _ = snapshot()
+        assert estado == "enviado" and hora >= agora
+        with pytest.raises(AccessError, match="andamento do item"):
+            I.browse([nova.id]).write({"enviado_em": None})
+        assert snapshot()[:2] == (estado, hora)

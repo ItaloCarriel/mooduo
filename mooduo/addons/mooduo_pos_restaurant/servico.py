@@ -191,6 +191,17 @@ def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None
 
 def enviar_a_cozinha(env, comanda_id) -> int:
     """Os itens novos passam para "enviado" (é a lista que o KDS vai mostrar). Devolve quantos foram."""
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _enviar_a_cozinha(env, comanda_id)
+    return _enviar_a_cozinha(env, comanda_id)
+
+
+def _enviar_a_cozinha(env, comanda_id):
+    from mooduo.orm.rest_comanda_lab import enviar_item
+
     comanda = _comanda_aberta(env, comanda_id)
     novos = env["rest.comanda_item"].search(Filter.and_(Filter.eq("comanda_id", comanda.id), Filter.eq("estado", "novo")),
                                             limit=500)
@@ -198,7 +209,7 @@ def enviar_a_cozinha(env, comanda_id) -> int:
         raise RestauranteErro("Não há itens novos para enviar.")
     agora = clock.now()
     for n in novos:
-        n.write({"estado": "enviado", "enviado_em": agora})
+        enviar_item(env, n, agora)
     avisar_kds(env)
     return len(novos)
 

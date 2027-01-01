@@ -1149,3 +1149,16 @@ as regras específicas de cancelamento e dos avanços ainda exigem prova
 separada. Teste sintético de operador comum reproduziu criação com estado
 forjado antes do guarda e verifica grade, lote, escrita direta, ganchos,
 rollback e andamento nativo. Sem novas ACLs ou alteração fora do LAB.
+
+### Envio de item à cozinha (LAB)
+
+Operador comum conseguiu gravar `estado=enviado` sem passar pela ação
+nativa. O recorte agora exige a autorização descartável do envio, vinculada
+ao ambiente, item, payload exato e quatro fases da escrita. A ação nativa
+determina o horário no servidor, confirma a origem `novo` sem envio
+anterior e mantém as travas/ACLs nativas de pai e linha. Alterar ou limpar
+`enviado_em` por escrita genérica, inclusive em ganchos, é recusado.
+O envio de vários itens é atômico no LAB; o aviso KDS só sai no commit.
+Não concede novos direitos, não modifica o comportamento fora do LAB
+e não certifica os demais avanços de estado, cancelamentos, exclusões
+ou campos econômicos. Não ativar em produção.

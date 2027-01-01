@@ -12,6 +12,7 @@ from .operacoes import modo_lab
 CAMPOS = frozenset({"estado", "fechada_em", "motivo_cancelamento", "venda_id", "movimento_id"})
 MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativas da comanda."
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
+_cap_envio = ContextVar("rest_item_lab_envio", default=None)
 
 
 ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
@@ -65,7 +66,7 @@ def validar_itens_criacao(model, rows):
                 raise AccessError(ANDAMENTO)
 
 
-def validar_itens_mutacao(model, vals, perm):
+def validar_itens_mutacao(model, vals, perm, fase=None):
     if not modo_lab(model.env.conn):
         return
     env = model.env
@@ -82,6 +83,13 @@ def validar_itens_mutacao(model, vals, perm):
     if env.conn.execute(consulta, (model.ids,)).fetchall() != origens:
         # Alteração concorrente antes da trava: não operar sobre outra origem.
         raise AccessError(ESCOPO)
+    cap = _cap_envio.get()
+    vinculado = cap is not None and cap[0] is env and cap[1] == tuple(model.ids)
+    if vals.get("estado") == "enviado" or "enviado_em" in vals or vinculado:
+        if (not vinculado or perm != "write" or cap[2] != vals or cap[3] != fase
+                or any(origem != "novo" for _, _, _, origem in origens)):
+            raise AccessError(ANDAMENTO)
+        _cap_envio.set((*cap[:3], fase + 1))
     if "estado" in vals:
         destino = vals["estado"]
         for _, _, _, origem in origens:
@@ -93,6 +101,28 @@ def validar_itens_mutacao(model, vals, perm):
                     or (origem == "cancelado" and destino != "cancelado")
                     or (origem == "entregue" and destino not in ("entregue", "cancelado"))):
                 raise AccessError(ANDAMENTO)
+
+
+def enviar_item(env, linha, agora):
+    """Envio nativo: só um item novo, com hora fornecida pelo serviço."""
+    vals = {"estado": "enviado", "enviado_em": agora}
+    if not modo_lab(env.conn):
+        return linha.write(vals)
+    if linha.env is not env or len(linha.ids) != 1 or agora is None:
+        raise AccessError(ANDAMENTO)
+    with env.conn.transaction():
+        validar_itens_mutacao(linha, {}, "write")
+        atual = env["rest.comanda_item"].browse(linha.ids)
+        if not atual or atual.estado != "novo" or atual.enviado_em is not None:
+            raise AccessError(ANDAMENTO)
+        marker = _cap_envio.set((env, tuple(atual.ids), vals, 0))
+        try:
+            atual.write(dict(vals))
+            if _cap_envio.get()[3] != 4:
+                raise AccessError(ANDAMENTO)
+        finally:
+            _cap_envio.reset(marker)
+        return atual
 
 
 def validar_mutacao(model, vals, fase):

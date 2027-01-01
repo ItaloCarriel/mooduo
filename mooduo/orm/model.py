@@ -797,7 +797,7 @@ class Model:
                 from .rest_comanda_lab import validar_itens_mutacao
 
                 with self.env.conn.transaction():
-                    validar_itens_mutacao(self, vals, "write")
+                    validar_itens_mutacao(self, vals, "write", 0)
                     return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
@@ -1084,7 +1084,7 @@ class Model:
                 from .rest_comanda_lab import validar_itens_mutacao
 
                 with self.env.conn.transaction():
-                    validar_itens_mutacao(self, vals, perm)
+                    validar_itens_mutacao(self, vals, perm, 1)
                     return self._do_write_impl(dict(vals), action)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
@@ -1194,7 +1194,7 @@ class Model:
         if self._name == "rest.comanda_item":
             from .rest_comanda_lab import validar_itens_mutacao
 
-            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write", 2)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
@@ -1256,7 +1256,7 @@ class Model:
         if self._name == "rest.comanda_item":
             from .rest_comanda_lab import validar_itens_mutacao
 
-            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write", 3)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_mutacao as validar_estado_comanda

@@ -10,7 +10,7 @@ Especificação para o Mooduo. Não altera código. Fontes de leiaute: somente o
 | EFD ICMS/IPI | Nota Técnica **2025.001 v1.0**, leiaute **020** (versão 119), Ato COTEPE nº 79/2025 | [arquivo 7819](http://sped.rfb.gov.br/arquivo/show/7819) | `COD_VER = 020` para período de 01/01/2026 a 31/12/2026. Período de 2025 usa o código **019**. |
 | EFD ICMS/IPI | Pasta de manuais | [pasta 1573](http://sped.rfb.gov.br/pasta/show/1573) | Blocos, nesta ordem, todos presentes: **0, B, C, D, E, G, H, K, 1, 9**. |
 | EFD Contribuições | Guia Prático **1.35** (18/06/2021) | [pasta 1989](http://sped.rfb.gov.br/pasta/show/1989) | Último código de leiaute na tabela 3.1.1 desse guia: **006**, fatos geradores a partir de 01/01/2020. |
-| EFD Contribuições | Nota Técnica **011/2026** | portal SPED | Em 2026 não há campo novo para CBS, IBS ou IS. Esses valores não entram nos registros atuais. A partir de janeiro/2027 a EFD Contribuições deixa de apurar fato gerador novo de PIS/COFINS; o arquivo continua necessário para retificação e saldo credor pelo prazo mínimo de 5 anos. |
+| EFD Contribuições | Nota Técnica **011/2026** | portal SPED | Em 2026 não há campo novo para CBS, IBS ou IS. Esses valores não entram nos registros atuais. A previsão inicial de encerramento da apuração em janeiro/2027 foi superada pelo comunicado conjunto RFB/CGIBS de 24/12/2026: a apuração e escrituração do regime anterior continuam até 28/02/2027; depois permanecem obrigações específicas de transição. Ver [RTC_TRANSICAO_2027.md](RTC_TRANSICAO_2027.md). |
 
 O gerador recusa o período quando o pacote daquele `COD_VER` não estiver no código. Não se “usa o leiaute mais novo” para um mês antigo.
 

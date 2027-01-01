@@ -93,6 +93,33 @@ def test_provisao_regime_normal_todos_os_tributos_na_competencia_e_ligada_a_nota
         assert env["fin.movimento"].search_count(Filter.eq("estorno_de", mov.id)) == 1
 
 
+@pytest.mark.parametrize(("competencia", "teste"), [
+    (dt.date(2027, 1, 1), True),
+    (dt.date(2027, 2, 28), True),
+    (dt.date(2027, 3, 1), False),
+])
+def test_provisao_na_virada_da_rtc(make_env, competencia, teste):
+    with make_env("C") as env:
+        plano_padrao.aplicar(env)
+        _regime(env, "real")
+        xml = XML.replace(COMPETENCIA.isoformat(), competencia.isoformat())
+        em = _nota(env, data_documento=competencia, xml_autorizado=xml)
+        [mov] = _auto(env, "impostos_venda", em.chave)
+        saldo = _por_conta(env, mov)
+        assert mov.data == competencia and mov.emitido_id == em.id
+        assert saldo["2.1.01.005.001"] == D("-180.00")  # ICMS não é excluído por esta regra
+        if teste:
+            assert saldo["2.1.01.005.006"] == D("-16.50")  # PIS permanece
+            assert saldo["2.1.01.005.008"] == D("-76.00")  # COFINS permanece
+            assert not ({"3.2.03.001.008", "2.1.01.005.018", "3.2.03.001.009", "2.1.01.005.019"} & set(saldo))
+        else:
+            assert saldo["2.1.01.005.018"] == D("-1.00")
+            assert saldo["2.1.01.005.019"] == D("-9.00")
+        assert em.xml_autorizado == xml  # destaque documental preservado
+        em.write({"motivo": "reprocessado em outra data"})
+        assert len(_auto(env, "impostos_venda", em.chave)) == 1
+
+
 def test_provisao_simples_so_das_difal_e_st_sem_ibs_cbs_separados(make_env):
     with make_env("C") as env:
         plano_padrao.aplicar(env)

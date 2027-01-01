@@ -170,12 +170,14 @@ REGRAS: tuple[Regra, ...] = (
     Regra("ibs_venda", "Impostos sobre a venda", "IBS destacado na venda (Reforma Tributária)", "normal",
           "3.2.03.001.008", "2.1.01.005.018", A,
           "IBS do total da nota (IBSCBSTot/vIBS) deduz a receita bruta e fica provisionado a recolher na apuração "
-          "mensal. No Simples Nacional não se provisiona IBS separado: o imposto está no DAS e a nota do CRT 1/2 nem "
+          "mensal, exceto o destaque de teste em janeiro e fevereiro de 2027. "
+          "No Simples Nacional não se provisiona IBS separado: o imposto está no DAS e a nota do CRT 1/2 nem "
           "gera o grupo IBS/CBS."),
     Regra("cbs_venda", "Impostos sobre a venda", "CBS destacada na venda (Reforma Tributária)", "normal",
           "3.2.03.001.009", "2.1.01.005.019", A,
           "CBS do total da nota (IBSCBSTot/vCBS) deduz a receita bruta e fica provisionada a recolher na apuração "
-          "mensal. No Simples Nacional não se provisiona CBS separada: o imposto está no DAS."),
+          "mensal, exceto o destaque de teste em janeiro e fevereiro de 2027. "
+          "No Simples Nacional não se provisiona CBS separada: o imposto está no DAS."),
     Regra("issqn_venda", "Impostos sobre a venda", "ISSQN da prestação de serviço", "normal", "3.2.03.001.001",
           "2.1.01.005.013", A, "Dedução da receita de serviço; ISSQN a recolher ao município."),
     Regra("difal_venda", "Impostos sobre a venda", "DIFAL na venda interestadual a consumidor final", "todos",

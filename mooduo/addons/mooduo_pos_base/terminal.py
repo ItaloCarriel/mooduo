@@ -19,6 +19,7 @@ import hashlib
 import ipaddress
 import secrets
 import socket
+from contextlib import nullcontext
 
 from mooduo import clock
 from mooduo.addons.mooduo_pos_base.models import Caixa, _Empresa
@@ -538,17 +539,19 @@ def fechar_de_outro_computador(env, sessao_id, contagens: dict, motivo, usuario_
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao:
         raise ValueError("Sessão de caixa não encontrada.")
-    from .caixa import exigir_loja_ativa_no_lab, fechar_sessao, validar_fechamento_remoto_no_lab
+    from .caixa import (exigir_loja_ativa_no_lab, fechar_sessao, financeiro_em_revisao,
+                        validar_fechamento_remoto_no_lab)
 
     exigir_loja_ativa_no_lab(env, sessao)
     if sessao.estado != "aberta":
         raise ValueError("Este turno já foi fechado.")
-    validar_fechamento_remoto_no_lab(env, sessao.id, contagens)
-    caixa = env["fin.caixa"].browse([sessao.caixa_id])
-    _log_computador(env, sessao, usuario_id, motivo, {
-        "acao": "fechar", "terminal_id": str(caixa.terminal_id or "") if caixa else "",
-        "computador": _nome_terminal(env, caixa.terminal_id) if caixa else ""})
-    return fechar_sessao(env, sessao.id, contagens, usuario_id)
+    with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
+        validar_fechamento_remoto_no_lab(env, sessao.id, contagens)
+        caixa = env["fin.caixa"].browse([sessao.caixa_id])
+        _log_computador(env, sessao, usuario_id, motivo, {
+            "acao": "fechar", "terminal_id": str(caixa.terminal_id or "") if caixa else "",
+            "computador": _nome_terminal(env, caixa.terminal_id) if caixa else ""})
+        return fechar_sessao(env, sessao.id, contagens, usuario_id)
 
 
 def historico_computador(env, sessao_id) -> list[dict]:

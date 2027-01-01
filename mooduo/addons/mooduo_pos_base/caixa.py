@@ -219,8 +219,11 @@ def tipos_da_empresa(env) -> list[str]:
     return tipos_do_segmento(seg)
 
 
-def forma_dinheiro(env):
-    return env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True)), limit=1)
+def forma_dinheiro(env, empresa_id=None):
+    filtro = Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True))
+    if financeiro_em_revisao(env):
+        filtro = Filter.and_(filtro, Filter.eq("company_id", empresa_id or env.company_id))
+    return env["pgto.forma"].search(filtro, limit=1)
 
 
 def _forma_do_tipo(env, tipo: str, nome: str):
@@ -554,15 +557,20 @@ def estornar_recebimento(env, movimento_id, motivo: str, usuario_id=None):
 
 
 # ------------------------------------------------------------------ conferência e fechamento
-def sistema_por_forma(env, sessao) -> dict:
+def sistema_por_forma(env, sessao, *, exigir_completo=False) -> dict:
     """Valor do sistema por forma: vendas, recebimentos e suprimentos somam; sangrias e estornos tiram; o fundo
     de troco conta como dinheiro."""
-    dinheiro = forma_dinheiro(env)
+    dinheiro = forma_dinheiro(env, sessao.company_id)
     por_forma: dict = {}
     fundo = Decimal(str(sessao.fundo_troco or 0))
     if fundo:
         por_forma[dinheiro.id if dinheiro else None] = fundo
-    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+    estrito = financeiro_em_revisao(env) and exigir_completo
+    movimentos = env["fin.movimento_caixa"].search(
+        Filter.eq("sessao_id", sessao.id), limit=20001 if estrito else 20000)
+    if estrito and len(movimentos) > 20000:
+        raise CaixaErro("Não foi possível conferir o histórico completo do turno. Nada foi registrado.")
+    for m in movimentos:
         if m.tipo not in ENTRADAS + SAIDAS:
             continue
         sinal = 1 if m.tipo in ENTRADAS else -1
@@ -574,7 +582,7 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
     """O que o sistema espera em cada forma, antes da contagem. Não grava nada."""
     sessao = sessao_travada(env, sessao_id)
     linhas = []
-    for forma_id, valor in sistema_por_forma(env, sessao).items():
+    for forma_id, valor in sistema_por_forma(env, sessao, exigir_completo=True).items():
         if forma_id is None:
             continue
         forma = env["pgto.forma"].browse([forma_id])
@@ -583,10 +591,21 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
 
 
 def _validar_contagens(env, sessao, contagens):
-    sistema = sistema_por_forma(env, sessao)
+    sistema = sistema_por_forma(env, sessao, exigir_completo=True)
     contados = {_id(k) if not isinstance(k, _uuid.UUID) else k: _dinheiro(v) for k, v in contagens.items()}
     if any(v < 0 for v in contados.values()):
         raise CaixaErro("O valor contado não pode ser negativo.")
+    if financeiro_em_revisao(env):
+        # Formas históricas desativadas permanecem na conferência se já
+        # pertencem ao turno. Não aceitar novas formas inativas ou crediário
+        # que a própria interface não oferece.
+        for fid in set(sistema) | set(contados):
+            if fid is None and fid not in contados:
+                continue
+            forma = env["pgto.forma"].browse([fid]) if fid is not None else None
+            if (not forma or forma.company_id != sessao.company_id
+                    or (fid not in sistema and (not forma.ativo or forma.tipo == "crediario"))):
+                raise CaixaErro("Forma de pagamento inválida para a conferência desta empresa.")
     # Verificar inclusive valores sem forma e o valor esperado quando o
     # operador informa zero: uma falta também exige lançamento contábil.
     _exigir_caixa_sem_valores_no_lab(env, *sistema.values(), *contados.values())

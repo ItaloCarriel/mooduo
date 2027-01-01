@@ -872,3 +872,35 @@ com vínculos sintéticos em duas empresas e modelos ainda acessíveis ao
 ator, sem alterar lançamentos ou permissões nativas. UUID de origem,
 estorno, chaves e outros identificadores sem metadado Many2one
 continuam em revisão; a fronteira financeira/fiscal não foi ampliada.
+
+### Controle de caixa: conferência e registro remoto (01/01)
+
+Recorte exclusivamente de laboratório, sem autorização de movimentações
+monetárias. Em PostgreSQL sintético, na visão A+B com A ativa, o fundo
+de A foi apresentado na forma dinheiro de B (ordenação pelo nome).
+Uma solicitação remota com a forma de B foi recusada pelo ORM, mas
+deixou um registro de fechamento remoto se o chamador capturasse a
+exceção e confirmasse a transação externa. Com 20 mil movimentos
+compensados mais um movimento anterior de R$1, a consulta limitada
+também permitia fechar como saldo zero.
+
+A conferência seleciona dinheiro na empresa do turno, inclusive na
+consulta multiempresa; a prévia operacional e o fechamento recusam
+histórico que exceda o limite de 20 mil movimentos, sem inferir saldo
+zero. Antes de gravar, verificam a forma existente e sua empresa,
+mantendo formas históricas inativas já presentes no turno, sem aceitar
+novas formas inativas ou crediário. O registro de fechamento remoto e
+as gravações nativas agora compartilham o savepoint; uma recusa não
+deixa histórico de sucesso nem conferência parcial. Legado permanece
+inalterado. Relatórios consolidados mantêm o comportamento de leitura;
+seu próprio limite histórico ainda exige revisão. Nenhuma permissão
+financeira nova, mudança de interface ou ativação.
+
+Inspeção de caminhos: o receptor de eventos persiste o envelope e
+estado agregado em tabelas próprias, não grava diretamente estas três
+tabelas operacionais. A importação genérica e o executor MCP genérico
+chamam create/write do ORM; o envio offline passa pela finalização de
+venda e cria movimento via ORM. Isto é evidência de código, não teste
+exaustivo de todas as autorizações, efeitos anteriores à recusa ou
+recuperação offline. Validar entradas reais em laboratório, inclusive
+rollback do fluxo de venda, antes de liberar qualquer caminho.

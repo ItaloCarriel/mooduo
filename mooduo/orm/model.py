@@ -561,6 +561,14 @@ class Model:
             from .rest_pagamento_lab import validar_criacao as validar_pagamento
 
             validar_pagamento(self, rows)
+        if self._name == "rest.comanda_item":
+            from .operacoes import modo_lab
+            from .rest_comanda_lab import validar_itens_criacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_itens_criacao(self, rows)
+                    return self._create_batch_vals(rows)
         if self._name == "rest.comanda":
             from .operacoes import modo_lab
             from .rest_pagamento_lab import validar_grade_comanda
@@ -642,6 +650,10 @@ class Model:
             from .tecnico_servico_lab import conferir_evento
 
             conferir_evento(self, nativo=evento_nativo)
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, rows)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_criacao as validar_estado_comanda
@@ -656,6 +668,10 @@ class Model:
                 raise ValueError(f"{self._name}: campos somente leitura {sorted(bad)}")
         if self._vals_hooks:
             rows = [self._run_vals_hooks(dict(r), None) for r in rows]
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, rows)
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_criacao as validar_estado_comanda
@@ -672,6 +688,15 @@ class Model:
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, prepared)
+        if self._name == "rest.comanda":
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
+
+            for row in prepared:
+                validar_estado_comanda(self, row)
         if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import conferir_pais_execucao
 
@@ -768,6 +793,12 @@ class Model:
                 from .rest_pagamento_lab import validar_mutacao as validar_pagamento
 
                 validar_pagamento(self, "write", vals)
+            if self._name == "rest.comanda_item":
+                from .rest_comanda_lab import validar_itens_mutacao
+
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, vals, "write")
+                    return self._write_vals_impl(vals, custo_lab=custo_lab)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
                 from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
@@ -948,6 +979,15 @@ class Model:
             from .rest_pagamento_lab import validar_mutacao as validar_pagamento
 
             validar_pagamento(self, "unlink")
+        if self._name == "rest.comanda_item":
+            from .operacoes import modo_lab
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, {}, "unlink")
+                    return self._unlink_embedded()
+
         if self._name == "svc.ordem_tecnico":
             from .tecnico_servico_lab import conferir_vinculo
 
@@ -1040,6 +1080,12 @@ class Model:
         if modo_lab(self.env.conn):
             perm = "unlink" if action == "arquivado" else "write"
             self.env.acesso.exigir(self._name, perm)
+            if self._name == "rest.comanda_item":
+                from .rest_comanda_lab import validar_itens_mutacao
+
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, vals, perm)
+                    return self._do_write_impl(dict(vals), action)
             if self._name == "rest.comanda":
                 from .rest_pagamento_lab import validar_grade_comanda
                 from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
@@ -1145,6 +1191,10 @@ class Model:
             from .tecnico_servico_lab import conferir_evento
 
             conferir_evento(self)
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
@@ -1203,6 +1253,10 @@ class Model:
             from .tecnico_servico_lab import conferir_mutacao_execucao
 
             conferir_mutacao_execucao(self, vals, "unlink" if action == "arquivado" else "write")
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
         if self._name == "rest.comanda":
             from .rest_pagamento_lab import validar_grade_comanda
             from .rest_comanda_lab import validar_mutacao as validar_estado_comanda

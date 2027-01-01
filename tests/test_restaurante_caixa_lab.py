@@ -527,3 +527,97 @@ def test_comanda_nativa_recusa_juncao_pendente_e_gancho_malformado_sem_parcial(w
             with pytest.raises(AccessError, match="Situação e vínculos"):
                 RS.cancelar_comanda(env, cancelavel, motivo="Cancelamento legítimo")
     assert snapshot() == antes
+
+
+def test_item_e_comanda_nao_cruzam_empresa_ou_historico(web_qa, restaurante, companies, monkeypatch):
+    from mooduo import clock
+    from mooduo.orm import AccessError, Environment
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    outra = companies["B"]
+    _, (nova, _, _), _, _ = restaurante
+    with env_commit(cid) as env:
+        fechada = RS.abrir_comanda(env, tipo="retirada")
+        prato = env["rest.item"].create({"nome":"Item histórico","preco":0})
+        linha_f = RS.adicionar_item(env, fechada.id, prato.id)
+        fechada.write({"estado":"fechada","fechada_em":clock.now()})
+        linha = env["rest.comanda_item"].search(Filter.eq("comanda_id",nova))
+        ids = (fechada.id, linha_f.id, linha.id, prato.id)
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome IN ('Garçom','Gerente')
+            ON CONFLICT DO NOTHING""", (uid,))
+    f_id, lf_id, l_id, prato_id = ids
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB","1")
+
+    class DescartarFixture(Exception):
+        pass
+
+    with pytest.raises(DescartarFixture):
+        # Dados da segunda empresa e vínculo temporário, jamais persistidos.
+        with db.pooled_env(user_id=None,company_id=outra,company_ids=[cid,outra]) as setup:
+            monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB")
+            setup.conn.execute("INSERT INTO core_user_company(user_id,company_id) VALUES (%s,%s)", (uid,outra))
+            c_b = RS.abrir_comanda(setup,tipo="retirada")
+            linha_b = setup["rest.comanda_item"].create({"comanda_id":c_b.id,"descricao":"Outro"})
+            monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB","1")
+            ator = Environment(setup.conn,user_id=uid,company_id=cid,company_ids=[cid,outra],
+                              node_id=setup.node_id,node_tag=setup.node_tag)
+            ator.apply_db_context()
+            M,I = ator["rest.comanda"], ator["rest.comanda_item"]
+            assert M.browse([c_b.id]) and I.browse([linha_b.id])
+            def snapshot():
+                return (
+                    setup.conn.execute("""SELECT id,company_id,estado,total FROM rest_comanda
+                        WHERE company_id=ANY(%s) ORDER BY id""", ([cid,outra],)).fetchall(),
+                    setup.conn.execute("""SELECT id,company_id,comanda_id,estado,descricao,subtotal
+                        FROM rest_comanda_item WHERE company_id=ANY(%s) ORDER BY id""", ([cid,outra],)).fetchall(),
+                )
+            inicial = snapshot()
+            for fn in (
+                lambda: I.create({"comanda_id":c_b.id,"descricao":"FK simples"}),
+                lambda: I.create({"comanda_id":f_id,"descricao":"Após fechamento"}),
+                lambda: I.browse([l_id]).write({"comanda_id":c_b.id}),
+                lambda: I.browse([l_id]).write({"comanda_id":f_id}),
+                lambda: I.browse([l_id]).write({"company_id":outra}),
+                lambda: I.browse([linha_b.id]).write({"descricao":"Outra empresa"}),
+                lambda: I.browse([lf_id]).write({"estado":"novo"}),
+                lambda: I.browse([l_id])._do_write({"comanda_id":f_id},"alterado"),
+                lambda: I.browse([l_id,lf_id]).write({"descricao":"lote misto"}),
+                lambda: I.browse([lf_id]).unlink(),
+                lambda: I.create_batch([{"comanda_id":nova,"descricao":"válido"},
+                                        {"comanda_id":f_id,"descricao":"inválido"}]),
+                lambda: M.create({"tipo":"retirada","company_id":outra}),
+                lambda: M.browse([nova]).write({"company_id":outra}),
+                lambda: M.browse([c_b.id]).write({"observacao":"Outra empresa"}),
+                lambda: M.browse([nova]).write({"item_ids":[("link",linha_b.id)]}),
+            ):
+                with pytest.raises(AccessError):
+                    fn()
+                assert snapshot()==inicial
+            def injeta(rec, vals):
+                if rec._name=="rest.comanda_item":
+                    vals["comanda_id"] = f_id
+            with monkeypatch.context() as mp:
+                mp.setattr(ORM,"pre_write_hooks",[*ORM.pre_write_hooks, injeta])
+                with pytest.raises(AccessError):
+                    I.browse([l_id]).write({"descricao":"Hook inválido"})
+            assert snapshot()==inicial
+            def injeta_criacao(model, vals, rec):
+                return {**vals, "comanda_id":f_id} if rec is None else vals
+            with monkeypatch.context() as mp:
+                mp.setattr(type(I),"_vals_hooks",[*type(I)._vals_hooks, injeta_criacao])
+                with pytest.raises(AccessError):
+                    I.create({"comanda_id":nova,"descricao":"Hook de criação inválido"})
+            assert snapshot()==inicial
+            # Fluxo da equipe em comanda aberta, sem pagamento nem emissão.
+            aberta = RS.abrir_comanda(ator,tipo="retirada")
+            nova_linha = RS.adicionar_item(ator,aberta.id,prato_id)
+            assert RS.enviar_a_cozinha(ator,aberta.id)==1
+            assert RS.mover_item(ator,nova_linha.id,"iniciar").estado=="preparando"
+            assert RS.mover_item(ator,nova_linha.id,"pronto").estado=="pronto"
+            assert RS.mover_item(ator,nova_linha.id,"entregar").estado=="entregue"
+            raise DescartarFixture()
+    assert _snapshot(cid)==antes

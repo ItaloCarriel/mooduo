@@ -2,6 +2,9 @@
 
 from contextvars import ContextVar
 from decimal import Decimal
+from uuid import UUID
+
+from .domain import Filter, compile_domain
 
 from .env import AccessError
 from .operacoes import modo_lab
@@ -11,15 +14,79 @@ MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativa
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
 
 
+ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
+
+
+def _empresa(env, vals):
+    cid = env.company_id
+    if not cid or cid not in env.company_ids or str(vals.get("company_id", cid)) != str(cid):
+        raise AccessError(ESCOPO)
+    return cid
+
+
 def validar_criacao(model, vals):
-    if modo_lab(model.env.conn) and (vals.get("estado", "aberta") != "aberta"
-                                     or any(vals.get(k) is not None for k in CAMPOS - {"estado"})):
+    if not modo_lab(model.env.conn):
+        return
+    _empresa(model.env, vals)
+    if (vals.get("estado", "aberta") != "aberta"
+            or any(vals.get(k) is not None for k in CAMPOS - {"estado"})):
         raise AccessError(MENSAGEM)
+
+
+def _pais(model, rows):
+    env = model.env
+    pai = env["rest.comanda"]
+    ids = set()
+    for row in rows:
+        _empresa(env, row)
+        try:
+            ids.add(UUID(str(row.get("comanda_id"))))
+        except (ValueError, TypeError) as exc:
+            raise AccessError(ESCOPO) from exc
+    # Mesmo ordenamento do fechamento/junção: primeiro pais, depois filhos.
+    for oid in sorted(ids):
+        dom = Filter.and_(pai._regra_final("read"), pai._base_domain(),
+                          Filter.eq("id", oid), Filter.eq("company_id", env.company_id),
+                          Filter.eq("estado", "aberta"))
+        where, params = compile_domain(dom, pai._column_types())
+        if not env.conn.execute("SELECT t.id FROM rest_comanda t WHERE " + where +
+                                " FOR UPDATE OF t", params).fetchone():
+            raise AccessError(ESCOPO)
+
+
+def validar_itens_criacao(model, rows):
+    if modo_lab(model.env.conn):
+        _pais(model, rows)
+
+
+def validar_itens_mutacao(model, vals, perm):
+    if not modo_lab(model.env.conn):
+        return
+    env = model.env
+    env.acesso.exigir(model._name, perm)
+    _empresa(env, vals)
+    consulta = """SELECT id,company_id,comanda_id FROM rest_comanda_item
+        WHERE id=ANY(%s::uuid[]) ORDER BY id"""
+    origens = env.conn.execute(consulta, (model.ids,)).fetchall()
+    if len(origens) != len(model.ids):
+        raise AccessError(ESCOPO)
+    rows = [dict(company_id=cid, comanda_id=oid) for _, cid, oid in origens]
+    _pais(model, rows + [{**r, **vals} for r in rows])
+    model._travar_regra_mutacao_lab(perm)
+    if env.conn.execute(consulta, (model.ids,)).fetchall() != origens:
+        # Alteração concorrente antes da trava: não operar sobre outra origem.
+        raise AccessError(ESCOPO)
 
 
 def validar_mutacao(model, vals, fase):
     if not modo_lab(model.env.conn):
         return
+    cid = _empresa(model.env, vals)
+    model._travar_regra_mutacao_lab("write")
+    if model.env.conn.execute("""SELECT count(*) FROM rest_comanda
+        WHERE id=ANY(%s::uuid[]) AND company_id=%s""",
+                              (model.ids, cid)).fetchone()[0] != len(model.ids):
+        raise AccessError(ESCOPO)
     cap = _cap.get()
     vinculado = cap is not None and cap[0] is model.env and cap[1] == tuple(model.ids)
     if not CAMPOS.intersection(vals) and not vinculado:

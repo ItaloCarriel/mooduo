@@ -1115,3 +1115,24 @@ LAB. Testes cobrem as duas rotas nativas, estados inválidos, chamada direta
 sem prova, terminal de outra empresa, abertura concorrente, conta e lançamento
 exatos e ausência de efeitos nas recusas. Não comprova concorrência de todas
 as alterações administrativas do vínculo ou de outros fluxos monetários.
+
+### Origem e destino dos itens de comanda (LAB)
+
+A FK simples do item permitia inserir linha na comanda de outra empresa
+quando o operador possuía ambas no contexto. Prova local com duas
+empresas e grupos nativos reproduziu a ausência de recusa antes da
+correção. O recorte exige empresa ativa tanto na comanda quanto no item.
+Não é permitido mudar a empresa por edição do cabeçalho ou da linha.
+Criação, edição, grade, lote e exclusão de itens exigem pai aberto,
+visível pela ACL e regra de leitura nativas. Na mudança de vínculo,
+valida origem e destino, trava pais em ordem estável, trava as linhas
+segundo a regra de mutação e confirma a origem relida. A validação se
+repete após ganchos de valores e pré-escrita, e antes de inserir linhas
+preparadas; os savepoints impedem persistência parcial.
+
+Não concede escrita no cabeçalho aos operadores da cozinha, nem
+altera o legado. A nova prova de escopo não certifica as transições de
+estado, remoção de itens de comanda aberta, mudança de preços ou
+junção/divisão com recebimentos; esses recortes ainda precisam de
+autorização de ação nativa e invariantes de pagamento sob lock.
+Não habilitar LAB nem emitir documento ou cobrança.

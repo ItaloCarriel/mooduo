@@ -5,10 +5,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from mooduo.addons.mooduo_core import segmentos
-from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q
+from mooduo.addons.mooduo_mcp import catalogo as K, conexoes as C, consultas as Q, registro as R
 from mooduo.modules.manifest import load_manifests
 from mooduo.seed import ADMIN_PASSWORD
 from mooduo.web import app as W
@@ -22,8 +23,22 @@ def test_modulos_com_campos_revisados(make_env, monkeypatch):
         definidas = Q.definidas(env)
         assert set(Q.VIEWS) <= definidas
         assert {"mooduo_mcp", "mooduo_studio", "mooduo_sync_receptor"} <= definidas
-        # mooduo_ponto fica fora do MCP de propósito: a marcação guarda foto e GPS do funcionário e precisa de revisão própria
-        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= set(Q.TODAS_VISOES) | {"mooduo_catalogo", "mooduo_ponto"}
+        # Ponto exige revisão de foto/GPS; Treinamentos exige ações próprias, ACL de instrutor e versões privadas.
+        privados = {"mooduo_ponto", "mooduo_treinamentos"}
+        assert set(load_manifests(Path(W.__file__).resolve().parents[1] / "addons")) <= (
+            set(Q.TODAS_VISOES) | {"mooduo_catalogo"} | privados
+        )
+        # Mesmo instalado, o novo módulo não pode ser gerado nem exposto pelo registro genérico.
+        treino = "mooduo_treinamentos"
+        assert env.conn.execute("SELECT state FROM mooduo_module_state WHERE name=%s", (treino,)).fetchone() == (
+            "installed",
+        )
+        assert treino not in definidas and treino not in Q.TODAS_VISOES and treino not in K.REGISTRO_MODULOS
+        assert treino not in {mod for mod, _, _ in K.modulos_geraveis(env)}
+        assert all(c.modulo != treino for c in R.contratos_disponiveis(env).values())
+        for modo in ("leitura", "todas"):
+            with pytest.raises(ValueError, match="Selecione um módulo disponível"):
+                K.gerar(env, treino, modo)
 
 
 def test_gerar_clientes_e_usar_so_na_chave_explicita(make_env, monkeypatch):

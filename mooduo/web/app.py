@@ -634,6 +634,10 @@ def _restringir_apps(conn, user_id, apps: list[dict]) -> list[dict]:
 
     saida = []
     for a in apps:
+        # A área do participante virá depois; nesta fase o catálogo é administrativo.
+        if a["key"] == "treinamentos" and not (ac.tem_grupo("treinamentos", "Instrutor")
+                                                or ac.tem_grupo("treinamentos", "Administrador")):
+            continue
         if not ac.app_visivel(a.get("acesso_de", a["key"])):     # acesso_de: o tile segue o grupo do app de origem
             continue
         menus = []
@@ -1533,6 +1537,10 @@ APPS: list[dict] = [
                       ("Regras de automação", "/studio/automacoes"),
                       ("Auditoria", "/studio/auditoria"),
                       ("Logs de erro", "/configuracoes/tecnico/logs")])]},
+    # Treinamentos: catálogo privado, instalação e ativação explícitas por empresa.
+    {"key": "treinamentos", "name": "Treinamentos", "href": "/treinamentos/cursos", "module": "mooduo_treinamentos",
+     "prefixes": ("/treinamentos",), "custom": True, "icon": "file-text", "color": "#0B6E4F",
+     "menus": [("Cursos", "/treinamentos/cursos")]},
     # Locação (opcional, por empresa): contratos, retirada e devolução com estoque; os cadastros de bens e cláusulas.
     # ``custom``: ícone de cor com pictograma (o de app do Studio), porque _ui.html não tem ícone de app para locação.
     {"key": "locacao", "name": "Locação", "href": "/locacao/contratos", "module": "mooduo_locacao", "prefixes": ("/locacao",),
@@ -2461,6 +2469,7 @@ ROTAS_SOB_DEMANDA = {
     "mooduo_mensagens": ["chat_web"],                       # app Chat (canais); desligado na empresa: guarda_modulos dá 404
     "mooduo_ponto": ["ponto_web", "ponto_cadastros_web"],   # tela de ponto (/ponto) e cadastros de jornada e vínculo
     "mooduo_mcp": ["mcp_web"],
+    "mooduo_treinamentos": ["treinamentos_web"],
     "mooduo_3d": ["m3d_web"],                               # Personalizador 3D (/3d), D13
     "mooduo_whatsapp": ["whatsapp_meta_web"],
 }

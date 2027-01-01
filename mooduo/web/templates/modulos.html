@@ -34,7 +34,7 @@
 } %}
   {% for m in mods %}
     <article class="o-kanban-record o-module {% if m.state != 'installed' %}is-soon{% endif %}" {% if m.data and ctx.user.is_developer %}data-href="/studio/modulos/{{ m.name }}"{% endif %}>
-      {% if m.data %}{{ ui.custom_icon(m.icon, m.color, 48) }}{% else %}{{ ui.app_icon(MOD_ICON.get(m.name) or module_app.get(m.name, 'apps'), 48) }}{% endif %}
+      {% if m.data %}{{ ui.custom_icon(m.icon, m.color, 48) }}{% elif m.name == 'mooduo_treinamentos' %}{{ ui.custom_icon('file-text', '#0B6E4F', 48) }}{% else %}{{ ui.app_icon(MOD_ICON.get(m.name) or module_app.get(m.name, 'apps'), 48) }}{% endif %}
       <div class="o-k-main">
         <div class="o-k-title">{% if m.data and ctx.user.is_developer %}<a href="/studio/modulos/{{ m.name }}">{{ m.display_name }}</a>{% else %}{{ m.display_name }}{% endif %}{% if m.data %} <span class="o-tag">Studio</span>{% endif %}</div>
         <div class="o-k-sub mono">{{ m.name }} {{ m.version }}</div>

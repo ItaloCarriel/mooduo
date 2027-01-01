@@ -170,3 +170,62 @@ def test_contas_rotas_proprias_nao_contornam_revisao_financeira(web_qa, monkeypa
             if gid:
                 adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gid))
         monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)
+
+
+def test_relatorios_lista_financeira_respeitam_revisao(web_qa, monkeypatch):
+    from decimal import Decimal
+
+    from mooduo.web.app import brl
+    from tests.test_saldos_painel_lab import _criar_titulo
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with env_commit(cid) as e:
+        mov, _ = _criar_titulo(e, "venda", Decimal("432.19"))
+        e.conn.execute("UPDATE fin_movimento SET valor_total=%s,nome=%s WHERE id=%s",
+                       (Decimal("432.19"), "QA-FATURA-RESTRITA", mov))
+    with _admin() as adm:
+        base = adm.execute("SELECT id FROM acesso_grupo WHERE categoria='financeiro' AND nome='Usuário'").fetchone()[0]
+        adicionou_base = adm.execute(
+            "INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s) ON CONFLICT DO NOTHING RETURNING 1",
+            (uid, base)).fetchone()
+    gid = None
+    try:
+        url = "/relatorios/lista/fin.movimento/por_parceiro"
+        resp = web_qa.post(url, data={"ids": str(mov)}, follow_redirects=False)
+        assert resp.status_code == 200 and brl(Decimal("432.19")) in resp.text
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        resp = web_qa.post(url, data={"ids": str(mov)}, follow_redirects=False)
+        assert resp.status_code == 403, (resp.status_code, brl(Decimal("432.19")) in resp.text)
+        assert resp.headers["Cache-Control"] == "private, no-store"
+        assert brl(Decimal("432.19")) not in resp.text
+
+        from mooduo.web import relatorios_listas as R
+
+        with env_commit(cid) as e:
+            gid = O.grupos_saldos_parcial_do_lab(e.conn)["financeiro.ver_saldos"]
+            assert R.opcoes_lista("fin.movimento", env=e) == []
+        with _admin() as adm:
+            adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES(%s,%s)", (uid, gid))
+
+        def nunca(*args, **kwargs):
+            pytest.fail("Relatório restrito alcançou seleção, cálculo ou PDF.")
+
+        for nome in ("_selecao", "_registros", "montar_corpo", "_pdf"):
+            monkeypatch.setattr(R, nome, nunca)
+        for chave in ("faturas", "por_parceiro"):
+            for suf in ("", ".pdf"):
+                url = f"/relatorios/lista/fin.movimento/{chave}{suf}"
+                for metodo in ("GET", "POST"):
+                    resp = web_qa.request(metodo, url, data={"ids": str(mov)} if metodo == "POST" else None,
+                                          follow_redirects=False)
+                    assert resp.status_code == 403, (metodo, url, resp.status_code)
+                    assert resp.headers["Cache-Control"] == "private, no-store"
+                    assert brl(Decimal("432.19")) not in resp.text
+                    assert "QA-FATURA-RESTRITA" not in resp.text
+    finally:
+        with _admin() as adm:
+            if adicionou_base:
+                adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, base))
+            if gid:
+                adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s AND grupo_id=%s", (uid, gid))
+        monkeypatch.delenv("MOODUO_ACESSO_OPERACIONAL_LAB", raising=False)

@@ -17,6 +17,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 
 from mooduo.orm import AccessError, Filter
+from mooduo.orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
 from mooduo.orm.operacoes import modo_lab, leitura_economica_parcial_no_lab
 from mooduo.orm.politica_custo import VER_CUSTO
 
@@ -511,6 +512,10 @@ def opcoes_lista(model: str, ramo: str = "", *, env=None) -> list[tuple[str, str
 def _oferecer(env, model, chave):
     if env is None or not modo_lab(env.conn):
         return True
+    if model in MODELOS_FINANCEIROS_RESTRITOS:
+        # O relatório legado lê registros íntegros e relações, não a projeção
+        # econômica autorizada. O direito agregado de saldos não reabre detalhes.
+        return False
     if model == "core.produto":
         if chave == "cadastro" or chave not in {"precos", "minimo"}:
             return False

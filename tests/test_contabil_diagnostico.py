@@ -53,7 +53,7 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
         # 2 e 3: compensação misturada com caixa; adiantamento de cliente com saldo devedor
         misto = _lancar(env, dt.date(2026, 3, 10), ("1.1.02.005.001", "100", "0"), (OUTROS, "0", "100"))
         _trocar_conta(env, misto, "1.1.02.005.001", "1.5.01.001.001")   # histórico misto (a confirmação recusa)
-        _lancar(env, dt.date(2026, 3, 11), ("2.1.01.002.001", "50", "0"), (OUTROS, "0", "50"))
+        adiantamento = _lancar(env, dt.date(2026, 3, 11), ("2.1.01.002.001", "50", "0"), (OUTROS, "0", "50"))
         # 4: linha com data diferente do cabeçalho, no mesmo mês e cruzando o mês
         mesmo = _lancar(env, dt.date(2026, 4, 20), (OUTROS, "10", "0"), ("3.1.01.001.001", "0", "10"))
         cruza = _lancar(env, dt.date(2026, 5, 2), (OUTROS, "20", "0"), ("3.1.01.001.001", "0", "20"))
@@ -61,7 +61,11 @@ def test_diagnostico_lista_cada_caso_e_nao_grava(make_env):
                          (dt.date(2026, 4, 5), mesmo.id))
         env.conn.execute("UPDATE fin_movimento_linha SET data = %s WHERE movimento_id = %s AND debito > 0",
                          (dt.date(2026, 4, 30), cruza.id))
-        # 6: criado depois do fim do exercício a que pertence
+        # 6: fixe também a criação dos três controles negativos no exercício,
+        # para o teste não mudar de resultado com a virada do ano no servidor.
+        env.conn.execute("UPDATE fin_movimento SET local_created_at = '2026-12-31T12:00:00Z' WHERE id = ANY(%s)",
+                         ([misto.id, adiantamento.id, cruza.id],))
+        # Só este lançamento é criado depois do fim do exercício.
         env.conn.execute("UPDATE fin_movimento SET local_created_at = '2027-02-01T10:00:00Z' WHERE id = %s",
                          (mesmo.id,))
         antes = _contagem(env.conn)

@@ -21,9 +21,11 @@ from __future__ import annotations
 
 import logging
 import uuid as _uuid
+from contextlib import nullcontext
 from decimal import Decimal
 
 from mooduo.orm import AccessError, Filter, fields
+from mooduo.orm.caixa_registro_lab import criar_zero, encerrar_zero
 
 from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 
@@ -263,10 +265,12 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
     _exigir_caixa_sem_valores_no_lab(env, valor)
-    sessao = env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
-    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
-                                       "usuario_id": usuario_id})
-    return sessao
+    with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
+        sessao = criar_zero(env, "fin.sessao_caixa", {"caixa_id": caixa.id, "fundo_troco": valor,
+                                                         "aberta_por": usuario_id})
+        criar_zero(env, "fin.movimento_caixa", {"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
+                                                 "usuario_id": usuario_id})
+        return sessao
 
 
 # ------------------------------------------------------------------ sangria, suprimento e transferência
@@ -600,23 +604,24 @@ def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict
     quebra (falta/sobra) e o dinheiro contado volta ao caixa geral (ganchos contábeis da conferência)."""
     sessao = sessao_travada(env, sessao_id)
     sistema, contados = _validar_contagens(env, sessao, contagens)
-    linhas = []
-    for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
-        if forma_id is None:
-            continue
-        valor_sistema = _dinheiro(sistema.get(forma_id, 0))
-        valor_contado = contados.get(forma_id, Decimal("0.00"))
-        env["fin.sessao_forma"].create({"sessao_id": sessao.id, "forma_id": forma_id,
-                                        "valor_sistema": valor_sistema, "valor_contado": valor_contado})
-        linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
-                       "diferenca": valor_contado - valor_sistema})
-    total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
-    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
-                                       "usuario_id": usuario_id})
-    sessao.write({"estado": "fechada", "fechada_por": usuario_id})
-    _log(env, "fechamento", sessao.id, usuario_id,
-         {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))})
-    return linhas
+    with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
+        linhas = []
+        for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
+            if forma_id is None:
+                continue
+            valor_sistema = _dinheiro(sistema.get(forma_id, 0))
+            valor_contado = contados.get(forma_id, Decimal("0.00"))
+            criar_zero(env, "fin.sessao_forma", {"sessao_id": sessao.id, "forma_id": forma_id,
+                                               "valor_sistema": valor_sistema, "valor_contado": valor_contado})
+            linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
+                           "diferenca": valor_contado - valor_sistema})
+        total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
+        criar_zero(env, "fin.movimento_caixa", {"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
+                                                 "usuario_id": usuario_id})
+        encerrar_zero(sessao, usuario_id)
+        _log(env, "fechamento", sessao.id, usuario_id,
+             {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))})
+        return linhas
 
 
 def _usuario(env, uid) -> str:

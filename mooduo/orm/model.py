@@ -554,6 +554,9 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        from .caixa_registro_lab import validar_criacao
+
+        validar_criacao(self, rows)
         if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import linha_execucao_ativa, conferir_pais_execucao
 
@@ -729,6 +732,9 @@ class Model:
         # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
         if modo_lab(self.env.conn):
             self.env.acesso.exigir(self._name, "write")
+            from .caixa_registro_lab import validar_mutacao
+
+            validar_mutacao(self, "write", vals)
             if self._name == "svc.evento":
                 from .tecnico_servico_lab import conferir_evento
 
@@ -894,6 +900,9 @@ class Model:
             raise ValueError(f"{self._name}: cadastros não são apagados; use arquivar")
         if not self._records:
             return
+        from .caixa_registro_lab import validar_mutacao
+
+        validar_mutacao(self, "unlink")
         if self._name == "svc.ordem_tecnico":
             from .tecnico_servico_lab import conferir_vinculo
 
@@ -918,6 +927,10 @@ class Model:
 
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
+        from .caixa_registro_lab import validar_mutacao
+
+        if self._records:
+            validar_mutacao(self, "archive")
         if self._name == "svc.papel":
             from .operacoes import modo_lab
             from .papel_servico_lab import validar_mutacao

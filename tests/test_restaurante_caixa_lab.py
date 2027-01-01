@@ -49,7 +49,7 @@ def restaurante(web_qa):
 def _snapshot(cid):
     with _admin() as adm:
         return {
-            "pagamentos": adm.execute("""SELECT id,estado,valor FROM rest_pagamento
+            "pagamentos": adm.execute("""SELECT id,estado,valor,forma,client_request_id,pix_id FROM rest_pagamento
                 WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
             "comandas": adm.execute("""SELECT id,estado,movimento_id,venda_id FROM rest_comanda
                 WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
@@ -116,3 +116,232 @@ def test_restaurante_pix_existente_e_fechamento_sem_falsa_confirmacao(web_qa, re
     assert r.status_code == 200 and "Não cobre novamente" in r.text
     assert "Conta fechada." not in r.text and not fiscal
     assert _snapshot(cid) == antes
+
+
+def test_restaurante_modelo_pagamento_lote_direto_nao_pode_fabricar_recebimentos(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, _, _), _, _ = restaurante
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    bloqueado = False
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        try:
+            env["rest.pagamento"].create_batch([
+                {"comanda_id": nova, "forma": "dinheiro", "valor": 20, "estado": "pago"},
+                {"comanda_id": nova, "forma": "online", "valor": 20, "estado": "pago",
+                 "client_request_id": "ifood-pg-falso", "pessoa": "iFood"},
+            ])
+        except AccessError:
+            bloqueado = True
+    assert _snapshot(cid) == antes, "O lote direto registrou pagamentos no banco."
+    assert bloqueado
+
+
+def test_restaurante_modelo_pagamento_direto_preserva_registro_pago_pendente_e_exclusao(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (_, _, _), pid, pago_id = restaurante
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    recusadas = []
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        for id_, vals in ((pid, {"estado": "pago"}), (pago_id, {"valor": 99}),
+                          (pago_id, {"estado": "cancelado"}), (pid, {"forma": "online"})):
+            try:
+                env["rest.pagamento"].browse([id_]).write(vals)
+            except AccessError:
+                recusadas.append(id_)
+    assert _snapshot(cid) == antes, "Pagamento existente foi alterado diretamente."
+    assert len(recusadas) == 4
+
+
+def test_restaurante_provedores_online_nativos_preservam_recebimento_sem_gaveta(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF, dmuch as DM
+    from tests.test_restaurante import _det, _dm, _ev, _IfoodFalso
+
+    cid = web_qa.empresa.id
+    antes = _snapshot(cid)["fin_movimento_caixa"]
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        a = IF.importar_pedido(env, _det("lab-ifood"))
+        b = DM.importar_pedido(env, _dm("lab-dmuch"))
+        assert IF.importar_pedido(env, _det("lab-ifood")).id == a.id
+        assert DM.importar_pedido(env, _dm("lab-dmuch")).id == b.id
+        for p, valor in ((a, Decimal("33")), (b, Decimal("78"))):
+            pg = env["rest.pagamento"].search(Filter.eq("comanda_id", p.comanda_id))
+            assert len(pg) == 1 and pg.forma == "online" and pg.estado == "pago" and pg.valor == valor
+        c = _IfoodFalso(eventos=[_ev("lab-can", "CAN", "lab-ifood")])
+        assert IF.sincronizar(env, c)["falhas"] == 0 and c.confirmados == ["lab-can"]
+        assert env["rest.pagamento"].search(Filter.eq("comanda_id", a.comanda_id)).estado == "cancelado"
+        assert env["rest.comanda"].browse([a.comanda_id]).estado == "cancelada"
+        DM._conciliar(env, b, _dm("lab-dmuch", status="CANCELED"))
+        assert env["rest.pagamento"].search(Filter.eq("comanda_id", b.comanda_id)).estado == "cancelado"
+        assert env["rest.comanda"].browse([b.comanda_id]).estado == "cancelada"
+    assert _snapshot(cid)["fin_movimento_caixa"] == antes
+
+
+def test_restaurante_cancelamento_inseguro_nao_apaga_pix_pendente(web_qa, restaurante, monkeypatch):
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (_, _, _), pid, _ = restaurante
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    recusado = False
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        try:
+            CT.cancelar_pagamento(env, pid)
+        except RS.RestauranteErro:
+            recusado = True
+    assert _snapshot(cid) == antes, "Pix externo pendente foi cancelado localmente sem conferência."
+    assert recusado
+    rid = restaurante[1][1]
+    r = web_qa.post(f"/restaurante/mapa/comanda/{rid}/pagamento/{pid}/cancelar")
+    assert r.status_code == 200 and "Não cobre novamente" in r.text
+    assert "Pagamento cancelado." not in r.text
+    assert _snapshot(cid) == antes
+
+
+def test_restaurante_gerente_nao_exclui_pagamento_historico(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, _, _, pago_id = restaurante
+    antes = _snapshot(cid)
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+             SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Gerente'
+             ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    bloqueado = False
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        try:
+            env["rest.pagamento"].browse([pago_id]).unlink()
+        except AccessError:
+            bloqueado = True
+    assert _snapshot(cid) == antes, "Gerente apagou pagamento histórico."
+    assert bloqueado
+
+
+def test_restaurante_cancelamento_marketplace_com_pagamento_local_nao_confirma_evento(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF
+    from tests.test_restaurante import _det, _ev, _IfoodFalso
+
+    cid = web_qa.empresa.id
+    with env_commit(cid) as env:
+        pedido = IF.importar_pedido(env, _det("mix-lab", prepago=33))
+        CT.registrar_pagamento(env, pedido.comanda_id, "dinheiro", "27")
+        id_pedido = pedido.id
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    cl = _IfoodFalso(eventos=[_ev("lab-can-mix", "CAN", "mix-lab")])
+    with env_commit(cid) as env:
+        resultado = IF.sincronizar(env, cl)
+        assert env["rest.ifood_pedido"].browse([id_pedido]).estado == "PLACED"
+        assert env["rest.ifood_evento"].search_count(Filter.eq("evento_id", "lab-can-mix")) == 0
+    assert resultado["falhas"] == 1 and cl.confirmados == []
+    assert _snapshot(cid) == antes
+
+
+def test_restaurante_importador_sem_acl_nao_deixa_comanda_ou_pagamento_orfao(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF, dmuch as DM
+    from mooduo.orm import AccessError
+    from tests.test_restaurante import _det, _dm
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    antes = _snapshot(cid)
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        assert env.acesso.pode("rest.comanda", "create") and env.acesso.pode("rest.pagamento", "create")
+        assert not env.acesso.pode("rest.ifood_pedido", "create")
+        for importer, dado in ((IF.importar_pedido, _det("acl-indev")),
+                                (DM.importar_pedido, _dm("acl-indev"))):
+            with pytest.raises(AccessError, match="pedido do ifood"):
+                importer(env, dado)
+    assert _snapshot(cid) == antes
+
+
+def test_restaurante_delivery_much_recusa_mista_nao_chama_provedor(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import dmuch as DM
+    from tests.test_restaurante import _dm
+
+    cid = web_qa.empresa.id
+    with env_commit(cid) as env:
+        pedido = DM.importar_pedido(env, _dm("mix-dm", forma="MONEY"))
+        CT.registrar_pagamento(env, pedido.comanda_id, "dinheiro", "78")
+        pid = pedido.id
+    antes = _snapshot(cid)
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    chamadas = []
+
+    class Cliente:
+        def cancelar(self, *a):
+            chamadas.append(a)
+
+    with env_commit(cid) as env:
+        with pytest.raises(RS.RestauranteErro, match="Não cobre novamente"):
+            DM.recusar(env, pid, "Teste", Cliente())
+        assert env["rest.ifood_pedido"].browse([pid]).estado == "PLACED"
+    assert not chamadas and _snapshot(cid) == antes
+
+
+def test_restaurante_pagamentos_mcp_nao_oferece_crud_direto_no_lab(web_qa, restaurante, monkeypatch):
+    from fastapi.testclient import TestClient
+    from mooduo.addons.mooduo_mcp import conexoes as C, registro as R
+    from mooduo.web import app as W, mcp_oauth as O, mcp_web as M
+    from tests.test_mcp_chat_http import _autenticar, _call, _csrf, _nomes
+    from tests.test_mooduo_mcp_catalogo import garantir_modulo_mcp
+
+    garantir_modulo_mcp()
+    qa = web_qa.empresa
+    _, _, _, pago_id = restaurante
+    with _admin() as adm:
+        adm.execute("UPDATE core_user SET is_admin=true WHERE id=%s", (qa.user_id,))
+    with env_commit(qa.id) as env:
+        for modulo in (C.MODULO, "mooduo_pos_restaurant"):
+            env.conn.execute("""INSERT INTO core_company_module(company_id,module,ativo) VALUES (%s,%s,true)
+                ON CONFLICT (company_id,module) DO UPDATE SET ativo=true""", (qa.id, modulo))
+    monkeypatch.setattr(M, "_JANELAS", {})
+    opts = {"base_url": O.ISSUER, "follow_redirects": False}
+    base = "/integracoes/mcp/ferramentas"
+    modelo = "rest.pagamento"
+    with TestClient(W.app, **opts) as browser, TestClient(W.app, **opts) as api:
+        assert browser.post("/login", data={"login": qa.login, "senha": qa.senha}).status_code == 303
+        browser.post("/empresa", data={"company_id": str(qa.id)})
+        pagina = browser.get(base)
+        urls = {}
+        for op in ("read", "write"):
+            assert f'value="{modelo}|{op}"' in pagina.text
+            r = browser.post(base + "/registrar", data={"modelo": modelo, "operacao": op,
+                                                         "mcp_csrf": _csrf(pagina.text)})
+            assert r.status_code == 303
+            urls[op] = r.headers["location"]
+            detalhe = browser.get(urls[op])
+            r = browser.post(urls[op] + "/salvar", data={"mcp_csrf": _csrf(detalhe.text),
+                "ativa": "1", "limite_max": "30", "usuario": str(qa.user_id), "campo_valor": "1"})
+            assert r.status_code == 303
+        cliente = api.post(O.PREFIXO + "/register", json={"redirect_uris": [O.RETORNO_CHATGPT]}).json()["client_id"]
+        token = _autenticar(browser, api, cliente, True)["access_token"]
+        w, read = R.nome_da(modelo, "write"), R.nome_da(modelo, "read")
+        assert {w, read} <= _nomes(api, token)
+        antes = _snapshot(qa.id)
+        monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+        pagina = browser.get(base)
+        assert f'value="{modelo}|create"' not in pagina.text
+        assert w not in _nomes(api, token) and read in _nomes(api, token)
+        _call(api, token, w, {"id": str(pago_id), "valor": 99}, erro=True)
+        rec = _call(api, token, read, {"id": str(pago_id)})["registros"]
+        assert len(rec) == 1 and rec[0]["id"] == str(pago_id) and "valor" in rec[0]
+        r = browser.post(base + "/registrar", data={"modelo": modelo, "operacao": "create",
+                                                      "mcp_csrf": _csrf(pagina.text)})
+        assert r.status_code == 400 and "revisão de permissões" in r.text
+        detalhe = browser.get(urls["write"])
+        r = browser.post(urls["write"] + "/salvar", data={"mcp_csrf": _csrf(detalhe.text), "ativa": "1",
+            "limite_max": "30", "usuario": str(qa.user_id), "campo_valor": "1"})
+        assert r.status_code == 400 and "revisão de permissões" in r.text
+        assert _snapshot(qa.id) == antes

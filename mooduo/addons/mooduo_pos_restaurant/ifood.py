@@ -23,6 +23,8 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter
+from mooduo.orm.operacoes import modo_lab
+from mooduo.orm.rest_pagamento_lab import criar_online, pagamentos_cancelamento, cancelar_online
 
 from .servico import RestauranteErro, _d, _recalcular, avisar_kds, enviar_a_cozinha, fechar_comanda
 
@@ -132,6 +134,13 @@ def _linha_preco(it: dict) -> tuple[Decimal, Decimal]:
 
 def importar_pedido(env, det: dict):
     """Cria a comanda e o registro do pedido do iFood. O mesmo pedido (mesmo código) devolve o que já existe."""
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _importar_pedido(env, det)
+    return _importar_pedido(env, det)
+
+
+def _importar_pedido(env, det: dict):
     ifood_id = str(det.get("id") or "")
     if not ifood_id:
         raise IfoodErro("Pedido do iFood sem código.")
@@ -173,7 +182,7 @@ def importar_pedido(env, det: dict):
     prepago = _d(pagto.get("prepaid"))
     if prepago > 0 and total_itens > 0:
         agora = clock.now()
-        env["rest.pagamento"].create({
+        criar_online(env, comanda, {
             "comanda_id": comanda.id, "forma": "online", "valor": min(prepago, total_itens), "pessoa": "iFood",
             "estado": "pago", "criado_em": agora, "pago_em": agora, "client_request_id": f"ifood-pg-{ifood_id}"})
     agora = clock.now()
@@ -262,14 +271,42 @@ def _cancelar_comanda(env, p, motivo: str) -> None:
     comanda = env["rest.comanda"].browse([p.comanda_id])
     if comanda.estado != "aberta":
         return
-    for pg in env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=200):
+    pags = pagamentos_cancelamento(env, p)
+    if pags is None:
+        pags = env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=200)
+    for pg in pags:
         if pg.estado != "cancelado":
-            pg.write({"estado": "cancelado"})
+            cancelar_online(env, p, pg)
     for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=500):
         if i.estado != "cancelado":
             i.write({"estado": "cancelado", "motivo_cancelamento": motivo[:120]})
     comanda.write({"estado": "cancelada", "motivo_cancelamento": motivo, "total": 0})
     avisar_kds(env)
+
+
+
+def conferir_cancelamento_externo(env, p):
+    from mooduo.orm.env import AccessError
+    from .conta import PagamentoEmRevisao
+
+    try:
+        pagamentos_cancelamento(env, p)
+    except AccessError:
+        raise PagamentoEmRevisao(
+            "Cancelamento do marketplace exige revisão dos pagamentos locais. "
+            "Não cobre novamente; confira o pagamento com o responsável."
+        ) from None
+
+
+def cancelar_pedido_externo(env, p, motivo):
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            conferir_cancelamento_externo(env, p)
+            p.write({"estado": "CANCELLED", "erro": None})
+            _cancelar_comanda(env, p, motivo)
+    else:
+        p.write({"estado": "CANCELLED", "erro": None})
+        _cancelar_comanda(env, p, motivo)
 
 
 def processar_evento(env, ev: dict, cliente: Cliente | None = None) -> bool:
@@ -307,8 +344,7 @@ def processar_evento(env, ev: dict, cliente: Cliente | None = None) -> bool:
                     p.write({"erro": f"Comanda não fechada sozinha: {exc}"[:500]})
             elif codigo == "CAN":
                 motivo = ((ev.get("metadata") or {}).get("CANCEL_REASON")) or "Cancelado pelo iFood"
-                p.write({"estado": "CANCELLED", "erro": None})
-                _cancelar_comanda(env, p, motivo)
+                cancelar_pedido_externo(env, p, motivo)
     env["rest.ifood_evento"].create({"evento_id": eid, "codigo": codigo, "pedido_ifood": ifood_id or None,
                                      "recebido_em": clock.now()})
     return True

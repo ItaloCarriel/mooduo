@@ -257,6 +257,10 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
     pagamentos = list(env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=500))
     if any(p.estado == "pago" for p in pagamentos):
         raise RestauranteErro("Já há pagamento recebido nesta comanda. Estorne-o antes de cancelar.")
+    if any(p.estado == "pendente" for p in pagamentos):
+        from .conta import exigir_caixa_revisado
+
+        exigir_caixa_revisado(env)
     for p in pagamentos:
         if p.estado == "pendente":
             p.write({"estado": "cancelado"})

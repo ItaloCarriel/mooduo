@@ -7,7 +7,7 @@ from threading import RLock
 from uuid import UUID
 
 from ...orm import Filter, operacoes as O
-from ...orm import caixa_registro_lab, custo_compras_lab, custo_entrada_lab, custo_estoque_lab
+from ...orm import caixa_registro_lab, rest_pagamento_lab, custo_compras_lab, custo_entrada_lab, custo_estoque_lab
 from ...orm.domain import Raw, compile_domain
 from ...orm.env import AccessError
 from ...orm.registry import registry
@@ -42,7 +42,8 @@ _EXTRA_SEGREDOS = re.compile(r"credential|credencial|private.?key|digest|hash|jw
 _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
 _PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
                  | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
-_ESCRITAS_PENDENTES_LAB = custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS | caixa_registro_lab.MODELOS
+_ESCRITAS_PENDENTES_LAB = (custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS
+                          | caixa_registro_lab.MODELOS | {rest_pagamento_lab.MODELO})
 _RELACOES_REVISADAS_LAB = (custo_compras_lab.MODELOS | {custo_estoque_lab.MODELO}
                            | custo_entrada_lab.MODELOS_ENTRADA)
 # Referências UUID de destino fixo comprovado nos serviços de compra e estorno.
@@ -57,6 +58,8 @@ _UUID_RELACOES_LAB = {
 def mensagem_escrita_lab(modelo):
     if modelo in caixa_registro_lab.MODELOS:
         return "Criação/edição MCP de registros de caixa indisponível durante a revisão de permissões."
+    if modelo == rest_pagamento_lab.MODELO:
+        return "Criação/edição MCP de pagamentos da comanda indisponível durante a revisão de permissões."
     if modelo in custo_compras_lab.MODELOS:
         return "Criação/edição MCP de compras indisponível durante a revisão de permissões."
     return custo_entrada_lab.mensagem(modelo)

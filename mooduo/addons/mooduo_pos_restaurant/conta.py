@@ -181,6 +181,12 @@ def cancelar_pagamento(env, pagamento_id) -> None:
     _comanda_aberta(env, p.comanda_id)
     if p.estado == "pago":
         raise RestauranteErro("Este pagamento já foi recebido e não pode ser cancelado aqui.")
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        if p.estado == "cancelado":
+            return
+        exigir_caixa_revisado(env)
     p.write({"estado": "cancelado"})
 
 

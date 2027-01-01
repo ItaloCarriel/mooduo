@@ -557,6 +557,10 @@ class Model:
         from .caixa_registro_lab import validar_criacao
 
         validar_criacao(self, rows)
+        if self._name == "rest.pagamento":
+            from .rest_pagamento_lab import validar_criacao as validar_pagamento
+
+            validar_pagamento(self, rows)
         if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
             from .tecnico_servico_lab import linha_execucao_ativa, conferir_pais_execucao
 
@@ -735,6 +739,10 @@ class Model:
             from .caixa_registro_lab import validar_mutacao
 
             validar_mutacao(self, "write", vals)
+            if self._name == "rest.pagamento":
+                from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+                validar_pagamento(self, "write", vals)
             if self._name == "svc.evento":
                 from .tecnico_servico_lab import conferir_evento
 
@@ -903,6 +911,10 @@ class Model:
         from .caixa_registro_lab import validar_mutacao
 
         validar_mutacao(self, "unlink")
+        if self._name == "rest.pagamento":
+            from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+            validar_pagamento(self, "unlink")
         if self._name == "svc.ordem_tecnico":
             from .tecnico_servico_lab import conferir_vinculo
 
@@ -931,6 +943,10 @@ class Model:
 
         if self._records:
             validar_mutacao(self, "archive")
+            if self._name == "rest.pagamento":
+                from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+                validar_pagamento(self, "archive")
         if self._name == "svc.papel":
             from .operacoes import modo_lab
             from .papel_servico_lab import validar_mutacao

@@ -28,9 +28,11 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from mooduo import clock
 from mooduo.orm import Filter
+from mooduo.orm.operacoes import modo_lab
+from mooduo.orm.rest_pagamento_lab import criar_online
 from mooduo.formato import reais
 
-from .ifood import _cancelar_comanda, _entregar_itens
+from .ifood import _entregar_itens, cancelar_pedido_externo, conferir_cancelamento_externo
 from .servico import RestauranteErro, _d, _recalcular, avisar_kds, enviar_a_cozinha, fechar_comanda
 
 log = logging.getLogger("mooduo.dmuch")
@@ -246,6 +248,13 @@ def _cpf(det: dict) -> str | None:
 
 def importar_pedido(env, det: dict):
     """Cria a comanda e o registro do pedido. O mesmo pedido (mesmo código) devolve o que já existe."""
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _importar_pedido(env, det)
+    return _importar_pedido(env, det)
+
+
+def _importar_pedido(env, det: dict):
     oid = str(det.get("id") or "")
     if not oid:
         raise DmuchErro("Pedido da Delivery Much sem código.")
@@ -293,7 +302,7 @@ def importar_pedido(env, det: dict):
     online = forma == "ONLINE"
     if online and total_itens > 0:
         agora = clock.now()
-        env["rest.pagamento"].create({
+        criar_online(env, comanda, {
             "comanda_id": comanda.id, "forma": "online", "valor": min(total, total_itens), "pessoa": "Delivery Much",
             "estado": "pago", "criado_em": agora, "pago_em": agora, "client_request_id": f"dmuch-pg-{oid}"})
     agora = clock.now()
@@ -319,6 +328,8 @@ def importar_pedido(env, det: dict):
 def _conciliar(env, p, det: dict) -> None:
     """Põe o pedido local de acordo com o status que a Delivery Much mostra (aceite pelo gestor, cancelamento, entrega)."""
     novo = estado_local(det)
+    if modo_lab(env.conn) and novo == "CANCELLED" and p.estado not in ("CANCELLED", "CONCLUDED"):
+        conferir_cancelamento_externo(env, p)
     cpf = _cpf(det)
     if cpf and p.comanda_id:
         comanda = env["rest.comanda"].browse([p.comanda_id])
@@ -332,8 +343,7 @@ def _conciliar(env, p, det: dict) -> None:
         motivo = det.get("cancellation_description") or det.get("cancellation_description_consumer") or {
             "TIME_OUT": "Não aceito em 15 minutos", "COMPANY": "Rejeitado pela loja", "PANEL": "Cancelado pelo painel"
         }.get(det.get("cancellation_reason"), "Cancelado pela Delivery Much")
-        p.write({"estado": "CANCELLED", "erro": None})
-        _cancelar_comanda(env, p, motivo)
+        cancelar_pedido_externo(env, p, motivo)
         return
     p.write({"estado": novo})
     if novo in ("CONFIRMED", "READY_TO_PICKUP") and p.comanda_id:      # aceito fora do sistema: vai para a cozinha também
@@ -391,9 +401,10 @@ def recusar(env, pedido_id, motivo: str, cliente: Cliente | None = None):
         raise RestauranteErro("A Delivery Much só deixa recusar o pedido que ainda aguarda aceite.")
     if not (motivo or "").strip():
         raise RestauranteErro("Informe o motivo da recusa.")
+    if modo_lab(env.conn):
+        conferir_cancelamento_externo(env, p)
     (cliente or do_ambiente(env)).cancelar(p.ifood_id, motivo.strip())
-    p.write({"estado": "CANCELLED", "erro": None})
-    _cancelar_comanda(env, p, motivo.strip())
+    cancelar_pedido_externo(env, p, motivo.strip())
     return env["rest.ifood_pedido"].browse([p.id])
 
 

@@ -976,3 +976,41 @@ ser ativado em ambiente real. Escrita genérica de `rest.pagamento`,
 pagamentos externos iFood/DMuch, estornos e demais fluxos de
 faturamento/reconciliação ainda exigem validação própria; este recorte
 não prova que todos os canais de restaurante estão protegidos.
+
+### Pagamento da comanda: gravação direta, marketplace e cancelamento (01/01)
+
+Em PostgreSQL descartável, operador comum com grupos Caixa e PDV Usuário
+gravou lote direto com dois pagamentos fictícios (dinheiro e online) como
+recebidos. O dinheiro não entrou no caixa protegido, porém ambas as linhas
+foram confirmadas. O mesmo perfil alterou um Pix pendente para recebido,
+mudou valor e marcou um pagamento recebido como cancelado; a alteração
+foi confirmada. O Gerente nativo apagou uma linha de pagamento recebido.
+A ação de cancelar Pix pendente também mudava o estado local sem prova
+do gateway; no evento sintético de cancelamento de marketplace misto,
+pagamento local já recebido era marcado cancelado junto com o online.
+São provas **do laboratório**, não de falhas ocorridas em instalações reais.
+
+A fronteira exata de escrita de `rest.pagamento` agora recusa CRUD
+direto, inclusive lote, mudança de tipo/valor/estado e exclusão. Exceção
+interna de uma chamada, vinculada a ambiente, ids e payload, preserva
+criação de recibo online dos importadores iFood e Delivery Much e
+conciliação de cancelamento exclusivamente do recibo original online,
+com empresa ativa, comanda, referência e valor conferidos. Não há
+permissão adicional, alteração de RLS, registro de caixa nem prova de
+estorno financeiro externo. Em comanda mista, recusa conciliação local
+antes de mudar estados; evento iFood não confirmado ao provedor; recusa
+Delivery Much não chama a API enquanto pagamento local exigir revisão.
+Pix pendente permanece pendente; mensagem não incentiva recobrança.
+Importações nativas usam savepoint em LAB para evitar situação órfã
+quando a ACL do pedido rejeita a operação após criar itens/pagamento.
+Ações de legado seguem sem mudança fora do banco de teste.
+
+O painel MCP de administração também anunciava criação/edição deste
+modelo protegido em LAB. A mesma verificação central das ferramentas
+genéricas recusa metadados/escrita para este cadastro, sem tirar
+leitura nem alterar conexão/token persistido. Testes exercitam token
+antigo, cadastro e reativação. A prova não abrange todo o ERP,
+pagamentos reais, restauração de monetização local, nem emissão fiscal
+ou contabilização do marketplace. A política parcial continua
+proibida fora de banco de teste; faltam fronteiras finitas e atômicas
+de escrituração antes da ativação.

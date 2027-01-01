@@ -90,6 +90,17 @@ def referencia(codigo: str, chave) -> str:
 
 
 def _existente(env, ref: str):
+    from mooduo.orm.caixa_registro_lab import referencia_abertura_validada
+
+    if referencia_abertura_validada(env, ref):
+        # Exatamente a abertura recém-gerada pelo serviço, não uma busca por
+        # referências do livro contábil escolhidas pelo operador.
+        rows = env.conn.execute("""SELECT id FROM fin_movimento WHERE company_id=%s
+            AND ref=%s AND origem=%s AND estado<>'cancelado'""",
+                                (env.company_id, ref, ORIGEM)).fetchall()
+        if len(rows) > 1:
+            raise ValueError("Referência da abertura duplicada.")
+        return env["fin.movimento"].browse([rows[0][0]]) if rows else None
     achou = env["fin.movimento"].search(
         Filter.and_(Filter.eq("ref", ref), Filter.eq("origem", ORIGEM), Filter.ne("estado", "cancelado")), limit=1)
     return achou if achou else None

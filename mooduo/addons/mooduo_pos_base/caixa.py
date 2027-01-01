@@ -25,7 +25,7 @@ from contextlib import nullcontext
 from decimal import Decimal
 
 from mooduo.orm import AccessError, Filter, fields
-from mooduo.orm.caixa_registro_lab import criar_zero, encerrar_zero
+from mooduo.orm.caixa_registro_lab import abrir_com_fundo, criar_zero, encerrar_zero
 
 from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 
@@ -267,7 +267,8 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
     if not caixa.ativo:
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
-    _exigir_caixa_sem_valores_no_lab(env, valor)
+    if financeiro_em_revisao(env) and valor != ZERO:
+        return abrir_com_fundo(env, caixa.id, valor, usuario_id)
     with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
         sessao = criar_zero(env, "fin.sessao_caixa", {"caixa_id": caixa.id, "fundo_troco": valor,
                                                          "aberta_por": usuario_id})

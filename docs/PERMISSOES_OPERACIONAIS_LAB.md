@@ -1055,11 +1055,41 @@ os campos da comanda, nem audita todos os metadados genéricos MCP.
 As transições de itens e mudança de empresa exigem revisão adicional.
 O legado fora do LAB segue sem alteração de política.
 
-Não liberar a política LAB. A abertura de caixa com fundo não zero
-também continua bloqueada: o gancho contábil atual absorve erros,
-de modo que uma fronteira futura precisa verificar empresa ativa,
-terminal, ator e regra contábil de origem, lançar somente a partida
-da abertura com referência idempotente e débitos/créditos equilibrados,
-comprovar o lançamento no banco antes do commit e reverter tudo em
-caso de erro ou concorrência. Não conceder escrita genérica ao caixa
-no Financeiro nem reativar as demais operações monetárias.
+Não liberar a política LAB.
+
+### Abertura de caixa com fundo positivo: prova restrita (01/01)
+
+A tentativa inicial de abertura por um operador de PDV sem ACL financeira
+confirmou dois bloqueios do laboratório: o gancho contábil absorvia a
+recusa de busca em referência econômica/numeração histórica; após
+a contabilização, a publicação diferida da fatura voltava a pedir ACL
+financeira no fim da transação. Nenhum desses bloqueios justificava
+liberar leitura/escrita do livro ao operador.
+
+O recorte valida somente abertura positiva por usuário interno ativo
+do PDV na empresa ativa, com vínculo empresarial, ACL de leitura/criação,
+regra de registro e caixa ativo sem dispositivo vinculado. Lojas com
+computador vinculado ainda aguardam prova do token na mesma transação.
+Exige regra automática explícita `pdv_suprimento`, duas contas de caixa
+distintas e elegíveis da empresa/plano compartilhado, um diário geral
+e sequência contábil existentes e ativa. Trava o caixa e configuração
+necessária; não cria contas ou regras sob demanda.
+
+A autorização interna vincula a referência a um UUID de sessão
+gerado pelo servidor. O gancho nativo pode ler exclusivamente essa
+referência, dentro do efeito automático original; o operador continua
+sem acesso à busca de referências. O serviço exige sessão e movimento
+de abertura com ator e valor coerentes, único lançamento postado
+com duas partidas equilibradas, diário, contas, empresa, data e sem
+vínculo de venda, compra, parcela, pagamento ou nota. Finaliza
+somente o evento transacional de outbox deste lançamento no mesmo
+savepoint, sem enviar ao relay. Se falhar qualquer prova, reverte
+sessão, movimento, partidas, sequência e outbox, inclusive em chamador
+que captura exceção; restaura o conjunto Python de publicação diferida.
+Duas aberturas concorrentes não criam dois lançamentos.
+
+Não concede grupo financeiro ao operador, nem muda os demais filtros
+econômicos; fora do LAB, comportamento legado permanece. Não é
+restauração completa do fluxo monetário: fechamento positivo, venda,
+suprimento, sangria, transferência, recebimento e restaurante com
+pagamento permanecem em revisão. Sem ativação, publicação ou dados reais.

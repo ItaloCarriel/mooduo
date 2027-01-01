@@ -24,6 +24,8 @@ def test_caixa_nao_confirma_valores_sem_lancamento(web_qa, monkeypatch):
         adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
                        SELECT %s,id FROM acesso_grupo WHERE categoria='pdv' AND nome='Usuário'
                        ON CONFLICT DO NOTHING""", (uid,))
+        adm.execute("UPDATE fin_regra_contabil SET ativo=false WHERE company_id=%s AND codigo='pdv_suprimento'",
+                    (cid,))
         antes = adm.execute("SELECT count(*) FROM fin_movimento WHERE company_id=%s", (cid,)).fetchone()[0]
     monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
     base = f"/pdv/controle/sessao/{sid}"

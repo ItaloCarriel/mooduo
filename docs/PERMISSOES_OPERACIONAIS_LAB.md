@@ -1136,3 +1136,16 @@ estado, remoção de itens de comanda aberta, mudança de preços ou
 junção/divisão com recebimentos; esses recortes ainda precisam de
 autorização de ação nativa e invariantes de pagamento sob lock.
 Não habilitar LAB nem emitir documento ou cobrança.
+
+### Estado inicial e retorno indevido de itens de comanda (LAB)
+
+Itens novos devem nascer em `novo`, sem horário de envio ou motivo de
+cancelamento. O guarda existente de criação confere esses valores antes e
+depois de ganchos e nas linhas preparadas. A origem real do estado é relida
+junto ao vínculo do item sob as travas existentes: não volta para `novo`,
+não reativa item cancelado e não devolve item entregue à cozinha. Não há
+restrição nova ao cancelamento nativo de item entregue pelo marketplace;
+as regras específicas de cancelamento e dos avanços ainda exigem prova
+separada. Teste sintético de operador comum reproduziu criação com estado
+forjado antes do guarda e verifica grade, lote, escrita direta, ganchos,
+rollback e andamento nativo. Sem novas ACLs ou alteração fora do LAB.

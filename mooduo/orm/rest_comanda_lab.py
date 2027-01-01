@@ -15,6 +15,7 @@ _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
 
 
 ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
+ANDAMENTO = "Não é permitido forjar ou reiniciar o andamento do item. Use as ações nativas da comanda."
 
 
 def _empresa(env, vals):
@@ -57,6 +58,11 @@ def _pais(model, rows):
 def validar_itens_criacao(model, rows):
     if modo_lab(model.env.conn):
         _pais(model, rows)
+        for row in rows:
+            if (row.get("estado", "novo") != "novo"
+                    or row.get("enviado_em") is not None
+                    or row.get("motivo_cancelamento") is not None):
+                raise AccessError(ANDAMENTO)
 
 
 def validar_itens_mutacao(model, vals, perm):
@@ -65,17 +71,28 @@ def validar_itens_mutacao(model, vals, perm):
     env = model.env
     env.acesso.exigir(model._name, perm)
     _empresa(env, vals)
-    consulta = """SELECT id,company_id,comanda_id FROM rest_comanda_item
+    consulta = """SELECT id,company_id,comanda_id,estado FROM rest_comanda_item
         WHERE id=ANY(%s::uuid[]) ORDER BY id"""
     origens = env.conn.execute(consulta, (model.ids,)).fetchall()
     if len(origens) != len(model.ids):
         raise AccessError(ESCOPO)
-    rows = [dict(company_id=cid, comanda_id=oid) for _, cid, oid in origens]
+    rows = [dict(company_id=cid, comanda_id=oid) for _, cid, oid, _ in origens]
     _pais(model, rows + [{**r, **vals} for r in rows])
     model._travar_regra_mutacao_lab(perm)
     if env.conn.execute(consulta, (model.ids,)).fetchall() != origens:
         # Alteração concorrente antes da trava: não operar sobre outra origem.
         raise AccessError(ESCOPO)
+    if "estado" in vals:
+        destino = vals["estado"]
+        for _, _, _, origem in origens:
+            # Nenhuma ação nativa retorna à fila inicial ou reativa um
+            # cancelamento. A entrega pode ser cancelada pela ação legítima,
+            # mas não voltar diretamente ao preparo. A autorização da ação
+            # de cancelamento e dos demais avanços é outro recorte.
+            if ((destino == "novo" and origem != "novo")
+                    or (origem == "cancelado" and destino != "cancelado")
+                    or (origem == "entregue" and destino not in ("entregue", "cancelado"))):
+                raise AccessError(ANDAMENTO)
 
 
 def validar_mutacao(model, vals, fase):

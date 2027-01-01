@@ -621,3 +621,71 @@ def test_item_e_comanda_nao_cruzam_empresa_ou_historico(web_qa, restaurante, com
             assert RS.mover_item(ator,nova_linha.id,"entregar").estado=="entregue"
             raise DescartarFixture()
     assert _snapshot(cid)==antes
+
+
+def test_item_nasce_novo_e_nao_reabre_etapa_concluida(web_qa, restaurante, monkeypatch):
+    from mooduo import clock
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, _), _, _ = restaurante
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I = env["rest.comanda_item"]
+        M = env["rest.comanda"]
+        entregue = I.search(Filter.eq("comanda_id", comanda))
+        assert entregue.estado == "entregue"
+        def snapshot():
+            return env.conn.execute("""SELECT id,estado,enviado_em,motivo_cancelamento,descricao
+                FROM rest_comanda_item WHERE company_id=%s ORDER BY id""", (cid,)).fetchall()
+        antes = snapshot()
+        base = {"comanda_id": comanda, "descricao": "Item novo"}
+        for fn in (
+            lambda: I.create({**base, "estado": "entregue"}),
+            lambda: I.create({**base, "estado": "cancelado"}),
+            lambda: I.create({**base, "estado": "enviado"}),
+            lambda: I.create({**base, "enviado_em": clock.now()}),
+            lambda: I.create({**base, "motivo_cancelamento": "Forjado"}),
+            lambda: I.create_batch([base, {**base, "estado": "pronto"}]),
+            lambda: M.browse([comanda]).write({"item_ids": [("create", {"descricao": "Grade", "estado": "entregue"})]}),
+            lambda: entregue.write({"estado": "novo"}),
+            lambda: entregue._do_write({"estado": "novo"}, "alterado"),
+            lambda: entregue.write({"estado": "enviado"}),
+            lambda: entregue.write({"estado": "pronto"}),
+        ):
+            with pytest.raises(AccessError, match="andamento do item"):
+                fn()
+            assert snapshot() == antes
+        def injeta_criacao(model, vals, rec):
+            return {**vals, "estado": "pronto"} if rec is None else vals
+        with monkeypatch.context() as mp:
+            mp.setattr(type(I), "_vals_hooks", [*type(I)._vals_hooks, injeta_criacao])
+            with pytest.raises(AccessError, match="andamento do item"):
+                I.create(base)
+        def injeta_reinicio(rec, vals):
+            if rec._name == "rest.comanda_item":
+                vals["estado"] = "novo"
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, injeta_reinicio])
+            with pytest.raises(AccessError, match="andamento do item"):
+                entregue.write({"descricao": "Adulterado"})
+        assert snapshot() == antes
+        nova = I.create(base)
+        assert nova.estado == "novo" and nova.enviado_em is None and nova.motivo_cancelamento is None
+        with pytest.raises(AccessError, match="andamento do item"):
+            I.browse([nova.id, entregue.id]).write({"estado": "novo"})
+        assert I.browse([entregue.id]).estado == "entregue"
+        cancelada = I.create({**base, "descricao": "Cancelar"})
+        assert RS.cancelar_item(env, cancelada.id).estado == "cancelado"
+        with pytest.raises(AccessError, match="andamento do item"):
+            I.browse([cancelada.id]).write({"estado": "entregue"})
+        assert I.browse([cancelada.id]).estado == "cancelado"
+        assert RS.enviar_a_cozinha(env, comanda) == 1
+        assert RS.mover_item(env, nova.id, "iniciar").estado == "preparando"
+        assert RS.mover_item(env, nova.id, "pronto").estado == "pronto"
+        assert RS.mover_item(env, nova.id, "entregar").estado == "entregue"

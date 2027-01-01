@@ -1,0 +1,21 @@
+name: mooduo_treinamentos
+display_name: Treinamentos
+version: '0.1.0'
+mooduo_api: '>=0.1,<1.0'
+license: Proprietary
+author: Mooduo
+category: Pessoas
+summary: Catálogo de cursos, seções, lições e versões publicadas.
+application: true
+runtime: both
+depends: [mooduo_core, mooduo_settings, mooduo_clientes]
+auto_install: false
+on_demand: true
+# Os agregados de aprendizagem têm ações explícitas, não CRUD genérico/MCP.
+models: []
+multi_company:
+  company_field: company_id
+  transactional_models: []
+sync:
+  contract_version: 1
+  publish: []

@@ -60,6 +60,9 @@ OPCIONAIS: dict[str, dict] = {
     "mooduo_mcp": {"rotulo": "Conexões MCP",
                    "descricao": "Conexões de IA somente leitura, autorizadas nesta empresa.",
                    "so_a_mao": True},
+    "mooduo_treinamentos": {"rotulo": "Treinamentos",
+                            "descricao": "Catálogo de cursos, seções e lições, com versões publicadas.",
+                            "so_a_mao": True, "dados": ["trein_curso"]},
     # Personalizador 3D (sob demanda): nenhum ramo liga sozinho; quem instala em Apps liga na empresa ativa.
     "mooduo_3d": {"rotulo": "Personalizador 3D",
                   "descricao": "Catálogo de modelos 3D que o cliente personaliza (texto, cores e formas) e baixa em "

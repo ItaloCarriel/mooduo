@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% import "_treinamentos_campos.html" as tf %}
+{% set v=d.versao if d else none %}
+{% set base='/treinamentos/cursos' %}
+{% set action=base ~ '/' ~ d.curso.id ~ '/versoes/' ~ v.id ~ '/editar' if d else base ~ '/novo' %}
+{% block title %}{{ 'Editar curso' if d else 'Novo curso' }} · Treinamentos{% endblock %}
+{% block head_extra %}<link rel="stylesheet" href="/static/treinamentos.css?v={{ version }}">{% endblock %}
+{% block content %}
+<div class="o-control-panel"><div class="o-cp-left">{{ ui.breadcrumbs([('Cursos',base),('Editar curso' if d else 'Novo curso',none)]) }}</div></div>
+<div class="o-content o-form-renderer treinamentos"><form class="o-form-sheet trein-form" method="post" action="{{ action }}" enctype="multipart/form-data" data-spa="off">
+{{ csrf_campo() }}{% if v %}<input type="hidden" name="revisao" value="{{ values.get('revisao',v.revisao) }}">{% endif %}
+{% if erro %}<div class="o-alert o-alert-danger" role="alert">{{ ui.icon('alert') }} {{ erro }}</div>{% endif %}
+<div class="o-title"><h1>{{ 'Editar curso' if d else 'Novo curso' }}</h1></div>
+<div class="o-inner-group"><div class="o-group">
+{{ tf.campo('titulo','Título',values.get('titulo',''),'Ex.: Introdução ao PDV',required=true,maxlen=180) }}
+{{ tf.campo('categoria','Categoria',values.get('categoria',''),'Ex.: Vendas',maxlen=100) }}
+{{ tf.campo('tags','Etiquetas',values.get('tags',''),'Ex.: caixa, vendas',help='Separe as etiquetas por vírgulas.',maxlen=600) }}
+{{ tf.select('nivel','Nível',niveis,values.get('nivel','basico')) }}
+{{ tf.campo('idioma','Idioma',values.get('idioma','pt-BR'),'Ex.: pt-BR',required=true,maxlen=20) }}
+</div><div class="o-group">
+{{ tf.campo('duracao_min','Duração estimada (min)',values.get('duracao_min',0),type='number',required=true,min=0,max=100000) }}
+{{ tf.select('modalidade','Modalidade',modalidades,values.get('modalidade','online')) }}
+{% if role=='admin' %}<div class="o-field">{{ tf.rotulo('responsavel_id','Responsável','Somente administradores ou instrutores desta empresa.',true) }}<div class="o-field-widget"><select id="f-responsavel_id" name="responsavel_id" required>{% for u in usuarios %}<option value="{{ u.id }}"{% if u.id|string==values.get('responsavel_id',ctx.user.id)|string %} selected{% endif %}>{{ u.nome }}</option>{% endfor %}</select></div></div>{% endif %}
+<div class="o-field">{{ tf.rotulo('capa','Capa','JPG, PNG ou WEBP de até 4 MB.') }}<div class="o-field-widget"><input type="file" id="f-capa" name="capa" accept="image/jpeg,image/png,image/webp">{% if v and v.tem_capa %}<img class="trein-capa-min" src="{{ base }}/{{ d.curso.id }}/versoes/{{ v.id }}/capa" alt="Capa atual">{{ tf.check('remover_capa','Remover capa',values.get('remover_capa')) }}{% endif %}</div></div>
+</div></div>
+{{ tf.area('descricao','Descrição',values.get('descricao','')) }}
+<div class="o-group-title o-section-title">Inscrição e conclusão</div>
+<div class="o-inner-group"><div class="o-group">
+{{ tf.select('visibilidade','Visibilidade',visibilidades,values.get('visibilidade','restrito'),'Configuração para a futura área do participante. Nenhum acesso público é aberto nesta fase.') }}
+{{ tf.select('inscricao','Política de inscrição',inscricoes,values.get('inscricao','manual'),'A inscrição será operacional na próxima fase.') }}
+{{ tf.check('sequencial','Ordem sequencial',values.get('sequencial',false),'Os participantes deverão seguir a ordem das lições.') }}
+</div><div class="o-group">
+{{ tf.select('conclusao','Regra de conclusão',conclusoes,values.get('conclusao','obrigatorias'),'Avaliação obrigatória depende da fase de questionários; enquanto indisponível, a publicação será recusada.') }}
+{{ tf.campo('nota_min','Nota mínima (%)',values.get('nota_min',0),type='number',required=true,min=0,max=100,help='A nota é aplicada quando houver avaliação.') }}
+<div class="o-field">{{ tf.rotulo('requisitos','Pré-requisitos','Cursos já publicados, da mesma empresa. Use Ctrl ou toque para selecionar mais de um.') }}<div class="o-field-widget"><select id="f-requisitos" name="requisitos" multiple size="4">{% for r in prerequisitos %}<option value="{{ r.id }}"{% if r.id|string in values.get('requisitos',[]) %} selected{% endif %}>{{ r.titulo }}</option>{% endfor %}</select></div></div>
+</div></div>
+<div class="trein-acoes"><button class="o-btn o-btn-primary" type="submit">Salvar</button><a class="o-btn o-btn-secondary" href="{{ base ~ '/' ~ d.curso.id ~ '?versao=' ~ v.id if d else base }}">Cancelar</a></div></form></div>
+{% endblock %}

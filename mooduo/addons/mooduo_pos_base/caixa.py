@@ -23,11 +23,29 @@ import logging
 import uuid as _uuid
 from decimal import Decimal
 
-from mooduo.orm import Filter, fields
+from mooduo.orm import AccessError, Filter, fields
 
 from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 
 log = logging.getLogger(__name__)
+
+MENSAGEM_FINANCEIRO_LAB = "Recebimentos de títulos e operações bancárias em revisão de permissões neste laboratório."
+
+
+class CaixaFinanceiroEmRevisao(AccessError):
+    """A fronteira financeira ainda não foi liberada no laboratório."""
+
+
+def financeiro_em_revisao(env):
+    from mooduo.orm.operacoes import modo_lab
+
+    return modo_lab(env.conn)
+
+
+def _exigir_financeiro_revisado(env):
+    if financeiro_em_revisao(env):
+        raise CaixaFinanceiroEmRevisao(MENSAGEM_FINANCEIRO_LAB)
+
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -245,8 +263,9 @@ def suprimento(env, sessao_id, valor, motivo: str, usuario_id=None):
 def destinos_de_transferencia(env, sessao_id=None) -> list[dict]:
     """Para onde o dinheiro da gaveta pode ir: contas bancárias e os outros caixas abertos."""
     saida = []
-    for cb in env["fin.conta_bancaria"].search(Filter.TRUE, order="nome", limit=200):
-        saida.append({"valor": f"banco:{cb.id}", "nome": f"Banco — {cb.nome}"})
+    if not financeiro_em_revisao(env):
+        for cb in env["fin.conta_bancaria"].search(Filter.TRUE, order="nome", limit=200):
+            saida.append({"valor": f"banco:{cb.id}", "nome": f"Banco — {cb.nome}"})
     atual = env["fin.sessao_caixa"].browse([_id(sessao_id)]) if sessao_id else None
     for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"), limit=200):
         if atual and s.id == atual.id:
@@ -261,8 +280,10 @@ def transferir(env, sessao_id, valor, destino: str, motivo: str = "", usuario_id
     """Leva dinheiro da gaveta para o banco (``banco:<conta_bancaria>``) ou para outro caixa aberto
     (``caixa:<caixa>``). Vira sangria aqui (e suprimento no outro caixa); o depósito no banco lança caixa geral ->
     banco pela tesouraria. Devolve o movimento de saída."""
-    sessao = sessao_travada(env, sessao_id)
     tipo, _sep, alvo = (destino or "").partition(":")
+    if tipo == "banco":
+        _exigir_financeiro_revisado(env)
+    sessao = sessao_travada(env, sessao_id)
     valor = _dinheiro(valor)
     if valor <= 0:
         raise CaixaErro("Informe um valor maior que zero.")
@@ -318,6 +339,7 @@ def titulos_em_aberto(env, q: str = "", limit: int = 50, fatura_id=None) -> list
     Parcela vencida já traz os juros e a multa calculados pelo Financeiro."""
     from mooduo.addons.mooduo_fatura import servico as F
 
+    _exigir_financeiro_revisado(env)
     termo = _texto(q).lower()
     digitos = "".join(c for c in termo if c.isdigit())
     filtro = Filter.eq("situacao", "aberta")
@@ -405,6 +427,7 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     (``pode_dispensar_encargos``). O movimento do caixa é o principal mais os encargos cobrados."""
     from mooduo.addons.mooduo_fatura import servico as F
 
+    _exigir_financeiro_revisado(env)
     chave = _texto(chave) or None
     if chave:
         feito = env["fin.movimento_caixa"].search(Filter.eq("chave", chave), limit=1)
@@ -468,6 +491,7 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
 def estornar_recebimento(env, movimento_id, motivo: str, usuario_id=None):
     """Desfaz um recebimento da sessão aberta: estorna a baixa no Financeiro (a parcela volta a ficar em aberto) e
     tira o valor da forma na conferência."""
+    _exigir_financeiro_revisado(env)
     _travar(env, "fin_movimento_caixa", movimento_id)
     rec = env["fin.movimento_caixa"].browse([_id(movimento_id)])
     if not rec or rec.tipo != "recebimento":
@@ -683,6 +707,7 @@ def receber_ordem(env, ordem_id, usuario_id=None, lancar: bool = False) -> dict:
     aberta pelo mesmo caminho do botão Receber) e as parcelas em aberto dela.
 
     ``{"sessao": turno ou None, "ordem": OS, "fatura_id": id ou None, "titulos": [...], "valor_os": total}``."""
+    _exigir_financeiro_revisado(env)
     ordem = env["svc.ordem"].browse([_id(ordem_id)]) if "svc.ordem" in env else None
     if not ordem:
         raise CaixaErro("Ordem de serviço não encontrada nesta empresa.")

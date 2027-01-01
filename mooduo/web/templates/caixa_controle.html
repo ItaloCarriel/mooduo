@@ -94,6 +94,7 @@
     </div>
   </div>
 
+  {% if financeiro_revisao %}<div class="o-alert o-alert-warning" role="status">{{ ui.icon('alert') }}<div>{{ financeiro_revisao }}</div></div>{% endif %}
   {% if rel.capacidades.recebe_titulos %}
   <div class="o-form-sheet">
     <h3>Receber título</h3>

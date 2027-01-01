@@ -947,3 +947,32 @@ assim como a política legada. Não se concede escrita a operador comum:
 o OAuth ampliado continua reservado ao administrador. Não se altera
 a configuração persistida de ferramentas anteriormente registradas.
 Nenhuma integração real, escrita de caixa ou ativação em produção.
+
+### Recebimento e fechamento de comandas (01/01)
+
+Em PostgreSQL isolado, um usuário comum com os papéis Caixa do
+Restaurante e Usuário do PDV, com turno de comandas aberto e conta de
+R$ 40 válida, conseguiu registrar dinheiro como pago e confirmar um Pix
+pendente por um simulador. As duas alterações foram confirmadas na
+transação, mas sem os movimentos correspondentes de caixa: o gancho
+`caixa._gancho` registrou a recusa ORM e a absorveu. Também fechou uma
+comanda já paga e alcançou a rotina de faturamento (substituída por uma
+sonda local; não houve emissão fiscal). Isso não comprova incidente
+no ERP real.
+
+A operação nativa em modo LAB agora recusa novo pagamento, geração de
+cobrança Pix e confirmação de Pix pendente antes de gravar ou consultar
+o provedor. A repetição da chave de pagamento já registrado continua
+idempotente. A comanda quitada com valores também não fecha nem dispara
+o faturamento neste laboratório. A mensagem pede conciliação com o
+responsável, sem afirmar que o cliente não pagou. O webhook autenticado
+de Pix devolve 503 para a recusa explícita de revisão, sem confirmar
+processamento ou nova cobrança. O estado pendente é preservado.
+
+O bloqueio preventivo do fluxo nativo não depende de um caixa visível
+ou aberto nesse instante (ele pode abrir antes da confirmação).
+Não altera o fluxo legado, não libera direitos contábeis e não deve
+ser ativado em ambiente real. Escrita genérica de `rest.pagamento`,
+pagamentos externos iFood/DMuch, estornos e demais fluxos de
+faturamento/reconciliação ainda exigem validação própria; este recorte
+não prova que todos os canais de restaurante estão protegidos.

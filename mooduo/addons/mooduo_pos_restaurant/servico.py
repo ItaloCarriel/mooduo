@@ -231,13 +231,15 @@ def fechar_comanda(env, comanda_id):
     pendentes = [i for i in vivos if i.estado != "entregue"]
     if pendentes:
         raise RestauranteErro(f"Há {len(pendentes)} item(ns) ainda não entregue(s).")
-    from .conta import conta
+    from .conta import conta, exigir_caixa_revisado
 
     c = conta(env, comanda.id)
     if c["pendente"] > 0:
         raise RestauranteErro("Há Pix aguardando confirmação.")
     if c["a_pagar"] > 0:
         raise RestauranteErro(f"Falta pagar {reais(c['a_pagar'])} da conta.")
+    if c["total"] > 0 or c["pago"] > 0:
+        exigir_caixa_revisado(env)
     comanda.write({"estado": "fechada", "fechada_em": clock.now()})
     from .faturamento import ao_fechar
 

@@ -19,6 +19,23 @@ from .servico import RestauranteErro, _comanda_aberta, _d
 CENT = Decimal("0.01")
 
 
+class PagamentoEmRevisao(RestauranteErro):
+    """A escrituração da comanda ainda não foi validada no laboratório."""
+
+
+def exigir_caixa_revisado(env):
+    from ..mooduo_pos_base.caixa import financeiro_em_revisao
+
+    # No LAB, o gancho de caixa não consegue registrar uma venda monetária.
+    # Não dependa da visibilidade do caixa pelo operador nem de uma sessão
+    # aberta neste instante: uma cobrança pode ser confirmada mais tarde.
+    if financeiro_em_revisao(env):
+        raise PagamentoEmRevisao(
+            "Recebimento e fechamento de comandas em revisão neste laboratório. "
+            "Não cobre novamente; confira o pagamento com o responsável."
+        )
+
+
 def _taxa_padrao(env) -> Decimal:
     from ..mooduo_settings.models import get_value
 
@@ -107,6 +124,7 @@ def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "",
         raise RestauranteErro("A conta está zerada.")
     if valor > c["restante"]:
         raise RestauranteErro(f"O valor passa do que falta pagar ({reais(c['restante'])}).")
+    exigir_caixa_revisado(env)
     agora = clock.now()
     vals = {"comanda_id": comanda.id, "forma": forma, "valor": valor, "pessoa": pessoa or None,
             "client_request_id": client_request_id or None, "criado_em": agora}
@@ -136,6 +154,7 @@ def confirmar_pix(env, pagamento_id, gateway: gateways.GatewayPix | None = None)
         return True
     if p.estado == "cancelado":
         raise RestauranteErro("Este Pix foi cancelado.")
+    exigir_caixa_revisado(env)
     gw = _gateway(env, gateway)
     if gw is None:
         raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")

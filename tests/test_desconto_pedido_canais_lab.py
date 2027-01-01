@@ -5,13 +5,24 @@ from uuid import uuid4
 import pytest
 
 from mooduo import db
-from mooduo.orm import Filter
+from mooduo.orm import AccessError, Filter
 from mooduo.orm import operacoes as O
 from tests.qa_helpers import _admin, empresa_isolada, env_commit, web_qa  # noqa: F401
 
 
+def _mcp_desconto(actor, modelo, operacao, argumentos, campo):
+    """Executa o adaptador genérico real, sem depender da ordem do cache global."""
+    from mooduo.addons.mooduo_mcp import modelos_genericos as G, registro as R
+
+    contrato = R.contratos_disponiveis(actor)[modelo]
+    assert contrato.generico and operacao in contrato.operacoes
+    habilitados = {campo} | ({"ref"} if "ref" in argumentos else set())
+    ferramenta = {"modelo": modelo, "operacao": operacao, "contrato": contrato,
+                  "campos": {n: (True, False) for n in habilitados}}
+    return G.executar(actor, ferramenta, argumentos, habilitados)
+
+
 def test_desconto_pedido_canais(web_qa, monkeypatch):  # noqa: F811
-    from mooduo.addons.mooduo_mcp.registro import CONTRATOS
     from mooduo.addons.mooduo_settings.pagamento import garantir_padroes
     from mooduo.orm.safe_api import SafeModel
     from mooduo.orm.safe_eval import SandboxError
@@ -65,8 +76,16 @@ def test_desconto_pedido_canais(web_qa, monkeypatch):  # noqa: F811
             with pytest.raises(SandboxError, match="aumentar o desconto"):
                 safe._create({"ref": tag + " Studio recusado", "desconto_percentual": D("5")})
             assert actor["venda.pedido"].browse([pid]).desconto_percentual == 0
-        # Contratos MCP registrados não incluem pedido/itens de venda; não habilitar um aqui.
-        assert not {"venda.pedido", "venda.item"} & CONTRATOS.keys()
+            # O catálogo genérico pode expor vendas: testar a guarda real do executor,
+            # não a ausência no dicionário global (preenchido por outros testes).
+            with pytest.raises(AccessError, match="aumentar o desconto do pedido"):
+                _mcp_desconto(actor, "venda.pedido", "write",
+                              {"id": str(pid), "desconto_percentual": "5"}, "desconto_percentual")
+            with pytest.raises(AccessError, match="aumentar o desconto do pedido"):
+                _mcp_desconto(actor, "venda.pedido", "create",
+                              {"ref": tag + " MCP recusado", "desconto_percentual": "5"}, "desconto_percentual")
+            assert not actor["venda.pedido"].search(Filter.eq("ref", tag + " MCP recusado"))
+            assert actor["venda.pedido"].browse([pid]).desconto_percentual == 0
         with _admin() as adm:
             adm.execute("INSERT INTO acesso_usuario_grupo(user_id,grupo_id) VALUES (%s,%s)", (uid, direito))
         r = web_qa.post("/vendas", data=dados, follow_redirects=False)
@@ -79,6 +98,12 @@ def test_desconto_pedido_canais(web_qa, monkeypatch):  # noqa: F811
         with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as actor:
             imp = importar_linhas(actor, "venda.pedido", cols, [[str(pid), "5,00"]], cols)
             assert imp["atualizados"] == 1 and not imp["erros"]
+            assert _mcp_desconto(actor, "venda.pedido", "write",
+                                 {"id": str(pid), "desconto_percentual": "5.5"},
+                                 "desconto_percentual")["estado"] == "atualizado"
+            with pytest.raises(ValueError, match="seu limite de 10%"):
+                _mcp_desconto(actor, "venda.pedido", "write",
+                              {"id": str(pid), "desconto_percentual": "11"}, "desconto_percentual")
             safe = SafeModel(actor, "venda.pedido", writable=True)
             assert safe._browse([pid])._write({"desconto_percentual": D("6")})
             with pytest.raises(SandboxError, match="seu limite de 10%"):

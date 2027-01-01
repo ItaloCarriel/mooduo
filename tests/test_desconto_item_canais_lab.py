@@ -10,6 +10,7 @@ from mooduo import db
 from mooduo.orm import AccessError, Filter
 from mooduo.orm import operacoes as O
 from tests.qa_helpers import _admin, empresa_isolada, env_commit, web_qa  # noqa: F401
+from tests.test_desconto_pedido_canais_lab import _mcp_desconto
 
 
 def _ativar_vendas(cid, uid):
@@ -98,6 +99,9 @@ def test_item_existente_grade_importacao_e_studio(web_qa, monkeypatch):  # noqa:
             safe = SafeModel(actor, "venda.item", writable=True)
             with pytest.raises(SandboxError, match="aumentar o desconto do item"):
                 safe._browse([iid])._write({"desconto": D("5")})
+            with pytest.raises(AccessError, match="aumentar o desconto do item"):
+                _mcp_desconto(actor, "venda.item", "write",
+                              {"id": str(iid), "desconto": "5"}, "desconto")
             assert I.browse([iid]).desconto == 0
             # Vínculo de linha sem desconto para outro pedido sem desconto.
             destino = M.create({"ref": "QA vínculo sem desconto"})
@@ -112,6 +116,10 @@ def test_item_existente_grade_importacao_e_studio(web_qa, monkeypatch):  # noqa:
             assert I.browse([iid]).desconto == D("5")
             imp = importar_linhas(actor, "venda.item", cols, [[str(iid), "6,00"]], cols)
             assert imp["atualizados"] == 1 and not imp["erros"]
+            assert _mcp_desconto(actor, "venda.item", "write",
+                                 {"id": str(iid), "desconto": "6.5"}, "desconto")["estado"] == "atualizado"
+            with pytest.raises(ValueError, match="seu limite de 10%"):
+                _mcp_desconto(actor, "venda.item", "write", {"id": str(iid), "desconto": "11"}, "desconto")
             safe = SafeModel(actor, "venda.item", writable=True)
             with pytest.raises(SandboxError, match="seu limite de 10%"):
                 safe._browse([iid])._write({"desconto": D("11")})

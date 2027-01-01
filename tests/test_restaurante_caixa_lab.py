@@ -345,3 +345,60 @@ def test_restaurante_pagamentos_mcp_nao_oferece_crud_direto_no_lab(web_qa, resta
             "limite_max": "30", "usuario": str(qa.user_id), "campo_valor": "1"})
         assert r.status_code == 400 and "revisão de permissões" in r.text
         assert _snapshot(qa.id) == antes
+
+
+def test_restaurante_comanda_pai_recusa_grade_sem_efeitos(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), pgid, pago_id = restaurante
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+             SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+             ON CONFLICT DO NOTHING""", (uid,))
+    def snapshot():
+        with _admin() as adm:
+            return (_snapshot(cid), adm.execute("""SELECT id,nome,observacao,total FROM rest_comanda
+                 WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                    adm.execute("""SELECT id,proximo,periodo_atual FROM settings_sequencia
+                 WHERE company_id=%s AND codigo='rest.comanda'""", (cid,)).fetchall(),
+                    adm.execute("""SELECT id,comanda_id,descricao FROM rest_comanda_item
+                 WHERE company_id=%s ORDER BY id""", (cid,)).fetchall())
+    antes = snapshot()
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    bloqueadas = []
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M = env["rest.comanda"]
+        val = {"forma": "dinheiro", "valor": 40, "estado": "pago"}
+        for fn in (
+            lambda: M.create_batch([{"tipo": "retirada", "observacao": "lote primeiro"},
+                                   {"tipo": "retirada", "pagamento_ids": [("create", val)]}]),
+            lambda: M.browse([nova]).write({"observacao": "parcial", "pagamento_ids": [("create", val)]}),
+            lambda: M.browse([pendente]).write({"observacao": "parcial", "pagamento_ids": [("update", pgid, {"estado": "pago"})]}),
+            lambda: M.browse([paga]).write({"observacao": "parcial", "pagamento_ids": [("delete", pago_id)]}),
+            lambda: M.browse([nova]).write({"pagamento_ids": [("link", pgid)]}),
+            lambda: M.browse([nova])._do_write({"observacao": "parcial", "pagamento_ids": [("create", val)]}, "alterado"),
+        ):
+            try:
+                fn()
+            except AccessError:
+                bloqueadas.append(True)
+        # O gancho legado gera o número antes de aplicar os filhos.
+        # Uma contribuição posterior de gancho também deve desfazer a sequência.
+        def inserir_pagamento(model, vals, rec):
+            return {**vals, "pagamento_ids": [("create", val)]}
+        with monkeypatch.context() as mp:
+            mp.setattr(type(M), "_vals_hooks", [*type(M)._vals_hooks, inserir_pagamento])
+            with pytest.raises(AccessError, match="Pagamentos da comanda em revisão"):
+                M.create({"tipo": "retirada"})
+            with pytest.raises(AccessError, match="Pagamentos da comanda em revisão"):
+                M.browse([nova]).write({"observacao": "gancho recusado"})
+    assert snapshot() == antes
+    assert len(bloqueadas) == 6
+
+    # Abertura comum e edição de dados não financeiros continuam no fluxo nativo.
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        c = RS.abrir_comanda(env, tipo="retirada", observacao="legítima")
+        c.write({"observacao": "alterada", "pagamento_ids": []})
+        assert c.observacao == "alterada" and c.estado == "aberta"
+        assert not env["rest.pagamento"].search(Filter.eq("comanda_id", c.id))

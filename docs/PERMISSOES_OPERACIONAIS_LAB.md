@@ -1014,3 +1014,30 @@ pagamentos reais, restauração de monetização local, nem emissão fiscal
 ou contabilização do marketplace. A política parcial continua
 proibida fora de banco de teste; faltam fronteiras finitas e atômicas
 de escrituração antes da ativação.
+
+### Grade de pagamentos da comanda (01/01)
+
+O teste integrado reproduziu um efeito parcial: a recusa do filho
+`rest.pagamento` no lote de criação de duas comandas deixava as duas
+comandas sem pagamentos gravadas e a sequência avançada em duas
+unidades quando o chamador capturava a exceção e confirmava a transação.
+O recorte LAB rejeita comandos não vazios em `pagamento_ids` antes dos
+ganchos e das gravações do pai, e confere novamente após os ganchos.
+Criações e alterações do pai têm savepoint em LAB, preservando
+abertura nativa, edição não financeira, lista vazia e a integração
+online validada. Testes exercitam lote, grade, vinculação, chamada
+direta do ORM e um gancho que introduz comandos posteriormente.
+Não há ACL nova nem mudança de comportamento do legado.
+
+O controle de estado e dos vínculos contábeis da comanda continua
+pendente: provas isoladas de alteração direta de estado e vínculo
+indicam que sua revisão deve abranger abertura, fechamento,
+cancelamento e faturamento nativos, sem fabricar quitação ou nota.
+Não liberar a política LAB. A abertura de caixa com fundo não zero
+também continua bloqueada: o gancho contábil atual absorve erros,
+de modo que uma fronteira futura precisa verificar empresa ativa,
+terminal, ator e regra contábil de origem, lançar somente a partida
+da abertura com referência idempotente e débitos/créditos equilibrados,
+comprovar o lançamento no banco antes do commit e reverter tudo em
+caso de erro ou concorrência. Não conceder escrita genérica ao caixa
+no Financeiro nem reativar as demais operações monetárias.

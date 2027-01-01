@@ -38,6 +38,12 @@ def validar_mutacao(model, acao, vals=None):
         _consumir(model, acao, vals)
 
 
+def validar_grade_comanda(model, vals):
+    """A grade não é um fluxo nativo de pagamento; recusar antes dos efeitos do pai."""
+    if model._name == "rest.comanda" and vals.get("pagamento_ids") and modo_lab(model.env.conn):
+        raise AccessError(MENSAGEM)
+
+
 def _comanda_da_empresa(env, c):
     return (len(c.ids) == 1 and c.env is env and c.company_id == env.company_id
             and c.estado == "aberta")

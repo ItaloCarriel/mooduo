@@ -67,6 +67,7 @@ def _checar_computador(request: Request, env, caixa_id) -> None:
     caixa = env["fin.caixa"].browse([caixa_id])
     if not caixa:
         raise C.CaixaErro("Este caixa não existe nesta loja.")
+    C.exigir_loja_ativa_no_lab(env, caixa)
     if caixa.terminal_id:
         motivo = T.verificar_acesso(env, PT.token_do_pedido(request), caixa.id)
         if motivo:
@@ -86,6 +87,7 @@ def _sessao(env, sessao_id):
     s = env["fin.sessao_caixa"].browse([_uuid(sessao_id)])
     if not s:
         raise C.CaixaErro("Sessão de caixa não encontrada.")
+    C.exigir_loja_ativa_no_lab(env, s)
     return s
 
 

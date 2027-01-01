@@ -128,6 +128,16 @@ _registrar_campos()
 
 
 # ------------------------------------------------------------------ apoio
+def exigir_loja_ativa_no_lab(env, registro):
+    """Visão de várias lojas permite consulta, não operar o turno de outra loja.
+
+    O controle de terminal, formas e lançamentos do turno usa a empresa ativa.
+    Não altera a regra de caixa compartilhado entre operadores da mesma loja.
+    """
+    if financeiro_em_revisao(env) and registro and registro.company_id != env.company_id:
+        raise CaixaErro("Troque para a empresa deste caixa no topo da tela antes de operar.")
+
+
 def _id(valor):
     if valor is None or valor == "":
         return None
@@ -212,8 +222,14 @@ def sessao_aberta(env, caixa_id):
 
 def sessao_travada(env, sessao_id):
     """Sessão aberta, travada até o fim da transação (fechamento repetido e sangria durante o fechamento esperam)."""
+    if financeiro_em_revisao(env):
+        visivel = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+        if not visivel:
+            raise CaixaErro("Este caixa não está aberto.")
+        exigir_loja_ativa_no_lab(env, visivel)
     _travar(env, "fin_sessao_caixa", sessao_id)
     sessao = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+    exigir_loja_ativa_no_lab(env, sessao)
     if not sessao or sessao.estado != "aberta":
         raise CaixaErro("Este caixa não está aberto.")
     return sessao
@@ -229,6 +245,7 @@ def abrir(env, caixa_id, fundo=0, usuario_id=None):
     caixa = env["fin.caixa"].browse([_id(caixa_id)])
     if not caixa:
         raise CaixaErro("Este caixa não existe nesta loja.")
+    exigir_loja_ativa_no_lab(env, caixa)
     if not caixa.ativo:
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
@@ -304,6 +321,7 @@ def transferir(env, sessao_id, valor, destino: str, motivo: str = "", usuario_id
         outro = env["fin.caixa"].browse([_id(alvo)]) if alvo else None
         if not outro:
             raise CaixaErro("Escolha o caixa de destino.")
+        exigir_loja_ativa_no_lab(env, outro)
         if outro.id == sessao.caixa_id:
             raise CaixaErro("O caixa de destino é o mesmo de origem.")
         destino_sessao = sessao_aberta(env, outro.id)

@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest.mock import patch
 
 P = Path(__file__).resolve().parents[1] / "scripts/rtc_referencia.py"
 SPEC = importlib.util.spec_from_file_location("rtc_referencia", P)
@@ -96,6 +98,58 @@ class TestRTCReferencia(unittest.TestCase):
         self.assertFalse(x["compatibilidade_tecnica"])
         self.assertIn("aliquota_piloto_divergente_da_oficial", x["motivos"])
         self.assertIn("piloto_anterior_ao_comunicado_transicao", x["motivos"])
+
+    def test_nova_resposta_referencia_sem_aliquota_propria(self):
+        p = _piloto(db="2026-12-31")
+        p["versao"].update(versaoDb="V0078", versaoApp="1.8.0-316e3018")
+        p["aliquota"] = {"aliquotaReferencia": 10.4}
+        x = _conferir(p=p)
+        self.assertTrue(x["compatibilidade_tecnica"])
+        self.assertEqual(x["fonte_aliquota_piloto"], "referencia")
+        self.assertTrue(x["exige_validacao_legal"])
+        self.assertFalse(x["aplicar_automaticamente"])
+
+    def test_referencia_piloto_para_dezembro_2026_diverge(self):
+        p = _piloto(db="2026-12-31")
+        p["aliquota"] = {"aliquotaReferencia": 10.4}
+        p["elegibilidade"]["dataOcorrenciaFatoGerador"] = "2026-12-31"
+        x = _conferir(p=p, dia=date(2026, 12, 31))
+        self.assertFalse(x["compatibilidade_tecnica"])
+        self.assertIn("aliquota_piloto_divergente_da_oficial", x["motivos"])
+
+    def test_alias_referencia_nao_permite_contrato_ambiguo_ou_desatualizado(self):
+        for a, db in (
+            ({"aliquotaReferencia": 10.4}, "2026-12-24"),
+            ({"aliquotaReferencia": 10.4, "aliquotaPropria": 11.2}, "2026-12-31"),
+            ({"aliquotaReferencia": 10.4, "aliquotaPropria": 0, "formaAplicacao": "ACRESCIMO"}, "2026-12-31"),
+            ({"aliquotaReferencia": True}, "2026-12-31"),
+            ({"aliquotaReferencia": float("nan")}, "2026-12-31"),
+            ({"aliquotaReferencia": "10.4"}, "2026-12-31"),
+        ):
+            p = _piloto(db=db)
+            p["aliquota"] = a
+            x = _conferir(p=p)
+            self.assertFalse(x["compatibilidade_tecnica"])
+            self.assertIn("fonte_piloto_invalida", x["motivos"])
+            self.assertFalse(x["aplicar_automaticamente"])
+
+    def test_duas_aliquotas_coincidentes_sem_composicao(self):
+        p = _piloto(db="2026-12-31")
+        p["aliquota"] = {"aliquotaReferencia": 10.4, "aliquotaPropria": 10.4}
+        x = _conferir(p=p)
+        self.assertTrue(x["compatibilidade_tecnica"])
+        self.assertEqual(x["fonte_aliquota_piloto"], "referencia_e_propria_coincidentes")
+
+    def test_consulta_verifica_versao_antes_e_depois(self):
+        p = _piloto(db="2026-12-31")
+        itens = [p["versao"], p["elegibilidade"], p["aliquota"], p["versao"]]
+        with patch.object(R, "baixar", side_effect=[json.dumps(v).encode() for v in itens]) as mock:
+            self.assertEqual(R.consultar_piloto("01012100", "000001", date(2027, 1, 1)), p)
+            self.assertEqual(mock.call_count, 4)
+        itens[-1] = {**p["versao"], "versaoDb": "outro"}
+        with patch.object(R, "baixar", side_effect=[json.dumps(v).encode() for v in itens]):
+            with self.assertRaisesRegex(ValueError, "Versão do piloto mudou"):
+                R.consultar_piloto("01012100", "000001", date(2027, 1, 1))
 
     def test_nao_converte_operacao_interestadual_em_interna(self):
         x = _conferir(operacao="venda_interestadual", uf_destino="AC")

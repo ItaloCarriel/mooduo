@@ -277,7 +277,35 @@ def consultar_piloto(ncm: str, classe: str, dia: date) -> dict:
         if not isinstance(valor, dict):
             raise ValueError("Contrato piloto inesperado")
         saida[nome] = valor
+    versao_final = json.loads(baixar(rotas["versao"], json_=True))
+    if not isinstance(versao_final, dict) or versao_final != saida["versao"]:
+        raise ValueError("Versão do piloto mudou durante a consulta; repetir a coleta.")
     return saida
+
+
+def _aliquota_piloto(a: dict, db_data: date) -> tuple[str, str]:
+    """Comparação documental auxiliar, sem resolver alíquotas legais.
+
+    O contrato publicado em 31/12 distingue referência, própria e forma
+    de aplicação. Não combinar percentuais, nem presumir lei específica.
+    """
+    if not isinstance(a, dict):
+        raise ValueError("Contrato de alíquota inválido")
+    ref, propria = a.get("aliquotaReferencia"), a.get("aliquotaPropria")
+    if a.get("formaAplicacao") is not None:
+        raise ValueError("Composição de alíquotas exige revisão específica")
+    if ref is None and propria is None:
+        raise ValueError("Alíquota ausente")
+    if ref is not None and propria is not None:
+        ref_pct, propria_pct = _percentual(ref), _percentual(propria)
+        if ref_pct != propria_pct:
+            raise ValueError("Referência e própria distintas sem regra validada")
+        return ref_pct, "referencia_e_propria_coincidentes"
+    if ref is not None:
+        if db_data < date(2026, 12, 31):
+            raise ValueError("Resposta somente referência anterior à revisão do contrato")
+        return _percentual(ref), "referencia"
+    return _percentual(propria), "propria"
 
 
 def conferir_candidato(tabelas: dict, *, ncm: str, cst: str, classe: str, dia: date, modelo: int,
@@ -311,16 +339,19 @@ def conferir_candidato(tabelas: dict, *, ncm: str, cst: str, classe: str, dia: d
     ano = tabelas["cbs_documental"].get(str(dia.year), {})
     # Piloto oferece prova auxiliar, não referência de alíquota. Um conflito
     # ou ausência também impede considerar esse par tecnicamente revisado.
-    if (not v.get("versaoDb") or not v.get("versaoApp") or not v.get("dataVersaoDb")
-            or not ano or a.get("aliquotaPropria") is None):
+    fonte_aliquota = None
+    if (not isinstance(v, dict) or not v.get("versaoDb") or not v.get("versaoApp") or not v.get("dataVersaoDb")
+            or not ano or not isinstance(a, dict)
+            or (a.get("aliquotaPropria") is None and a.get("aliquotaReferencia") is None)):
         motivos.append("fonte_piloto_sem_versao_ou_aliquota")
     else:
         try:
-            if _percentual(a["aliquotaPropria"]) != ano["aliquota_documental_pct"]:
-                motivos.append("aliquota_piloto_divergente_da_oficial")
             db_data = date.fromisoformat(v["dataVersaoDb"])
             if dia.year == 2027 and db_data < date(2026, 12, 24):
                 motivos.append("piloto_anterior_ao_comunicado_transicao")
+            percentual, fonte_aliquota = _aliquota_piloto(a, db_data)
+            if percentual != ano["aliquota_documental_pct"]:
+                motivos.append("aliquota_piloto_divergente_da_oficial")
         except (ValueError, TypeError):
             motivos.append("fonte_piloto_invalida")
     # Necessidade de avaliar produto, benefícios, papel do contribuinte,
@@ -329,7 +360,7 @@ def conferir_candidato(tabelas: dict, *, ncm: str, cst: str, classe: str, dia: d
     return {
         "ncm": ncm, "cst": cst, "classe": classe, "data": iso, "modelo": modelo, "regime": regime,
         "operacao": operacao, "uf_origem": uf_origem, "uf_destino": uf_destino,
-        "compatibilidade_tecnica": not motivos, "motivos": motivos,
+        "compatibilidade_tecnica": not motivos, "motivos": motivos, "fonte_aliquota_piloto": fonte_aliquota,
         "exige_validacao_legal": True, "aplicar_automaticamente": False,
     }
 

@@ -35,3 +35,49 @@ O [manual EFD-Contribuições](https://sped.rfb.gov.br/estatico/50/EBBAE05B916BD
 - Antes de ligar a referência, preparar proposta/registro versionado de regra **por contexto** de venda interna, data de fato gerador, papel do contribuinte, regime (incluindo opção regular IBS/CBS), descrição do produto, CEST/benefício/enquadramento e fundamento legal. Interpretação e aprovação da hipótese continuam necessárias mesmo que a validação técnica seja positiva. Não substituir dados do produto/grupo/trava, nem alterar uma venda interestadual para interna.
 - Testar integração PostgreSQL em duas empresas, migração e rollback; manter snapshots de documentos emitidos. O recorte atual não altera resolução, XML ou pagamento.
 
+
+## Revalidação 01/01/2027
+
+As duas planilhas SVRS continuam com os mesmos hashes acima. O Classif
+continua na Resolução Gecex 948/2026, 10.516 NCM de oito dígitos e hash
+semântico `3486220d25f9c2243b28251ae0b9acb7a6e2402425f8adfcdf09d3658dbfba44`.
+Nenhum NCM novo ou alterado observado em relação à referência de 27–30/12;
+as quatro ausências em relação ao seed seguem em revisão, não exclusão.
+
+A [documentação OpenAPI do piloto](https://piloto-cbs.tributos.gov.br/servico/calculadora-consumo/api/api-docs)
+foi obtida em 01/01 (SHA256
+`7271cfb86ccfb34101b0798ba180395810b8d20831033ec2bc4b5b725fa26325`).
+O schema `AliquotaDadosAbertosOutput` distingue referência, própria e
+forma de aplicação (substituição, acréscimo e decréscimo). A versão
+pública agora é app **1.8.0-316e3018**, DB **V0078**, 31/12/2026,
+cuja descrição informa o ajuste pelo Ato 29/2026. GET
+`aliquota-uniao?data=2027-01-01` devolveu apenas
+`{"aliquotaReferencia":10.4}`, sem própria/formulação; o par público
+01012100/000001 retornou elegibilidade positiva. A discrepância anterior
+de 11,2% para janeiro foi resolvida **nessa consulta pública**.
+
+Por outro lado, em 30/12 e 31/12/2026 a consulta retornou referência
+10,4%, divergente da tabela documental de 2026 (0,9%); para 01/01/2026
+retornou referência 0,9%. Logo não se aprova uso histórico indiscriminado
+nem se considera que o piloto implementa todas as situações da transição.
+A comparação continua travando qualquer data cujo valor difira da
+referência documental oficial. Consulte o [Ato Conjunto RFB/CGIBS 29/2026](https://www.in.gov.br/web/dou/-/ato-conjunto-rfb/cgibs-n-29-de-29-de-dezembro-de-2026-753086818),
+especialmente o art. 3º: distinguir falta de lei específica de alíquota
+própria e não tratar destaque documental como recolhimento.
+
+O comparador identifica o tipo de resposta e aceita apenas pares
+tecnicamente coincidentes. Para a resposta somente referência, exige
+base do piloto a partir da revisão constatada em 31/12. Respostas de
+referência e própria diferentes ou com forma de aplicação informada
+permanecem em revisão (não calcula composição). A versão é consultada
+antes e depois das duas consultas, e mudança de fonte durante a coleta
+invalida o resultado. Não modifica o contrato anterior de própria
+isolada, nem autoriza aplicação automática. Não examinar milhares de
+NCMs usando o piloto como decisão fiscal.
+
+O índice SPED de EFD-Contribuições voltou a exibir pacote 72; não se
+confirmou o conteúdo integral das tabelas PIS/COFINS. O XSD nacional
+NFS-e 1.02 de 08/12 foi baixado pela ligação oficial `@@download/file`
+e mantém SHA256
+`1674752917cda3f7d7ba318c4550e2dd9a1c5af93009680f24f42616db4529e3`.
+Nenhuma alteração no emissor.

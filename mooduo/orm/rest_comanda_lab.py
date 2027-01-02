@@ -12,7 +12,7 @@ from .operacoes import modo_lab
 CAMPOS = frozenset({"estado", "fechada_em", "motivo_cancelamento", "venda_id", "movimento_id"})
 MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativas da comanda."
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
-_cap_envio = ContextVar("rest_item_lab_envio", default=None)
+_cap_andamento = ContextVar("rest_item_lab_andamento", default=None)
 
 
 ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
@@ -83,13 +83,13 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
     if env.conn.execute(consulta, (model.ids,)).fetchall() != origens:
         # Alteração concorrente antes da trava: não operar sobre outra origem.
         raise AccessError(ESCOPO)
-    cap = _cap_envio.get()
+    cap = _cap_andamento.get()
     vinculado = cap is not None and cap[0] is env and cap[1] == tuple(model.ids)
-    if vals.get("estado") == "enviado" or "enviado_em" in vals or vinculado:
+    if vals.get("estado") in ("enviado", "preparando", "pronto") or "enviado_em" in vals or vinculado:
         if (not vinculado or perm != "write" or cap[2] != vals or cap[3] != fase
-                or any(origem != "novo" for _, _, _, origem in origens)):
+                or any(origem not in cap[4] for _, _, _, origem in origens)):
             raise AccessError(ANDAMENTO)
-        _cap_envio.set((*cap[:3], fase + 1))
+        _cap_andamento.set((*cap[:3], fase + 1, cap[4]))
     if "estado" in vals:
         destino = vals["estado"]
         for _, _, _, origem in origens:
@@ -115,13 +115,43 @@ def enviar_item(env, linha, agora):
         atual = env["rest.comanda_item"].browse(linha.ids)
         if not atual or atual.estado != "novo" or atual.enviado_em is not None:
             raise AccessError(ANDAMENTO)
-        marker = _cap_envio.set((env, tuple(atual.ids), vals, 0))
+        marker = _cap_andamento.set((env, tuple(atual.ids), vals, 0, ("novo",)))
         try:
             atual.write(dict(vals))
-            if _cap_envio.get()[3] != 4:
+            if _cap_andamento.get()[3] != 4:
                 raise AccessError(ANDAMENTO)
         finally:
-            _cap_envio.reset(marker)
+            _cap_andamento.reset(marker)
+        return atual
+
+
+def mover_preparo(env, linha, acao):
+    """Transição nativa da cozinha; ACL, origem e payload verificados sob trava."""
+    acoes = {
+        "iniciar": (("enviado",), "preparando"),
+        "pronto": (("enviado", "preparando"), "pronto"),
+        "voltar": (("pronto",), "preparando"),
+    }
+    if acao not in acoes:
+        raise AccessError(ANDAMENTO)
+    origens, destino = acoes[acao]
+    vals = {"estado": destino}
+    if not modo_lab(env.conn):
+        return linha.write(vals)
+    if linha.env is not env or len(linha.ids) != 1:
+        raise AccessError(ANDAMENTO)
+    with env.conn.transaction():
+        validar_itens_mutacao(linha, {}, "write")
+        atual = env["rest.comanda_item"].browse(linha.ids)
+        if not atual or atual.estado not in origens or atual.enviado_em is None:
+            raise AccessError(ANDAMENTO)
+        marker = _cap_andamento.set((env, tuple(atual.ids), vals, 0, origens))
+        try:
+            atual.write(dict(vals))
+            if _cap_andamento.get()[3] != 4:
+                raise AccessError(ANDAMENTO)
+        finally:
+            _cap_andamento.reset(marker)
         return atual
 
 

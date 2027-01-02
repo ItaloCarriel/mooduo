@@ -1162,3 +1162,13 @@ O envio de vários itens é atômico no LAB; o aviso KDS só sai no commit.
 Não concede novos direitos, não modifica o comportamento fora do LAB
 e não certifica os demais avanços de estado, cancelamentos, exclusões
 ou campos econômicos. Não ativar em produção.
+
+### Preparo da cozinha e retorno de item pronto (LAB)
+
+Foi reproduzida a escrita direta de estado de preparo por um operador de
+cozinha, embora seu grupo não tenha escrita na comanda pai. Iniciar, marcar
+pronto e voltar ao preparo passam agora pela transição nativa fechada,
+validando o estado real, horário de envio, ACL do item e leitura do pai
+aberto sob trava, com autorização vinculada à escrita exata nas quatro
+fases. Não amplia a ACL de cozinha nem autoriza entrega, cancelamento,
+alterações econômicas ou exclusões; esses fluxos exigem análise separada.

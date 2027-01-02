@@ -733,3 +733,54 @@ def test_item_envio_exige_acao_nativa_e_hora_do_servidor(web_qa, restaurante, mo
         with pytest.raises(AccessError, match="andamento do item"):
             I.browse([nova.id]).write({"enviado_em": None})
         assert snapshot()[:2] == (estado, hora)
+
+
+def test_kds_preparo_exige_acao_nativa_e_preserva_acl_cozinha(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, _), _, _ = restaurante
+    with env_commit(cid) as env:
+        I = env["rest.comanda_item"]
+        enviada = I.create({"comanda_id": comanda, "descricao": "Cozinha"})
+        RS.enviar_a_cozinha(env, comanda)
+        nova = I.create({"comanda_id": comanda, "descricao": "Não enviada"})
+        nid, eid = nova.id, enviada.id
+    with _admin() as adm:
+        adm.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Cozinha'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I = env["rest.comanda_item"]
+        with pytest.raises(AccessError):
+            env.acesso.exigir("rest.comanda", "write")
+        def snapshot():
+            return env.conn.execute("""SELECT id,estado,enviado_em,descricao FROM rest_comanda_item
+                WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nid,eid],)).fetchall()
+        antes = snapshot()
+        for fn in (
+            lambda: I.browse([nid]).write({"estado": "pronto"}),
+            lambda: I.browse([eid]).write({"estado": "preparando"}),
+            lambda: I.browse([eid])._do_write({"estado": "pronto"}, "alterado"),
+            lambda: I.browse([nid,eid]).write({"estado": "pronto"}),
+        ):
+            with pytest.raises(AccessError, match="andamento do item"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda_item" and vals.get("estado") == "preparando":
+                vals["estado"] = "pronto"
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="andamento do item"):
+                RS.mover_item(env,eid,"iniciar")
+        assert snapshot() == antes
+        assert RS.mover_item(env,eid,"iniciar").estado == "preparando"
+        assert RS.mover_item(env,eid,"pronto").estado == "pronto"
+        assert RS.mover_item(env,eid,"voltar").estado == "preparando"
+        assert RS.mover_item(env,eid,"pronto").estado == "pronto"
+        assert RS.mover_item(env,eid,"entregar").estado == "entregue"
+        assert I.browse([nid]).estado == "novo"

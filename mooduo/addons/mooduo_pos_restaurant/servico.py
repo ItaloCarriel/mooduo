@@ -339,7 +339,12 @@ def mover_item(env, linha_id, acao: str):
     _comanda_aberta(env, linha.comanda_id)
     if linha.estado not in origem:
         raise RestauranteErro("O item não está num estado que permita isso.")
-    linha.write({"estado": destino})
+    if acao in ("iniciar", "pronto", "voltar"):
+        from mooduo.orm.rest_comanda_lab import mover_preparo
+
+        linha = mover_preparo(env, linha, acao)
+    else:
+        linha.write({"estado": destino})
     avisar_kds(env)
     return linha
 

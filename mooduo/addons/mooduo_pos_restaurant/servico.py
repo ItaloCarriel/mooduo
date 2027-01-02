@@ -80,6 +80,11 @@ def _comanda_aberta(env, comanda_id):
 
 
 def _recalcular(env, comanda) -> Decimal:
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import recalcular_total
+
+    if modo_lab(env.conn):
+        return recalcular_total(env, comanda)
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     total = sum((_d(i.subtotal) for i in itens if i.estado != "cancelado"), Decimal("0")).quantize(CENT, ROUND_HALF_UP)
     comanda.write({"total": total})

@@ -1230,3 +1230,19 @@ o fluxo existente. A proteção não valida ainda a formação econômica na
 criação da linha, o total da comanda, sua taxa de serviço ou a alteração
 direta de seus vínculos. Não habilita novos direitos ou muda o comportamento
 fora do LAB.
+
+### Total da comanda após cadastro (LAB)
+
+O operador Caixa/Garçom podia gravar um total arbitrário via ORM,
+embora a conta use esse campo como subtotal a cobrar. Bloqueada a escrita
+genérica do total nas quatro fases, inclusive lote, executor privado e
+hooks. O recálculo nativo usa capacidade restrita à comanda aberta, ACL
+de escrita, empresa ativa e sequência de locks nativa; conta todos os
+itens ativos, sem limite de 2000, e só grava a soma se todos forem legíveis
+pelo operador. Nenhum valor de item oculto é devolvido. Cancelamento com
+total zero mantém a capacidade de encerramento existente. Os testes
+preservam inclusão e cancelamento nativos, bem como a conta consultada.
+Criação com total arbitrário, taxa de serviço, formação econômica inicial
+das linhas e transferência entre comandas ainda exigem recortes próprios.
+Não altera comportamento fora do LAB; recebimentos seguem bloqueados
+pelas proteções anteriores.

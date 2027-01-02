@@ -1046,3 +1046,58 @@ def test_item_snapshot_economico_preservado_apos_criacao(web_qa, restaurante, mo
         assert RS.cancelar_item(env, outra.id, motivo="Desistiu").estado == "cancelado"
         assert I.browse([nid]).subtotal == Decimal("20")
         assert M.browse([comanda]).total == Decimal("60")
+
+
+def test_comanda_total_exige_recalculo_nativo(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), _, _ = restaurante
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M = env["rest.comanda"]
+        env.acesso.exigir("rest.comanda", "write")
+        def snapshot():
+            return env.conn.execute("""SELECT id,total,observacao FROM rest_comanda
+                WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nova, pendente, paga],)).fetchall()
+        antes = snapshot()
+        for fn in (
+            lambda: M.browse([nova]).write({"total": 1}),
+            lambda: M.browse([paga]).write({"total": 0}),
+            lambda: M.browse([nova, pendente]).write({"total": 0, "observacao": "lote"}),
+            lambda: M.browse([nova])._do_write({"total": 0}, "alterado"),
+        ):
+            with pytest.raises(AccessError, match="Total da comanda"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda":
+                vals["total"] = 0
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="Total da comanda"):
+                M.browse([nova]).write({"observacao": "alterada"})
+        assert snapshot() == antes
+        regra_original = type(env["rest.comanda_item"])._regra_final
+        def ocultar(rec, perm="read"):
+            regra = regra_original(rec, perm)
+            if rec._name == "rest.comanda_item" and perm == "read":
+                return Filter.and_(regra, Filter.eq("comanda_id", paga))
+            return regra
+        with monkeypatch.context() as mp:
+            mp.setattr(type(env["rest.comanda_item"]), "_regra_final", ocultar)
+            with pytest.raises(AccessError, match="Total da comanda"):
+                RS._recalcular(env, M.browse([nova]))
+        assert snapshot() == antes
+        assert RS._recalcular(env, M.browse([nova])) == Decimal("40")
+        assert CT.conta(env, nova)["subtotal"] == Decimal("40")
+        prato = env["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
+        linha = RS.adicionar_item(env, nova, prato.id, quantidade=2)
+        assert CT.conta(env, nova)["subtotal"] == Decimal("120")
+        RS.cancelar_item(env, linha.id, motivo="Desistiu")
+        assert CT.conta(env, nova)["subtotal"] == Decimal("40")

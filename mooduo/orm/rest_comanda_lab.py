@@ -1,7 +1,7 @@
 """Estado e vínculos fiscais da comanda: fronteira nativa somente de laboratório."""
 
 from contextvars import ContextVar
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from .domain import Filter, compile_domain
@@ -10,6 +10,7 @@ from .env import AccessError
 from .operacoes import modo_lab
 
 CAMPOS = frozenset({"estado", "fechada_em", "motivo_cancelamento", "venda_id", "movimento_id"})
+TOTAL_MENSAGEM = "Total da comanda em revisão. Use o recálculo nativo com acesso a todos os itens."
 MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativas da comanda."
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
 _cap_andamento = ContextVar("rest_item_lab_andamento", default=None)
@@ -269,10 +270,10 @@ def validar_mutacao(model, vals, fase):
         raise AccessError(ESCOPO)
     cap = _cap.get()
     vinculado = cap is not None and cap[0] is model.env and cap[1] == tuple(model.ids)
-    if not CAMPOS.intersection(vals) and not vinculado:
+    if not CAMPOS.intersection(vals) and "total" not in vals and not vinculado:
         return
     if not vinculado or cap[2] != vals or cap[3] != fase:
-        raise AccessError(MENSAGEM)
+        raise AccessError(TOTAL_MENSAGEM if "total" in vals and not CAMPOS.intersection(vals) else MENSAGEM)
     _cap.set((*cap[:3], fase + 1))
 
 
@@ -303,6 +304,38 @@ def sem_pagamento_ativo(env, comanda):
     if env.conn.execute("""SELECT 1 FROM rest_pagamento WHERE company_id=%s AND comanda_id=%s
             AND estado<>'cancelado' ORDER BY id LIMIT 1 FOR UPDATE""", (env.company_id, comanda.id)).fetchone():
         raise AccessError("Pagamento da comanda em revisão. Não cobre novamente; confira o pagamento com o responsável.")
+
+
+def recalcular_total(env, comanda):
+    """Subtotal integral e autorizado, somente da comanda aberta sob trava."""
+    with env.conn.transaction():
+        c = travar(env, comanda)
+        itens = env["rest.comanda_item"]
+        where, params = compile_domain(
+            Filter.and_(itens._regra_final("read"), itens._base_domain()),
+            itens._column_types(),
+        )
+        # Não truncar em 2000 registros nem calcular sobre um subconjunto
+        # visível. O total de itens ocultos não sai desta consulta.
+        n, visiveis, subtotal = env.conn.execute(
+            "SELECT count(*), count(*) FILTER (WHERE " + where + "), "
+            "coalesce(sum(t.subtotal) FILTER (WHERE " + where + "), 0) "
+            "FROM rest_comanda_item t WHERE t.company_id=%s AND t.comanda_id=%s "
+            "AND t.estado<>'cancelado'",
+            (*params, *params, env.company_id, c.id),
+        ).fetchone()
+        if n != visiveis:
+            raise AccessError(TOTAL_MENSAGEM)
+        total = Decimal(str(subtotal)).quantize(Decimal("0.01"), ROUND_HALF_UP)
+        vals = {"total": total}
+        marker = _cap.set((env, tuple(c.ids), vals, 0))
+        try:
+            c.write(dict(vals))
+            if _cap.get()[3] != 4:
+                raise AccessError(TOTAL_MENSAGEM)
+        finally:
+            _cap.reset(marker)
+        return total
 
 
 def encerrar(env, comanda, vals):

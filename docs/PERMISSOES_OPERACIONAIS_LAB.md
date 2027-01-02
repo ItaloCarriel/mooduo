@@ -1278,3 +1278,18 @@ nativa de conta com pagamento. Bloqueia NaN/infinito e alterações diretas,
 em lote ou injetadas por hook. Não muda a taxa padrão da configuração nem
 a sua governança (recorte separado), formação inicial de itens,
 transferências ou recebimentos. Comportamento fora do LAB preservado.
+
+### Transferência de itens entre comandas (LAB)
+
+A escrita direta de `comanda_id` permitia mover uma linha de uma conta já
+paga, sem recalcular o total. O vínculo posterior à criação só muda pela
+divisão ou junção nativa, com capacidade descartável para a linha, origem,
+destino e payload exatos antes e após os hooks. Ambos os pais devem estar
+abertos, acessíveis e na empresa ativa; travas de pais em ordem estável
+antecedem as de filhos. Pagamentos ativos em qualquer conta, inclusive
+pendentes e ocultos por regra, impedem transferência sem revelar seus dados.
+A divisão reverte abertura da mesa de destino, itens e totais se falhar;
+a junção preserva linhas canceladas e nega conjuntos de origem incompletos.
+Não concede ACL nova nem altera comportamento fora do laboratório. A origem
+econômica de novos itens, outras mudanças de mesa e pagamentos permanecem
+recortes distintos.

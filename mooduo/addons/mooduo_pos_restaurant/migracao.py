@@ -94,17 +94,14 @@ def migrar_mesa(env, origem_id, destino_id, modo: str = "auto"):
 
 
 def _juntar(env, c_o, c_d, origem, destino):
-    from mooduo.orm.rest_comanda_lab import encerrar, sem_pagamento_ativo, travar
+    from mooduo.orm.rest_comanda_lab import encerrar, transferir_itens, travar_transferencia
     from mooduo.orm.operacoes import modo_lab
 
     if modo_lab(env.conn):
-        # Ordem estável de locks evita duas junções em direções inversas.
-        travadas = {c.id: travar(env, c) for c in sorted((c_o, c_d), key=lambda c: c.id)}
-        c_o, c_d = travadas[c_o.id], travadas[c_d.id]
-        sem_pagamento_ativo(env, c_o)
+        c_o, c_d = travar_transferencia(env, c_o, c_d)
     _sem_pagamento_recebido(env, c_o)
-    for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", c_o.id), limit=2000):
-        i.write({"comanda_id": c_d.id})
+    linhas = list(env["rest.comanda_item"].search(Filter.eq("comanda_id", c_o.id), limit=2000))
+    transferir_itens(env, c_o, c_d, linhas, juntar=True)
     for p in env["rest.pagamento"].search(Filter.eq("comanda_id", c_o.id), limit=500):
         if p.estado == "pendente":
             p.write({"estado": "cancelado"})
@@ -117,6 +114,18 @@ def _juntar(env, c_o, c_d, origem, destino):
 
 def mover_itens(env, comanda_id, linha_ids: list, destino_mesa_id):
     """Divide a conta: leva só os itens escolhidos para a comanda do destino (que abre se a mesa estiver livre)."""
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # Se o destino ainda não existe, sua criação também reverte caso
+        # haja pagamento, linha inválida ou falha de recálculo.
+        with env.conn.transaction():
+            return _mover_itens(env, comanda_id, linha_ids, destino_mesa_id)
+    return _mover_itens(env, comanda_id, linha_ids, destino_mesa_id)
+
+
+def _mover_itens(env, comanda_id, linha_ids, destino_mesa_id):
+    from mooduo.orm.rest_comanda_lab import transferir_itens
     from .servico import _comanda_aberta, abrir_comanda
 
     c_o = _comanda_aberta(env, comanda_id)
@@ -131,8 +140,7 @@ def mover_itens(env, comanda_id, linha_ids: list, destino_mesa_id):
     if any(i.estado == "cancelado" for i in linhas):
         raise RestauranteErro("Item cancelado não vai para outra mesa.")
     c_d = comanda_aberta_da_mesa(env, destino.id) or abrir_comanda(env, tipo="salao", mesa_id=destino.id)
-    for i in linhas:
-        i.write({"comanda_id": c_d.id})
+    transferir_itens(env, c_o, c_d, linhas)
     _recalcular(env, c_o)
     _recalcular(env, c_d)
     n = len(linhas)

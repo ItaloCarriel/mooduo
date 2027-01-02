@@ -1245,3 +1245,115 @@ def test_taxa_servico_exige_acao_nativa_e_conta_sem_pagamentos(web_qa, restauran
         assert not env.acesso.pode("rest.pagamento", "read")
         with pytest.raises(AccessError, match="não tem permissão para ver pagamento da comanda"):
             CT.definir_taxa(env, nova, 0)
+
+
+def test_transferencia_itens_exige_acao_nativa_sem_pagamentos(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import migracao as MG
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), _, _ = restaurante
+    with env_commit(cid) as setup:
+        mesa = setup["rest.mesa"].create({"nome": "Divisão livre", "lugares": 4})
+        outra = setup["rest.mesa"].create({"nome": "Junção livre", "lugares": 4})
+        destino = RS.abrir_comanda(setup, mesa_id=outra.id)
+        prato = setup["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
+        extra = RS.adicionar_item(setup, destino.id, prato.id)
+        cancelada = RS.adicionar_item(setup, nova, prato.id)
+        cancelada.write({"estado": "cancelado", "motivo_cancelamento": "Histórico de teste"})
+        RS._recalcular(setup, setup["rest.comanda"].browse([nova]))
+        cancelada_id = cancelada.id
+        livre, destino_id, extra_id, outra_id = mesa.id, destino.id, extra.id, outra.id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M, I = env["rest.comanda"], env["rest.comanda_item"]
+        l = {c: I.search(Filter.and_(Filter.eq("comanda_id", c), Filter.eq("estado", "entregue")), limit=1).id for c in (nova, pendente, paga)}
+        mesas = {c: M.browse([c]).mesa_id for c in l}
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,estado,total,observacao,mesa_id FROM rest_comanda
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,comanda_id,estado,subtotal FROM rest_comanda_item
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,comanda_id,estado,valor FROM rest_pagamento
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,proximo,periodo_atual FROM settings_sequencia
+                    WHERE company_id=%s AND codigo='rest.comanda'""", (cid,)).fetchall(),
+            )
+        antes = snapshot()
+        for fn in (
+            lambda: I.browse([l[paga]]).write({"comanda_id": nova}),
+            lambda: I.browse([l[nova]]).write({"comanda_id": pendente}),
+            lambda: I.browse([l[pendente]]).write({"comanda_id": destino_id}),
+            lambda: I.browse([l[nova], extra_id]).write({"comanda_id": paga}),
+            lambda: I.browse([l[nova]])._do_write({"comanda_id": destino_id}, "alterado"),
+            lambda: M.browse([destino_id]).write({"item_ids": [("link", l[nova])]}),
+        ):
+            with pytest.raises(AccessError, match="Transferência de itens"):
+                fn()
+            assert snapshot() == antes
+        for origem, destino_mesa in ((paga, livre), (pendente, livre), (nova, mesas[paga]), (nova, mesas[pendente])):
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                MG.mover_itens(env, origem, [l[origem]], destino_mesa)
+            assert snapshot() == antes
+        for origem, dest in ((nova, paga), (nova, pendente), (paga, nova), (pendente, nova)):
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                MG.migrar_mesa(env, mesas[origem], mesas[dest], "juntar")
+            assert snapshot() == antes
+        # Pagamento oculto por regra continua bloqueando sem expor seus dados.
+        regra_original = type(env["rest.pagamento"])._regra_final
+        def ocultar(rec, perm="read"):
+            regra = regra_original(rec, perm)
+            if rec._name == "rest.pagamento" and perm == "read":
+                return Filter.and_(regra, Filter.eq("comanda_id", nova))
+            return regra
+        with monkeypatch.context() as mp:
+            mp.setattr(type(env["rest.pagamento"]), "_regra_final", ocultar)
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                MG.mover_itens(env, nova, [l[nova]], mesas[paga])
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                MG.migrar_mesa(env, mesas[nova], mesas[pendente], "juntar")
+        assert snapshot() == antes
+        with pytest.raises(RS.RestauranteErro, match="Item cancelado"):
+            MG.mover_itens(env, nova, [cancelada_id], livre)
+        assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda_item":
+                vals["comanda_id"] = paga
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError):
+                I.browse([l[nova]]).write({"descricao": "Hook indevido"})
+            with pytest.raises(AccessError):
+                MG.mover_itens(env, nova, [l[nova]], livre)
+        assert snapshot() == antes
+        nova_comanda = MG.mover_itens(env, nova, [l[nova]], livre)
+        assert I.browse([l[nova]]).comanda_id == nova_comanda.id
+        assert M.browse([nova]).total == 0 and nova_comanda.total == 40
+        _, junta = MG.migrar_mesa(env, livre, outra_id, "juntar")
+        assert junta.id == destino_id and junta.total == 80
+        assert I.browse([l[nova]]).comanda_id == destino_id
+        assert M.browse([nova_comanda.id]).estado == "cancelada"
+        # A junção nativa preserva também o histórico cancelado, sem
+        # ressuscitar linhas ou alterar o total da conta.
+        antes_juncao = snapshot()
+        regra_itens = type(I)._regra_final
+        def ocultar_historico(rec, perm="read"):
+            regra = regra_itens(rec, perm)
+            if rec._name == "rest.comanda_item" and perm == "read":
+                return Filter.and_(regra, Filter.ne("id", cancelada_id))
+            return regra
+        with monkeypatch.context() as mp:
+            mp.setattr(type(I), "_regra_final", ocultar_historico)
+            with pytest.raises(AccessError, match="Transferência de itens"):
+                MG.migrar_mesa(env, mesas[nova], outra_id, "juntar")
+        assert snapshot() == antes_juncao
+        _, junta = MG.migrar_mesa(env, mesas[nova], outra_id, "juntar")
+        historico = I.browse([cancelada_id])
+        assert historico.comanda_id == destino_id and historico.estado == "cancelado"
+        assert junta.total == 80 and M.browse([nova]).estado == "cancelada"

@@ -15,10 +15,12 @@ TOTAL_MENSAGEM = "Total da comanda em revisão. Use o recálculo nativo com aces
 MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativas da comanda."
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
 _cap_andamento = ContextVar("rest_item_lab_andamento", default=None)
+_cap_transferencia = ContextVar("rest_item_lab_transferencia", default=None)
 
 
 ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
 ANDAMENTO = "Não é permitido forjar ou reiniciar o andamento do item. Use as ações nativas da comanda."
+TRANSFERENCIA = "Transferência de itens em revisão. Use a divisão de conta ou junção nativa."
 SNAPSHOT_ITEM = frozenset({"item_id", "quantidade", "preco_unitario", "subtotal", "modificadores", "origem"})
 SNAPSHOT_MENSAGEM = "Não altere os valores do item já lançado. Confira o pedido e use o cancelamento nativo."
 
@@ -92,6 +94,12 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
     # cancela a linha e lança outra. Conferir também as fases após hooks.
     if SNAPSHOT_ITEM.intersection(vals):
         raise AccessError(SNAPSHOT_MENSAGEM)
+    transferencia = _cap_transferencia.get()
+    transferindo = transferencia is not None and transferencia[0] is env and transferencia[1] == tuple(model.ids)
+    if "comanda_id" in vals or transferindo:
+        if (not transferindo or perm != "write" or transferencia[2] != vals
+                or transferencia[3] != fase):
+            raise AccessError(TRANSFERENCIA)
     consulta = """SELECT id,company_id,comanda_id,estado FROM rest_comanda_item
         WHERE id=ANY(%s::uuid[]) ORDER BY id"""
     origens = env.conn.execute(consulta, (model.ids,)).fetchall()
@@ -103,6 +111,10 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
     if env.conn.execute(consulta, (model.ids,)).fetchall() != origens:
         # Alteração concorrente antes da trava: não operar sobre outra origem.
         raise AccessError(ESCOPO)
+    if transferindo:
+        if any(oid != transferencia[4] for _, _, oid, _ in origens):
+            raise AccessError(TRANSFERENCIA)
+        _cap_transferencia.set((*transferencia[:3], fase + 1, transferencia[4]))
     cap = _cap_andamento.get()
     vinculado = cap is not None and cap[0] is env and cap[1] == tuple(model.ids)
     if (vals.get("estado") in ("enviado", "preparando", "pronto", "entregue", "cancelado")
@@ -322,6 +334,51 @@ def sem_pagamento_ativo(env, comanda):
     if env.conn.execute("""SELECT 1 FROM rest_pagamento WHERE company_id=%s AND comanda_id=%s
             AND estado<>'cancelado' ORDER BY id LIMIT 1 FOR UPDATE""", (env.company_id, comanda.id)).fetchone():
         raise AccessError("Pagamento da comanda em revisão. Não cobre novamente; confira o pagamento com o responsável.")
+
+
+def travar_transferencia(env, origem, destino):
+    """Ambos os pais antes dos filhos, com autoridade e pagamentos conferidos."""
+    if origem.env is not env or destino.env is not env or origem.id == destino.id:
+        raise AccessError(TRANSFERENCIA)
+    _pais(env["rest.comanda_item"], [
+        {"comanda_id": origem.id}, {"comanda_id": destino.id},
+    ])
+    travadas = {c.id: travar(env, c) for c in sorted((origem, destino), key=lambda c: c.id)}
+    for c in travadas.values():
+        sem_pagamento_ativo(env, c)
+    return travadas[origem.id], travadas[destino.id]
+
+
+def transferir_itens(env, origem, destino, linhas, *, juntar=False):
+    """Capacidade descartável para a seleção nativa estabilizada sob trava."""
+    if not modo_lab(env.conn):
+        for linha in linhas:
+            linha.write({"comanda_id": destino.id})
+        return
+    with env.conn.transaction():
+        origem, destino = travar_transferencia(env, origem, destino)
+        ids = [linha.id for linha in linhas]
+        if any(linha.env is not env or linha._name != "rest.comanda_item" for linha in linhas):
+            raise AccessError(TRANSFERENCIA)
+        if juntar:
+            # Não encerrar uma conta deixando itens históricos invisíveis
+            # ou além do limite da busca nativa na origem.
+            todos = env.conn.execute("""SELECT id FROM rest_comanda_item
+                WHERE company_id=%s AND comanda_id=%s""", (env.company_id, origem.id)).fetchall()
+            if {r[0] for r in todos} != set(ids):
+                raise AccessError(TRANSFERENCIA)
+        for oid in ids:
+            linha = env["rest.comanda_item"].browse([oid])
+            if not linha or linha.comanda_id != origem.id or (not juntar and linha.estado == "cancelado"):
+                raise AccessError(TRANSFERENCIA)
+            vals = {"comanda_id": destino.id}
+            marker = _cap_transferencia.set((env, tuple(linha.ids), vals, 0, origem.id))
+            try:
+                linha.write(dict(vals))
+                if _cap_transferencia.get()[3] != 4:
+                    raise AccessError(TRANSFERENCIA)
+            finally:
+                _cap_transferencia.reset(marker)
 
 
 class TaxaComPagamento(AccessError):

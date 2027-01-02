@@ -215,10 +215,27 @@ def _enviar_a_cozinha(env, comanda_id):
 
 
 def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _cancelar_item(env, linha_id, motivo=motivo, gerente=gerente)
+    return _cancelar_item(env, linha_id, motivo=motivo, gerente=gerente)
+
+
+def _cancelar_item(env, linha_id, *, motivo, gerente):
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import cancelar_item_nativo, travar
+    from mooduo.orm.env import AccessError
+
     linha = env["rest.comanda_item"].browse([linha_id])
     if not linha:
         raise RestauranteErro("Item da comanda não encontrado.")
-    comanda = _comanda_aberta(env, linha.comanda_id)
+    comanda = travar(env, _comanda_aberta(env, linha.comanda_id))
+    if modo_lab(env.conn):
+        linha = env["rest.comanda_item"].browse([linha_id])
+        if not linha or linha.comanda_id != comanda.id:
+            raise AccessError("A comanda do item mudou. Confira antes de cancelar.")
     if linha.estado == "cancelado":
         raise RestauranteErro("Este item já está cancelado.")
     if linha.estado not in CANCELA_LIVRE:
@@ -226,10 +243,10 @@ def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
             raise RestauranteErro("O item já entrou em preparo: só o gerente cancela.")
         if not (motivo or "").strip():
             raise RestauranteErro("Informe o motivo para cancelar um item em preparo.")
-    linha.write({"estado": "cancelado", "motivo_cancelamento": (motivo or "").strip() or None})
+    cancelar_item_nativo(env, linha, motivo, gerente=gerente)
     _recalcular(env, comanda)
     avisar_kds(env)
-    return linha
+    return env["rest.comanda_item"].browse([linha_id]) if modo_lab(env.conn) else linha
 
 
 def fechar_comanda(env, comanda_id):
@@ -283,7 +300,7 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
 
 
 def _cancelar_comanda(env, comanda_id, *, motivo):
-    from mooduo.orm.rest_comanda_lab import encerrar, sem_pagamento_ativo, travar
+    from mooduo.orm.rest_comanda_lab import cancelar_item_nativo, encerrar, sem_pagamento_ativo, travar
 
     comanda = travar(env, _comanda_aberta(env, comanda_id))
     if not (motivo or "").strip():
@@ -304,7 +321,7 @@ def _cancelar_comanda(env, comanda_id, *, motivo):
             p.write({"estado": "cancelado"})
     for i in itens:
         if i.estado != "cancelado":
-            i.write({"estado": "cancelado", "motivo_cancelamento": motivo.strip()})
+            cancelar_item_nativo(env, i, motivo.strip())
     comanda = encerrar(env, comanda, {"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
     avisar_kds(env)
     return comanda

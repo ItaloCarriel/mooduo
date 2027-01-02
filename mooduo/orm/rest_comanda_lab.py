@@ -85,7 +85,8 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
         raise AccessError(ESCOPO)
     cap = _cap_andamento.get()
     vinculado = cap is not None and cap[0] is env and cap[1] == tuple(model.ids)
-    if vals.get("estado") in ("enviado", "preparando", "pronto", "entregue") or "enviado_em" in vals or vinculado:
+    if (vals.get("estado") in ("enviado", "preparando", "pronto", "entregue", "cancelado")
+            or {"enviado_em", "motivo_cancelamento"}.intersection(vals) or vinculado):
         if (not vinculado or perm != "write" or cap[2] != vals or cap[3] != fase
                 or any(origem not in cap[4] for _, _, _, origem in origens)):
             raise AccessError(ANDAMENTO)
@@ -95,8 +96,8 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
         for _, _, _, origem in origens:
             # Nenhuma ação nativa retorna à fila inicial ou reativa um
             # cancelamento. A entrega pode ser cancelada pela ação legítima,
-            # mas não voltar diretamente ao preparo. A autorização da ação
-            # de cancelamento e dos demais avanços é outro recorte.
+            # mas não voltar diretamente ao preparo. Todos os avanços e
+            # cancelamentos passam pela capacidade nativa acima.
             if ((destino == "novo" and origem != "novo")
                     or (origem == "cancelado" and destino != "cancelado")
                     or (origem == "entregue" and destino not in ("entregue", "cancelado"))):
@@ -185,6 +186,69 @@ def entregar_item_marketplace(env, pedido, linha):
         finally:
             _cap_andamento.reset(marker)
         return atual
+
+
+def _gravar_cancelamento(env, atual, motivo, origens):
+    if not atual or atual.estado not in origens:
+        raise AccessError(ANDAMENTO)
+    vals = {"estado": "cancelado", "motivo_cancelamento": motivo}
+    marker = _cap_andamento.set((env, tuple(atual.ids), vals, 0, origens))
+    try:
+        atual.write(dict(vals))
+        if _cap_andamento.get()[3] != 4:
+            raise AccessError(ANDAMENTO)
+    finally:
+        _cap_andamento.reset(marker)
+    return atual
+
+
+def cancelar_item_nativo(env, linha, motivo, *, gerente=False):
+    """Preserva a política da rota: preparo só com administrador e motivo."""
+    motivo = (motivo or "").strip() or None
+    if not modo_lab(env.conn):
+        return linha.write({"estado": "cancelado", "motivo_cancelamento": motivo})
+    if linha.env is not env or linha._name != "rest.comanda_item" or len(linha.ids) != 1:
+        raise AccessError(ANDAMENTO)
+    with env.conn.transaction():
+        c = travar(env, env["rest.comanda"].browse([linha.comanda_id]))
+        sem_pagamento_ativo(env, c)
+        validar_itens_mutacao(linha, {}, "write")
+        atual = env["rest.comanda_item"].browse(linha.ids)
+        if not atual or atual.comanda_id != c.id:
+            raise AccessError(ANDAMENTO)
+        origens = ("novo", "enviado")
+        if atual.estado not in origens:
+            admin = env.user_id is None or bool(env.conn.execute(
+                "SELECT 1 FROM core_user WHERE id=%s AND ativo AND is_admin",
+                (env.user_id,)).fetchone())
+            if not gerente or not admin or not motivo:
+                raise AccessError(ANDAMENTO)
+            origens += ("preparando", "pronto", "entregue")
+        return _gravar_cancelamento(env, atual, motivo, origens)
+
+
+def cancelar_item_marketplace(env, pedido, linha, motivo):
+    """Somente pedido cancelado e vinculado, após conciliação dos pagamentos."""
+    if not modo_lab(env.conn):
+        return linha.write({"estado": "cancelado", "motivo_cancelamento": motivo})
+    if (pedido.env is not env or pedido._name != "rest.ifood_pedido" or len(pedido.ids) != 1
+            or linha.env is not env or linha._name != "rest.comanda_item" or len(linha.ids) != 1
+            or not str(motivo or "").strip()):
+        raise AccessError(ANDAMENTO)
+    with env.conn.transaction():
+        env.acesso.exigir("rest.ifood_pedido", "write")
+        pedido._travar_regra_mutacao_lab("write")
+        p = env["rest.ifood_pedido"].browse(pedido.ids)
+        if (not p or p.company_id != env.company_id or not p.comanda_id
+                or p.canal not in ("ifood", "dmuch") or p.estado != "CANCELLED"):
+            raise AccessError(ANDAMENTO)
+        c = travar(env, env["rest.comanda"].browse([p.comanda_id]))
+        sem_pagamento_ativo(env, c)
+        validar_itens_mutacao(linha, {}, "write")
+        atual = env["rest.comanda_item"].browse(linha.ids)
+        if not atual or atual.comanda_id != c.id:
+            raise AccessError(ANDAMENTO)
+        return _gravar_cancelamento(env, atual, motivo, ("novo", "enviado", "preparando", "pronto", "entregue"))
 
 
 def validar_mutacao(model, vals, fase):

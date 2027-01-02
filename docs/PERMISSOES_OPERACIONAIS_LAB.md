@@ -1186,3 +1186,20 @@ fora do LAB; a entrega de item não concede autorização de pagamento,
 faturamento, cancelamento ou fechamento. A autenticidade de eventos e a
 mutação do pedido de marketplace em si ainda exigem auditoria própria;
 os testes externos usam somente provedores simulados.
+
+### Cancelamento e motivo dos itens (LAB)
+
+O grupo Cozinha conseguia cancelar item por escrita direta, sem passar pela
+ação nativa; a edição direta do motivo também era possível. Estado cancelado
+e motivo passam pelo mesmo guarda exato nas quatro fases. O cancelamento
+interno exige escrita da comanda aberta e do item, ambos relidos sob trava,
+sem recebimento ativo. Antes do preparo, mantém o cancelamento livre pelo
+operador autorizado. Depois do preparo, preserva a regra atual da rota
+(administrador e motivo obrigatório), sem confiar no parâmetro de gerente
+isoladamente nem conceder acesso ao grupo Gerente. O cancelamento da comanda
+reutiliza a ação restrita; o marketplace usa capacidade distinta, vinculada
+ao pedido cancelado da empresa e sem pagamentos ativos após conciliação.
+O motivo fica imutável por escrita genérica. Fora do LAB, mantém o fluxo
+anterior. Testes de eventos externos usam provedores simulados; a
+autenticidade dos eventos, direitos do pedido externo, remoção física e
+campos econômicos permanecem fora deste recorte.

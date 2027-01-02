@@ -758,10 +758,12 @@ def test_kds_preparo_exige_acao_nativa_e_preserva_acl_cozinha(web_qa, restaurant
         with pytest.raises(AccessError):
             env.acesso.exigir("rest.comanda", "write")
         def snapshot():
-            return env.conn.execute("""SELECT id,estado,enviado_em,descricao FROM rest_comanda_item
+            return env.conn.execute("""SELECT id,estado,enviado_em,descricao,motivo_cancelamento FROM rest_comanda_item
                 WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nid,eid],)).fetchall()
         antes = snapshot()
         for fn in (
+            lambda: I.browse([nid]).write({"estado": "cancelado", "motivo_cancelamento": "forjado"}),
+            lambda: I.browse([eid]).write({"motivo_cancelamento": "forjado"}),
             lambda: I.browse([nid]).write({"estado": "entregue"}),
             lambda: I.browse([eid])._do_write({"estado": "entregue"}, "alterado"),
             lambda: I.browse([nid,eid]).write({"estado": "entregue"}),
@@ -773,6 +775,9 @@ def test_kds_preparo_exige_acao_nativa_e_preserva_acl_cozinha(web_qa, restaurant
             with pytest.raises(AccessError, match="andamento do item"):
                 fn()
             assert snapshot() == antes
+        with pytest.raises(AccessError):
+            RS.cancelar_item(env, nid, motivo="Cozinha não cancela")
+        assert snapshot() == antes
         def adulterar(rec, vals):
             if rec._name == "rest.comanda_item" and vals.get("estado") == "preparando":
                 vals["estado"] = "pronto"
@@ -841,3 +846,89 @@ def test_entrega_marketplaces_preserva_evento_nativo_e_vinculo(web_qa, restauran
         # A confirmação de entrega não autoriza a cobrança nem o fechamento.
         assert env["rest.comanda"].browse([q.comanda_id]).estado == "aberta"
         assert env["rest.comanda"].browse([p.comanda_id]).estado == "aberta"
+
+
+def test_cancelamento_item_exige_acao_nativa_sem_falsa_gerencia(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, paga), _, _ = restaurante
+    with env_commit(cid) as env:
+        I = env["rest.comanda_item"]
+        nova = I.create({"comanda_id": comanda, "descricao": "Livre"})
+        preparada = I.create({"comanda_id": comanda, "descricao": "Preparada"})
+        RS.enviar_a_cozinha(env, comanda)
+        RS.mover_item(env, preparada.id, "iniciar")
+        nid, pid = nova.id, preparada.id
+        pago_id = I.search(Filter.eq("comanda_id", paga)).id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I = env["rest.comanda_item"]
+        def snapshot():
+            return env.conn.execute("""SELECT id,estado,motivo_cancelamento FROM rest_comanda_item
+                 WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nid,pid,pago_id],)).fetchall()
+        antes = snapshot()
+        for fn in (
+            lambda: I.browse([nid,pid]).write({"estado": "cancelado"}),
+            lambda: I.browse([nid])._do_write({"motivo_cancelamento": "forjado"}, "alterado"),
+            lambda: RS.cancelar_item(env, pid, motivo="forjado", gerente=True),
+        ):
+            with pytest.raises(AccessError, match="andamento do item"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda_item" and vals.get("estado") == "cancelado":
+                vals["motivo_cancelamento"] = "Adulterado"
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="andamento do item"):
+                RS.cancelar_item(env, nid, motivo="Desistiu")
+        assert snapshot() == antes
+        RS.cancelar_item(env, nid, motivo="Desistiu")
+        assert I.browse([nid]).estado == "cancelado"
+        assert I.browse([nid]).motivo_cancelamento == "Desistiu"
+        with pytest.raises(AccessError, match="andamento do item"):
+            I.browse([nid]).write({"motivo_cancelamento": "Alterado"})
+    with env_commit(cid) as env:
+        with pytest.raises(AccessError, match="Pagamento da comanda em revisão"):
+            RS.cancelar_item(env, pago_id, motivo="Estorno", gerente=True)
+        RS.cancelar_item(env, pid, motivo="Preparação perdida", gerente=True)
+        assert env["rest.comanda_item"].browse([pid]).estado == "cancelado"
+
+
+def test_cancelamento_marketplace_nativo_preserva_vinculo_e_motivo(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF, dmuch as DM
+    from mooduo.orm import AccessError
+    from mooduo.orm.rest_comanda_lab import cancelar_item_marketplace
+    from tests.test_restaurante import _det, _ev, _IfoodFalso, _dm, _DmFalso
+
+    cid = web_qa.empresa.id
+    with env_commit(cid) as env:
+        p = IF.importar_pedido(env, _det("cancel-lab-if"))
+        q = DM.importar_pedido(env, _dm("cancel-lab-dm", forma="MONEY"))
+        pid, qid = p.id, q.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        P, I = env["rest.ifood_pedido"], env["rest.comanda_item"]
+        p, q = P.browse([pid]), P.browse([qid])
+        def itens(pedido):
+            return I.search(Filter.eq("comanda_id", pedido.comanda_id))
+        with pytest.raises(AccessError, match="andamento do item"):
+            cancelar_item_marketplace(env, p, next(iter(itens(p))), "Falso")
+        fake = _IfoodFalso([_ev("cancel-lab-can", "CAN", "cancel-lab-if")])
+        r = IF.sincronizar(env, fake)
+        assert r["falhas"] == 0 and fake.confirmados == ["cancel-lab-can"]
+        p = P.browse([pid])
+        assert p.estado == "CANCELLED" and {i.estado for i in itens(p)} == {"cancelado"}
+        assert all(i.motivo_cancelamento for i in itens(p))
+        with pytest.raises(AccessError):
+            cancelar_item_marketplace(env, p, next(iter(itens(q))), "Falso")
+        assert {i.estado for i in itens(q)} == {"novo"}
+        fake_dm = _DmFalso([_dm("cancel-lab-dm", forma="MONEY", status="CANCELED", integrated=True)])
+        r = DM.sincronizar(env, fake_dm)
+        assert r["falhas"] == 0
+        q = P.browse([qid])
+        assert q.estado == "CANCELLED" and {i.estado for i in itens(q)} == {"cancelado"}
+        assert all(i.motivo_cancelamento for i in itens(q))
+        assert env["rest.comanda"].browse([q.comanda_id]).estado == "cancelada"

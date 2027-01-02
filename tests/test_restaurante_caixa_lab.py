@@ -983,3 +983,66 @@ def test_item_exclusao_fisica_preserva_historico_e_total(web_qa, restaurante, mo
         assert len(itens) == len(antes[0])
         assert total[0] == antes[1][0] - Decimal("10")
         assert I.browse([xid]).motivo_cancelamento == "Desistiu"
+
+
+def test_item_snapshot_economico_preservado_apos_criacao(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, paga), _, _ = restaurante
+    with env_commit(cid) as env:
+        I = env["rest.comanda_item"]
+        prato = env["rest.item"].create({"nome": "Prato adicional", "preco": 10})
+        nova = RS.adicionar_item(env, comanda, prato.id, quantidade=2)
+        nid, prato_id = nova.id, prato.id
+        eid = I.search(Filter.and_(Filter.eq("comanda_id", comanda), Filter.eq("estado", "entregue"))).id
+        pago_id = I.search(Filter.eq("comanda_id", paga)).id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I, M = env["rest.comanda_item"], env["rest.comanda"]
+        env.acesso.exigir("rest.comanda_item", "write")
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,item_id,quantidade,preco_unitario,subtotal,modificadores,origem,estado,observacao
+                    FROM rest_comanda_item WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nid,eid,pago_id],)).fetchall(),
+                env.conn.execute("SELECT id,total FROM rest_comanda WHERE id=ANY(%s::uuid[]) ORDER BY id",
+                                 ([comanda,paga],)).fetchall(),
+            )
+        antes = snapshot()
+        for fn in (
+            lambda: I.browse([nid]).write({"subtotal": 1}),
+            lambda: I.browse([nid]).write({"preco_unitario": 1}),
+            lambda: I.browse([eid]).write({"quantidade": 99}),
+            lambda: I.browse([nid]).write({"item_id": None}),
+            lambda: I.browse([eid]).write({"origem": "ifood"}),
+            lambda: I.browse([nid]).write({"modificadores": []}),
+            lambda: I.browse([pago_id]).write({"subtotal": 0}),
+            lambda: I.browse([nid,eid]).write({"quantidade": 1, "observacao": "lote"}),
+            lambda: I.browse([nid])._do_write({"preco_unitario": 1}, "alterado"),
+            lambda: M.browse([comanda]).write({"item_ids": [("update", nid, {"subtotal": 0})]}),
+        ):
+            with pytest.raises(AccessError, match="Não altere os valores do item"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda_item":
+                vals["subtotal"] = 0
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="Não altere os valores do item"):
+                I.browse([nid]).write({"observacao": "Pedido"})
+        assert snapshot() == antes
+        I.browse([nid]).write({"observacao": "Sem gelo"})
+        assert I.browse([nid]).observacao == "Sem gelo"
+        outra = RS.adicionar_item(env, comanda, prato_id, quantidade=3)
+        assert outra.preco_unitario == Decimal("10") and outra.subtotal == Decimal("30")
+        assert RS.enviar_a_cozinha(env, comanda) == 2
+        assert RS.mover_item(env, nid, "iniciar").estado == "preparando"
+        assert RS.cancelar_item(env, outra.id, motivo="Desistiu").estado == "cancelado"
+        assert I.browse([nid]).subtotal == Decimal("20")
+        assert M.browse([comanda]).total == Decimal("60")

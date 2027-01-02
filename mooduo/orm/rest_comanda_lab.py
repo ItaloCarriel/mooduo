@@ -17,6 +17,8 @@ _cap_andamento = ContextVar("rest_item_lab_andamento", default=None)
 
 ESCOPO = "Use uma comanda aberta e acessível da empresa ativa."
 ANDAMENTO = "Não é permitido forjar ou reiniciar o andamento do item. Use as ações nativas da comanda."
+SNAPSHOT_ITEM = frozenset({"item_id", "quantidade", "preco_unitario", "subtotal", "modificadores", "origem"})
+SNAPSHOT_MENSAGEM = "Não altere os valores do item já lançado. Confira o pedido e use o cancelamento nativo."
 
 
 def _empresa(env, vals):
@@ -72,6 +74,11 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
     env = model.env
     env.acesso.exigir(model._name, perm)
     _empresa(env, vals)
+    # Preço, quantidade, complementos e origem são um snapshot do pedido
+    # lançado. Não há ação nativa que os reescreva; a correção do pedido
+    # cancela a linha e lança outra. Conferir também as fases após hooks.
+    if SNAPSHOT_ITEM.intersection(vals):
+        raise AccessError(SNAPSHOT_MENSAGEM)
     consulta = """SELECT id,company_id,comanda_id,estado FROM rest_comanda_item
         WHERE id=ANY(%s::uuid[]) ORDER BY id"""
     origens = env.conn.execute(consulta, (model.ids,)).fetchall()

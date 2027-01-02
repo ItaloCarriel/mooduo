@@ -1216,3 +1216,17 @@ exclusão em cascata, grade One2many e lote misto. Não altera o arquivamento
 de outros modelos, migrações, políticas fora do LAB ou a ação de cancelar.
 Campos econômicos, reparenting dentro da empresa e outros modelos de
 pagamento permanecem fora deste recorte.
+
+### Valores registrados no item (LAB)
+
+Um operador Caixa/Garçom com escrita do item conseguia alterar o subtotal
+de uma linha lançada por ação nativa, independentemente do preço e do total
+da comanda. Os campos de snapshot do lançamento (item do cardápio,
+quantidade, preço unitário, subtotal, modificadores e origem) não têm ação
+nativa de edição posterior; ficam protegidos contra escrita genérica nas
+quatro fases de validação, inclusive grade, lote e hooks. A observação e as
+ações legítimas de cozinha, cancelamento, inclusão e transferência mantêm
+o fluxo existente. A proteção não valida ainda a formação econômica na
+criação da linha, o total da comanda, sua taxa de serviço ou a alteração
+direta de seus vínculos. Não habilita novos direitos ou muda o comportamento
+fora do LAB.

@@ -22,9 +22,11 @@ from fastapi.responses import RedirectResponse, Response
 from markupsafe import Markup
 from psycopg.types.json import Jsonb
 
-from ..orm import fields as F
+from ..orm import AccessError, fields as F
 from ..orm import registry
 from ..orm.domain import Filter
+from ..orm.operacoes import modo_lab
+from . import custo_exportacao_lab as CUSTO_EXPORT
 from .planilha import escrever_csv, escrever_xlsx, ler_planilha
 
 LIMITE_EXPORTAR = 20_000
@@ -86,11 +88,12 @@ def _importavel(fld: F.Field) -> bool:
     return bool(fld.column)
 
 
-def arvore(cls, ocultar=frozenset()) -> list[dict]:
+def arvore(cls, ocultar=frozenset(), *, env=None) -> list[dict]:
     """Campos que a janela de exportação mostra, com um nível dentro de cada many2one."""
     itens = []
+    lab = env is not None and modo_lab(env.conn)
     for nome, fld in cls._fields.items():
-        if nome in ocultar or not _exportavel(fld):
+        if nome in ocultar or not _exportavel(fld) or (lab and not CUSTO_EXPORT.caminho_permitido(env, cls, nome)):
             continue
         no = {"path": nome, "label": fld.string or nome, "rotulo": fld.string or nome, "tecnico": nome, "children": []}
         if isinstance(fld, F.Many2one) and fld.comodel in registry:
@@ -100,6 +103,8 @@ def arvore(cls, ocultar=frozenset()) -> list[dict]:
                 if not _filho_simples(sf) or (nome in ("parceiro_id", "cliente_id") and sn in ocultar):
                     continue
                 caminho = f"{nome}/{sn}"
+                if lab and not CUSTO_EXPORT.caminho_permitido(env, cls, caminho):
+                    continue
                 filhos.append({"path": caminho, "label": sf.string or sn, "tecnico": caminho,
                                "rotulo": f"{no['label']} / {sf.string or sn}", "children": []})
             no["children"] = sorted(filhos, key=lambda c: c["label"].casefold())
@@ -108,9 +113,9 @@ def arvore(cls, ocultar=frozenset()) -> list[dict]:
     return itens
 
 
-def indice(cls) -> dict[str, dict]:
+def indice(cls, *, env=None) -> dict[str, dict]:
     out = {}
-    for no in arvore(cls):
+    for no in arvore(cls, env=env):
         out[no["path"]] = no
         for filho in no["children"]:
             out[filho["path"]] = filho
@@ -124,9 +129,9 @@ def campos_importaveis(cls) -> list[dict]:
     return itens + resto
 
 
-def padrao_da_lista(cls, root) -> list[str]:
+def padrao_da_lista(cls, root, *, env=None) -> list[str]:
     """As colunas da lista já vêm marcadas na exportação."""
-    idx = indice(cls)
+    idx = indice(cls, env=env)
     out = []
     if root is not None:
         for el in root:
@@ -148,13 +153,14 @@ def pacote_lista(env, model: str, list_root, user_id) -> dict:
 
     cls = registry.get(model)
     ocultar = _busca.campos_fora_do_ramo(model, ramo_do_env(env))      # salão: sem placa, série, equipamento, pet…
-    dados = {"campos": arvore(cls, ocultar), "padrao": padrao_da_lista(cls, list_root),
-             "modelos": listar_modelos(env.conn, user_id, model), "salvar": ""}
+    dados = {"campos": arvore(cls, ocultar, env=env), "padrao": padrao_da_lista(cls, list_root, env=env),
+             "modelos": listar_modelos(env.conn, user_id, model, env=env), "salvar": ""}
     from .records import config_for
 
     dados["salvar"] = config_for(model)["base"] + "/modelo"
     bruto = json.dumps(dados, ensure_ascii=False).replace("<", "\\u003c")
-    return {"json": Markup(bruto), "modelos": dados["modelos"]}
+    return {"json": Markup(bruto), "modelos": dados["modelos"],
+            "somente_exportar": model == "core.produto" and modo_lab(env.conn)}
 
 
 # --------------------------------------------------------------------------- modelos salvos
@@ -162,13 +168,18 @@ def _garantir_tabela(conn) -> None:
     conn.execute(_DDL)
 
 
-def listar_modelos(conn, user_id, model: str) -> list[dict]:
+def listar_modelos(conn, user_id, model: str, *, env=None) -> list[dict]:
     _garantir_tabela(conn)
     rows = conn.execute(
         """SELECT id, nome, campos, compativel, formato FROM io_modelo_exportacao
             WHERE user_id = %s AND model = %s ORDER BY nome""",
         (user_id, model),
     ).fetchall()
+    if env is not None and modo_lab(conn):
+        idx = indice(registry.get(model), env=env)
+        # O nome de um modelo contendo campos proibidos também não é exibido.
+        rows = [r for r in rows if isinstance(r[2], list) and r[2]
+                and all(isinstance(p, str) and p in idx for p in r[2])]
     return [{"id": str(r[0]), "nome": r[1], "campos": list(r[2] or []), "compativel": bool(r[3]), "formato": r[4]}
             for r in rows]
 
@@ -198,9 +209,12 @@ def _salvar_sync(request, ctx, model, cfg, body: dict):
 
     del request, cfg
     cls = registry.get(model)
-    idx = indice(cls)
     try:
         with env_of(ctx) as env:
+            lab = modo_lab(env.conn)
+            idx = indice(cls, env=env)
+            if lab:
+                env[model].search_count(Filter.eq("id", uuid.UUID(int=0)))
             _garantir_tabela(env.conn)
             apagar = str((body or {}).get("apagar") or "")
             if apagar:
@@ -215,11 +229,21 @@ def _salvar_sync(request, ctx, model, cfg, body: dict):
             nome = str((body or {}).get("nome") or "").strip().replace("\n", " ")
             if not nome or len(nome) > 80:
                 raise ValueError("Dê um nome ao modelo, com até 80 caracteres.")
-            campos = [c for c in ((body or {}).get("campos") or []) if c in idx]
+            pedidos = (body or {}).get("campos") or []
+            campos = (CUSTO_EXPORT.validar_caminhos(pedidos, idx, MAX_CAMPOS) if lab
+                      else [c for c in pedidos if c in idx])
             if not campos:
                 raise ValueError("Escolha ao menos um campo antes de salvar o modelo.")
             if len(campos) > MAX_CAMPOS:
                 raise ValueError(f"Escolha no máximo {MAX_CAMPOS} campos.")
+            existente = None
+            if lab:
+                existente = env.conn.execute(
+                    "SELECT campos FROM io_modelo_exportacao WHERE user_id=%s AND model=%s AND nome=%s FOR UPDATE",
+                    (ctx["user"]["id"], model, nome),
+                ).fetchone()
+                if existente:
+                    CUSTO_EXPORT.validar_caminhos(existente[0], idx, MAX_CAMPOS)
             formato = (body or {}).get("formato") if (body or {}).get("formato") in ("csv", "xlsx") else "xlsx"
             compativel = bool((body or {}).get("compativel"))
             row = env.conn.execute(
@@ -227,9 +251,15 @@ def _salvar_sync(request, ctx, model, cfg, body: dict):
                    VALUES (%s, %s, %s, %s, %s, %s, %s)
                    ON CONFLICT (user_id, model, nome) DO UPDATE
                    SET campos = EXCLUDED.campos, compativel = EXCLUDED.compativel, formato = EXCLUDED.formato
+                   WHERE NOT %s OR io_modelo_exportacao.campos = %s
                    RETURNING id""",
-                (uuid.uuid4(), ctx["user"]["id"], model, nome, Jsonb(campos), compativel, formato),
+                (uuid.uuid4(), ctx["user"]["id"], model, nome, Jsonb(campos), compativel, formato,
+                 lab, Jsonb(existente[0]) if existente else None),
             ).fetchone()
+            if row is None:
+                raise AccessError("O modelo mudou. Atualize a lista antes de salvar.")
+    except AccessError as exc:
+        return JSONResponse({"erro": str(exc)}, status_code=403)
     except ValueError as exc:
         return JSONResponse({"erro": str(exc)}, status_code=422)
     return JSONResponse({"id": str(row[0]), "nome": nome, "campos": campos, "compativel": compativel, "formato": formato})
@@ -252,17 +282,25 @@ async def baixar_exportacao(request: Request, model: str):
     compativel = form.get("compativel") in ("1", "on", "true")
     q = request.query_params.get("q") or ""
     filtros = list(request.query_params.getlist("f"))
+    lab = False
     try:
         with env_of(ctx) as env:
+            lab = modo_lab(env.conn)
             if cfg.get("antes_lista"):
                 cfg["antes_lista"](env)
             cls = registry.get(model)
-            paths = _paths(form.getlist("campos"), cls)
+            paths = (CUSTO_EXPORT.validar_caminhos(form.getlist("campos"), indice(cls, env=env), MAX_CAMPOS)
+                     if lab else _paths(form.getlist("campos"), cls))
             if not paths:
                 raise ValueError("Escolha ao menos um campo para exportar.")
-            recs = _registros(request, env, model, q, filtros, form.getlist("ids"))
+            recs = _registros(request, env, model, q, filtros, form.getlist("ids"), paths=paths, lab=lab)
             cab, linhas = montar_planilha(env, cls, recs, paths, compativel)
     except Exception as exc:  # noqa: BLE001
+        if lab:
+            from fastapi.responses import JSONResponse
+            status = 403 if isinstance(exc, AccessError) else 422
+            return JSONResponse({"erro": "Exportação não autorizada ou seleção inválida."}, status_code=status,
+                                headers={"Cache-Control": "private, no-store"})
         toast(request, "error", friendly_error(exc))
         return RedirectResponse(cfg["base"], status_code=303)
     conteudo = escrever_csv(cab, linhas) if formato == "csv" else escrever_xlsx(cab, linhas)
@@ -287,23 +325,33 @@ def _paths(pedidos, cls) -> list[str]:
     return out
 
 
-def _registros(request, env, model, q, filtros, ids):
+def _registros(request, env, model, q, filtros, ids, *, paths=(), lab=False):
     from .records import consulta_da_lista
 
     brutos = []
     for i in ids:
         u = _uuid(str(i))
+        if lab and not u:
+            raise ValueError("Seleção inválida.")
         if u and u not in brutos:
             brutos.append(u)
     if brutos:
-        recs = env[model].browse(brutos)
+        if lab:
+            if len(brutos) > LIMITE_EXPORTAR:
+                raise ValueError("Seleção excede o limite de exportação.")
+            dom, _spec = consulta_da_lista(request, env, model, q, filtros)
+            dom = CUSTO_EXPORT.escopar_dom(env, registry.get(model), dom, paths)
+            recs = env[model].search(Filter.and_(dom, Filter.in_("id", brutos)), limit=LIMITE_EXPORTAR)
+        else:
+            recs = env[model].browse(brutos)
         if len(recs) != len(brutos):
-            from ..orm import AccessError
             raise AccessError("registro inacessível")
         if len(recs) > LIMITE_EXPORTAR:
             raise ValueError(f"Selecione no máximo {LIMITE_EXPORTAR} registros.")
         return recs
     dom, _spec = consulta_da_lista(request, env, model, q, filtros)
+    if lab:
+        dom = CUSTO_EXPORT.escopar_dom(env, registry.get(model), dom, paths)
     total = env[model].search_count(dom)
     if total > LIMITE_EXPORTAR:
         raise ValueError(
@@ -312,7 +360,10 @@ def _registros(request, env, model, q, filtros, ids):
 
 
 def montar_planilha(env, cls, recs, paths: list[str], compativel: bool):
-    idx = indice(cls)
+    lab = modo_lab(env.conn)
+    idx = indice(cls, env=env)
+    if lab:
+        paths = CUSTO_EXPORT.validar_caminhos(paths, idx, MAX_CAMPOS)
     if compativel and "id" not in paths and "id" in idx:
         paths = ["id", *paths]
     cabecalhos = []
@@ -323,7 +374,8 @@ def montar_planilha(env, cls, recs, paths: list[str], compativel: bool):
             h = f"{h} ({p})"
         usados.add(h)
         cabecalhos.append(h)
-    linhas_rec = [r._records[0] for r in recs]
+    linhas_rec = (CUSTO_EXPORT.linhas_produto(env, cls, recs, paths)
+                  if lab and cls._name == "core.produto" else [r._records[0] for r in recs])
     nomes, dados = _precarregar(env, cls, linhas_rec, paths)
     linhas = [[_celula(cls, row, p, compativel, nomes, dados) for p in paths] for row in linhas_rec]
     return cabecalhos, linhas
@@ -349,12 +401,13 @@ def _precarregar(env, cls, rows, paths):
                 for i in row.get(nome) or []:
                     want.setdefault(fld.comodel, set()).add(i)
     nomes, dados = {}, {}
+    lab = modo_lab(env.conn)
     for comodel, ids in want.items():
         if not ids:
             continue
         for rec in env[comodel].browse(list(ids)):
             nomes[(comodel, rec.id)] = rec.display_name or ""
-            dados[(comodel, rec.id)] = rec._records[0]
+            dados[(comodel, rec.id)] = (rec.read()[0] if lab and comodel == "core.produto" else rec._records[0])
     return nomes, dados
 
 
@@ -435,6 +488,12 @@ async def pagina_importar(request: Request, model: str):
         return blocked
     if (r := _admin_block(request, ctx, cfg)) is not None:
         return r
+    if model == "core.produto":
+        with env_of(ctx) as env:
+            if modo_lab(env.conn):
+                from fastapi.responses import JSONResponse
+                return JSONResponse({"erro": "Importação de produtos indisponível durante a revisão de permissões."},
+                                    status_code=403, headers={"Cache-Control": "private, no-store"})
     cls = registry.get(model)
     campos = campos_importaveis(cls)
     base = {"cfg": cfg, "model": model, "campos": campos, "etapa": "arquivo", "erro": None, "token": "",

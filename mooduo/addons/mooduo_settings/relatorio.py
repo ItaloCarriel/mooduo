@@ -371,6 +371,15 @@ def render_corpo(env, model: str, rec, root) -> str:
 
 
 def conteudo_do_relatorio(env, model: str, rec, *, xml_id: str | None = None) -> dict:
+    from mooduo.orm.custo_entrada_lab import exigir_web
+
+    exigir_web(env, model)
+    if model == "compra.pedido":
+        from mooduo.orm import AccessError
+        from mooduo.orm.operacoes import modo_lab
+
+        if modo_lab(env.conn):
+            raise AccessError("Modelo de impressão de compras indisponível até a revisão dos campos relacionados.")
     root, _prim, _exts = resolve(env.conn, model, "report", xml_id=xml_id, ramo=ramo_do_env(env))
     if root.tag != "report":
         raise ViewError("A visão de relatório precisa começar com <report>.")

@@ -47,15 +47,15 @@ def test_abrir_separa_peca_e_servico_e_acha_codigo_original(make_env):
         peca = _produto(env, "OS-PECA", codigo_original="ORIG-77", localizacao="Prateleira A")
         mao = _produto(env, "OS-MO", mao_de_obra=True, preco_base=D("30"))
         ordem = _os(env, cli, item_ids=[
-            ("create", {"codigo": "ORIG-77", "quantidade": D("2"), "preco_unitario": D("10")}),
-            ("create", {"produto_id": mao.id, "quantidade": D("1")}),
+            ("create", {"sequencia": 10, "codigo": "ORIG-77", "quantidade": D("2"), "preco_unitario": D("10")}),
+            ("create", {"sequencia": 20, "produto_id": mao.id, "quantidade": D("1")}),
         ])
         ordem = env["svc.ordem"].browse([ordem.id])
         assert ordem.nome.startswith("OS/") and ordem.estado == "aberta"
         assert ordem.previsao_entrega > ordem.data_entrada
         itens = list(env["svc.item"].search(Filter.eq("ordem_id", ordem.id), order="sequencia"))
         assert itens[0].produto_id == peca.id and itens[0].tipo == "peca" and itens[0].localizacao == "Prateleira A"
-        assert itens[1].tipo == "servico" and itens[1].preco_unitario == D("30")
+        assert itens[1].produto_id == mao.id and itens[1].tipo == "servico" and itens[1].preco_unitario == D("30")
         assert ordem.tem_peca and ordem.tem_servico
         assert ordem.subtotal_peca == D("20.00") and ordem.total_servico == D("30.00") and ordem.total == D("50.00")
         sit = env["svc.situacao"].search(Filter.eq("codigo", "aberta"), limit=1)

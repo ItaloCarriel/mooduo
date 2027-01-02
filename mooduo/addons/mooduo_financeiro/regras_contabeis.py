@@ -527,7 +527,9 @@ def semear_empresa(env) -> int:
     """Grava a regra de cada movimentação que a empresa ainda não tem. Idempotente; não mexe no que já existe."""
     if env.company_id is None or "fin.regra_contabil" not in env:
         return 0
-    with env.acesso.sistema():
+    from mooduo.orm.regra_contabil_lab import semente
+
+    with env.acesso.sistema(), semente(env):
         garantir_contas(env)
         gravadas = {(r.codigo, r.regime): r for r in env["fin.regra_contabil"].search(
             Filter.eq("company_id", env.company_id), limit=10000) if not r.deleted_at}

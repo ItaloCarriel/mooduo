@@ -1002,7 +1002,7 @@ def confirmar(env, nota):
                      "quantidade": _d(it.qtd_estoque), "custo_unitario": it.custo_unitario, "lote": ad.get("lote") or None,
                      "fabricacao": _date(ad.get("fabricacao")), "validade": _date(ad.get("validade")),
                      "origem": "nfe_entrada", "origem_id": nota.id, "chave": nota.chave, "criado_em": agora})
-    env["estoque.movimento"].create_batch(movs)
+    env["estoque.movimento"]._registrar_lote(movs)
     for it in itens:
         _atualizar_produto(env, nota, it)
         _gravar_vinculo_fornecedor(env, nota, it)
@@ -1140,7 +1140,7 @@ def estornar(env, nota, justificativa: str | None = None):
     agora = clock.now()
     originais = env["estoque.movimento"].search(Filter.and_(Filter.eq("origem_id", nota.id), Filter.eq("tipo", "entrada")),
                                                 limit=10000)
-    env["estoque.movimento"].create_batch([
+    env["estoque.movimento"]._registrar_lote([
         {"ponto_id": m.ponto_id, "produto_id": m.produto_id, "tipo": "estorno", "quantidade": -_d(m.quantidade),
          "custo_unitario": m.custo_unitario, "lote": m.lote, "fabricacao": m.fabricacao, "validade": m.validade,
          "origem": "nfe_entrada_estorno", "origem_id": nota.id, "chave": nota.chave, "estornado_de": m.id,

@@ -12,15 +12,16 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from ..addons.mooduo_dfe import impressao, leitura
 from ..addons.mooduo_fiscal_br.models import DOCUMENTOS, HABILITACOES, SITUACOES
 from ..orm import Filter
 from .app import env_of, load_context, plural, render, toast, url_with
+from .custo_fiscal_emitidos_lab import revisao_fiscal
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(revisao_fiscal)])
 
 ABAS = {
     "documentos": "Documentos emitidos",

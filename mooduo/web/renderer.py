@@ -13,6 +13,7 @@ import binascii
 import datetime as dt
 import json
 import logging
+import os
 import uuid
 import xml.etree.ElementTree as ET
 from decimal import Decimal, InvalidOperation
@@ -362,6 +363,18 @@ def _rubrica_do_canvas(rotulo: str, data_uri: str) -> bytes:
     return dados
 
 
+def _documento_em_revisao(env, modelo):
+    # O renderizador recebe registros completos para cálculos internos.
+    # Antes de dereferenciar opções/rótulos/grades, aplicar a fronteira
+    # temporária de documentos, inclusive se o helper já tem cache.
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") != "1":
+        return False
+    from ..orm.custo_entrada_lab import MODELOS_FINANCEIROS_RESTRITOS
+    from ..orm.operacoes import modo_lab
+
+    return modelo in MODELOS_FINANCEIROS_RESTRITOS and modo_lab(env.conn)
+
+
 def nome_empresa_curto(rec) -> str:
     """Rótulo de empresa na ficha de usuário, sem documento; preserva o nome cadastrado."""
     return (rec.nome_fantasia or "").strip() or (rec.razao_social or "").strip()
@@ -394,6 +407,8 @@ class ViewHelper:
         return self.names.get(row.get("company_id"), "Compartilhado com você")
 
     def options(self, name: str) -> list[tuple]:
+        if _documento_em_revisao(self.env, self.cls._fields[name].comodel):
+            return []
         if name not in self._opts:
             f = self.cls._fields[name]
             if f.comodel not in self.env:
@@ -424,6 +439,8 @@ class ViewHelper:
         (ex.: grupos de acesso por aplicativo, como a aba de direitos do Odoo).
         Devolve [(título do grupo, [(id, rótulo), ...]), ...] ordenado por grupo e,
         dentro dele, por ``nivel`` quando o cadastro tem esse campo."""
+        if _documento_em_revisao(self.env, self.cls._fields[name].comodel):
+            return []
         opts = self.options(name)
         f = self.cls._fields[name]
         if f.comodel not in self.env or group_field not in self.env[f.comodel]._fields:
@@ -440,13 +457,15 @@ class ViewHelper:
                 for titulo, itens in sorted(grupos.items(), key=lambda kv: kv[0].lower())]
 
     def _ref_display(self, comodel: str, rec) -> str:
-        if self.cls._name == "core.user" and comodel == "core.company":
+        if comodel == "core.company" and getattr(self.cls, "_name", None) == "core.user":
             return nome_empresa_curto(rec)
         return rec.display_name
 
     def ref_label(self, comodel: str, rid) -> str:
         if not _id_ok(rid):
             return ""
+        if _documento_em_revisao(self.env, comodel):
+            return "(em revisão)"
         key = (comodel, rid)
         if key not in self._labels:
             if comodel not in self.env:
@@ -461,6 +480,8 @@ class ViewHelper:
     def ref_cor(self, comodel: str, rid) -> int | None:
         """Índice de cor da etiqueta (0–11, como no Odoo), quando o cadastro tem o campo ``cor``."""
         if not _id_ok(rid):
+            return None
+        if _documento_em_revisao(self.env, comodel):
             return None
         f = self.env[comodel]._fields.get("cor") if comodel in self.env else None
         if f is None or not isinstance(f, F.Integer):
@@ -801,6 +822,8 @@ class GridHelper:
 
     def options(self, c) -> list[tuple]:
         n = c.get("name")
+        if _documento_em_revisao(self.R.env, self.child._fields[n].comodel):
+            return []
         if n not in self._opts:
             f = self.child._fields[n]
             co = self.R.env[f.comodel]
@@ -811,6 +834,8 @@ class GridHelper:
     def db_options(self, c) -> list[tuple]:
         """Opções de um campo de texto que escolhe numa tabela: options_from="modelo" option_value="campo"
         option_filter="campo:1,2" (ex.: CFOP, pelo código). Sem o modelo instalado, a lista vem vazia."""
+        if _documento_em_revisao(self.R.env, c.get("options_from")):
+            return []
         key = "db:" + c.get("name")
         if key not in self._opts:
             campo = c.get("option_value") or "codigo"
@@ -842,6 +867,8 @@ class GridHelper:
         return [(i, self.R.ref_label(f.comodel, i), self.R.ref_cor(f.comodel, i)) for i in ids if _id_ok(i)]
 
     def lines(self) -> list[dict]:
+        if _documento_em_revisao(self.R.env, self.field.comodel):
+            return []
         if self._lines is None:
             ids = self.R.values.get(self.name) or []
             recs = self.R.env[self.field.comodel].browse(ids) if ids else []

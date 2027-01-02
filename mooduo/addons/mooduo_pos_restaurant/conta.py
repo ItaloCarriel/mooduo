@@ -7,7 +7,7 @@ Confirmar duas vezes não paga duas vezes.
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo import clock
 from mooduo.orm import Filter
@@ -17,6 +17,23 @@ from . import gateways
 from .servico import RestauranteErro, _comanda_aberta, _d
 
 CENT = Decimal("0.01")
+
+
+class PagamentoEmRevisao(RestauranteErro):
+    """A escrituração da comanda ainda não foi validada no laboratório."""
+
+
+def exigir_caixa_revisado(env):
+    from ..mooduo_pos_base.caixa import financeiro_em_revisao
+
+    # No LAB, o gancho de caixa não consegue registrar uma venda monetária.
+    # Não dependa da visibilidade do caixa pelo operador nem de uma sessão
+    # aberta neste instante: uma cobrança pode ser confirmada mais tarde.
+    if financeiro_em_revisao(env):
+        raise PagamentoEmRevisao(
+            "Recebimento e fechamento de comandas em revisão neste laboratório. "
+            "Não cobre novamente; confira o pagamento com o responsável."
+        )
 
 
 def _taxa_padrao(env) -> Decimal:
@@ -51,6 +68,21 @@ def conta(env, comanda_id) -> dict:
 def definir_taxa(env, comanda_id, pct) -> None:
     """Muda a taxa desta comanda (0 quando o cliente recusa)."""
     comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import TaxaComPagamento, definir_taxa_nativa
+
+    if modo_lab(env.conn):
+        try:
+            pct = _d(pct)
+        except (InvalidOperation, ValueError, TypeError):
+            raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.") from None
+        if not pct.is_finite() or not 0 <= pct <= 30:
+            raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.")
+        try:
+            definir_taxa_nativa(env, comanda, pct)
+        except TaxaComPagamento as exc:
+            raise RestauranteErro(str(exc)) from exc
+        return
     pct = _d(pct)
     if pct < 0 or pct > 30:
         raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.")
@@ -107,6 +139,7 @@ def registrar_pagamento(env, comanda_id, forma: str, valor, *, pessoa: str = "",
         raise RestauranteErro("A conta está zerada.")
     if valor > c["restante"]:
         raise RestauranteErro(f"O valor passa do que falta pagar ({reais(c['restante'])}).")
+    exigir_caixa_revisado(env)
     agora = clock.now()
     vals = {"comanda_id": comanda.id, "forma": forma, "valor": valor, "pessoa": pessoa or None,
             "client_request_id": client_request_id or None, "criado_em": agora}
@@ -136,6 +169,7 @@ def confirmar_pix(env, pagamento_id, gateway: gateways.GatewayPix | None = None)
         return True
     if p.estado == "cancelado":
         raise RestauranteErro("Este Pix foi cancelado.")
+    exigir_caixa_revisado(env)
     gw = _gateway(env, gateway)
     if gw is None:
         raise RestauranteErro("O Pix está desligado. Escolha o gateway em Configurações › Restaurante.")
@@ -162,6 +196,12 @@ def cancelar_pagamento(env, pagamento_id) -> None:
     _comanda_aberta(env, p.comanda_id)
     if p.estado == "pago":
         raise RestauranteErro("Este pagamento já foi recebido e não pode ser cancelado aqui.")
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        if p.estado == "cancelado":
+            return
+        exigir_caixa_revisado(env)
     p.write({"estado": "cancelado"})
 
 

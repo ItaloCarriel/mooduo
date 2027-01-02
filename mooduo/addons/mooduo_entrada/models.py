@@ -5,7 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from mooduo.orm import Filter, Model, computed, fields
+from mooduo.orm import AccessError, Filter, Model, computed, fields
 
 TIPOS_NOTA = [("normal", "Normal"), ("uso_consumo", "Uso e Consumo"), ("imobilizado", "Imobilizado")]
 # tipo do produto (SPED, registro 0200) que cada tipo de NF-e dá aos produtos cadastrados pela entrada
@@ -60,6 +60,37 @@ class Movimento(_Empresa):
     criado_em = fields.Datetime("Criado em")
 
     def create_batch(self, rows):
+        from mooduo.orm.operacoes import modo_lab
+
+        if rows and modo_lab(self.env.conn):
+            raise AccessError("O livro de estoque só recebe lançamentos pelos serviços de origem.")
+        return self._create_batch_validando_saida(rows)
+
+    def write(self, vals):
+        from mooduo.orm.operacoes import modo_lab
+
+        if vals and self.ids and modo_lab(self.env.conn):
+            raise AccessError("Movimentos registrados não podem ser alterados diretamente; utilize o fluxo de estorno.")
+        return super().write(vals)
+
+    def _registrar_lote(self, rows):
+        """Somente serviços Python nativos; não exposto ao Studio ou à API genérica.
+
+        Mantém ACL, RLS, preparação, hooks e transação do ORM. Não substitui
+        a autorização própria de cada operação de origem.
+        """
+        from mooduo.orm.operacoes import modo_lab
+
+        if rows and modo_lab(self.env.conn):
+            cid = self.env.company_id
+            if cid is None or any(r.get("company_id", cid) != cid for r in rows):
+                raise AccessError("O lançamento deve pertencer à empresa ativa.")
+        return self._create_batch_validando_saida(rows)
+
+    def _registrar_movimento(self, row):
+        return self._registrar_lote([row])
+
+    def _create_batch_validando_saida(self, rows):
         """Validação geral compartilhada por saídas manuais, PDV, serviços e faturamento."""
         from mooduo.addons.mooduo_settings.models import get_value
 

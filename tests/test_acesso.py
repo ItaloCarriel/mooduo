@@ -215,15 +215,19 @@ def test_pagina_de_acessos_do_usuario_salva_nivel_e_papeis():
             antes = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id = %s", (uid,))}
             gar = conn.execute("SELECT id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'").fetchone()[0]
             adm_v = conn.execute("SELECT id FROM acesso_grupo WHERE categoria='vendas' AND nome='Administrador'").fetchone()[0]
+            from mooduo.web.grupos_web import _apps
+            apps = _apps(conn)
+            exibidos = {n["id"] for a in apps for n in a["niveis"] + a["papeis"]}
+            dados = {"nivel-" + a["chave"]: "" for a in apps}
         try:
             h = c.get(f"/configuracoes/usuarios/{uid}/acessos")
             assert h.status_code == 200 and "Acessos" in h.text and "nivel-vendas" in h.text and "papel-restaurante" in h.text
-            r = c.post(f"/configuracoes/usuarios/{uid}/acessos", data={"nivel-vendas": str(adm_v), "papel-restaurante": str(gar)},
-                       follow_redirects=False)
+            dados.update({"nivel-vendas": str(adm_v), "papel-restaurante": str(gar)})
+            r = c.post(f"/configuracoes/usuarios/{uid}/acessos", data=dados, follow_redirects=False)
             assert r.status_code == 303
             with db.init_pool().connection() as conn:
                 depois = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id = %s", (uid,))}
-            assert depois == {adm_v, gar}                                # tudo que não foi marcado saiu: Nenhum esconde o aplicativo
+            assert depois == {adm_v, gar} | (antes - exibidos)  # limpar somente os aplicativos exibidos
         finally:
             with db.init_pool().connection() as conn:
                 with conn.transaction():
@@ -264,3 +268,55 @@ def test_efeitos_automaticos_rodam_como_o_sistema(make_env):
         novo = env["rest.item"].browse([item.id])
         assert novo.nome == "Prato sistema 2" and str(novo.preco) == "12.00"     # o gancho do sistema atualizou o prato
 
+
+
+def test_apps_de_acesso_so_aplicativos_instalados(make_env, monkeypatch):
+    from mooduo.web import app as A
+    from mooduo.web.grupos_web import _apps
+
+    with make_env("A") as env:
+        assert env.conn.execute("SELECT 1 FROM acesso_grupo WHERE categoria='restaurante'").fetchone()
+        monkeypatch.setattr(A, "installed_modules", lambda conn: {"mooduo_fatura"})
+        chaves = {a["chave"] for a in _apps(env.conn)}
+        assert "vendas" in chaves and "compras" in chaves
+        assert "restaurante" not in chaves and "fiscal" not in chaves
+
+
+def test_acessos_preservam_grupos_ocultos_e_formulario_antigo(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mooduo.web import grupos_web as G
+    from mooduo.web.app import app
+
+    with TestClient(app) as c:
+        c.post("/login", data={"login": "admin", "senha": ADMIN_PASSWORD})
+        with db.init_pool().connection() as conn, conn.transaction():
+            uid = conn.execute("SELECT id FROM core_user WHERE login='ana'").fetchone()[0]
+            antes = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))}
+            oculto, outro = [conn.execute(
+                "SELECT id FROM acesso_grupo WHERE categoria=%s AND nome='Usuário'", (cat,)).fetchone()[0]
+                             for cat in ("restaurante", "compras")]
+            for gid in (oculto, outro):
+                conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s) ON CONFLICT DO NOTHING",
+                             (gid, uid))
+            guardados = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))}
+            nivel_vendas = {n["id"] for a in G._apps(conn) if a["chave"] == "vendas"
+                            for n in a["niveis"] + a["papeis"]}
+        original = G._apps
+        monkeypatch.setattr(G, "_apps", lambda conn: [a for a in original(conn) if a["chave"] != "restaurante"])
+        try:
+            # Restaurante oculto. Compras instalada depois de abrir o form: rádio ausente.
+            h = c.get(f"/configuracoes/usuarios/{uid}/acessos")
+            assert h.status_code == 200 and "nivel-restaurante" not in h.text and "nivel-compras" in h.text
+            r = c.post(f"/configuracoes/usuarios/{uid}/acessos",
+                       data={"nivel-vendas": "", "nivel-restaurante": ""}, follow_redirects=False)
+            assert r.status_code == 303
+            with db.init_pool().connection() as conn:
+                depois = {r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))}
+            assert oculto in depois and outro in depois
+            assert depois == guardados - nivel_vendas
+        finally:
+            with db.init_pool().connection() as conn, conn.transaction():
+                conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+                for gid in antes:
+                    conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (gid, uid))

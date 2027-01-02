@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Form, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..orm import Filter
 from .app import env_of, load_context, render, toast
+from .custo_fiscal_emitidos_lab import revisao_fiscal
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(revisao_fiscal)])
 
 
 def _linhas(env) -> list[dict]:

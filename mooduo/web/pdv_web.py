@@ -18,6 +18,7 @@ from ..addons.mooduo_pos_retail import servico as S
 from ..addons.mooduo_pos_base import terminal as _T
 from ..orm import Filter
 from . import pdv_terminal as _terminal
+from .custo_fiscal_emitidos_lab import revisao_fiscal
 
 # cada computador abre só o caixa vinculado a ele (pdv_terminal.guarda)
 router = APIRouter(dependencies=[Depends(_terminal.guarda)])
@@ -60,10 +61,10 @@ def _dinheiro(texto: str) -> Decimal:
         raise ValueError("Fundo de troco: use um valor como 150,00.") from None
 
 
-def _abrir(env, caixa, valor, usuario_id):
+def _abrir(env, caixa, valor, usuario_id, *, token_terminal=None):
     from ..addons.mooduo_pos_base import caixa as C
 
-    return C.abrir(env, caixa.id, valor, usuario_id)
+    return C.abrir(env, caixa.id, valor, usuario_id, token_terminal=token_terminal)
 
 
 def _ponto(env):
@@ -273,7 +274,7 @@ def criar_caixa(request: Request, codigo: str = Form("CX01"), nome: str = Form("
                 vals["ponto_estoque_id"] = ponto.id
             caixa = env["fin.caixa"].create(vals)
             _terminal.vincular_ao_criar(request, env, ctx, caixa)
-            _abrir(env, caixa, valor, ctx["user"]["id"])
+            _abrir(env, caixa, valor, ctx["user"]["id"], token_terminal=_terminal.token_do_pedido(request))
             nome = caixa.nome
         toast(request, "success", f"{nome} aberto com fundo de {_brl(valor)}.")
     except Exception as exc:  # noqa: BLE001
@@ -334,7 +335,7 @@ def abrir(request: Request, caixa_id: str = Form(...), fundo: str = Form("0")):
             caixa = env["fin.caixa"].browse([caixa_id])
             if not caixa:
                 raise ValueError("Este caixa não existe nesta loja.")
-            sessao = _abrir(env, caixa, valor, ctx["user"]["id"])
+            sessao = _abrir(env, caixa, valor, ctx["user"]["id"], token_terminal=_terminal.token_do_pedido(request))
             nome = caixa.nome
         toast(request, "success", f"{nome} aberto. O fundo de troco é {_brl(valor)}.")
         # o comprovante de abertura sai na impressora do caixa (static/pdv_impressao.js lê o pedido na URL)
@@ -599,7 +600,7 @@ async def finalizar(request: Request, caixa_id: str):
     return _acao(request, fn, ok, lambda r: f"/pdv/venda/{r['venda_id']}/cupom?imprimir=1&emitir=1" if r else f"/pdv/caixa/{caixa_id}")
 
 
-@router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse)
+@router.get("/pdv/venda/{venda_id}/cupom", response_class=HTMLResponse, dependencies=[Depends(revisao_fiscal)])
 def cupom(request: Request, venda_id: str):
     env_of, erro, load_context, render, toast = _web()
     ctx = load_context(request)

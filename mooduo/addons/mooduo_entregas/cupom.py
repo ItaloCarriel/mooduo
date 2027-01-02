@@ -111,6 +111,18 @@ def _conferir_limite_do_operador(env, pedido, desconto_cupom: Decimal) -> None:
             f"{limite:.0f}%. Peça a um administrador ou use um cupom menor.".replace(".", ","))
 
 
+def _gravar_snapshot(pedido, vals):
+    from ...orm.operacoes import modo_lab
+
+    if modo_lab(pedido.env.conn):
+        from ...orm.cupom_pedido_lab import origem_servico
+
+        with origem_servico(pedido, vals):
+            pedido.write(vals)
+        return
+    pedido.write(vals)
+
+
 def aplicar(env, pedido, codigo: str) -> dict:
     """Aplica o cupom ao pedido em rascunho e grava o snapshot do desconto."""
     if pedido.estado != "rascunho":
@@ -120,7 +132,7 @@ def aplicar(env, pedido, codigo: str) -> dict:
         raise CupomErro("Cupom não encontrado ou inativo. Confira o código e tente de novo.")
     desconto = _validar(env, pedido, cupom)
     _conferir_limite_do_operador(env, pedido, desconto)
-    pedido.write({"cupom_codigo": cupom.codigo, "cupom_desconto_valor": desconto})
+    _gravar_snapshot(pedido, {"cupom_codigo": cupom.codigo, "cupom_desconto_valor": desconto})
     return {"codigo": cupom.codigo, "descricao": cupom.descricao or "",
             "desconto": desconto,
             "mensagem": f"Cupom {cupom.codigo} aplicado: {_brl(desconto)} de desconto."}
@@ -130,7 +142,7 @@ def remover(env, pedido) -> dict:
     if pedido.estado != "rascunho":
         raise CupomErro("O pedido já foi confirmado; o cupom não muda mais no fechamento.")
     codigo = getattr(pedido, "cupom_codigo", None) or ""
-    pedido.write({"cupom_codigo": None, "cupom_desconto_valor": None})
+    _gravar_snapshot(pedido, {"cupom_codigo": None, "cupom_desconto_valor": None})
     return {"codigo": codigo, "desconto": Decimal("0"),
             "mensagem": f"Cupom {codigo} removido." if codigo else "Nenhum cupom aplicado."}
 
@@ -155,11 +167,11 @@ def recalcular(env, pedido, *, exigir_valido: bool = False) -> dict | None:
     except CupomErro:
         if exigir_valido:
             raise
-        pedido.write({"cupom_codigo": None, "cupom_desconto_valor": None})
+        _gravar_snapshot(pedido, {"cupom_codigo": None, "cupom_desconto_valor": None})
         return {"codigo": codigo, "desconto": Decimal("0"), "removido": True,
                 "mensagem": f"O cupom {codigo} não vale mais para esta compra e foi removido."}
     if desconto != _d(getattr(pedido, "cupom_desconto_valor", None)):
-        pedido.write({"cupom_desconto_valor": desconto})
+        _gravar_snapshot(pedido, {"cupom_desconto_valor": desconto})
     return {"codigo": cupom.codigo, "descricao": cupom.descricao or "",
             "desconto": desconto,
             "mensagem": f"Cupom {cupom.codigo} aplicado: {_brl(desconto)} de desconto."}

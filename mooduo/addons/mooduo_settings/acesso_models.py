@@ -30,6 +30,7 @@ class Grupo(Model):
     descricao = fields.Text("Descrição")
     sistema = fields.Boolean("Do sistema", default=False, readonly=True,
                              help="Criado pelo Mooduo para cada aplicativo. Dá para ajustar permissões, mas não excluir.")
+    codigo_operacao = fields.Char("Código da liberação", readonly=True)
     padrao = fields.Boolean("Padrão para novos usuários", default=False,
                             help="Todo usuário novo já entra neste grupo.")
     ativo = fields.Boolean("Ativo", default=True)

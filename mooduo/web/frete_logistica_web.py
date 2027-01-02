@@ -9,10 +9,11 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from ..addons.mooduo_frete import logistica as L
+from .custo_frete_lab import revisao_frete
 from .frete_web import _executar, _web
 from .records import CONFIG, _fin, _routes
 
@@ -40,7 +41,7 @@ def _vale_operadora(env) -> str:
     return str(get_value(env, "frete.vale_operadora") or "").strip()
 
 
-@router.post("/frete/viagens/{rid}/calcular-pedagio")
+@router.post("/frete/viagens/{rid}/calcular-pedagio", dependencies=[Depends(revisao_frete)])
 def calcular_pedagio(request: Request, rid: uuid.UUID):
     def fn(env):
         L.estimar_pedagio(env, rid)
@@ -48,7 +49,7 @@ def calcular_pedagio(request: Request, rid: uuid.UUID):
     return _executar(request, rid, fn, "Pedágio calculado. Veja o valor na viagem.")
 
 
-@router.post("/frete/viagens/{rid}/comprar-vale-pedagio")
+@router.post("/frete/viagens/{rid}/comprar-vale-pedagio", dependencies=[Depends(revisao_frete)])
 def comprar_vale_pedagio(request: Request, rid: uuid.UUID):
     def fn(env):
         codigo = _vale_operadora(env)
@@ -138,7 +139,7 @@ def api_roteirizar(request: Request, origem: uuid.UUID, paradas: str):
             "completa": rota.completa, "faltantes": [list(f) for f in rota.faltantes]}
 
 
-@router.get("/frete/api/cotar")
+@router.get("/frete/api/cotar", dependencies=[Depends(revisao_frete)])
 def api_cotar(request: Request, tabela: uuid.UUID, peso: str = "0", origem: uuid.UUID | None = None,
               destino: uuid.UUID | None = None, uf: str | None = None, km: str | None = None):
     """Valor do frete pela tabela. Sem ``km``, usa o trecho origem→destino cadastrado."""

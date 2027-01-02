@@ -102,6 +102,7 @@
     {% endfor %}
     {% endif %}
   </div>
+  {% if not R.extra.get('custo_form_lab') %}
   {% if conversa_ativa %}
   <link rel="stylesheet" href="/static/conversa.css">
   <aside class="o-chatter o-chatter-abas" aria-label="Conversa e histórico" data-chatter-abas>
@@ -141,6 +142,7 @@
   <script src="/static/conversa.js?v={{ version }}" defer></script>
   {% else %}
   {{ ui.chatter(log, 'O histórico aparece aqui depois que você salvar.' if is_new else 'Nenhum evento registrado para este registro ainda.') }}
+  {% endif %}
   {% endif %}
 </div>
 {% if not is_new and cfg.base == '/catalogo/grupos-tributacao' %}

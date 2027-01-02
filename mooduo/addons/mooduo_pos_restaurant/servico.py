@@ -80,6 +80,11 @@ def _comanda_aberta(env, comanda_id):
 
 
 def _recalcular(env, comanda) -> Decimal:
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import recalcular_total
+
+    if modo_lab(env.conn):
+        return recalcular_total(env, comanda)
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     total = sum((_d(i.subtotal) for i in itens if i.estado != "cancelado"), Decimal("0")).quantize(CENT, ROUND_HALF_UP)
     comanda.write({"total": total})
@@ -168,7 +173,20 @@ def _escolhas(env, item, escolhidos) -> tuple[list[dict], Decimal]:
 
 def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None, observacao: str = "", origem: str = "equipe"):
     """Lança o item na comanda gravando o preço e as escolhas do momento."""
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    args = dict(quantidade=quantidade, modificadores=modificadores, observacao=observacao, origem=origem)
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _adicionar_item(env, comanda_id, item_id, **args)
+    return _adicionar_item(env, comanda_id, item_id, **args)
+
+
+def _adicionar_item(env, comanda_id, item_id, *, quantidade, modificadores, observacao, origem):
+    from mooduo.orm.rest_comanda_lab import sem_pagamento_ativo, travar
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
+    sem_pagamento_ativo(env, comanda)
     qtd = _d(quantidade)
     if qtd <= 0:
         raise RestauranteErro("A quantidade precisa ser maior que zero.")
@@ -191,6 +209,17 @@ def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None
 
 def enviar_a_cozinha(env, comanda_id) -> int:
     """Os itens novos passam para "enviado" (é a lista que o KDS vai mostrar). Devolve quantos foram."""
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _enviar_a_cozinha(env, comanda_id)
+    return _enviar_a_cozinha(env, comanda_id)
+
+
+def _enviar_a_cozinha(env, comanda_id):
+    from mooduo.orm.rest_comanda_lab import enviar_item
+
     comanda = _comanda_aberta(env, comanda_id)
     novos = env["rest.comanda_item"].search(Filter.and_(Filter.eq("comanda_id", comanda.id), Filter.eq("estado", "novo")),
                                             limit=500)
@@ -198,16 +227,33 @@ def enviar_a_cozinha(env, comanda_id) -> int:
         raise RestauranteErro("Não há itens novos para enviar.")
     agora = clock.now()
     for n in novos:
-        n.write({"estado": "enviado", "enviado_em": agora})
+        enviar_item(env, n, agora)
     avisar_kds(env)
     return len(novos)
 
 
 def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _cancelar_item(env, linha_id, motivo=motivo, gerente=gerente)
+    return _cancelar_item(env, linha_id, motivo=motivo, gerente=gerente)
+
+
+def _cancelar_item(env, linha_id, *, motivo, gerente):
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import cancelar_item_nativo, travar
+    from mooduo.orm.env import AccessError
+
     linha = env["rest.comanda_item"].browse([linha_id])
     if not linha:
         raise RestauranteErro("Item da comanda não encontrado.")
-    comanda = _comanda_aberta(env, linha.comanda_id)
+    comanda = travar(env, _comanda_aberta(env, linha.comanda_id))
+    if modo_lab(env.conn):
+        linha = env["rest.comanda_item"].browse([linha_id])
+        if not linha or linha.comanda_id != comanda.id:
+            raise AccessError("A comanda do item mudou. Confira antes de cancelar.")
     if linha.estado == "cancelado":
         raise RestauranteErro("Este item já está cancelado.")
     if linha.estado not in CANCELA_LIVRE:
@@ -215,15 +261,27 @@ def cancelar_item(env, linha_id, *, motivo: str = "", gerente: bool = False):
             raise RestauranteErro("O item já entrou em preparo: só o gerente cancela.")
         if not (motivo or "").strip():
             raise RestauranteErro("Informe o motivo para cancelar um item em preparo.")
-    linha.write({"estado": "cancelado", "motivo_cancelamento": (motivo or "").strip() or None})
+    cancelar_item_nativo(env, linha, motivo, gerente=gerente)
     _recalcular(env, comanda)
     avisar_kds(env)
-    return linha
+    return env["rest.comanda_item"].browse([linha_id]) if modo_lab(env.conn) else linha
 
 
 def fechar_comanda(env, comanda_id):
     """Fecha a comanda com tudo entregue e a conta quitada (taxa de serviço incluída)."""
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _fechar_comanda(env, comanda_id)
+    return _fechar_comanda(env, comanda_id)
+
+
+def _fechar_comanda(env, comanda_id):
+    from mooduo.orm.rest_comanda_lab import encerrar, travar
+    from mooduo.orm.operacoes import modo_lab
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
     vivos = [i for i in itens if i.estado != "cancelado"]
     if not vivos:
@@ -231,22 +289,38 @@ def fechar_comanda(env, comanda_id):
     pendentes = [i for i in vivos if i.estado != "entregue"]
     if pendentes:
         raise RestauranteErro(f"Há {len(pendentes)} item(ns) ainda não entregue(s).")
-    from .conta import conta
+    from .conta import conta, exigir_caixa_revisado
 
     c = conta(env, comanda.id)
     if c["pendente"] > 0:
         raise RestauranteErro("Há Pix aguardando confirmação.")
     if c["a_pagar"] > 0:
         raise RestauranteErro(f"Falta pagar {reais(c['a_pagar'])} da conta.")
-    comanda.write({"estado": "fechada", "fechada_em": clock.now()})
-    from .faturamento import ao_fechar
+    if c["total"] > 0 or c["pago"] > 0:
+        exigir_caixa_revisado(env)
+    comanda = encerrar(env, comanda, {"estado": "fechada", "fechada_em": clock.now()})
+    if modo_lab(env.conn):
+        comanda.write({"fiscal_obs": "Faturamento da comanda em revisão; nenhuma nota foi emitida."})
+    else:
+        from .faturamento import ao_fechar
 
-    ao_fechar(env, comanda.id)
+        ao_fechar(env, comanda.id)
     return env["rest.comanda"].browse([comanda.id])
 
 
 def cancelar_comanda(env, comanda_id, *, motivo: str):
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _cancelar_comanda(env, comanda_id, motivo=motivo)
+    return _cancelar_comanda(env, comanda_id, motivo=motivo)
+
+
+def _cancelar_comanda(env, comanda_id, *, motivo):
+    from mooduo.orm.rest_comanda_lab import cancelar_item_nativo, encerrar, sem_pagamento_ativo, travar
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
     if not (motivo or "").strip():
         raise RestauranteErro("Informe o motivo do cancelamento.")
     itens = env["rest.comanda_item"].search(Filter.eq("comanda_id", comanda.id), limit=2000)
@@ -255,13 +329,18 @@ def cancelar_comanda(env, comanda_id, *, motivo: str):
     pagamentos = list(env["rest.pagamento"].search(Filter.eq("comanda_id", comanda.id), limit=500))
     if any(p.estado == "pago" for p in pagamentos):
         raise RestauranteErro("Já há pagamento recebido nesta comanda. Estorne-o antes de cancelar.")
+    if any(p.estado == "pendente" for p in pagamentos):
+        from .conta import exigir_caixa_revisado
+
+        exigir_caixa_revisado(env)
+    sem_pagamento_ativo(env, comanda)
     for p in pagamentos:
         if p.estado == "pendente":
             p.write({"estado": "cancelado"})
     for i in itens:
         if i.estado != "cancelado":
-            i.write({"estado": "cancelado", "motivo_cancelamento": motivo.strip()})
-    comanda.write({"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
+            cancelar_item_nativo(env, i, motivo.strip())
+    comanda = encerrar(env, comanda, {"estado": "cancelada", "motivo_cancelamento": motivo.strip(), "total": 0})
     avisar_kds(env)
     return comanda
 
@@ -288,14 +367,16 @@ def mover_item(env, linha_id, acao: str):
     """Andamento do item na cozinha: iniciar, pronto (bump), entregar ou voltar."""
     if acao not in ACOES_KDS:
         raise RestauranteErro("Ação desconhecida.")
-    origem, destino = ACOES_KDS[acao]
+    origem, _ = ACOES_KDS[acao]
     linha = env["rest.comanda_item"].browse([linha_id])
     if not linha:
         raise RestauranteErro("Item da comanda não encontrado.")
     _comanda_aberta(env, linha.comanda_id)
     if linha.estado not in origem:
         raise RestauranteErro("O item não está num estado que permita isso.")
-    linha.write({"estado": destino})
+    from mooduo.orm.rest_comanda_lab import mover_andamento
+
+    linha = mover_andamento(env, linha, acao)
     avisar_kds(env)
     return linha
 

@@ -17,11 +17,17 @@ loader = ChoiceLoader([DictLoader({"base.html": """<!doctype html><html lang="pt
 <meta name="viewport" content="width=device-width, initial-scale=1"></head>
 <body class="o-webclient">{% block content %}{% endblock %}</body></html>"""}), FileSystemLoader(TEMPLATE)])
 env = Environment(loader=loader, autoescape=select_autoescape())
-html = env.get_template("estoque_lancar.html").render(
+form = env.get_template("estoque_lancar.html")
+form_context = dict(
     tipo="entrada", it=SimpleNamespace(id="FICTICIO", nome="Produto fictício", saldo=24, uom="un", minimo=5),
     motivos=[("compra", "Compra"), ("ajuste", "Ajuste")], motivos_ajuste=[("inventario", "Inventário")],
     ui=SimpleNamespace(breadcrumbs=lambda _: "Estoque / Registrar entrada", icon=lambda _: ""),
 )
+html = form.render(**form_context, permite_custo_manual=True)
+restrito = form.render(**form_context, permite_custo_manual=False)
+assert 'name="custo_unitario"' not in restrito
+assert 'Custo unitário da compra (R$)' not in restrito
+assert 'Sem data, vence em 30 dias.' in restrito
 # Reproduz os contratos de markup do renderer genérico e configurações.
 html = html.replace("</body>", """<div class="o-field"><label for="teste" title="Descrição do campo"
 data-context-help-title><span class="o-has-legend">Rótulo fictício</span></label><input id="teste"></div>

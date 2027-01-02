@@ -27,6 +27,7 @@ from mooduo.modules.manifest import CORE, Manifest
 from mooduo.orm import AccessError, Model, fields as F, registry
 from mooduo.orm.registry import env_open_hooks
 from mooduo.orm.safe_eval import SandboxError, validate as validate_code
+from mooduo.orm import custo_studio_lab as CUSTO_STUDIO
 from mooduo.uuid7 import uuid7
 
 MODULE_RE = re.compile(r"^mooduo_x_[a-z0-9_]{2,40}$")
@@ -790,6 +791,10 @@ def field_payload(conn, model: str, data: dict) -> dict:
     compute = (data.get("compute") or "").strip() or None
     if related:
         target = _resolve_path(model, related)
+        try:
+            CUSTO_STUDIO.validar_caminho_declarado(conn, model, related)
+        except SandboxError as exc:
+            raise StudioError(str(exc)) from None
         ttype = _ttype_of(target)
         if isinstance(target, F.Many2one):
             data["relation"] = target.comodel
@@ -843,6 +848,10 @@ def field_payload(conn, model: str, data: dict) -> dict:
             deps = [d.strip() for d in re.split(r"[,\s]+", deps) if d.strip()]
         for d in deps:
             _resolve_path(model, d)
+            try:
+                CUSTO_STUDIO.validar_caminho_declarado(conn, model, d)
+            except SandboxError as exc:
+                raise StudioError(str(exc)) from None
         row["depends"] = deps
         row["readonly"] = True
     if related:

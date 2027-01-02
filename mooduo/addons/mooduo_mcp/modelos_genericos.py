@@ -6,8 +6,10 @@ import re
 from threading import RLock
 from uuid import UUID
 
-from ...orm import Filter
+from ...orm import Filter, operacoes as O
+from ...orm import caixa_registro_lab, rest_pagamento_lab, custo_compras_lab, custo_entrada_lab, custo_estoque_lab
 from ...orm.domain import Raw, compile_domain
+from ...orm.env import AccessError
 from ...orm.registry import registry
 from ...segredos import _NOME_SECRETO
 
@@ -38,6 +40,41 @@ _IDENT = re.compile(r"^[a-z_][a-z0-9_]*$")
 _LOCK = RLock()
 _EXTRA_SEGREDOS = re.compile(r"credential|credencial|private.?key|digest|hash|jwt|authorization|bearer|cipher|cifra", re.I)
 _ESTADOS_FLUXO = {"estado", "status", "situacao", "status_meta", "state"}
+_PROJECOES_LAB = ({"core.produto", custo_estoque_lab.MODELO}
+                 | custo_compras_lab.MODELOS | custo_entrada_lab.MODELOS)
+_ESCRITAS_PENDENTES_LAB = (custo_entrada_lab.MODELOS | custo_compras_lab.MODELOS
+                          | caixa_registro_lab.MODELOS | {rest_pagamento_lab.MODELO})
+_RELACOES_REVISADAS_LAB = (custo_compras_lab.MODELOS | {custo_estoque_lab.MODELO}
+                           | custo_entrada_lab.MODELOS_ENTRADA)
+# Referências UUID de destino fixo comprovado nos serviços de compra e estorno.
+# Não inferir relações de outros UUIDs (por exemplo, origem_id é polimórfico).
+_UUID_RELACOES_LAB = {
+    ("compra.pedido", "nota_entrada_id"): "entrada.nota",
+    ("compra.item", "entrada_item_id"): "entrada.item",
+    ("estoque.movimento", "estornado_de"): "estoque.movimento",
+}
+
+
+def mensagem_escrita_lab(modelo):
+    if modelo in caixa_registro_lab.MODELOS:
+        return "Criação/edição MCP de registros de caixa indisponível durante a revisão de permissões."
+    if modelo == rest_pagamento_lab.MODELO:
+        return "Criação/edição MCP de pagamentos da comanda indisponível durante a revisão de permissões."
+    if modelo in custo_compras_lab.MODELOS:
+        return "Criação/edição MCP de compras indisponível durante a revisão de permissões."
+    return custo_entrada_lab.mensagem(modelo)
+
+
+def escrita_bloqueada_lab(env, modelo, op):
+    # Metadados MCP não autorizam substituir ações de negócio nativas
+    # por CRUD de documentos cuja escrita ainda não foi revisada no lab.
+    return (op in ("create", "write") and modelo in _ESCRITAS_PENDENTES_LAB
+            and O.modo_lab(env.conn))
+
+
+def exigir_escrita_revisada_lab(env, modelo, op):
+    if escrita_bloqueada_lab(env, modelo, op):
+        raise AccessError(mensagem_escrita_lab(modelo))
 
 
 def _campo_seguro(modelo, nome, campo):
@@ -147,6 +184,28 @@ def validar_relacoes(env, modelo, valores):
             raise ValueError("Referência não disponível nesta empresa.")
 
 
+def _relacao_visivel_lab(env, modelo, nome, campo, valor):
+    """Não revelar identificador relacionado sem ACL e empresa ativa no MCP."""
+    if valor is None:
+        return True
+    if campo.ttype == "many2one":
+        alvo = campo.comodel
+    elif campo.ttype == "uuid":
+        alvo = _UUID_RELACOES_LAB.get((modelo, nome))
+        if alvo is None:
+            return True
+    else:
+        return True
+    if alvo not in env:
+        return False
+    try:
+        ref = env[alvo].search(
+            Filter.and_(Filter.eq("id", UUID(str(valor))), filtro(env, alvo)), limit=1)
+    except (AccessError, ValueError):
+        return False
+    return bool(ref)
+
+
 def versao(env, f):
     linha = env.conn.execute("""SELECT id::text, extract(epoch from alterado_em)::text FROM mcp_ferramenta
         WHERE company_id=%s AND id=%s""", (env.company_id, f["id"])).fetchone()
@@ -224,6 +283,7 @@ def _uuid(valor):
 
 def executar(env, f, args, habilitados):
     modelo, op, contrato = f["modelo"], f["operacao"], f["contrato"]
+    exigir_escrita_revisada_lab(env, modelo, op)
     registros = env[modelo]
     dominio = filtro(env, modelo)
     if op == "search":
@@ -265,5 +325,22 @@ def executar(env, f, args, habilitados):
             raise ValueError("Registro não encontrado nesta empresa.")
         registro.write(valores)
         return {"id": str(registro.id), "estado": "atualizado"}
-    dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]
+    if modelo in _PROJECOES_LAB and O.modo_lab(env.conn):
+        # O acesso a atributos mantém a linha privada para cálculos internos.
+        # A resposta MCP deve respeitar a projeção econômica atual do ORM,
+        # inclusive revogação de grupos, sem preencher campos ocultos.
+        dados = []
+        for item in linhas:
+            # A projeção de documentos reconsulta ACL/RLS: registros que
+            # deixaram de ser visíveis não devem sequer revelar o ID.
+            projecao = item.read()
+            if len(projecao) != 1 or str(projecao[0].get("id")) != str(item.id):
+                continue
+            linha = projecao[0]
+            campos = {n: _normal(linha[n]) for n in habilitados if n in linha
+                      and (modelo not in _RELACOES_REVISADAS_LAB
+                           or _relacao_visivel_lab(env, modelo, n, registros._fields[n], linha[n]))}
+            dados.append({"id": str(item.id), **campos})
+    else:
+        dados = [{"id": str(item.id), **{n: _normal(getattr(item, n)) for n in habilitados}} for item in linhas]
     return {"registros": dados, "quantidade": len(dados)}

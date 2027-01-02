@@ -226,6 +226,74 @@ class Venda(_Sincronizado):
     item_ids = fields.One2many("pos.venda_item", "venda_id", "Itens", editable=True)
     pagamento_ids = fields.One2many("pos.pagamento", "venda_id", "Pagamentos", editable=True)
 
+    def create_batch(self, rows):
+        from mooduo.orm.operacoes import modo_lab
+
+        if rows and modo_lab(self.env.conn):
+            from .desconto_lab import CAMPOS_DESCONTO
+
+            # Um novo cupom nasce sem desconto total. A alteração passa pela
+            # venda persistida e sua trava; não existe desconto inicial oculto.
+            if any(r.get("desconto_tipo") not in (None, "", "nenhum") or
+                   any(_dinheiro(r.get(k)) != 0 for k in CAMPOS_DESCONTO - {"desconto_tipo"}) for r in rows):
+                raise ValueError("Crie a venda sem desconto total e aplique o desconto em seguida.")
+            if any(str(r.get("company_id") or self.env.company_id) != str(self.env.company_id) for r in rows):
+                raise ValueError("Venda de outra empresa.")
+            with self.env.conn.transaction():
+                return super().create_batch(rows)
+        return super().create_batch(rows)
+
+    def write(self, vals, *, motivo=None, somente_vazia=False):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
+
+        if not self or not modo_lab(self.env.conn):
+            return super().write(vals)
+        from .auditoria_item import registrar_descarte, resumo_descarte, travar_venda
+        from .desconto_lab import CAMPOS_DESCONTO, conferir, snapshot
+
+        with self.env.conn.transaction():
+            for rec in sorted(self, key=lambda r: str(r.id)):
+                anterior = travar_venda(self.env, rec.id)
+                atual = self.browse([rec.id])
+                if not atual:
+                    raise ValueError("Venda inacessível.")
+                if "company_id" in vals and vals["company_id"] != atual.company_id:
+                    raise ValueError("Não é permitido transferir a venda para outra empresa.")
+                novo = vals.get("estado", anterior)
+                desconto = bool(CAMPOS_DESCONTO & vals.keys())
+                if desconto and (anterior != "rascunho" or novo != anterior or "item_ids" in vals):
+                    raise ValueError("Altere o desconto em uma operação separada, na venda em andamento.")
+                if anterior == "descartada":
+                    if vals == {"estado": "descartada"}:
+                        continue
+                    raise ValueError("Uma venda descartada não pode ser alterada ou reaberta.")
+                # Encerrar a venda não pode ser desfeito por uma escrita ORM
+                # para contornar as travas de edição dos itens. O cancelamento
+                # nativo de uma venda paga continua no seu fluxo próprio.
+                if anterior in ("paga", "cancelada") and novo != anterior:
+                    if not (anterior == "paga" and novo == "cancelada"):
+                        raise ValueError("Uma venda encerrada não pode ser reaberta.")
+                if novo == "descartada" and anterior != novo:
+                    if anterior not in ("rascunho", "suspensa"):
+                        raise ValueError("Só dá para descartar venda em andamento ou suspensa.")
+                    if set(vals) != {"estado"}:
+                        raise ValueError("Descarte a venda em uma operação separada.")
+                    resumo = resumo_descarte(self.env, rec.id)
+                    if resumo[0] and somente_vazia:
+                        raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
+                    if resumo[0]:
+                        exigir_no_lab(self.env, "pdv.descartar", empresa=atual.company_id)
+                    super(Venda, atual).write(vals)
+                    if resumo[0]:
+                        registrar_descarte(self.env, rec.id, anterior, resumo, motivo)
+                else:
+                    antes = snapshot(self.env, rec.id) if desconto else None
+                    super(Venda, atual).write(vals)
+                    if antes is not None:
+                        conferir(self.env, rec.id, antes, motivo)
+            object.__setattr__(self, "_records", self.browse(self.ids)._records)
+        return self
+
     @computed("numero", "estado")
     def _compute_display_name(self):
         for r in self:
@@ -257,6 +325,77 @@ class VendaItem(_Empresa):
     desconto_valor = fields.Monetary("Desconto (R$)", default=0)
     desconto = fields.Monetary("Desconto aplicado", default=0)
     subtotal = fields.Monetary("Subtotal", default=0)
+
+    def create_batch(self, rows):
+        from mooduo.orm.operacoes import modo_lab
+
+        if not rows or not modo_lab(self.env.conn):
+            return super().create_batch(rows)
+        from .auditoria_item import travar_venda
+        from .desconto_lab import conferir, snapshot
+
+        # A inclusão e o descarte usam a mesma trava; um rascunho que deixou
+        # de estar vazio não pode ser descartado sem passar pela permissão.
+        with self.env.conn.transaction():
+            snapshots = {}
+            for venda_id in sorted({str(r.get("venda_id")) for r in rows}):
+                if venda_id == "None":
+                    raise ValueError("Escolha a venda.")
+                if travar_venda(self.env, venda_id) != "rascunho":
+                    raise ValueError("Somente vendas em andamento podem receber itens.")
+                snapshots[venda_id] = snapshot(self.env, venda_id)
+            if any(str(r.get("company_id") or self.env.company_id) != str(self.env.company_id) for r in rows):
+                raise ValueError("Item de outra empresa.")
+            criados = super().create_batch(rows)
+            for venda_id, antes in snapshots.items():
+                conferir(self.env, venda_id, antes)
+            return criados
+
+    def write(self, vals, *, motivo=None):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
+
+        if not self or not modo_lab(self.env.conn):
+            return super().write(vals)
+        from .auditoria_item import contexto, registrar
+        from .desconto_lab import conferir, snapshot
+
+        # Não deixar um lote parcialmente alterado se qualquer autorização ou log falhar.
+        ids = self.ids
+        with self.env.conn.transaction():
+            for item in sorted(self, key=lambda r: (str(r.venda_id), str(r.id))):
+                atual = contexto(item)
+                antes = dict(atual._records[0])
+                for campo in ("company_id", "venda_id", "produto_id"):
+                    if campo in vals and vals[campo] != antes[campo]:
+                        raise ValueError("Não é permitido transferir a identidade de um item.")
+                reducao = "quantidade" in vals and _qtd(vals["quantidade"]) < antes["quantidade"]
+                if reducao:
+                    exigir_no_lab(self.env, "pdv.reduzir_quantidade", empresa=atual.company_id)
+                desconto_anterior = snapshot(self.env, atual.venda_id)
+                super(VendaItem, atual).write(vals)
+                conferir(self.env, atual.venda_id, desconto_anterior, motivo)
+                if atual.quantidade < antes["quantidade"]:
+                    registrar(self.env, "pdv.reduzir_quantidade", antes, atual, motivo=motivo)
+            object.__setattr__(self, "_records", self.browse(ids)._records)
+        return self
+
+    def unlink(self, *, motivo=None):
+        from mooduo.orm.operacoes import exigir_no_lab, modo_lab
+
+        if not self or not modo_lab(self.env.conn):
+            return super().unlink()
+        from .auditoria_item import contexto, registrar
+        from .desconto_lab import conferir, snapshot
+
+        with self.env.conn.transaction():
+            for item in sorted(self, key=lambda r: (str(r.venda_id), str(r.id))):
+                atual = contexto(item)
+                exigir_no_lab(self.env, "pdv.retirar_item", empresa=atual.company_id)
+                antes = dict(atual._records[0])
+                desconto_anterior = snapshot(self.env, atual.venda_id)
+                super(VendaItem, atual).unlink()
+                conferir(self.env, antes["venda_id"], desconto_anterior, motivo)
+                registrar(self.env, "pdv.retirar_item", antes, motivo=motivo)
 
 
 class Pagamento(_Empresa):
@@ -455,6 +594,10 @@ def _item_hook(model, vals, rec):
         raise ValueError("Preencha a descrição do item.")
     vals["descricao"] = descricao
     qtd = _qtd(m.get("quantidade"))
+    if rec and "quantidade" in vals and qtd < _qtd(cur.get("quantidade")):
+        from mooduo.orm.operacoes import exigir_no_lab
+
+        exigir_no_lab(model.env, "pdv.reduzir_quantidade", empresa=cur.get("company_id"))
     if qtd <= 0:
         raise ValueError("A quantidade precisa ser maior que zero.")
     vals["quantidade"] = qtd

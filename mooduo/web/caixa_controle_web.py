@@ -67,6 +67,7 @@ def _checar_computador(request: Request, env, caixa_id) -> None:
     caixa = env["fin.caixa"].browse([caixa_id])
     if not caixa:
         raise C.CaixaErro("Este caixa não existe nesta loja.")
+    C.exigir_loja_ativa_no_lab(env, caixa)
     if caixa.terminal_id:
         motivo = T.verificar_acesso(env, PT.token_do_pedido(request), caixa.id)
         if motivo:
@@ -86,6 +87,7 @@ def _sessao(env, sessao_id):
     s = env["fin.sessao_caixa"].browse([_uuid(sessao_id)])
     if not s:
         raise C.CaixaErro("Sessão de caixa não encontrada.")
+    C.exigir_loja_ativa_no_lab(env, s)
     return s
 
 
@@ -103,7 +105,7 @@ def _acao(request: Request, fn, sucesso, volta):
             toast(request, "success", texto)
         destino = volta(resultado) if callable(volta) else volta
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", erro(exc))
+        toast(request, "error", C.MENSAGEM_FINANCEIRO_LAB if isinstance(exc, C.CaixaFinanceiroEmRevisao) else erro(exc))
         destino = volta(None) if callable(volta) else volta
     return RedirectResponse(destino, status_code=303)
 
@@ -146,7 +148,8 @@ def abrir(request: Request, caixa_id: str, fundo: str = Form("0")):
     def fn(env, ctx):
         cid = _uuid(caixa_id)
         _checar_computador(request, env, cid)
-        return C.abrir(env, cid, _valor(fundo, "Fundo de troco"), ctx["user"]["id"])
+        return C.abrir(env, cid, _valor(fundo, "Fundo de troco"), ctx["user"]["id"],
+                       token_terminal=PT.token_do_pedido(request))
 
     return _acao(request, fn, "Caixa aberto.",
                  lambda s: f"{BASE}/sessao/{s.id}?imprimir=abertura:{s.id}" if s is not None else BASE)
@@ -165,6 +168,13 @@ def sessao(request: Request, sessao_id: str, q: str = "", os: str = ""):
             _checar_computador(request, env, s.caixa_id)
             rel = C.relatorio(env, s.id)
             da_os = None
+            financeiro_revisao = C.financeiro_em_revisao(env)
+            if financeiro_revisao:
+                # O turno próprio continua visível, mas não consulta nem oferece
+                # operações financeiras cuja fronteira ainda não foi revisada.
+                rel["capacidades"]["recebe_titulos"] = False
+                for movimento in rel["movimentos"]:
+                    movimento["estornavel"] = False
             if os and rel["capacidades"]["recebe_titulos"]:
                 r = C.receber_ordem(env, _uuid(os), ctx["user"]["id"])
                 da_os = {"id": str(r["ordem"].id), "nome": r["ordem"].nome, "valor": r["valor_os"],
@@ -180,7 +190,8 @@ def sessao(request: Request, sessao_id: str, q: str = "", os: str = ""):
             destinos = C.destinos_de_transferencia(env, s.id)
             pode_dispensar = C.pode_dispensar_encargos(env)
         return render(request, "caixa_controle.html", ctx, modo="sessao", rel=rel, titulos=titulos, formas=formas,
-                      destinos=destinos, q=q, chave=str(uuid.uuid4()), da_os=da_os, pode_dispensar=pode_dispensar)
+                      destinos=destinos, q=q, chave=str(uuid.uuid4()), da_os=da_os, pode_dispensar=pode_dispensar,
+                      financeiro_revisao=C.MENSAGEM_FINANCEIRO_LAB if financeiro_revisao else "")
     except Exception as exc:  # noqa: BLE001
         toast(request, "error", erro(exc))
         return RedirectResponse(BASE, status_code=303)
@@ -262,7 +273,7 @@ def receber_os(request: Request, ordem_id: str):
             return RedirectResponse(f"{BASE}?os={_uuid(ordem_id)}", status_code=303)
         return RedirectResponse(f"{BASE}/sessao/{r['sessao'].id}?os={_uuid(ordem_id)}", status_code=303)
     except Exception as exc:  # noqa: BLE001
-        toast(request, "error", erro(exc))
+        toast(request, "error", C.MENSAGEM_FINANCEIRO_LAB if isinstance(exc, C.CaixaFinanceiroEmRevisao) else erro(exc))
         return RedirectResponse(f"/servicos/{ordem_id}", status_code=303)
 
 

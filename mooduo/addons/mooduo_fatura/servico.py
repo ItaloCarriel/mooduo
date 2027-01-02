@@ -1397,6 +1397,20 @@ def confirmar_venda(env, pedido):
 
 def _maior_analitica(env) -> int:
     """Maior número ET já usado pela empresa (ponto de partida quando a sequência ainda não existe)."""
+    import os
+
+    from mooduo.orm.operacoes import modo_lab
+
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1" and modo_lab(env.conn):
+        # Apenas o contador interno de numeração. O escopo documental
+        # não deve reutilizar números de vendas que o operador não lê.
+        # Como _livre da sequência nativa, mantém RLS e empresa explícita,
+        # sem retornar nomes, IDs ou dados do cliente, nem conceder ACL.
+        return env.conn.execute(
+            "SELECT COALESCE(MAX(CASE WHEN substring(nome from 1 for 8) ~ '^ET[0-9]{6}$' "
+            "THEN substring(nome from 3 for 6)::integer END), 0) "
+            "FROM fin_analitica WHERE company_id = %s", (_empresa(env),),
+        ).fetchone()[0]
     maior = 0
     for r in env["fin.analitica"].search(Filter.eq("company_id", _empresa(env)), limit=5000):
         nome = r.nome or ""

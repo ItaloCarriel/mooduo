@@ -3,20 +3,36 @@
 
 from __future__ import annotations
 
+import os
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..addons.mooduo_entrada import conferencia as C
 from ..addons.mooduo_entrada import importacao as I
 from ..addons.mooduo_entrada.models import ESTADOS_CONFERENCIA, ESTADOS_NOTA
 from ..orm import Filter
+from ..orm.custo_entrada_lab import exigir_web
+from ..orm.operacoes import modo_lab
 from .app import env_of, friendly_error, load_context, plural, render, toast
 from .busca import Busca
 
-router = APIRouter()
+def _revisao_entrada(request: Request):
+    # Evita abrir uma segunda sessão no modo legado.
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        with env_of(load_context(request)) as env:
+            if request.method == "GET" and request.scope["route"].path == "/entrada":
+                modo_lab(env.conn)  # valida banco de teste antes da exceção de leitura
+                return
+            exigir_web(env, "entrada.nota")
+
+
+# Inclui ações registradas dinamicamente e modais, antes de seus handlers:
+# até mesmo o GET da nota rascunho pode recalcular e alterar o estoque/custo.
+# Só a lista GET, revisada abaixo, pode passar pela fronteira do laboratório.
+router = APIRouter(dependencies=[Depends(_revisao_entrada)])
 ROTULO_ESTADO = dict(ESTADOS_NOTA)
 TONS = {"rascunho": "wait", "confirmada": "ok", "estornada": "err", "cancelada": "muted"}
 TONS_CONF = {"aberta": "wait", "conferida": "ok", "devolvida": "err", "estornada": "err", "cancelada": "muted"}
@@ -79,7 +95,17 @@ def _nota_ou_none(env, nid):
 def lista(request: Request):
     ctx = load_context(request)
     with env_of(ctx) as env:
-        rows = [dict(n._records[0]) for n in env["entrada.nota"].search(Filter.TRUE, limit=2000)]
+        restrita = modo_lab(env.conn)
+        if restrita:
+            # A busca personalizada deriva seus campos das linhas: nunca entregar
+            # linhas ORM brutas, totais/JSON, XML ou campos Studio à camada web.
+            campos = ("id", "emissao", "serie", "numero", "emit_nome",
+                      "emit_fantasia", "emit_cnpj", "estado", "chave")
+            registros = env["entrada.nota"].search(
+                Filter.eq("company_id", env.company_id), limit=2000)
+            rows = [{k: r.get(k) for k in campos} for r in registros.read()]
+        else:
+            rows = [dict(n._records[0]) for n in env["entrada.nota"].search(Filter.TRUE, limit=2000)]
     desde, ate = request.query_params.get("desde") or "", request.query_params.get("ate") or ""
     if desde:
         rows = [r for r in rows if r["emissao"] and r["emissao"].date().isoformat() >= desde]
@@ -92,8 +118,8 @@ def lista(request: Request):
                   filtros=filtros, grupos=grupos)
 
     def linha(r):
-        return {"href": f"/entrada/{r['id']}", "muted": r["estado"] in ("cancelada", "estornada"),
-                "cells": [r["emissao"], r["serie"], r["numero"], r["emit_nome"], (r["totais"] or {}).get("nota"),
+        return {"href": None if restrita else f"/entrada/{r['id']}", "muted": r["estado"] in ("cancelada", "estornada"),
+                "cells": [r["emissao"], r["serie"], r["numero"], r["emit_nome"], (r.get("totais") or {}).get("nota"),
                           {"text": ROTULO_ESTADO.get(r["estado"], r["estado"]), "badge": TONS.get(r["estado"], "muted")},
                           r["chave"]]}
     from .app import fmt_dt
@@ -101,17 +127,26 @@ def lista(request: Request):
     def fmt(r):
         l = linha(r)
         l["cells"][0] = fmt_dt(r["emissao"]) if r["emissao"] else ""
-        t = (r["totais"] or {}).get("nota")
-        l["cells"][4] = f"R$ {Decimal(t):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if t else ""
+        t = (r.get("totais") or {}).get("nota")
+        if restrita:
+            l["cells"][4] = "Restrito"
+        else:
+            l["cells"][4] = f"R$ {Decimal(t):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") if t else ""
         return l
     cols = [{"label": "Emissão"}, {"label": "Série"}, {"label": "Número"}, {"label": "Fornecedor"},
             {"label": "Total da nota", "num": True}, {"label": "Situação"}, {"label": "Chave de acesso"}]
     rows_ = [fmt(r) for r in busca.rows]
     grupos_ = [(lbl, [fmt(r) for r in rs]) for lbl, rs in busca.groups] if busca.groups else None
-    return render(request, "studio_list.html", ctx, title="Entradas de NF-e", base_url="/entrada", new_url="/dfe?aba=nfe",
+    resp = render(request, "studio_list.html", ctx, title="Entradas de NF-e", base_url="/entrada",
+                  new_url=None if restrita else "/dfe?aba=nfe",
+                  consulta_restrita="Consulta: detalhes, valores e ações em revisão de permissões." if restrita else None,
                   new_label="Dar entrada", columns=cols, rows=rows_, grupos=grupos_, busca=busca,
                   empty_title="Nenhuma entrada ainda.",
-                  empty_text="Abra uma NF-e em Notas recebidas e use \"Dar entrada\" para importar.", plural=plural)
+                  empty_text=("Nenhuma entrada disponível nesta empresa." if restrita else
+                              "Abra uma NF-e em Notas recebidas e use \"Dar entrada\" para importar."), plural=plural)
+    if restrita:
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @router.post("/entrada/iniciar")

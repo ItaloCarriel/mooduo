@@ -6,19 +6,21 @@ import uuid
 from decimal import Decimal
 from urllib.parse import quote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from ..addons.mooduo_fatura.servico import (FaturaErro, cancelar, confirmar_compra, confirmar_venda, estornar_movimento,
                                             faturar_venda, lancar)
 from ..addons.mooduo_fatura.servico import aviso_de_credito, confirmar_e_faturar_venda
-from ..orm import Filter
+from ..orm import AccessError, Filter
 from .app import brl, env_of, friendly_error, load_context, render, toast
 from .fatura_smart import botoes_fiscais_fatura
 from .records import CONFIG
 from .regras_venda import limpar_fatura_cliente, validar_confirmacao_venda
 
-router = APIRouter()
+from .custo_financeiro_lab import revisao_fatura
+
+router = APIRouter(dependencies=[Depends(revisao_fatura)])
 
 
 def _aberta(rec, campo: str):
@@ -156,7 +158,10 @@ def botoes_compra(rec) -> list[dict]:
                     "primary": True})
         if mov.estado == "lancado" and not mov.estornado:
             out.append({"url": base + "/devolucao", "label": "Devolução de Compra", "method": "get"})
-    out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
+    from ..orm.operacoes import modo_lab
+
+    if not modo_lab(rec.env.conn):
+        out.append({"url": base + "/pdf", "label": "Imprimir", "method": "get"})
     return out
 
 
@@ -473,12 +478,18 @@ def _pagamento_ctx(env, rid, **extra):
 def painel_financeiro(request: Request):
     """Tela inicial do Financeiro: contas a pagar e a receber em aberto, com o total de cada uma."""
     from ..addons.mooduo_fatura.servico import contas_em_aberto
+    from ..addons.mooduo_fatura.painel_saldos_lab import saldos_painel
+    from ..orm.operacoes import modo_lab
 
     ctx = load_context(request)
     with env_of(ctx) as env:
-        n = contas_em_aberto(env)
+        lab = modo_lab(env.conn)
+        n = saldos_painel(env) if lab else contas_em_aberto(env)
         dados = {k: {"total": brl(v["total"]), "quantidade": v["quantidade"]} for k, v in n.items()}
-    return render(request, "financeiro_painel.html", ctx, pagar=dados["pagar"], receber=dados["receber"])
+    resp = render(request, "financeiro_painel.html", ctx, pagar=dados["pagar"], receber=dados["receber"])
+    if lab:
+        resp.headers["Cache-Control"] = "private, no-store"
+    return resp
 
 
 @router.get("/financeiro/lancamentos/{rid}/pagamento", response_class=HTMLResponse)
@@ -698,7 +709,15 @@ def _imprimir(request, modelo: str, rid):
             return RedirectResponse(cfg["base"], status_code=303)
         from ..addons.mooduo_settings.relatorio import conteudo_do_relatorio
 
-        doc = conteudo_do_relatorio(env, modelo, ped)
+        try:
+            doc = conteudo_do_relatorio(env, modelo, ped)
+        except AccessError as exc:
+            from ..orm.operacoes import modo_lab
+            from .relatorios_listas import _proibido
+
+            if modelo != "compra.pedido" or not modo_lab(env.conn):
+                raise
+            return _proibido(exc)
         nome = ped.display_name
     return render(request, "relatorio_pagina.html", ctx, titulo=doc["titulo"], nome=nome,
                   rotulo=cfg["title"], base=cfg["base"], corpo=doc["html"], css_pagina=doc["css"],
@@ -715,7 +734,15 @@ def _pdf(request, modelo: str, rid):
             return RedirectResponse(cfg["base"], status_code=303)
         from ..addons.mooduo_settings.relatorio import pdf_do_relatorio
 
-        conteudo, nome = pdf_do_relatorio(env, modelo, ped)
+        try:
+            conteudo, nome = pdf_do_relatorio(env, modelo, ped)
+        except AccessError as exc:
+            from ..orm.operacoes import modo_lab
+            from .relatorios_listas import _proibido
+
+            if modelo != "compra.pedido" or not modo_lab(env.conn):
+                raise
+            return _proibido(exc)
     # A barra do número (PED/2026/00002) não entra em nome de arquivo no Windows.
     # O arquivo sai PED_2026_00002 - <id>.pdf, com o número inteiro e o id.
     arquivo = nome.replace("\\", "_").replace("/", "_").replace('"', "")

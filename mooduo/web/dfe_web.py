@@ -6,9 +6,10 @@ fiscal, e confirmar/desconhecer/"não realizada" não se desfazem: a tela pede c
 
 from __future__ import annotations
 
+import os
 import uuid
 
-from fastapi import APIRouter, Form, Query, Request
+from fastapi import APIRouter, Depends, Form, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from .. import db
@@ -17,13 +18,25 @@ from ..addons.mooduo_dfe.models import TIPOS_DOCUMENTO
 from ..addons.mooduo_dfe.sefaz.certificado import ErroCertificado
 from ..addons.mooduo_dfe.sefaz.manifestacao import IRREVERSIVEIS, TIPOS, ErroManifestacao
 from .. import views as V
-from ..orm import Filter, registry
+from ..orm import AccessError, Filter, registry
+from ..orm.custo_entrada_lab import MENSAGEM_DFE as MENSAGEM_REVISAO_DFE
+from ..orm.operacoes import modo_lab
 from . import devtools
 from .app import env_of, friendly_error, load_context, plural, render, toast, url_with
 from . import busca_avancada as BUSCA
 from .renderer import FormHelper, ListHelper, SearchSpec
 
-router = APIRouter()
+def _revisao_dfe(request: Request):
+    # Campos monetários, XML, PDF e eventos fiscais ainda não possuem
+    # projeção/autorização própria. Recusar antes de qualquer handler:
+    # inclusive a busca SEFAZ, manifestação e geração/cache de PDF.
+    if os.getenv("MOODUO_ACESSO_OPERACIONAL_LAB") == "1":
+        with env_of(load_context(request)) as env:
+            if modo_lab(env.conn):
+                raise AccessError(MENSAGEM_REVISAO_DFE)
+
+
+router = APIRouter(dependencies=[Depends(_revisao_dfe)])
 
 ABAS = {
     "nfe": ("NF-e recebidas", ["nfe"]),
@@ -276,3 +289,4 @@ def baixar_xml(request: Request, rid: uuid.UUID):
         nome = f"{d.chave or d.nsu}{('-' + d.tp_evento) if d.tp_evento else ''}.xml"
         return Response(d.xml, media_type="application/xml",
                         headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+

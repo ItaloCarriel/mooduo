@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import parse_qsl, urlencode
 
 from ..orm import Filter, fields as F
+from ..orm.operacoes import modo_lab
 
 _TECNICOS = {"id", "version", "cloud_version", "hlc", "sync_status", "origin_node_id", "cloud_synced_at", "deleted_at",
              "company_id", "shared", "password_hash", "dominio_token", "pdf", "xml"}
@@ -260,6 +261,8 @@ def consulta_limpa(consulta: str, chaves=CHAVES_FAVORITO) -> str:
 
 
 def listar_favoritos(env, user_id, model: str) -> list[dict]:
+    if model == "core.produto" and modo_lab(env.conn):
+        return []
     if not user_id or not _tem_tabela(env):
         return []
     rows = env.conn.execute(
@@ -270,6 +273,8 @@ def listar_favoritos(env, user_id, model: str) -> list[dict]:
 
 
 def salvar_favorito(env, user_id, model: str, nome: str, consulta: str, padrao: bool = False, compartilhada: bool = False) -> str:
+    if model == "core.produto" and modo_lab(env.conn):
+        raise ValueError("Favoritos de produto indisponíveis durante a revisão de permissões.")
     nome = (nome or "").strip()[:80]
     ponto = model.startswith(PONTO_REGISTROS + ":")
     consulta = consulta_limpa(consulta, PONTO_FAVORITO_PARAMS if ponto else CHAVES_FAVORITO)
@@ -302,6 +307,8 @@ def excluir_favorito(env, user_id, favorito_id) -> bool:
 
 
 def favorito_padrao(env, user_id, model: str) -> str:
+    if model == "core.produto" and modo_lab(env.conn):
+        return ""
     if not user_id or not _tem_tabela(env):
         return ""
     r = env.conn.execute("SELECT consulta FROM settings_busca_favorita WHERE user_id = %s AND model = %s AND padrao LIMIT 1",

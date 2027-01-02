@@ -11,8 +11,13 @@ from mooduo.addons.mooduo_pos_base.models import dinheiro_na_gaveta
 from mooduo.orm import Filter
 
 
+def _codigo_caixa(referencia: uuid.UUID) -> str:
+    # Evitar colisão de prefixos curtos entre fixtures da mesma empresa.
+    return f"QA-SANGRIA-{referencia.hex.upper()}"
+
+
 def _sessao(env, fundo="100.00"):
-    caixa = env["fin.caixa"].create({"codigo": f"CX{uuid.uuid4().hex[:4].upper()}", "nome": "Caixa sangria"})
+    caixa = env["fin.caixa"].create({"codigo": _codigo_caixa(uuid.uuid4()), "nome": "Caixa sangria"})
     return env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": fundo})
 
 
@@ -70,3 +75,11 @@ def test_suprimento_e_venda_nao_sao_limitados(make_env):
         _mov(env, sessao, "suprimento", "1000.00", din, "abertura do dia")
         _mov(env, sessao, "venda", "5.00", din)
         assert dinheiro_na_gaveta(env, sessao.id) == Decimal("1005.00")
+
+
+
+def test_codigo_fixture_nao_colide_quando_prefixo_uuid_e_igual():
+    a = uuid.UUID("60b30000-0000-4000-8000-000000000001")
+    b = uuid.UUID("60b30000-0000-4000-8000-000000000002")
+    assert a.hex[:4] == b.hex[:4]
+    assert _codigo_caixa(a) != _codigo_caixa(b)

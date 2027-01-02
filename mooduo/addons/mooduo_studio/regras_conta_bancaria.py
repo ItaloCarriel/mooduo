@@ -107,12 +107,24 @@ def _sincronizar(env) -> None:
 
 def preencher_existentes(env) -> int:
     """Roda a mesma regra nas contas bancárias que já estavam cadastradas sem conta contábil."""
-    from mooduo.orm import Filter
+    from mooduo.orm import AccessError, Filter
+    from mooduo.orm.operacoes import modo_lab
 
     from .automacao import automations, run_automation
 
     auto = next((a for a in automations(env.conn) if a["module"] == MODULO and a["name"] == REGRA), None)
     if auto is None:
+        return 0
+    if env.user_id is None and modo_lab(env.conn):
+        # Na subida de uma base limpa não há trabalho. O único dado
+        # consultado é a existência de uma pendência, no escopo da RLS.
+        # Não liberar conta_id no ORM/Studio nem executar a regra ainda
+        # não revisada em uma base com contas sem vínculo.
+        if env.company_ids and env.conn.execute(
+            "SELECT 1 FROM fin_conta_bancaria WHERE company_id=ANY(%s::uuid[]) "
+            "AND conta_id IS NULL LIMIT 1", (list(env.company_ids),)).fetchone():
+            raise AccessError("Há pendências bancárias de vínculo contábil; "
+                              "a manutenção automática ainda não foi revisada neste laboratório.")
         return 0
     contas = env["fin.conta_bancaria"].search(Filter.is_null("conta_id"))
     ids = contas.ids

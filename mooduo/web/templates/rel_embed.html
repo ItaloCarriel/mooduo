@@ -21,7 +21,7 @@
     <input type="hidden" name="_tab" value="">
     {{ arch.form_children(form_arch, R) }}
     <div class="o-embed-actions">
-      <button type="submit" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>
+      {% if not (R.extra.get('custo_form_lab') and cfg.somente_leitura) %}<button type="submit" class="o-btn o-btn-primary" data-loading-text="Salvando…">Salvar</button>{% endif %}
       <button type="button" class="o-btn o-btn-secondary" data-embed-close>Descartar</button>
     </div>
   </form>

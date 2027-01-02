@@ -79,3 +79,27 @@ def test_catalogo_nao_amplia_conexao_legada(monkeypatch):
     monkeypatch.setattr(mcp_web, "_snapshot_oauth", lambda env, conexao: (None, None))
     ferramentas = [catalogo.definicao("create"), catalogo.definicao_direta("create")]
     assert [f["name"] for f in mcp_web._restringir_catalogo(None, None, ferramentas)] == [catalogo.NOMES["create"]]
+
+
+@pytest.mark.parametrize("op", ["create", "write"])
+def test_catalogo_direto_preserva_limites_do_lab(monkeypatch, op):
+    from mooduo.orm.env import AccessError
+
+    class AmbienteLab(Ambiente):
+        def __contains__(self, modelo):
+            return modelo == catalogo.MODELO
+
+    env = AmbienteLab()
+    env.produtos._fields = {campo: SimpleNamespace(custom=False) for campo in catalogo.CAMPOS}
+    monkeypatch.setattr(catalogo.O, "modo_lab", lambda conn: True)
+    schema = catalogo.definicao_direta(op, env=env)["inputSchema"]["properties"]["valores"]["properties"]
+    assert "preco_base" in schema and "nome" in schema
+    assert "valor_compra" not in schema and "observacao" not in schema
+    args = {"valores": {"nome": "Produto", "valor_compra": "12.50"}}
+    if op == "create":
+        args["valores"]["sku"] = "QA"
+    else:
+        args["sku"] = "QA"
+    with pytest.raises(AccessError):
+        catalogo.executar_direto(env, op, args)
+    assert env.produtos.itens == []

@@ -380,8 +380,18 @@ def registrar_evento(env, ordem_id, tipo: str, descricao: str) -> None:
     except Exception:  # noqa: BLE001 — a linha do tempo nunca derruba a OS
         usuario = None
     descricao = termos_do_ramo(descricao, ramo(env))
-    env["svc.evento"].create({"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
-                              "usuario": usuario})
+    evento = env["svc.evento"]
+    valores = {"ordem_id": ordem_id, "quando": clock.now(), "tipo": tipo, "descricao": descricao,
+               "usuario": usuario}
+    from mooduo.orm.operacoes import modo_lab
+
+    if env.user_id is not None and modo_lab(env.conn):
+        # Somente esta rotina interna fornece autor e horário e grava o histórico.
+        # Mantém ACL, preparação ORM, RLS e os ganchos nativos de espelhamento.
+        env.acesso.exigir("svc.evento", "create")
+        evento._create_batch_vals([valores], evento_nativo=True)
+    else:
+        evento.create(valores)
 
 
 def destinos(env, situacao_id) -> list:
@@ -1002,12 +1012,15 @@ def _baixar_estoque(env, ordem) -> None:
                              "quantidade": Decimal("-1"), "origem": "ordem_servico", "origem_id": ordem.id,
                              "criado_em": agora})
     if movs:
-        env["estoque.movimento"].create_batch(movs)
+        env["estoque.movimento"]._registrar_lote(movs)
     extra = {"estoque_baixado": True}
     if _cfg_bool(env, "servicos.equipamento_do_cadastro", False) and ordem.equipamento_id:
         env["svc.equipamento"].browse([ordem.equipamento_id]).write({"ativo": False})
         extra["equipamento_inativado"] = True
-    env["svc.ordem"].browse([ordem.id]).write(extra)
+    from mooduo.orm.receber_servico_lab import escrita_da_acao
+
+    with escrita_da_acao(env, ordem, extra):
+        env["svc.ordem"].browse([ordem.id]).write(extra)
 
 
 def _devolver_estoque(env, ordem) -> None:
@@ -1017,7 +1030,7 @@ def _devolver_estoque(env, ordem) -> None:
         Filter.eq("origem_id", ordem.id), Filter.eq("origem", "ordem_servico"), Filter.eq("tipo", "saida")), limit=1000)
     if originais:
         agora = clock.now()
-        env["estoque.movimento"].create_batch([
+        env["estoque.movimento"]._registrar_lote([
             {"ponto_id": m.ponto_id, "produto_id": m.produto_id, "tipo": "estorno", "quantidade": -_pct(m.quantidade),
              "origem": "ordem_servico_estorno", "origem_id": ordem.id, "estornado_de": m.id, "criado_em": agora}
             for m in originais])
@@ -1052,13 +1065,57 @@ def falta_para_receber(env, ordem) -> dict | None:
     return None
 
 
+def _descontos_para_venda_lab(env, ordem, itens):
+    from mooduo.orm.desconto_servico_lab import validar_copia_para_venda
+
+    descontos = [_desconto_da_linha(env, ordem, it) for it in itens]
+    validar_copia_para_venda(env, ordem, itens, descontos)
+    return descontos
+
+
+def prevalidar_descontos_balcao_lab(env, ordem):
+    """Recusa uma cópia de desconto não autorizada antes de lançar comissão.
+
+    Não autoriza o recebimento. Mantém o lock da origem na transação do
+    balcão e a rotina receber revalida a cópia após calcular comissões.
+    """
+    from mooduo.orm.desconto_servico_lab import _pais
+    from mooduo.orm.operacoes import modo_lab
+
+    if not modo_lab(env.conn):
+        return ordem
+    ordem = _pais(env, {ordem.id})[ordem.id]
+    _exigir_aberta(ordem)
+    _descontos_para_venda_lab(env, ordem, _itens(env, ordem))
+    return ordem
+
+
 def receber(env, ordem, *, emitir_nfse: bool = True):
     """Gera o pedido, a fatura de cliente e lança. Peça e serviço saem em contas diferentes.
 
     ``emitir_nfse=False``: não tenta a NFS-e automática aqui; quem chamou emite depois (o balcão, só depois da baixa
     no caixa)."""
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # O bloqueio tardio de uma escrita não pode deixar fatura ou estoque
+        # parcial quando o chamador decide tratar a exceção.
+        with env.conn.transaction():
+            return _receber_impl(env, ordem, emitir_nfse=emitir_nfse)
+    return _receber_impl(env, ordem, emitir_nfse=emitir_nfse)
+
+
+def _receber_impl(env, ordem, *, emitir_nfse):
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.receber_servico_lab import validar_entrada
+
     ordem = env["svc.ordem"].browse([ordem.id])
     _exigir_aberta(ordem)
+    laboratorio = modo_lab(env.conn)
+    if laboratorio:
+        # Antes de buscar/criar conta, emitir fatura ou mover estoque.
+        ordem = validar_entrada(env, ordem)
+        _exigir_aberta(ordem)
     if not ordem.parceiro_id:
         raise OsErro("Informe o cliente.")
     pessoa = env["core.parceiro"].browse([ordem.parceiro_id])
@@ -1070,6 +1127,9 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
     falta = falta_para_receber(env, ordem)
     if falta:
         raise OsErro(falta["mensagem"])
+    descontos = None
+    if laboratorio:
+        descontos = _descontos_para_venda_lab(env, ordem, itens)
     conta_serv = _conta_servico(env)
     linhas = []
     for i, it in enumerate(itens, start=1):
@@ -1077,7 +1137,7 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
             raise OsErro(f"Item {i}: informe o produto ou a descrição.")
         if _pct(it.quantidade) <= 0 or _pct(it.preco_unitario) <= 0:
             raise OsErro(f"Item {i}: informe quantidade e valor.")
-        desc = _desconto_da_linha(env, ordem, it)
+        desc = descontos[i - 1] if descontos is not None else _desconto_da_linha(env, ordem, it)
         linha = {
             "sequencia": it.sequencia or i * 10,
             "produto_id": it.produto_id,
@@ -1113,10 +1173,14 @@ def receber(env, ordem, *, emitir_nfse: bool = True):
         mov.write({"origem": ordem.nome, "ref": ordem.nome})
     mov = lancar(env, mov)
     _baixar_estoque(env, ordem)
-    env["svc.ordem"].browse([ordem.id]).write({
+    from mooduo.orm.receber_servico_lab import escrita_da_acao
+
+    efeitos = {
         "estado": "fechada", "situacao_id": situacao(env, "fechada").id,
         "venda_id": pedido.id, "movimento_id": mov.id, "orcamento_enviado": True,
-    })
+    }
+    with escrita_da_acao(env, ordem, efeitos, data_situacao=_hoje(env)):
+        env["svc.ordem"].browse([ordem.id]).write(efeitos)
     registrar_evento(env, ordem.id, "recebimento", f"Recebimento lançado na fatura {getattr(mov, 'nome', '') or ''}".strip())
     if emitir_nfse:
         emitir_nfse_automatica(env, env["svc.ordem"].browse([ordem.id]), mov)
@@ -1132,6 +1196,17 @@ def emitir_nfse_automatica(env, ordem, mov) -> str | None:
     tipo = _tipo_da_ordem(env, ordem)
     if not tipo or not tipo.emite_nfse_automatica or not ordem.tem_servico:
         return None
+    from mooduo.orm.operacoes import modo_lab
+
+    if modo_lab(env.conn):
+        # Receber a OS não concede emissão fiscal. O direito fiscal ainda não
+        # tem guardas de ponta a ponta no laboratório; nem o administrador
+        # pode transmitir por este caminho até essa validação independente.
+        msg = "NFS-e automática não emitida: autorização fiscal ainda não validada no laboratório."
+        if (env.company_id and ordem.company_id == env.company_id and mov
+                and mov.company_id == env.company_id and ordem.movimento_id == mov.id):
+            registrar_evento(env, ordem.id, "nfse", msg)
+        return msg
     try:
         from ..mooduo_fiscal_br import faturamento
         from ..mooduo_fiscal_br import servico as fiscal
@@ -1189,21 +1264,35 @@ def _justificativa_os(env, texto, *chaves):
 
 
 def cancelar(env, ordem, justificativa: str | None = None):
+    from contextlib import nullcontext
+
+    from mooduo.orm.cancelar_servico_lab import escrita_da_acao, validar_cancelamento
+    from mooduo.orm.operacoes import modo_lab
+
     ordem = env["svc.ordem"].browse([ordem.id])
+    ordem = validar_cancelamento(env, ordem)
     _exigir_aberta(ordem)
     if ordem.movimento_id:
         raise OsErro("Esta OS já tem fatura. Estorne o recebimento em vez de cancelar.")
     texto = _justificativa_os(env, justificativa, "servicos.exigir_justificativa")
-    ordem.write({"estado": "cancelada", "situacao_id": situacao(env, "cancelada").id})
-    if texto:
-        from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
+    # Estado e justificativa devem permanecer atômicos no laboratório, mesmo
+    # quando um chamador captura o erro de registro do histórico.
+    with (env.conn.transaction() if modo_lab(env.conn) else nullcontext()):
+        destino = situacao(env, "cancelada")
+        with escrita_da_acao(env, ordem, destino, data_situacao=_hoje(env)):
+            ordem.write({"estado": "cancelada", "situacao_id": destino.id})
+        if texto:
+            from mooduo.addons.mooduo_settings.justificativa import registrar_justificativa
 
-        registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
+            registrar_justificativa(env, modelo="svc.ordem", registro_id=ordem.id, acao="cancelar", texto=texto)
     return env["svc.ordem"].browse([ordem.id])
 
 
 def estornar(env, ordem, justificativa: str | None = None):
     """Estorna a fatura lançada, devolve o estoque e reabre a OS."""
+    from mooduo.orm.cancelar_servico_lab import exigir_estorno_revisado
+
+    exigir_estorno_revisado(env)
     ordem = env["svc.ordem"].browse([ordem.id])
     if not ordem or ordem.estado != "fechada":
         raise OsErro("Só uma OS fechada pode ser estornada.")
@@ -1228,8 +1317,13 @@ def estornar(env, ordem, justificativa: str | None = None):
 
 
 def reabrir(env, ordem):
+    from mooduo.orm.cancelar_servico_lab import escrita_da_reabertura, validar_reabertura
+
     ordem = env["svc.ordem"].browse([ordem.id])
+    ordem = validar_reabertura(env, ordem)
     if not ordem or ordem.estado != "cancelada":
         raise OsErro("Só uma OS cancelada reabre por aqui. OS fechada se estorna.")
-    ordem.write({"estado": "aberta", "situacao_id": situacao(env, "aberta").id})
+    destino = situacao(env, "aberta")
+    with escrita_da_reabertura(env, ordem, destino):
+        ordem.write({"estado": "aberta", "situacao_id": destino.id})
     return env["svc.ordem"].browse([ordem.id])

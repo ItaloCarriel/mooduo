@@ -313,6 +313,10 @@ async def pix_aviso(request: Request, empresa: uuid.UUID, segredo: str):
         if pix_id:
             try:
                 CT.confirmar_pix_por_codigo(env, pix_id)
+            except CT.PagamentoEmRevisao:
+                # O aviso não foi processado. Não confirme a baixa nem peça
+                # nova cobrança; o registro pendente deve ser conciliado.
+                return JSONResponse({"ok": False, "erro": "Recebimento em revisão."}, status_code=503)
             except RestauranteErro:
                 pass                                   # cobrança de outra empresa, cancelada ou gateway fora: o aviso é reenviado
     return {"ok": True}

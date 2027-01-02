@@ -21,13 +21,37 @@ from __future__ import annotations
 
 import logging
 import uuid as _uuid
+from contextlib import nullcontext
 from decimal import Decimal
 
-from mooduo.orm import Filter, fields
+from mooduo.orm import AccessError, Filter, fields
+from mooduo.orm.caixa_registro_lab import criar_zero, encerrar_zero
 
+from .abertura_contabil_lab import abrir_com_fundo
 from .models import Caixa, MovimentoCaixa, _dinheiro, _texto
 
 log = logging.getLogger(__name__)
+
+MENSAGEM_FINANCEIRO_LAB = "Recebimentos de títulos e operações bancárias em revisão de permissões neste laboratório."
+MENSAGEM_CONTABIL_CAIXA_LAB = (
+    "Movimentações e fechamento com valores aguardam a validação contábil neste laboratório. Nada foi registrado."
+)
+
+
+class CaixaFinanceiroEmRevisao(AccessError):
+    """A fronteira financeira ainda não foi liberada no laboratório."""
+
+
+def financeiro_em_revisao(env):
+    from mooduo.orm.operacoes import modo_lab
+
+    return modo_lab(env.conn)
+
+
+def _exigir_financeiro_revisado(env):
+    if financeiro_em_revisao(env):
+        raise CaixaFinanceiroEmRevisao(MENSAGEM_FINANCEIRO_LAB)
+
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -80,6 +104,16 @@ class CaixaErro(ValueError):
     """Operação de caixa recusada: a mensagem diz o que fazer."""
 
 
+def _exigir_caixa_sem_valores_no_lab(env, *valores):
+    """O gancho legado registra a falha contábil e permite o commit do caixa.
+
+    Até validar uma fronteira de lançamento atômica, não confirmar operações
+    monetárias neste laboratório. Não conceder acesso financeiro ao operador.
+    """
+    if financeiro_em_revisao(env) and any(_dinheiro(v) != ZERO for v in valores):
+        raise CaixaErro(MENSAGEM_CONTABIL_CAIXA_LAB)
+
+
 def _reais(valor) -> str:
     """R$ 1.234,50: valor em reais para as mensagens ao operador do caixa."""
     return "R$ " + f"{Decimal(str(valor)):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
@@ -110,6 +144,16 @@ _registrar_campos()
 
 
 # ------------------------------------------------------------------ apoio
+def exigir_loja_ativa_no_lab(env, registro):
+    """Visão de várias lojas permite consulta, não operar o turno de outra loja.
+
+    O controle de terminal, formas e lançamentos do turno usa a empresa ativa.
+    Não altera a regra de caixa compartilhado entre operadores da mesma loja.
+    """
+    if financeiro_em_revisao(env) and registro and registro.company_id != env.company_id:
+        raise CaixaErro("Troque para a empresa deste caixa no topo da tela antes de operar.")
+
+
 def _id(valor):
     if valor is None or valor == "":
         return None
@@ -176,8 +220,11 @@ def tipos_da_empresa(env) -> list[str]:
     return tipos_do_segmento(seg)
 
 
-def forma_dinheiro(env):
-    return env["pgto.forma"].search(Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True)), limit=1)
+def forma_dinheiro(env, empresa_id=None):
+    filtro = Filter.and_(Filter.eq("tipo", "dinheiro"), Filter.eq("ativo", True))
+    if financeiro_em_revisao(env):
+        filtro = Filter.and_(filtro, Filter.eq("company_id", empresa_id or env.company_id))
+    return env["pgto.forma"].search(filtro, limit=1)
 
 
 def _forma_do_tipo(env, tipo: str, nome: str):
@@ -194,8 +241,14 @@ def sessao_aberta(env, caixa_id):
 
 def sessao_travada(env, sessao_id):
     """Sessão aberta, travada até o fim da transação (fechamento repetido e sangria durante o fechamento esperam)."""
+    if financeiro_em_revisao(env):
+        visivel = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+        if not visivel:
+            raise CaixaErro("Este caixa não está aberto.")
+        exigir_loja_ativa_no_lab(env, visivel)
     _travar(env, "fin_sessao_caixa", sessao_id)
     sessao = env["fin.sessao_caixa"].browse([_id(sessao_id)])
+    exigir_loja_ativa_no_lab(env, sessao)
     if not sessao or sessao.estado != "aberta":
         raise CaixaErro("Este caixa não está aberto.")
     return sessao
@@ -206,22 +259,28 @@ def _log(env, tipo: str, sessao_id, usuario_id, detalhe: dict) -> None:
 
 
 # ------------------------------------------------------------------ abertura
-def abrir(env, caixa_id, fundo=0, usuario_id=None):
+def abrir(env, caixa_id, fundo=0, usuario_id=None, *, token_terminal=None):
     """Abre o caixa com o fundo de troco: a sessão e o movimento de abertura (o lançamento do fundo sai pelo gancho)."""
     caixa = env["fin.caixa"].browse([_id(caixa_id)])
     if not caixa:
         raise CaixaErro("Este caixa não existe nesta loja.")
+    exigir_loja_ativa_no_lab(env, caixa)
     if not caixa.ativo:
         raise CaixaErro(f"O {caixa.nome} está inativo. Reative no cadastro antes de abrir.")
     valor = _dinheiro(fundo)
-    sessao = env["fin.sessao_caixa"].create({"caixa_id": caixa.id, "fundo_troco": valor, "aberta_por": usuario_id})
-    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
-                                       "usuario_id": usuario_id})
-    return sessao
+    if financeiro_em_revisao(env) and valor != ZERO:
+        return abrir_com_fundo(env, caixa.id, valor, usuario_id, token_terminal=token_terminal)
+    with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
+        sessao = criar_zero(env, "fin.sessao_caixa", {"caixa_id": caixa.id, "fundo_troco": valor,
+                                                         "aberta_por": usuario_id})
+        criar_zero(env, "fin.movimento_caixa", {"sessao_id": sessao.id, "tipo": "abertura", "valor": valor,
+                                                 "usuario_id": usuario_id})
+        return sessao
 
 
 # ------------------------------------------------------------------ sangria, suprimento e transferência
 def _movimento_dinheiro(env, sessao, tipo: str, valor, motivo: str, usuario_id, **extra):
+    _exigir_caixa_sem_valores_no_lab(env, valor)
     forma = forma_dinheiro(env)
     mov = env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": tipo, "valor": valor,
                                              "forma_id": forma.id if forma else None, "motivo": motivo,
@@ -245,8 +304,9 @@ def suprimento(env, sessao_id, valor, motivo: str, usuario_id=None):
 def destinos_de_transferencia(env, sessao_id=None) -> list[dict]:
     """Para onde o dinheiro da gaveta pode ir: contas bancárias e os outros caixas abertos."""
     saida = []
-    for cb in env["fin.conta_bancaria"].search(Filter.TRUE, order="nome", limit=200):
-        saida.append({"valor": f"banco:{cb.id}", "nome": f"Banco — {cb.nome}"})
+    if not financeiro_em_revisao(env):
+        for cb in env["fin.conta_bancaria"].search(Filter.TRUE, order="nome", limit=200):
+            saida.append({"valor": f"banco:{cb.id}", "nome": f"Banco — {cb.nome}"})
     atual = env["fin.sessao_caixa"].browse([_id(sessao_id)]) if sessao_id else None
     for s in env["fin.sessao_caixa"].search(Filter.eq("estado", "aberta"), limit=200):
         if atual and s.id == atual.id:
@@ -261,8 +321,10 @@ def transferir(env, sessao_id, valor, destino: str, motivo: str = "", usuario_id
     """Leva dinheiro da gaveta para o banco (``banco:<conta_bancaria>``) ou para outro caixa aberto
     (``caixa:<caixa>``). Vira sangria aqui (e suprimento no outro caixa); o depósito no banco lança caixa geral ->
     banco pela tesouraria. Devolve o movimento de saída."""
-    sessao = sessao_travada(env, sessao_id)
     tipo, _sep, alvo = (destino or "").partition(":")
+    if tipo == "banco":
+        _exigir_financeiro_revisado(env)
+    sessao = sessao_travada(env, sessao_id)
     valor = _dinheiro(valor)
     if valor <= 0:
         raise CaixaErro("Informe um valor maior que zero.")
@@ -283,6 +345,7 @@ def transferir(env, sessao_id, valor, destino: str, motivo: str = "", usuario_id
         outro = env["fin.caixa"].browse([_id(alvo)]) if alvo else None
         if not outro:
             raise CaixaErro("Escolha o caixa de destino.")
+        exigir_loja_ativa_no_lab(env, outro)
         if outro.id == sessao.caixa_id:
             raise CaixaErro("O caixa de destino é o mesmo de origem.")
         destino_sessao = sessao_aberta(env, outro.id)
@@ -318,6 +381,7 @@ def titulos_em_aberto(env, q: str = "", limit: int = 50, fatura_id=None) -> list
     Parcela vencida já traz os juros e a multa calculados pelo Financeiro."""
     from mooduo.addons.mooduo_fatura import servico as F
 
+    _exigir_financeiro_revisado(env)
     termo = _texto(q).lower()
     digitos = "".join(c for c in termo if c.isdigit())
     filtro = Filter.eq("situacao", "aberta")
@@ -405,6 +469,7 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
     (``pode_dispensar_encargos``). O movimento do caixa é o principal mais os encargos cobrados."""
     from mooduo.addons.mooduo_fatura import servico as F
 
+    _exigir_financeiro_revisado(env)
     chave = _texto(chave) or None
     if chave:
         feito = env["fin.movimento_caixa"].search(Filter.eq("chave", chave), limit=1)
@@ -468,6 +533,7 @@ def receber_titulo(env, sessao_id, parcela_id, forma_id, valor=None, usuario_id=
 def estornar_recebimento(env, movimento_id, motivo: str, usuario_id=None):
     """Desfaz um recebimento da sessão aberta: estorna a baixa no Financeiro (a parcela volta a ficar em aberto) e
     tira o valor da forma na conferência."""
+    _exigir_financeiro_revisado(env)
     _travar(env, "fin_movimento_caixa", movimento_id)
     rec = env["fin.movimento_caixa"].browse([_id(movimento_id)])
     if not rec or rec.tipo != "recebimento":
@@ -493,15 +559,20 @@ def estornar_recebimento(env, movimento_id, motivo: str, usuario_id=None):
 
 
 # ------------------------------------------------------------------ conferência e fechamento
-def sistema_por_forma(env, sessao) -> dict:
+def sistema_por_forma(env, sessao, *, exigir_completo=False) -> dict:
     """Valor do sistema por forma: vendas, recebimentos e suprimentos somam; sangrias e estornos tiram; o fundo
     de troco conta como dinheiro."""
-    dinheiro = forma_dinheiro(env)
+    dinheiro = forma_dinheiro(env, sessao.company_id)
     por_forma: dict = {}
     fundo = Decimal(str(sessao.fundo_troco or 0))
     if fundo:
         por_forma[dinheiro.id if dinheiro else None] = fundo
-    for m in env["fin.movimento_caixa"].search(Filter.eq("sessao_id", sessao.id), limit=20000):
+    estrito = financeiro_em_revisao(env) and exigir_completo
+    movimentos = env["fin.movimento_caixa"].search(
+        Filter.eq("sessao_id", sessao.id), limit=20001 if estrito else 20000)
+    if estrito and len(movimentos) > 20000:
+        raise CaixaErro("Não foi possível conferir o histórico completo do turno. Nada foi registrado.")
+    for m in movimentos:
         if m.tipo not in ENTRADAS + SAIDAS:
             continue
         sinal = 1 if m.tipo in ENTRADAS else -1
@@ -513,7 +584,7 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
     """O que o sistema espera em cada forma, antes da contagem. Não grava nada."""
     sessao = sessao_travada(env, sessao_id)
     linhas = []
-    for forma_id, valor in sistema_por_forma(env, sessao).items():
+    for forma_id, valor in sistema_por_forma(env, sessao, exigir_completo=True).items():
         if forma_id is None:
             continue
         forma = env["pgto.forma"].browse([forma_id])
@@ -521,31 +592,57 @@ def previa_fechamento(env, sessao_id) -> list[dict]:
     return sorted(linhas, key=lambda l: l["nome"] or "")
 
 
+def _validar_contagens(env, sessao, contagens):
+    sistema = sistema_por_forma(env, sessao, exigir_completo=True)
+    contados = {_id(k) if not isinstance(k, _uuid.UUID) else k: _dinheiro(v) for k, v in contagens.items()}
+    if any(v < 0 for v in contados.values()):
+        raise CaixaErro("O valor contado não pode ser negativo.")
+    if financeiro_em_revisao(env):
+        # Formas históricas desativadas permanecem na conferência se já
+        # pertencem ao turno. Não aceitar novas formas inativas ou crediário
+        # que a própria interface não oferece.
+        for fid in set(sistema) | set(contados):
+            if fid is None and fid not in contados:
+                continue
+            forma = env["pgto.forma"].browse([fid]) if fid is not None else None
+            if (not forma or forma.company_id != sessao.company_id
+                    or (fid not in sistema and (not forma.ativo or forma.tipo == "crediario"))):
+                raise CaixaErro("Forma de pagamento inválida para a conferência desta empresa.")
+    # Verificar inclusive valores sem forma e o valor esperado quando o
+    # operador informa zero: uma falta também exige lançamento contábil.
+    _exigir_caixa_sem_valores_no_lab(env, *sistema.values(), *contados.values())
+    return sistema, contados
+
+
+def validar_fechamento_remoto_no_lab(env, sessao_id, contagens):
+    """A mesma validação sob lock antes de registrar o histórico remoto."""
+    if financeiro_em_revisao(env):
+        _validar_contagens(env, sessao_travada(env, sessao_id), contagens)
+
+
 def fechar_sessao(env, sessao_id, contagens: dict, usuario_id=None) -> list[dict]:
     """Fecha o caixa conferindo forma a forma. ``contagens``: {forma_id: valor contado}. A diferença do dinheiro vira
     quebra (falta/sobra) e o dinheiro contado volta ao caixa geral (ganchos contábeis da conferência)."""
     sessao = sessao_travada(env, sessao_id)
-    sistema = sistema_por_forma(env, sessao)
-    contados = {_id(k) if not isinstance(k, _uuid.UUID) else k: _dinheiro(v) for k, v in contagens.items()}
-    if any(v < 0 for v in contados.values()):
-        raise CaixaErro("O valor contado não pode ser negativo.")
-    linhas = []
-    for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
-        if forma_id is None:
-            continue
-        valor_sistema = _dinheiro(sistema.get(forma_id, 0))
-        valor_contado = contados.get(forma_id, Decimal("0.00"))
-        env["fin.sessao_forma"].create({"sessao_id": sessao.id, "forma_id": forma_id,
-                                        "valor_sistema": valor_sistema, "valor_contado": valor_contado})
-        linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
-                       "diferenca": valor_contado - valor_sistema})
-    total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
-    env["fin.movimento_caixa"].create({"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
-                                       "usuario_id": usuario_id})
-    sessao.write({"estado": "fechada", "fechada_por": usuario_id})
-    _log(env, "fechamento", sessao.id, usuario_id,
-         {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))})
-    return linhas
+    sistema, contados = _validar_contagens(env, sessao, contagens)
+    with env.conn.transaction() if financeiro_em_revisao(env) else nullcontext():
+        linhas = []
+        for forma_id in sorted({*sistema.keys(), *contados.keys()}, key=lambda k: str(k or "")):
+            if forma_id is None:
+                continue
+            valor_sistema = _dinheiro(sistema.get(forma_id, 0))
+            valor_contado = contados.get(forma_id, Decimal("0.00"))
+            criar_zero(env, "fin.sessao_forma", {"sessao_id": sessao.id, "forma_id": forma_id,
+                                               "valor_sistema": valor_sistema, "valor_contado": valor_contado})
+            linhas.append({"forma_id": forma_id, "valor_sistema": valor_sistema, "valor_contado": valor_contado,
+                           "diferenca": valor_contado - valor_sistema})
+        total_contado = sum((l["valor_contado"] for l in linhas), Decimal("0"))
+        criar_zero(env, "fin.movimento_caixa", {"sessao_id": sessao.id, "tipo": "fechamento", "valor": total_contado,
+                                                 "usuario_id": usuario_id})
+        encerrar_zero(sessao, usuario_id)
+        _log(env, "fechamento", sessao.id, usuario_id,
+             {"diferenca_total": str(sum((l["diferenca"] for l in linhas), Decimal("0")))})
+        return linhas
 
 
 def _usuario(env, uid) -> str:
@@ -683,6 +780,7 @@ def receber_ordem(env, ordem_id, usuario_id=None, lancar: bool = False) -> dict:
     aberta pelo mesmo caminho do botão Receber) e as parcelas em aberto dela.
 
     ``{"sessao": turno ou None, "ordem": OS, "fatura_id": id ou None, "titulos": [...], "valor_os": total}``."""
+    _exigir_financeiro_revisado(env)
     ordem = env["svc.ordem"].browse([_id(ordem_id)]) if "svc.ordem" in env else None
     if not ordem:
         raise CaixaErro("Ordem de serviço não encontrada nesta empresa.")

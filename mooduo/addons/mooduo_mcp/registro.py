@@ -4,7 +4,7 @@ O administrador só liga contratos revisados aqui em código: modelo, campos pos
 Nada é descoberto por introspecção, e não há exclusão, métodos genéricos, financeiro nem fiscal.
 A ferramenta vale para a empresa da conexão, para usuários marcados e dentro da ACL do usuário."""
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from unicodedata import category, normalize
 from uuid import UUID, uuid4
 
@@ -111,14 +111,19 @@ NOMES = {nome_da(m, op): (m, op) for m, c in CONTRATOS.items() for op in c.opera
 def contratos_disponiveis(env):
     """Contratos cujo módulo está instalado e cujo modelo existe nesta empresa."""
     cache = getattr(env, "_mcp_contratos_disponiveis", None)
-    if cache is not None:
+    if cache is None:
+        instalados = {r[0] for r in env.conn.execute(
+            "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
+        G.preencher(env, CONTRATOS, NOMES, Campo, Contrato, PREFIXO, instalados)
+        cache = {m: c for m, c in list(CONTRATOS.items()) if c.modulo in instalados and (c.bruto or m in env)}
+        env._mcp_contratos_disponiveis = cache
+    # Não modificar os contratos/caches compartilhados: um laboratório
+    # não pode alterar as operações do modo legado. A autorização em
+    # execução é verificada separadamente, inclusive para tokens antigos.
+    if not G.O.modo_lab(env.conn):
         return cache
-    instalados = {r[0] for r in env.conn.execute(
-        "SELECT name FROM mooduo_module_state WHERE state='installed'").fetchall()}
-    G.preencher(env, CONTRATOS, NOMES, Campo, Contrato, PREFIXO, instalados)
-    resultado = {m: c for m, c in list(CONTRATOS.items()) if c.modulo in instalados and (c.bruto or m in env)}
-    env._mcp_contratos_disponiveis = resultado
-    return resultado
+    return {m: replace(c, operacoes=tuple(op for op in c.operacoes if op not in ("create", "write")))
+            if c.generico and G.escrita_bloqueada_lab(env, m, "write") else c for m, c in cache.items()}
 
 
 def listar(env):
@@ -145,6 +150,8 @@ def obter(env, id_):
 
 def registrar(env, modelo, operacao):
     contrato = contratos_disponiveis(env).get(modelo)
+    if contrato and contrato.generico and G.escrita_bloqueada_lab(env, modelo, operacao):
+        raise ErroRegistro(G.mensagem_escrita_lab(modelo))
     if not contrato or operacao not in contrato.operacoes:
         raise ErroRegistro("Contrato ou operação indisponível nesta empresa.")
     id_ = uuid4()
@@ -165,6 +172,8 @@ def salvar(env, id_, ativa, limite_max, campos, usuarios):
     f = obter(env, id_)
     if not f:
         raise ErroRegistro("Ferramenta não encontrada.")
+    if ativa and f["contrato"].generico and G.escrita_bloqueada_lab(env, f["modelo"], f["operacao"]):
+        raise ErroRegistro(G.mensagem_escrita_lab(f["modelo"]))
     if type(limite_max) is not int or not 1 <= limite_max <= 100:
         raise ErroRegistro("O limite deve ficar entre 1 e 100.")
     validos = {uid for uid, _ in C.membros(env)}
@@ -224,6 +233,8 @@ def remover(env, id_):
 def _disponivel(env, f):
     """Ferramenta ativa, módulo instalado, usuário marcado e ACL do ORM."""
     c = f["contrato"]
+    if c.generico and G.escrita_bloqueada_lab(env, f["modelo"], f["operacao"]):
+        return False
     if not f["ativa"] or not (c.bruto or f["modelo"] in env) or env.user_id not in f["usuarios"]:
         return False
     if not env.conn.execute("SELECT 1 FROM mooduo_module_state WHERE name=%s AND state='installed'",
@@ -460,6 +471,8 @@ def _linha(registro, campos):
 def executar(env, f, args):
     if not isinstance(args, dict):
         raise ErroRegistro("Parâmetros inválidos.")
+    if f["contrato"].generico:
+        G.exigir_escrita_revisada_lab(env, f["modelo"], f["operacao"])
     if not _disponivel(env, f):
         raise AccessError("Ferramenta indisponível.")
     c, op, modelo = f["contrato"], f["operacao"], f["modelo"]

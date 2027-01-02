@@ -20,6 +20,7 @@ from typing import Any
 from psycopg.types.json import Jsonb
 
 from mooduo.orm import Filter, registry
+from mooduo.orm import custo_studio_lab as CUSTO_STUDIO
 from mooduo.orm.safe_api import OP_LABELS, SafeRecords, names_for, parse_domain
 from mooduo.orm.safe_eval import SandboxError, safe_eval, safe_exec, validate as validate_code
 from mooduo.uuid7 import uuid7
@@ -237,6 +238,7 @@ def bound_actions(conn, model: str) -> list[dict]:
 
 def _matching(env, action: dict, records):
     dom = parse_domain(action["domain"], env, type(records))
+    CUSTO_STUDIO.validar_consulta(records, dom)
     if dom is Filter.TRUE or not records:
         return records
     return records.search(Filter.and_(Filter.in_("id", records.ids), dom))
@@ -262,6 +264,8 @@ def run_action(env, action: dict, records, *, manual: bool = False, once: bool =
         kind = action["kind"]
         if kind in ("atualizar", "criar"):
             target = env[action["target_model"]] if kind == "criar" else None
+            CUSTO_STUDIO.validar_campos(target if target is not None else recs,
+                                        [a["campo"] for a in action["assignments"]])
             for rec in recs:
                 vals = {}
                 names = names_for(env, rec, writable=False)
@@ -288,6 +292,7 @@ def run_action(env, action: dict, records, *, manual: bool = False, once: bool =
                 recs = recs.browse(recs.ids)  # cada ação filha lê os registros como a anterior os deixou
                 log += run_action(env, child, recs, once=once, origem=origem)["log"]
         elif kind == "enviar":
+            CUSTO_STUDIO.negar_reenvio(recs)
             if not getattr(type(recs), "_sync_publish", False):
                 raise StudioError("Este cadastro não é enviado para a nuvem.")
             recs._do_write({}, "reenviado")

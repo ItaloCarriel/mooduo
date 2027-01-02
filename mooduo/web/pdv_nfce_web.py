@@ -13,14 +13,15 @@ import uuid
 from datetime import timedelta
 from io import BytesIO
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import RedirectResponse
 
 from .. import clock
 from ..orm import Filter
 from .app import env_of, load_context, toast
+from .custo_fiscal_emitidos_lab import exigir, revisao_fiscal
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(revisao_fiscal)])
 log = logging.getLogger(__name__)
 
 
@@ -179,6 +180,7 @@ def _qr_png(texto: str) -> str:
 
 def dados_fiscais(env, venda) -> dict:
     """O que o cupom mostra da NFC-e: autorizada (chave, protocolo, QR Code), rejeitada (motivo) ou ainda sem nota."""
+    exigir(env)  # no laboratório, a projeção fiscal não autoriza atributos brutos
     doc = env["fiscal.emitido"].browse([venda.documento_fiscal_id]) if venda.documento_fiscal_id else None
     if not doc:
         ultima = env["fiscal.emitido"].search(Filter.and_(

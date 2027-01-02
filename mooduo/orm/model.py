@@ -34,6 +34,7 @@ _BITS_INTEIRO = {"smallint": 16, "integer": 32, "bigint": 64}
 
 _VAZIO_E_NULO = frozenset({"integer", "float", "numeric", "monetary", "date", "datetime", "many2one", "uuid"})
 _SYNC_COLUMNS = ("origin_node_id", "version", "hlc", "sync_status", "local_created_at", "local_updated_at")
+_CONFIG_CONTABIL_LAB = frozenset({"fin.conta", "fin.grupo_conta", "fin.diario", "fin.regra_contabil"})
 
 
 def computed(*depends: str):
@@ -161,7 +162,25 @@ class Model:
             object.__setattr__(self, name, value)
 
     def read(self) -> list[dict]:
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import projetar_leitura
+
+            return projetar_leitura(self)
+        from . import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            return custo_estoque_lab.projetar(self)
+        if custo_compras_lab.ativo(self):
+            return custo_compras_lab.projetar(self)
+        if custo_entrada_lab.ativo(self):
+            return custo_entrada_lab.projetar(self)
         return [dict(r) for r in self._records]
+
+    def _custo_consulta_no_lab(self) -> bool:
+        if self._name != "core.produto":
+            return False
+        from .operacoes import modo_lab
+
+        return modo_lab(self.env.conn)
 
     # -- nome de exibição ----------------------------------------------------
     @computed("nome")
@@ -179,7 +198,17 @@ class Model:
 
         Antes de tudo confere a permissão do modelo (ver, alterar, criar ou arquivar)."""
         self.env.acesso.exigir(self._name, perm)
-        return Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
+        if self._name == "svc.evento" and perm in ("write", "unlink"):
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
+        regra = Filter.and_(self._rule_domain(), self.env.acesso.dominio(self, perm))
+        if perm == "read" or (self._name in ("svc.ordem", "svc.anexo", "svc.apontamento", "svc.ordem_check") and perm in ("write", "unlink")):
+            from .tecnico_servico_lab import MODELOS, dominio_leitura
+
+            if self._name in MODELOS:
+                regra = Filter.and_(regra, dominio_leitura(self))
+        return regra
 
     def _rule_domain(self) -> Node:
         """Regra de registro global por empresa (semântica de ``ir.rule``)."""
@@ -207,6 +236,20 @@ class Model:
     # -- leitura -----------------------------------------------------------------
     def _select(self, domain: Node, order: str | None, limit: int | None, offset: int | None, count=False):
         types = self._column_types()
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import escopar_consulta
+
+            domain = escopar_consulta(self, domain, order=None if count else (order or self._order))
+        from . import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            domain = custo_estoque_lab.escopar(self, domain, order=None if count else (order or self._order))
+        if custo_compras_lab.ativo(self):
+            domain = custo_compras_lab.escopar(self, domain, order=None if count else (order or self._order))
+        if custo_entrada_lab.ativo(self):
+            if self._name in custo_entrada_lab.MODELOS_FINANCEIROS_RESTRITOS and order is None:
+                # O nome da fatura/boletos pode conter texto de origem não revisado.
+                order = "id"
+            domain = custo_entrada_lab.escopar(self, domain, order=None if count else (order or self._order))
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, types)
         if count:
@@ -376,6 +419,17 @@ class Model:
         """Soma de um campo numérico no banco, respeitando as regras de empresa (sem carregar os registros)."""
         if field not in self._fields or not self._fields[field].column:
             raise ValueError(f"somar por campo desconhecido: {field}")
+        if self._custo_consulta_no_lab():
+            from .custo_consulta_lab import escopar_consulta
+
+            domain = escopar_consulta(self, domain, soma=field)
+        from . import custo_compras_lab, custo_entrada_lab, custo_estoque_lab
+        if custo_estoque_lab.ativo(self):
+            domain = custo_estoque_lab.escopar(self, domain, soma=field)
+        if custo_compras_lab.ativo(self):
+            domain = custo_compras_lab.escopar(self, domain, soma=field)
+        if custo_entrada_lab.ativo(self):
+            domain = custo_entrada_lab.escopar(self, domain, soma=field)
         full = Filter.and_(self._regra_final("read"), self._base_domain(), domain)
         where, params = compile_domain(full, self._column_types())
         q = sql.SQL("SELECT coalesce(sum(t.{}), 0) FROM {} t WHERE ").format(
@@ -500,6 +554,113 @@ class Model:
         if not rows:
             return self._wrap([])
         self.env.acesso.exigir(self._name, "create")
+        from .caixa_registro_lab import validar_criacao
+
+        validar_criacao(self, rows)
+        if self._name == "rest.pagamento":
+            from .rest_pagamento_lab import validar_criacao as validar_pagamento
+
+            validar_pagamento(self, rows)
+        if self._name == "rest.comanda_item":
+            from .operacoes import modo_lab
+            from .rest_comanda_lab import validar_itens_criacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_itens_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name == "rest.comanda":
+            from .operacoes import modo_lab
+            from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    for row in rows:
+                        validar_grade_comanda(self, row)
+                        validar_estado_comanda(self, row)
+                    return self._create_batch_vals(rows)
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+            from .tecnico_servico_lab import linha_execucao_ativa, conferir_pais_execucao
+
+            if linha_execucao_ativa(self):
+                with self.env.conn.transaction():
+                    conferir_pais_execucao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name == "svc.ordem_tecnico":
+            from .operacoes import modo_lab
+            from .tecnico_servico_lab import conferir_vinculo
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    for row in rows:
+                        conferir_vinculo(self, row, criacao=True)
+                    return self._create_batch_vals(rows)
+        if self._name == "svc.papel":
+            from .operacoes import modo_lab
+            from .papel_servico_lab import validar_criacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name == "fin.regra_contabil":
+            from .regra_contabil_lab import validar_criacao
+
+            validar_criacao(self, rows)
+        if self._name == "core.parceiro":
+            from .credito_cliente_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name == "venda.pedido":
+            from .desconto_pedido_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name == "venda.item":
+            from .desconto_item_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import ativo, validar_criacao
+
+            if ativo(self):
+                with self.env.conn.transaction():
+                    validar_criacao(self, rows)
+                    return self._create_batch_vals(rows)
+        if self._custo_consulta_no_lab():
+            from .custo_escrita_lab import validar_entrada
+
+            with self.env.conn.transaction():
+                for row in rows:
+                    validar_entrada(self, row)
+                return self._create_batch_vals(rows, custo_lab=True)
+        return self._create_batch_vals(rows)
+
+    def _create_batch_vals(self, rows, *, custo_lab=False, evento_nativo=False):
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self, nativo=evento_nativo)
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, rows)
+        if self._name == "rest.comanda":
+            from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
+
+            for row in rows:
+                validar_grade_comanda(self, row)
+                validar_estado_comanda(self, row)
         for r in rows:
             bad = [k for k in r if k in self._fields and self._fields[k].readonly and k != "id"
                    and not (k == "shared" and self._company_shareable)]
@@ -507,10 +668,64 @@ class Model:
                 raise ValueError(f"{self._name}: campos somente leitura {sorted(bad)}")
         if self._vals_hooks:
             rows = [self._run_vals_hooks(dict(r), None) for r in rows]
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, rows)
+        if self._name == "rest.comanda":
+            from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
+
+            for row in rows:
+                validar_grade_comanda(self, row)
+                validar_estado_comanda(self, row)
+        if custo_lab:
+            from .custo_escrita_lab import validar_resultado_cost_inputs
+
+            for row in rows:
+                validar_resultado_cost_inputs(self, row)
         m2m_names = {f.name for f in self._f_m2m} | {f.name for f in self._f_o2m}
         m2m_vals = [{k: v for k, v in r.items() if k in m2m_names} for r in rows]
         rows = [{k: v for k, v in r.items() if k not in m2m_names} for r in rows]
         prepared = [self._prepare_row(r) for r in rows]
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_criacao
+
+            validar_itens_criacao(self, prepared)
+        if self._name == "rest.comanda":
+            from .rest_comanda_lab import validar_criacao as validar_estado_comanda
+
+            for row in prepared:
+                validar_estado_comanda(self, row)
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+            from .tecnico_servico_lab import conferir_pais_execucao
+
+            conferir_pais_execucao(self, prepared)
+        if self._name == "core.parceiro":
+            from .credito_cliente_lab import validar_criacao
+
+            validar_criacao(self, prepared)
+        if self._name == "venda.pedido":
+            from .desconto_pedido_lab import validar_criacao
+
+            validar_criacao(self, prepared)
+        if self._name == "venda.item":
+            from .desconto_item_lab import validar_criacao
+
+            validar_criacao(self, prepared)
+        if self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import validar_criacao
+
+            validar_criacao(self, prepared, preparado=True)
+        if self._name == "svc.papel":
+            from .papel_servico_lab import validar_criacao
+
+            validar_criacao(self, prepared)
+        if self._name == "svc.ordem_tecnico":
+            from .tecnico_servico_lab import conferir_vinculo
+
+            for row in prepared:
+                conferir_vinculo(self, row, criacao=True)
         cols = sorted({c for r in prepared for c in r})
         params: list = []
         tuples = []
@@ -551,6 +766,138 @@ class Model:
     def write(self, vals: dict) -> "Model":
         if not self._records:
             return self
+        if self._custo_consulta_no_lab():
+            from .custo_escrita_lab import travar_reler, validar_entrada
+
+            with self.env.conn.transaction():
+                self.env.acesso.exigir(self._name, "write")
+                validar_entrada(self, vals)
+                atual = travar_reler(self)
+                atual._write_vals(vals, custo_lab=True)
+                object.__setattr__(self, "_records", atual._records)
+                return self
+        return self._write_vals(vals)
+
+    def _write_vals(self, vals, *, custo_lab=False):
+        from .operacoes import modo_lab
+
+        # No laboratório, validar a ACL do modelo antes dos ganchos de
+        # valores, que podem executar como sistema. A regra de registro
+        # e o RLS continuam a ser aplicados ao UPDATE em _do_write.
+        if modo_lab(self.env.conn):
+            self.env.acesso.exigir(self._name, "write")
+            from .caixa_registro_lab import validar_mutacao
+
+            validar_mutacao(self, "write", vals)
+            if self._name == "rest.pagamento":
+                from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+                validar_pagamento(self, "write", vals)
+            if self._name == "rest.comanda_item":
+                from .rest_comanda_lab import validar_itens_mutacao
+
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, vals, "write", 0)
+                    return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "rest.comanda":
+                from .rest_pagamento_lab import validar_grade_comanda
+                from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
+
+                with self.env.conn.transaction():
+                    validar_grade_comanda(self, vals)
+                    validar_estado_comanda(self, vals, 0)
+                    return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "svc.evento":
+                from .tecnico_servico_lab import conferir_evento
+
+                conferir_evento(self)
+            if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+                from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
+
+                if linha_execucao_ativa(self):
+                    with self.env.conn.transaction():
+                        conferir_mutacao_execucao(self, vals, "write")
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+                from .tecnico_servico_lab import conferir_vinculo
+
+                conferir_vinculo(self, vals)
+                if self._name == "svc.ordem_tecnico":
+                    with self.env.conn.transaction():
+                        self._travar_regra_mutacao_lab("write")
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "svc.papel":
+                from .papel_servico_lab import validar_mutacao
+
+                with self.env.conn.transaction():
+                    atual = validar_mutacao(self, vals, "write")
+                    atual._write_vals_impl(vals, custo_lab=custo_lab)
+                    object.__setattr__(self, "_records", atual._records)
+                    return self
+            if self._name == "core.parceiro":
+                from .credito_cliente_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals)
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "venda.pedido":
+                from .desconto_pedido_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals)
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name == "venda.item":
+                from .desconto_item_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals)
+                        return self._write_vals_impl(vals, custo_lab=custo_lab)
+            if self._name in ("svc.ordem", "svc.item"):
+                from .desconto_servico_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        if self._name == "svc.ordem" and self.env.user_id is not None:
+                            self._travar_regra_mutacao_lab("write")
+                        atual = validar_mutacao(self, vals)
+                        atual._write_vals_impl(vals, custo_lab=custo_lab)
+                        object.__setattr__(self, "_records", atual._records)
+                        return self
+            if self._name in _CONFIG_CONTABIL_LAB:
+                with self.env.conn.transaction():
+                    self._travar_regra_mutacao_lab("write")
+                    if self._name == "fin.regra_contabil":
+                        from .regra_contabil_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, "write")
+                    elif self._name == "fin.diario":
+                        from .diario_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, "write", "alterado")
+                    elif self._name == "fin.conta":
+                        from .conta_nota_lab import editar, precisa_proteger
+
+                        if precisa_proteger(vals):
+                            # O hook da conta deriva valores da linha. Releia sob
+                            # o lock nativo, sem usar uma versão antiga do registro.
+                            atual = self.browse(self.ids)
+                            if set(atual.ids) != set(self.ids):
+                                raise AccessError("Você não tem permissão para editar esta nota da conta.")
+                            with editar(atual, vals):
+                                atual._write_vals_impl(vals, custo_lab=custo_lab)
+                            object.__setattr__(self, "_records", atual._records)
+                            return self
+                    return self._write_vals_impl(vals, custo_lab=custo_lab)
+        return self._write_vals_impl(vals, custo_lab=custo_lab)
+
+    def _write_vals_impl(self, vals, *, custo_lab=False):
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
         vals = dict(vals)
         for k in vals:
             if k not in self._fields or self._fields[k].readonly or k == "id":
@@ -565,10 +912,17 @@ class Model:
         if self._vals_hooks:
             if len(self._records) > 1:
                 for rec in self:
-                    rec.write(vals)
+                    if custo_lab:
+                        rec._write_vals(vals, custo_lab=True)
+                    else:
+                        rec.write(vals)
                 object.__setattr__(self, "_records", self.browse(self.ids)._records)
                 return self
             vals = self._run_vals_hooks(vals, self)
+        if custo_lab:
+            from .custo_escrita_lab import validar_resultado_cost_inputs
+
+            validar_resultado_cost_inputs(self, vals, self._records[0])
         refs = [k for k in vals if isinstance(self._fields.get(k), F.Many2one) and self._fields[k].check_company]
         if refs and "company_id" not in vals:
             for rec in self:  # a busca só escolhe registros que existem e que esta empresa enxerga
@@ -618,6 +972,45 @@ class Model:
             raise ValueError(f"{self._name}: cadastros não são apagados; use arquivar")
         if not self._records:
             return
+        from .caixa_registro_lab import validar_mutacao
+
+        validar_mutacao(self, "unlink")
+        if self._name == "rest.pagamento":
+            from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+            validar_pagamento(self, "unlink")
+        if self._name == "rest.comanda_item":
+            from .operacoes import modo_lab
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            if modo_lab(self.env.conn):
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, {}, "unlink")
+                    return self._unlink_embedded()
+
+        if self._name == "svc.ordem_tecnico":
+            from .tecnico_servico_lab import conferir_vinculo
+
+            self.env.acesso.exigir(self._name, "unlink")
+            conferir_vinculo(self, {})
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+            from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
+
+            if linha_execucao_ativa(self):
+                with self.env.conn.transaction():
+                    conferir_mutacao_execucao(self, {}, "unlink")
+                    return self._unlink_embedded()
+        return self._unlink_embedded()
+
+    def _unlink_embedded(self):
+        # O restaurante cancela itens e comandas, nunca apaga o histórico.
+        # O guarda fica também no executor privado para impedir exclusão
+        # em cascata da comanda, inclusive por chamadas internas.
+        if self._records and self._name in ("rest.comanda_item", "rest.comanda"):
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                raise AccessError("Não é permitido apagar itens ou comandas. Use o cancelamento nativo.")
         rule_sql, rule_params = compile_domain(
             Filter.and_(self._regra_final("unlink"), Filter.in_("id", self.ids)), self._column_types())
         q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)
@@ -627,6 +1020,27 @@ class Model:
 
     def archive(self) -> "Model":
         """Arquivamento (*soft delete*): cadastros nunca são apagados fisicamente."""
+        from .caixa_registro_lab import validar_mutacao
+
+        if self._records:
+            validar_mutacao(self, "archive")
+            if self._name == "rest.pagamento":
+                from .rest_pagamento_lab import validar_mutacao as validar_pagamento
+
+                validar_pagamento(self, "archive")
+        if self._name == "svc.papel":
+            from .operacoes import modo_lab
+            from .papel_servico_lab import validar_mutacao
+
+            if modo_lab(self.env.conn) and self._records:
+                with self.env.conn.transaction():
+                    self.env.acesso.exigir(self._name, "unlink")
+                    atual = validar_mutacao(self, {"ativo": False}, "unlink")
+                    with self.env.acesso.arquivando():
+                        for rec in atual:
+                            rec.write({"ativo": False})
+                    object.__setattr__(self, "_records", self.browse(self.ids)._records)
+                    return self
         if "deleted_at" not in self._fields and isinstance(self._fields.get(self._active_field), F.Boolean):
             self.env.acesso.exigir(self._name, "unlink")
             with self.env.acesso.arquivando():
@@ -667,6 +1081,134 @@ class Model:
     def _do_write(self, vals: dict, action: str) -> "Model":
         if not self._records:
             return self
+        from .operacoes import modo_lab
+
+        # Também cobre archive e chamadas internas diretas: não tocar
+        # ganchos, filhos ou relações antes da ACL nativa de mutação.
+        if modo_lab(self.env.conn):
+            perm = "unlink" if action == "arquivado" else "write"
+            self.env.acesso.exigir(self._name, perm)
+            if self._name == "rest.comanda_item":
+                from .rest_comanda_lab import validar_itens_mutacao
+
+                with self.env.conn.transaction():
+                    validar_itens_mutacao(self, vals, perm, 1)
+                    return self._do_write_impl(dict(vals), action)
+            if self._name == "rest.comanda":
+                from .rest_pagamento_lab import validar_grade_comanda
+                from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
+
+                with self.env.conn.transaction():
+                    validar_grade_comanda(self, vals)
+                    validar_estado_comanda(self, vals, 1)
+                    return self._do_write_impl(dict(vals), action)
+            if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+                from .tecnico_servico_lab import linha_execucao_ativa, conferir_mutacao_execucao
+
+                if linha_execucao_ativa(self):
+                    with self.env.conn.transaction():
+                        conferir_mutacao_execucao(self, vals, perm)
+                        return self._do_write_impl(dict(vals), action)
+            if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+                from .tecnico_servico_lab import conferir_vinculo
+
+                conferir_vinculo(self, vals)
+                if self._name == "svc.ordem_tecnico":
+                    with self.env.conn.transaction():
+                        self._travar_regra_mutacao_lab(perm)
+                        return self._do_write_impl(dict(vals), action)
+            if self._name == "svc.papel":
+                from .papel_servico_lab import validar_mutacao
+
+                with self.env.conn.transaction():
+                    atual = validar_mutacao(self, vals, perm)
+                    atual._do_write_impl(dict(vals), action)
+                    object.__setattr__(self, "_records", atual._records)
+                    return self
+            if self._name == "core.parceiro":
+                from .credito_cliente_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals, perm, action)
+                        return self._do_write_impl(dict(vals), action)
+            if self._name == "venda.pedido":
+                from .desconto_pedido_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals, perm, action)
+                        return self._do_write_impl(dict(vals), action)
+            if self._name == "venda.item":
+                from .desconto_item_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        validar_mutacao(self, vals, perm, action)
+                        return self._do_write_impl(dict(vals), action)
+            if self._name in ("svc.ordem", "svc.item"):
+                from .desconto_servico_lab import ativo, validar_mutacao
+
+                if ativo(self):
+                    with self.env.conn.transaction():
+                        if self._name == "svc.ordem" and self.env.user_id is not None:
+                            self._travar_regra_mutacao_lab(perm)
+                        atual = validar_mutacao(self, vals, perm, action)
+                        atual._do_write_impl(dict(vals), action)
+                        object.__setattr__(self, "_records", atual._records)
+                        return self
+            if self._name in _CONFIG_CONTABIL_LAB:
+                with self.env.conn.transaction():
+                    self._travar_regra_mutacao_lab(perm)
+                    if self._name == "fin.regra_contabil":
+                        from .regra_contabil_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, perm)
+                    elif self._name == "fin.diario":
+                        from .diario_lab import validar_mutacao
+
+                        validar_mutacao(self, vals, perm, action)
+                    elif self._name == "fin.conta":
+                        from .conta_nota_lab import validar_saida
+
+                        validar_saida(self, vals, perm, action)
+                    return self._do_write_impl(dict(vals), action)
+        return self._do_write_impl(vals, action)
+
+    def _travar_regra_mutacao_lab(self, perm):
+        """Recorte contábil: trave apenas os IDs autorizados pela regra nativa e RLS.
+
+        O chamador mantém a transação até concluir os efeitos e UPDATE final.
+        Não substitui a checagem final nem autoriza registros compartilhados
+        além das regras existentes.
+        """
+        ids = self.ids
+        where, params = compile_domain(
+            Filter.and_(self._regra_final(perm), Filter.in_("id", ids)), self._column_types())
+        q = sql.SQL("SELECT t.id FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(where)
+        q += sql.SQL(" ORDER BY t.id FOR UPDATE OF t")
+        with self.env.conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(q, params)
+            autorizados = {row["id"] for row in cur.fetchall()}
+        if autorizados != set(ids):
+            verbo = "arquivamento" if perm == "unlink" else "alteração"
+            raise AccessError(f"{self._name}: registros inacessíveis para {verbo}")
+
+    def _do_write_impl(self, vals: dict, action: str) -> "Model":
+        if self._name == "svc.evento":
+            from .tecnico_servico_lab import conferir_evento
+
+            conferir_evento(self)
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write", 2)
+        if self._name == "rest.comanda":
+            from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
+
+            validar_grade_comanda(self, vals)
+            validar_estado_comanda(self, vals, 2)
         if "company_id" in vals:
             for rec in self:
                 rec._check_company({**rec._records[0], "company_id": vals["company_id"]})
@@ -674,11 +1216,72 @@ class Model:
             with self.env.acesso.sistema():          # efeitos automáticos rodam como o sistema
                 for hook in pre_write_hooks:
                     hook(self, vals)
+        if self._name == "fin.diario":
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                from .diario_lab import validar_mutacao
+
+                validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "fin.conta":
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                from .conta_nota_lab import validar_saida
+
+                validar_saida(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "svc.papel":
+            from .papel_servico_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write")
+        elif self._name == "core.parceiro":
+            from .credito_cliente_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "venda.pedido":
+            from .desconto_pedido_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name == "venda.item":
+            from .desconto_item_lab import validar_mutacao
+
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+        elif self._name in ("svc.ordem", "svc.item"):
+            from .desconto_servico_lab import ativo, conferir_subtotal, validar_mutacao
+
+            atual = validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
+            if self._name == "svc.item" and ativo(self):
+                for item in atual:
+                    conferir_subtotal(vals, item)
+        if self._name in ("svc.ordem", "svc.ordem_tecnico"):
+            from .tecnico_servico_lab import conferir_vinculo
+
+            conferir_vinculo(self, vals)
+        if self._name in ("svc.anexo", "svc.apontamento", "svc.ordem_check"):
+            from .tecnico_servico_lab import conferir_mutacao_execucao
+
+            conferir_mutacao_execucao(self, vals, "unlink" if action == "arquivado" else "write")
+        if self._name == "rest.comanda_item":
+            from .rest_comanda_lab import validar_itens_mutacao
+
+            validar_itens_mutacao(self, vals, "unlink" if action == "arquivado" else "write", 3)
+        if self._name == "rest.comanda":
+            from .rest_pagamento_lab import validar_grade_comanda
+            from .rest_comanda_lab import validar_mutacao as validar_estado_comanda
+
+            validar_grade_comanda(self, vals)
+            validar_estado_comanda(self, vals, 3)
         m2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.Many2many)}
         o2m = {k: vals.pop(k) for k in list(vals) if isinstance(self._fields.get(k), F.One2many)}
         for k, cmds in o2m.items():
             for rec in self:
                 self._apply_o2m(self._fields[k], rec.id, cmds)
+        if self._name == "svc.ordem" and o2m:
+            from .desconto_servico_lab import validar_mutacao
+
+            # Os comandos de grade rodam antes do UPDATE do cabeçalho.
+            # Confirme os tetos novamente com as linhas efetivamente gravadas.
+            validar_mutacao(self, vals, "unlink" if action == "arquivado" else "write", action)
         self._check_ranges(vals)
         sets, params = [], []
         for k, v in vals.items():

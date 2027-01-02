@@ -32,28 +32,33 @@ def test_ordem_final_do_menu_de_compras():
 
 @pytest.fixture()
 def grupos_da_ana():
-    """Troca os grupos da Ana no teste e devolve os originais no fim."""
+    """Inicia o app antes de consultar seus grupos e restaura as associações ao final."""
     from mooduo import db
 
-    with db.init_pool().connection() as conn:
-        uid = conn.execute("SELECT id FROM core_user WHERE login='ana'").fetchone()[0]
-        antes = [r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))]
-
-    def trocar(*categorias: str):
+    # A migração de teste semeia Ana, mas os grupos por aplicativo são
+    # criados pelo lifespan. O shard pode chegar aqui sem nenhum TestClient anterior.
+    with TestClient(_web().app) as ana:
         with db.init_pool().connection() as conn:
-            with conn.transaction():
-                conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
-                for cat in categorias:
-                    g = conn.execute("SELECT id FROM acesso_grupo WHERE categoria=%s AND nome='Usuário'", (cat,)).fetchone()
-                    assert g, cat
-                    conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (g[0], uid))
+            uid = conn.execute("SELECT id FROM core_user WHERE login='ana'").fetchone()[0]
+            antes = [r[0] for r in conn.execute("SELECT grupo_id FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))]
 
-    yield trocar
-    with db.init_pool().connection() as conn:
-        with conn.transaction():
-            conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
-            for g in antes:
-                conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (g, uid))
+        def trocar(*categorias: str):
+            with db.init_pool().connection() as conn:
+                with conn.transaction():
+                    conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+                    for cat in categorias:
+                        g = conn.execute("SELECT id FROM acesso_grupo WHERE categoria=%s AND nome='Usuário'", (cat,)).fetchone()
+                        assert g, cat
+                        conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (g[0], uid))
+
+        try:
+            yield ana, trocar
+        finally:
+            with db.init_pool().connection() as conn:
+                with conn.transaction():
+                    conn.execute("DELETE FROM acesso_usuario_grupo WHERE user_id=%s", (uid,))
+                    for g in antes:
+                        conn.execute("INSERT INTO acesso_usuario_grupo (grupo_id, user_id) VALUES (%s,%s)", (g, uid))
 
 
 @pytest.mark.parametrize(("tem", "nao_tem", "href_tem", "href_nao_tem"), [
@@ -61,15 +66,15 @@ def grupos_da_ana():
     ("dfe", "entrada", "/dfe?aba=nfe", "/entrada/parcelas/lista"),
 ])
 def test_sem_o_grupo_o_submenu_some_de_compras(grupos_da_ana, tem, nao_tem, href_tem, href_nao_tem):
-    grupos_da_ana("compras", tem)
-    with TestClient(_web().app) as ana:
-        assert ana.post("/login", data={"login": "ana", "senha": DEMO_PASSWORD}).status_code == 200
-        r = ana.get("/compras")
-        assert r.status_code == 200
-        nav = _nav(r.text)
-        assert f'href="{href_tem}"' in nav and f'href="{href_nao_tem}"' not in nav
-        rotulo = {"dfe": "Notas recebidas", "entrada": "Entrada de mercadoria"}[nao_tem]
-        assert f"<summary>{rotulo}" not in nav
+    ana, trocar = grupos_da_ana
+    trocar("compras", tem)
+    assert ana.post("/login", data={"login": "ana", "senha": DEMO_PASSWORD}).status_code == 200
+    r = ana.get("/compras")
+    assert r.status_code == 200
+    nav = _nav(r.text)
+    assert f'href="{href_tem}"' in nav and f'href="{href_nao_tem}"' not in nav
+    rotulo = {"dfe": "Notas recebidas", "entrada": "Entrada de mercadoria"}[nao_tem]
+    assert f"<summary>{rotulo}" not in nav
 
 
 def test_ct_e_do_frete_continua_no_frete():

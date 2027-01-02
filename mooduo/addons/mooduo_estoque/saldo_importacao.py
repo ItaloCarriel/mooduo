@@ -8,12 +8,15 @@ from decimal import Decimal
 from mooduo import clock
 from mooduo.addons.mooduo_core import segmentos
 from mooduo.addons.mooduo_financeiro import regras_contabeis
-from mooduo.orm import Filter
+from mooduo.orm import AccessError, Filter
+from mooduo.orm.operacoes import modo_lab
 
 ORIGEM = "saldo_inicial_importacao"
 
 
 def disponivel(env):
+    if modo_lab(env.conn):
+        return False  # ainda não revisto: inclui custo e comparação de saldo histórico
     if env.company_id is None or not all(m in env for m in ("estoque.ponto", "estoque.movimento")):
         return False
     if "mooduo_estoque" in segmentos.desligados(env.conn, env.company_id):
@@ -85,6 +88,8 @@ def _deposito(env, valor):
 
 
 def aplicar(env, produto, dados):
+    if modo_lab(env.conn):
+        raise AccessError("Importação de saldo inicial indisponível até a revisão das permissões.")
     qtd = numero(dados.get("_saldo_inicial"), casas=4, inteiras=12, rotulo="Saldo inicial")
     custo = numero(dados.get("_saldo_custo"), casas=6, inteiras=10, rotulo="Custo do saldo inicial")
     nome_ponto = dados.get("_saldo_deposito", "")
@@ -118,7 +123,7 @@ def aplicar(env, produto, dados):
         (cid, produto.id, ponto.id),
     ).fetchone():
         raise ValueError("Já há movimento para o produto neste depósito. Use um ajuste de inventário.")
-    env["estoque.movimento"].create({
+    env["estoque.movimento"]._registrar_movimento({
         "id": chave, "company_id": cid, "ponto_id": ponto.id, "produto_id": produto.id, "tipo": "entrada",
         "quantidade": qtd, "custo_unitario": custo or None, "origem": ORIGEM, "origem_id": chave,
         "usuario_id": env.user_id, "observacao": "Saldo inicial da importação de produtos", "criado_em": clock.now(),

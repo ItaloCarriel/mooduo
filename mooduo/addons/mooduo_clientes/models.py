@@ -799,7 +799,8 @@ def pdv_pessoa(env, rec) -> dict:
         "classe": classe.nome if classe else None,
         "tipo_preco": r.get("tipo_preco") or "varejo",
         "placa": r.get("placa"),
-        "senha_venda_prazo": r.get("senha_venda_prazo"),
+        # O segredo de autorização não pertence a um payload de consulta.
+        "tem_senha_venda_prazo": bool(r.get("senha_venda_prazo")),
         "exigir_placa_venda": bool(r.get("exigir_placa_venda")),
         "solicitar_autorizacao_venda": bool(r.get("solicitar_autorizacao_venda")),
     }

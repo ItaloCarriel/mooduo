@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 
 from psycopg.types.json import Jsonb
 
-from ...orm import Filter
+from ...orm import Filter, operacoes as O
 from ...orm.env import AccessError, Environment
 from ..mooduo_core import segmentos
 from . import catalogo as K, conexoes as C
@@ -49,7 +49,7 @@ def _loja_ok(env):
 
 def operacoes_geradas(env):
     out = []
-    if K.disponivel(env, K.politica(env), "create"):
+    if not O.modo_lab(env.conn) and K.disponivel(env, K.politica(env), "create"):
         out.append(IMPORTAR)
     if K.MODELO in env and SITE in env and all(
         env.acesso.pode(modelo, op)
@@ -232,11 +232,15 @@ def propor(env, conexao, op, args):
 
 
 def obter(env, id_, *, travar=False):
-    return env.conn.execute(
+    linha = env.conn.execute(
         """SELECT conexao_id,tipo,dados,estado,expira_em>now() FROM mcp_lote_proposta
             WHERE company_id=%s AND id=%s""" + (" FOR UPDATE" if travar else ""),
         (env.company_id, id_),
     ).fetchone()
+    # A prévia de CSV antiga pode conter campos não revisados.
+    if linha and linha[1] == IMPORTAR and O.modo_lab(env.conn):
+        return None
+    return linha
 
 
 def decidir(env, id_, aprovar):

@@ -17,6 +17,7 @@ from mooduo.addons.mooduo_pos_base.models import PESO, _desconto_da_linha
 from mooduo.addons.mooduo_settings import sequencia as _seq
 from mooduo.addons.mooduo_settings.models import get_value
 from mooduo.orm import Filter
+from mooduo.orm.operacoes import modo_lab
 
 from . import models as _varejo  # noqa: F401  (ponto de estoque do caixa)
 
@@ -304,7 +305,7 @@ def _item_da_venda(env, item_id):
     return item
 
 
-def alterar_quantidade(env, item_id, quantidade):
+def alterar_quantidade(env, item_id, quantidade, *, motivo=None):
     item = _item_da_venda(env, item_id)
     qtd = Decimal(str(quantidade or 0))
     if item.pesado:
@@ -313,13 +314,13 @@ def alterar_quantidade(env, item_id, quantidade):
         raise ValueError("A quantidade precisa ser maior que zero.")
     venda = env["pos.venda"].browse([item.venda_id])
     _conferir_estoque(env, env["fin.caixa"].browse([venda.caixa_id]), env["core.produto"].browse([item.produto_id]), qtd)
-    item.write({"quantidade": qtd})
+    item.write({"quantidade": qtd}, motivo=motivo)
     return env["pos.venda_item"].browse([item.id])
 
 
-def tirar_item(env, item_id) -> None:
+def tirar_item(env, item_id, *, motivo=None) -> None:
     item = _item_da_venda(env, item_id)
-    item.unlink()
+    item.unlink(motivo=motivo)
 
 
 def desconto_item(env, item_id, tipo: str, percentual=0, valor=0):
@@ -392,16 +393,16 @@ def retomar(env, venda_id):
         # a tela do caixa abre um rascunho vazio sozinha: ele não pode bloquear a retomada
         if env["pos.venda_item"].search_count(Filter.eq("venda_id", ja.id)):
             raise ValueError("Este terminal já tem uma venda em andamento. Suspenda ou descarte antes de retomar.")
-        ja.write({"estado": "descartada"})
+        ja.write({"estado": "descartada"}, somente_vazia=True)
     venda.write({"estado": "rascunho"})
     return env["pos.venda"].browse([venda.id])
 
 
-def descartar(env, venda_id):
+def descartar(env, venda_id, *, motivo=None):
     venda = env["pos.venda"].browse([venda_id])
     if not venda or venda.estado not in ("rascunho", "suspensa"):
         raise ValueError("Só dá para descartar venda em andamento ou suspensa. Venda paga se cancela.")
-    venda.write({"estado": "descartada"})
+    venda.write({"estado": "descartada"}, motivo=motivo)
     return env["pos.venda"].browse([venda.id])
 
 
@@ -481,6 +482,13 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
             raise ValueError(f"Faltam {_reais(diferenca)} para fechar a venda.")
         raise ValueError(f"Os pagamentos passaram {_reais(-diferenca)} do total da venda.")
 
+    # A gravação monetária ainda não foi homologada nesta política de laboratório.
+    # Recusar antes de cadastrar consumidor, numerar ou registrar pagamentos, mesmo
+    # se o chamador capturar a exceção e confirmar a transação externa.
+    if modo_lab(env.conn):
+        raise ValueError("Finalização de venda ainda não validada neste laboratório. "
+                         "Mantenha a venda em andamento para revisão.")
+
     if not venda.cliente_id and not venda.cliente_documento:   # sem cliente nem CPF: consumidor final da empresa
         venda.write({"cliente_id": consumidor_padrao(env, venda).id, "cliente_nome": CONSUMIDOR_NOME})
 
@@ -530,7 +538,7 @@ def finalizar(env, venda_id, pagamentos: list[dict], vencimento=None, ignorar_bl
         anterior = getattr(env, "_estoque_venda_offline_confirmada", False)
         env._estoque_venda_offline_confirmada = bool(em_sincronizacao)
         try:
-            mov = env["estoque.movimento"].create({
+            mov = env["estoque.movimento"]._registrar_movimento({
                 "ponto_id": ponto.id, "produto_id": item.produto_id, "tipo": "saida",
                 "quantidade": -Decimal(str(item.quantidade)), "origem": ORIGEM_VENDA, "origem_id": venda.id,
                 "criado_em": agora})
@@ -697,7 +705,7 @@ def cancelar(env, venda_id, justificativa: str):
         if not item.movimento_estoque_id:
             continue
         original = env["estoque.movimento"].browse([item.movimento_estoque_id])
-        env["estoque.movimento"].create({
+        env["estoque.movimento"]._registrar_movimento({
             "ponto_id": original.ponto_id, "produto_id": original.produto_id, "tipo": "estorno",
             "quantidade": -Decimal(str(original.quantidade)), "origem": "pos.venda.estorno", "origem_id": venda.id,
             "estornado_de": original.id, "criado_em": agora})
@@ -806,10 +814,16 @@ def sincronizar_venda(env, dados: dict) -> dict:
     env.conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", ("pos.venda.offline:" + str(uuid_local),))
     existe = env["pos.venda"].search(Filter.eq("uuid_local", uuid_local), limit=1)
     if existe:
+        if modo_lab(env.conn) and (existe.estado != "paga" or not existe.numero):
+            raise ValueError("Venda offline já consta sem confirmação de pagamento. "
+                             "Preserve a venda local e revise no escritório antes de reenviar.")
         return {"uuid": str(uuid_local), "numero": existe.numero, "duplicada": True}
     sessao = env["fin.sessao_caixa"].browse([sessao_id])
     if not sessao or sessao.caixa_id != caixa_id:
         raise ValueError("A venda offline é de um caixa ou de uma sessão que não existe nesta loja.")
+    if modo_lab(env.conn):
+        raise ValueError("Recepção de venda offline ainda não validada neste laboratório. "
+                         "Preserve a venda local e revise no escritório antes de reenviar.")
     agora = clock.now()
     vendida_em = _instante(dados.get("criado_em"))
     aviso_relogio = conferir_relogio(vendida_em, _instante(dados.get("relogio_caixa")), sessao, agora)

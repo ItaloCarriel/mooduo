@@ -558,6 +558,16 @@ class Item(_Empresa):
     conta_id = fields.Many2one("fin.conta", "Conta de receita", check_company=True)
 
     def unlink(self) -> None:
+        from mooduo.orm.desconto_servico_lab import ativo, validar_exclusao
+
+        if ativo(self) and self.ids:
+            with self.env.conn.transaction():
+                atual = validar_exclusao(self)
+                atual._unlink_itens_os()
+            return
+        self._unlink_itens_os()
+
+    def _unlink_itens_os(self) -> None:
         pais = []
         for r in self:
             ordem = self.env["svc.ordem"].browse([r.ordem_id]) if r.ordem_id else None

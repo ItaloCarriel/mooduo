@@ -1172,3 +1172,17 @@ validando o estado real, horário de envio, ACL do item e leitura do pai
 aberto sob trava, com autorização vinculada à escrita exata nas quatro
 fases. Não amplia a ACL de cozinha nem autoriza entrega, cancelamento,
 alterações econômicas ou exclusões; esses fluxos exigem análise separada.
+
+### Entrega de itens pelo KDS e marketplaces (LAB)
+
+A escrita direta de `entregue` antes do preparo foi reproduzida com o grupo
+Cozinha. O mesmo guarda de andamento passa a exigir a ação nativa de
+entregar, com item em `pronto`, horário de envio e ACLs vigentes. A entrega
+externa mantém uma autorização distinta e limitada ao item vinculado ao
+pedido iFood ou Delivery Much da empresa ativa, relido sob trava depois da
+transição nativa para despachado/concluído, inclusive quando o marketplace
+confirma a entrega sem estados intermediários locais. Não altera o fluxo
+fora do LAB; a entrega de item não concede autorização de pagamento,
+faturamento, cancelamento ou fechamento. A autenticidade de eventos e a
+mutação do pedido de marketplace em si ainda exigem auditoria própria;
+os testes externos usam somente provedores simulados.

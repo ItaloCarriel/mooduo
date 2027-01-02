@@ -257,10 +257,15 @@ def despachar(env, pedido_id, cliente: Cliente | None = None):
 
 
 def _entregar_itens(env, p) -> None:
-    for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", p.comanda_id), limit=500):
-        if i.estado in ("novo", "enviado", "preparando", "pronto"):
-            i.write({"estado": "entregue"})
-    avisar_kds(env)
+    from contextlib import nullcontext
+
+    from mooduo.orm.rest_comanda_lab import entregar_item_marketplace
+
+    with env.conn.transaction() if modo_lab(env.conn) else nullcontext():
+        for i in env["rest.comanda_item"].search(Filter.eq("comanda_id", p.comanda_id), limit=500):
+            if i.estado in ("novo", "enviado", "preparando", "pronto"):
+                entregar_item_marketplace(env, p, i)
+        avisar_kds(env)
 
 
 # ------------------------------------------------------------------ eventos

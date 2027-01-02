@@ -85,7 +85,7 @@ def validar_itens_mutacao(model, vals, perm, fase=None):
         raise AccessError(ESCOPO)
     cap = _cap_andamento.get()
     vinculado = cap is not None and cap[0] is env and cap[1] == tuple(model.ids)
-    if vals.get("estado") in ("enviado", "preparando", "pronto") or "enviado_em" in vals or vinculado:
+    if vals.get("estado") in ("enviado", "preparando", "pronto", "entregue") or "enviado_em" in vals or vinculado:
         if (not vinculado or perm != "write" or cap[2] != vals or cap[3] != fase
                 or any(origem not in cap[4] for _, _, _, origem in origens)):
             raise AccessError(ANDAMENTO)
@@ -125,12 +125,13 @@ def enviar_item(env, linha, agora):
         return atual
 
 
-def mover_preparo(env, linha, acao):
+def mover_andamento(env, linha, acao):
     """Transição nativa da cozinha; ACL, origem e payload verificados sob trava."""
     acoes = {
         "iniciar": (("enviado",), "preparando"),
         "pronto": (("enviado", "preparando"), "pronto"),
         "voltar": (("pronto",), "preparando"),
+        "entregar": (("pronto",), "entregue"),
     }
     if acao not in acoes:
         raise AccessError(ANDAMENTO)
@@ -144,6 +145,37 @@ def mover_preparo(env, linha, acao):
         validar_itens_mutacao(linha, {}, "write")
         atual = env["rest.comanda_item"].browse(linha.ids)
         if not atual or atual.estado not in origens or atual.enviado_em is None:
+            raise AccessError(ANDAMENTO)
+        marker = _cap_andamento.set((env, tuple(atual.ids), vals, 0, origens))
+        try:
+            atual.write(dict(vals))
+            if _cap_andamento.get()[3] != 4:
+                raise AccessError(ANDAMENTO)
+        finally:
+            _cap_andamento.reset(marker)
+        return atual
+
+
+def entregar_item_marketplace(env, pedido, linha):
+    """Entrega externa após a transição do pedido pelo serviço nativo."""
+    vals = {"estado": "entregue"}
+    if not modo_lab(env.conn):
+        return linha.write(vals)
+    if (pedido.env is not env or pedido._name != "rest.ifood_pedido" or len(pedido.ids) != 1
+            or linha.env is not env or linha._name != "rest.comanda_item" or len(linha.ids) != 1):
+        raise AccessError(ANDAMENTO)
+    origens = ("novo", "enviado", "preparando", "pronto")
+    with env.conn.transaction():
+        env.acesso.exigir("rest.ifood_pedido", "write")
+        pedido._travar_regra_mutacao_lab("write")
+        p = env["rest.ifood_pedido"].browse(pedido.ids)
+        if (not p or p.company_id != env.company_id or not p.comanda_id
+                or p.canal not in ("ifood", "dmuch")
+                or p.estado not in ("DISPATCHED", "CONCLUDED")):
+            raise AccessError(ANDAMENTO)
+        validar_itens_mutacao(linha, {}, "write")
+        atual = env["rest.comanda_item"].browse(linha.ids)
+        if not atual or atual.comanda_id != p.comanda_id or atual.estado not in origens:
             raise AccessError(ANDAMENTO)
         marker = _cap_andamento.set((env, tuple(atual.ids), vals, 0, origens))
         try:

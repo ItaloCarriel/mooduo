@@ -332,19 +332,16 @@ def mover_item(env, linha_id, acao: str):
     """Andamento do item na cozinha: iniciar, pronto (bump), entregar ou voltar."""
     if acao not in ACOES_KDS:
         raise RestauranteErro("Ação desconhecida.")
-    origem, destino = ACOES_KDS[acao]
+    origem, _ = ACOES_KDS[acao]
     linha = env["rest.comanda_item"].browse([linha_id])
     if not linha:
         raise RestauranteErro("Item da comanda não encontrado.")
     _comanda_aberta(env, linha.comanda_id)
     if linha.estado not in origem:
         raise RestauranteErro("O item não está num estado que permita isso.")
-    if acao in ("iniciar", "pronto", "voltar"):
-        from mooduo.orm.rest_comanda_lab import mover_preparo
+    from mooduo.orm.rest_comanda_lab import mover_andamento
 
-        linha = mover_preparo(env, linha, acao)
-    else:
-        linha.write({"estado": destino})
+    linha = mover_andamento(env, linha, acao)
     avisar_kds(env)
     return linha
 

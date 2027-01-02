@@ -762,6 +762,9 @@ def test_kds_preparo_exige_acao_nativa_e_preserva_acl_cozinha(web_qa, restaurant
                 WHERE id=ANY(%s::uuid[]) ORDER BY id""", ([nid,eid],)).fetchall()
         antes = snapshot()
         for fn in (
+            lambda: I.browse([nid]).write({"estado": "entregue"}),
+            lambda: I.browse([eid])._do_write({"estado": "entregue"}, "alterado"),
+            lambda: I.browse([nid,eid]).write({"estado": "entregue"}),
             lambda: I.browse([nid]).write({"estado": "pronto"}),
             lambda: I.browse([eid]).write({"estado": "preparando"}),
             lambda: I.browse([eid])._do_write({"estado": "pronto"}, "alterado"),
@@ -782,5 +785,59 @@ def test_kds_preparo_exige_acao_nativa_e_preserva_acl_cozinha(web_qa, restaurant
         assert RS.mover_item(env,eid,"pronto").estado == "pronto"
         assert RS.mover_item(env,eid,"voltar").estado == "preparando"
         assert RS.mover_item(env,eid,"pronto").estado == "pronto"
+        with pytest.raises(AccessError, match="andamento do item"):
+            I.browse([eid]).write({"estado": "entregue"})
+        def adulterar_entrega(rec, vals):
+            if rec._name == "rest.comanda_item" and vals.get("estado") == "entregue":
+                vals["descricao"] = "Adulterado"
+        pronto = snapshot()
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar_entrega])
+            with pytest.raises(AccessError, match="andamento do item"):
+                RS.mover_item(env,eid,"entregar")
+        assert snapshot() == pronto
         assert RS.mover_item(env,eid,"entregar").estado == "entregue"
         assert I.browse([nid]).estado == "novo"
+
+
+def test_entrega_marketplaces_preserva_evento_nativo_e_vinculo(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_pos_restaurant import ifood as IF, dmuch as DM
+    from mooduo.orm import AccessError
+    from mooduo.orm.rest_comanda_lab import entregar_item_marketplace
+    from tests.test_restaurante import _det, _ev, _IfoodFalso, _dm, _DmFalso
+
+    cid = web_qa.empresa.id
+    with env_commit(cid) as env:
+        p = IF.importar_pedido(env, _det("entrega-lab-if"))
+        q = DM.importar_pedido(env, _dm("entrega-lab-dm", forma="MONEY"))
+        pid, qid = p.id, q.id
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with env_commit(cid) as env:
+        P, I = env["rest.ifood_pedido"], env["rest.comanda_item"]
+        p, q = P.browse([pid]), P.browse([qid])
+        def itens(pedido):
+            return I.search(Filter.eq("comanda_id", pedido.comanda_id))
+        ip, iq = itens(p), itens(q)
+        assert {i.estado for i in ip} == {"novo"}
+        assert {i.estado for i in iq} == {"novo"}
+        with pytest.raises(AccessError, match="andamento do item"):
+            entregar_item_marketplace(env, p, next(iter(ip)))
+        fake = _IfoodFalso([_ev("entrega-lab-dsp", "DSP", "entrega-lab-if")])
+        r = IF.sincronizar(env, fake)
+        assert r["falhas"] == 0 and fake.confirmados == ["entrega-lab-dsp"]
+        p = P.browse([pid])
+        assert p.estado == "DISPATCHED"
+        assert {i.estado for i in itens(p)} == {"entregue"}
+        with pytest.raises(AccessError, match="andamento do item"):
+            entregar_item_marketplace(env, p, next(iter(iq)))
+        assert {i.estado for i in itens(q)} == {"novo"}
+        fake_dm = _DmFalso([_dm("entrega-lab-dm", forma="MONEY", stage="DELIVERED",
+                               status="CLOSED", integrated=True)])
+        r = DM.sincronizar(env, fake_dm)
+        assert r["falhas"] == 0
+        q = P.browse([qid])
+        assert q.estado == "CONCLUDED"
+        assert {i.estado for i in itens(q)} == {"entregue"}
+        # A confirmação de entrega não autoriza a cobrança nem o fechamento.
+        assert env["rest.comanda"].browse([q.comanda_id]).estado == "aberta"
+        assert env["rest.comanda"].browse([p.comanda_id]).estado == "aberta"

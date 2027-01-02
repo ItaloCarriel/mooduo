@@ -1003,6 +1003,14 @@ class Model:
         return self._unlink_embedded()
 
     def _unlink_embedded(self):
+        # O restaurante cancela itens e comandas, nunca apaga o histórico.
+        # O guarda fica também no executor privado para impedir exclusão
+        # em cascata da comanda, inclusive por chamadas internas.
+        if self._records and self._name in ("rest.comanda_item", "rest.comanda"):
+            from .operacoes import modo_lab
+
+            if modo_lab(self.env.conn):
+                raise AccessError("Não é permitido apagar itens ou comandas. Use o cancelamento nativo.")
         rule_sql, rule_params = compile_domain(
             Filter.and_(self._regra_final("unlink"), Filter.in_("id", self.ids)), self._column_types())
         q = sql.SQL("DELETE FROM {} t WHERE ").format(sql.Identifier(self._table)) + sql.SQL(rule_sql)

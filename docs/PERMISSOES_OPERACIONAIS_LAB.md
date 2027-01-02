@@ -1203,3 +1203,16 @@ O motivo fica imutável por escrita genérica. Fora do LAB, mantém o fluxo
 anterior. Testes de eventos externos usam provedores simulados; a
 autenticidade dos eventos, direitos do pedido externo, remoção física e
 campos econômicos permanecem fora deste recorte.
+
+### Preservação física do histórico da comanda (LAB)
+
+Reproduzida exclusão física de item entregue em comanda aberta por operador
+do grupo Gerente com ACL de exclusão; também a chamada direta ao executor
+privado para a comanda fora da proteção de cadastro. O restaurante não tem
+ação nativa que apague fisicamente esses registros: cancelamento mantém
+estado, motivo e total recalculado, e a junção transfere linhas. Bloqueio LAB
+no executor físico de comanda e item preserva histórico inclusive contra
+exclusão em cascata, grade One2many e lote misto. Não altera o arquivamento
+de outros modelos, migrações, políticas fora do LAB ou a ação de cancelar.
+Campos econômicos, reparenting dentro da empresa e outros modelos de
+pagamento permanecem fora deste recorte.

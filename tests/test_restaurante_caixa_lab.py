@@ -932,3 +932,54 @@ def test_cancelamento_marketplace_nativo_preserva_vinculo_e_motivo(web_qa, resta
         assert q.estado == "CANCELLED" and {i.estado for i in itens(q)} == {"cancelado"}
         assert all(i.motivo_cancelamento for i in itens(q))
         assert env["rest.comanda"].browse([q.comanda_id]).estado == "cancelada"
+
+
+def test_item_exclusao_fisica_preserva_historico_e_total(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (comanda, _, _), _, _ = restaurante
+    with env_commit(cid) as env:
+        I = env["rest.comanda_item"]
+        prato = env["rest.item"].create({"nome": "Prato adicional", "preco": 10})
+        nova = RS.adicionar_item(env, comanda, prato.id)
+        cancelada = RS.adicionar_item(env, comanda, prato.id)
+        RS.cancelar_item(env, cancelada.id, motivo="Desistiu")
+        nid, xid = nova.id, cancelada.id
+        eid = I.search(Filter.and_(Filter.eq("comanda_id", comanda), Filter.eq("estado", "entregue"))).id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Gerente'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        I, M = env["rest.comanda_item"], env["rest.comanda"]
+        env.acesso.exigir("rest.comanda_item", "unlink")
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,estado,subtotal,motivo_cancelamento
+                    FROM rest_comanda_item WHERE comanda_id=%s ORDER BY id""", (comanda,)).fetchall(),
+                env.conn.execute("SELECT total FROM rest_comanda WHERE id=%s", (comanda,)).fetchone(),
+            )
+        antes = snapshot()
+        with pytest.raises(ValueError, match="use arquivar"):
+            M.browse([comanda]).unlink()
+        assert snapshot() == antes
+        for fn in (
+            lambda: M.browse([comanda])._unlink_embedded(),
+            lambda: I.browse([eid]).unlink(),
+            lambda: I.browse([nid]).unlink(),
+            lambda: I.browse([xid])._unlink_embedded(),
+            lambda: I.browse([nid,eid]).unlink(),
+            lambda: M.browse([comanda]).write({"item_ids": [("delete", eid)]}),
+            lambda: M.browse([comanda]).write({"item_ids": [
+                ("create", {"descricao": "Não deve persistir"}), ("delete", nid)]}),
+        ):
+            with pytest.raises(AccessError, match="Use o cancelamento nativo"):
+                fn()
+            assert snapshot() == antes
+        assert RS.cancelar_item(env, nid, motivo="Cancelamento legítimo").estado == "cancelado"
+        itens, total = snapshot()
+        assert len(itens) == len(antes[0])
+        assert total[0] == antes[1][0] - Decimal("10")
+        assert I.browse([xid]).motivo_cancelamento == "Desistiu"

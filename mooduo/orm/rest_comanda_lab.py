@@ -10,6 +10,7 @@ from .env import AccessError
 from .operacoes import modo_lab
 
 CAMPOS = frozenset({"estado", "fechada_em", "motivo_cancelamento", "venda_id", "movimento_id"})
+TAXA_MENSAGEM = "Taxa de serviço em revisão. Use a ação nativa de ajustar a taxa da comanda."
 TOTAL_MENSAGEM = "Total da comanda em revisão. Use o recálculo nativo com acesso a todos os itens."
 MENSAGEM = "Situação e vínculos da comanda em revisão. Use as ações nativas da comanda."
 _cap = ContextVar("rest_comanda_lab_autorizacao", default=None)
@@ -45,6 +46,8 @@ def validar_criacao(model, vals):
         zero = False
     if not zero:
         raise AccessError("Total da comanda deve iniciar em zero. Lance os itens para calcular a conta.")
+    if vals.get("taxa_servico_pct") is not None:
+        raise AccessError(TAXA_MENSAGEM)
 
 
 def _pais(model, rows):
@@ -279,10 +282,16 @@ def validar_mutacao(model, vals, fase):
         raise AccessError(ESCOPO)
     cap = _cap.get()
     vinculado = cap is not None and cap[0] is model.env and cap[1] == tuple(model.ids)
-    if not CAMPOS.intersection(vals) and "total" not in vals and not vinculado:
+    if not CAMPOS.intersection(vals) and not {"total", "taxa_servico_pct"}.intersection(vals) and not vinculado:
         return
     if not vinculado or cap[2] != vals or cap[3] != fase:
-        raise AccessError(TOTAL_MENSAGEM if "total" in vals and not CAMPOS.intersection(vals) else MENSAGEM)
+        if CAMPOS.intersection(vals):
+            raise AccessError(MENSAGEM)
+        if "total" in vals:
+            raise AccessError(TOTAL_MENSAGEM)
+        if "taxa_servico_pct" in vals:
+            raise AccessError(TAXA_MENSAGEM)
+        raise AccessError(MENSAGEM)
     _cap.set((*cap[:3], fase + 1))
 
 
@@ -313,6 +322,40 @@ def sem_pagamento_ativo(env, comanda):
     if env.conn.execute("""SELECT 1 FROM rest_pagamento WHERE company_id=%s AND comanda_id=%s
             AND estado<>'cancelado' ORDER BY id LIMIT 1 FOR UPDATE""", (env.company_id, comanda.id)).fetchone():
         raise AccessError("Pagamento da comanda em revisão. Não cobre novamente; confira o pagamento com o responsável.")
+
+
+class TaxaComPagamento(AccessError):
+    """Uma comanda com pagamento ativo não pode mudar a taxa."""
+
+
+def definir_taxa_nativa(env, comanda, pct):
+    """Capacidade descartável: somente taxa válida antes de receber."""
+    if not modo_lab(env.conn):
+        raise AccessError(TAXA_MENSAGEM)
+    try:
+        pct = Decimal(str(pct))
+    except (InvalidOperation, TypeError, ValueError) as exc:
+        raise AccessError(TAXA_MENSAGEM) from exc
+    if not pct.is_finite() or not 0 <= pct <= 30:
+        raise AccessError(TAXA_MENSAGEM)
+    with env.conn.transaction():
+        c = travar(env, comanda)
+        # A ação anterior consultava o modelo de pagamentos com ACL de
+        # leitura. A consulta integral não concede esse direito ao garçom.
+        env.acesso.exigir("rest.pagamento", "read")
+        try:
+            sem_pagamento_ativo(env, c)
+        except AccessError as exc:
+            raise TaxaComPagamento("A conta já tem pagamento. Cancele-os para mudar a taxa.") from exc
+        vals = {"taxa_servico_pct": pct.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+        marker = _cap.set((env, tuple(c.ids), vals, 0))
+        try:
+            c.write(dict(vals))
+            if _cap.get()[3] != 4:
+                raise AccessError(TAXA_MENSAGEM)
+        finally:
+            _cap.reset(marker)
+        return c
 
 
 def recalcular_total(env, comanda):

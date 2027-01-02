@@ -1261,3 +1261,20 @@ normalmente. O recorte não valida ainda composição econômica da grade
 ou criação direta das linhas: pode haver divergência se houver itens
 criados sem o serviço de recálculo. Taxa, transferências e demais
 pagamentos permanecem fora deste recorte. Sem mudança fora do LAB.
+
+### Taxa de serviço da comanda (LAB)
+
+O operador com escrita de comanda conseguia gravar taxa fora da faixa
+nativa de 0 a 30%, sem passar pela ação ou pela conferência de pagamentos.
+A taxa não nasce pré-fixada: nulo preserva a regra padrão da empresa e
+retirada/delivery mantêm o padrão zero. Alteração posterior somente por
+capacidade exata da ação existente, com ACL, comanda aberta da empresa
+ativa, ACL nativa de leitura de pagamentos (sem ampliar o acesso do
+garçom) e travas de pai/itens/pagamentos. A consulta de pagamentos ativos não
+usa o limite de 500 nem a visibilidade da lista do operador; não retorna
+dados de pagamentos ocultos. Preserva arredondamento PostgreSQL em duas
+casas, faixa antes do arredondamento, zero explícito para recusa e mensagem
+nativa de conta com pagamento. Bloqueia NaN/infinito e alterações diretas,
+em lote ou injetadas por hook. Não muda a taxa padrão da configuração nem
+a sua governança (recorte separado), formação inicial de itens,
+transferências ou recebimentos. Comportamento fora do LAB preservado.

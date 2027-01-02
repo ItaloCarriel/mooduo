@@ -7,7 +7,7 @@ Confirmar duas vezes não paga duas vezes.
 
 from __future__ import annotations
 
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from mooduo import clock
 from mooduo.orm import Filter
@@ -68,6 +68,21 @@ def conta(env, comanda_id) -> dict:
 def definir_taxa(env, comanda_id, pct) -> None:
     """Muda a taxa desta comanda (0 quando o cliente recusa)."""
     comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+    from mooduo.orm.rest_comanda_lab import TaxaComPagamento, definir_taxa_nativa
+
+    if modo_lab(env.conn):
+        try:
+            pct = _d(pct)
+        except (InvalidOperation, ValueError, TypeError):
+            raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.") from None
+        if not pct.is_finite() or not 0 <= pct <= 30:
+            raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.")
+        try:
+            definir_taxa_nativa(env, comanda, pct)
+        except TaxaComPagamento as exc:
+            raise RestauranteErro(str(exc)) from exc
+        return
     pct = _d(pct)
     if pct < 0 or pct > 30:
         raise RestauranteErro("A taxa de serviço fica entre 0 e 30%.")

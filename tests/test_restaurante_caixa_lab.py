@@ -1157,3 +1157,91 @@ def test_comanda_nasce_sem_total_arbitrario(web_qa, restaurante, monkeypatch):
         prato = env["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
         RS.adicionar_item(env, aberta.id, prato.id)
         assert CT.conta(env, aberta.id)["subtotal"] == Decimal("40")
+
+
+def test_taxa_servico_exige_acao_nativa_e_conta_sem_pagamentos(web_qa, restaurante, monkeypatch):
+    from mooduo.addons.mooduo_settings.models import set_values
+    from mooduo.orm import AccessError
+    from mooduo.orm import model as ORM
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), _, _ = restaurante
+    with env_commit(cid) as setup:
+        set_values(setup, {"restaurante.taxa_servico": 10})
+        mesa = setup["rest.mesa"].create({"nome": "Taxa padrão", "lugares": 4})
+        padrao = RS.abrir_comanda(setup, mesa_id=mesa.id)
+        prato = setup["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
+        RS.adicionar_item(setup, padrao.id, prato.id)
+        padrao_id = padrao.id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M = env["rest.comanda"]
+        env.acesso.exigir("rest.comanda", "write")
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,total,taxa_servico_pct,observacao FROM rest_comanda
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,proximo,periodo_atual FROM settings_sequencia
+                    WHERE company_id=%s AND codigo='rest.comanda'""", (cid,)).fetchall(),
+            )
+        antes = snapshot()
+        for fn in (
+            lambda: M.browse([nova]).write({"taxa_servico_pct": 50}),
+            lambda: M.browse([paga]).write({"taxa_servico_pct": 15}),
+            lambda: M.browse([padrao_id]).write({"taxa_servico_pct": None}),
+            lambda: M.browse([nova, pendente]).write({"taxa_servico_pct": 0, "observacao": "lote"}),
+            lambda: M.browse([nova])._do_write({"taxa_servico_pct": 5}, "alterado"),
+            lambda: M.create({"tipo": "retirada", "taxa_servico_pct": 15}),
+            lambda: M.create_batch([{"tipo": "retirada"}, {"tipo": "retirada", "taxa_servico_pct": 0}]),
+        ):
+            with pytest.raises(AccessError, match="Taxa de serviço"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(rec, vals):
+            if rec._name == "rest.comanda":
+                vals["taxa_servico_pct"] = 0
+        with monkeypatch.context() as mp:
+            mp.setattr(ORM, "pre_write_hooks", [*ORM.pre_write_hooks, adulterar])
+            with pytest.raises(AccessError, match="Taxa de serviço"):
+                M.browse([nova]).write({"observacao": "alterada"})
+            with pytest.raises(AccessError, match="Taxa de serviço"):
+                CT.definir_taxa(env, nova, 12)
+        assert snapshot() == antes
+        for pct in ("NaN", "Infinity", "-1", "31", "inválido"):
+            with pytest.raises(RS.RestauranteErro, match="0 e 30%"):
+                CT.definir_taxa(env, nova, pct)
+        for oid in (pendente, paga):
+            with pytest.raises(RS.RestauranteErro, match="já tem pagamento"):
+                CT.definir_taxa(env, oid, 10)
+        assert snapshot() == antes
+        regra_original = type(env["rest.pagamento"])._regra_final
+        def ocultar(rec, perm="read"):
+            regra = regra_original(rec, perm)
+            if rec._name == "rest.pagamento" and perm == "read":
+                return Filter.and_(regra, Filter.eq("comanda_id", nova))
+            return regra
+        with monkeypatch.context() as mp:
+            mp.setattr(type(env["rest.pagamento"]), "_regra_final", ocultar)
+            with pytest.raises(RS.RestauranteErro, match="já tem pagamento"):
+                CT.definir_taxa(env, paga, 10)
+        assert snapshot() == antes
+        assert CT.conta(env, padrao_id)["taxa_pct"] == Decimal("10")
+        CT.definir_taxa(env, nova, "12.345")
+        assert CT.conta(env, nova)["taxa_pct"] == Decimal("12.35")
+        assert CT.conta(env, nova)["total"] == Decimal("44.94")
+        CT.definir_taxa(env, padrao_id, 0)
+        assert CT.conta(env, padrao_id)["total"] == Decimal("40")
+    # Sem a ACL nativa de leitura de pagamentos, nem o operador com
+    # escrita da comanda pode usar a nova capacidade.
+    with _admin() as adm:
+        adm.execute("""DELETE FROM acesso_usuario_grupo WHERE user_id=%s
+            AND grupo_id IN (SELECT id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Caixa')""", (uid,))
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        assert env.acesso.pode("rest.comanda", "write")
+        assert not env.acesso.pode("rest.pagamento", "read")
+        with pytest.raises(AccessError, match="não tem permissão para ver pagamento da comanda"):
+            CT.definir_taxa(env, nova, 0)

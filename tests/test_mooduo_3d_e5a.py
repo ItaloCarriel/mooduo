@@ -429,6 +429,34 @@ def test_pacote_exporta_e_importa_como_rascunho_q5(web):
         K3.ler_pacote(json.dumps({"formato": "outro", "versao": 1, "modelos": [{}]}).encode())
 
 
+
+def test_pacote_com_codigo_repetido_nao_cria_copia_sem_pedir(web):
+    import json
+
+    c, env = web
+    mid = _novo(env, "Modelo de referência", "medalhao_texto", "referencia-duplicata")["id"]
+    K3.publicar(env, mid, 0)
+    pacote = c.get(f"/3d/admin/pacote/exportar?ids={mid}").json()
+    original = pacote["modelos"][0]
+    pacote["modelos"] = [
+        {**original, "codigo": "pacote-duplicata"},
+        {**original, "codigo": "  PACOTE-DUPLICATA  "},
+    ]
+    arquivo = {"arquivo": ("p.json", json.dumps(pacote).encode(), "application/json")}
+    r = c.post("/3d/admin/pacote/importar", files=arquivo, follow_redirects=False)
+    assert r.status_code == 303 and "erro=" in r.headers["location"]
+    assert "pacote-duplicata" in r.headers["location"]
+    consulta = "SELECT codigo, estado FROM m3d_modelo WHERE codigo LIKE 'pacote-duplicata%' ORDER BY codigo"
+    assert env.conn.execute(consulta).fetchall() == []
+
+    r = c.post("/3d/admin/pacote/importar", files=arquivo, data={"como_copia": "1"}, follow_redirects=False)
+    assert r.status_code == 303 and "aviso=" in r.headers["location"]
+    assert env.conn.execute(consulta).fetchall() == [
+        ("pacote-duplicata", "rascunho"),
+        ("pacote-duplicata-copia", "rascunho"),
+    ]
+
+
 def test_a26_importar_recusa_pelo_content_length_antes_de_ler_o_corpo(web, monkeypatch):
     """A26: Content-Length acima do teto devolve 413 sem chamar o leitor do multipart."""
     from starlette.requests import Request

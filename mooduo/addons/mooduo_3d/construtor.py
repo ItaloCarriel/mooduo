@@ -470,12 +470,13 @@ def ler_pacote(dados: bytes) -> dict:
 
 def importar_pacote(env, pacote: dict, como_copia: bool = False) -> dict:
     """Importa cada modelo como RASCUNHO da empresa (nunca publica, nunca grava global: Q5). Recusa o pacote inteiro se
-    alguma receita for inválida. Código repetido: recusa, ou cria com outro código se ``como_copia``."""
+    alguma receita for inválida. Código já cadastrado ou repetido no arquivo: recusa, salvo se ``como_copia``."""
     from .editor import ValoresInvalidos
 
     exigir_administrador(env)
     env.acesso.exigir("m3d.modelo", "create")
     erros, repetidos = [], []
+    vistos = set()
     for i, item in enumerate(pacote["modelos"]):
         if not isinstance(item, dict):
             erros.append({"codigo": "receita_invalida", "chave": f"modelo_{i + 1}", "mensagem": f"Modelo {i + 1} malformado."})
@@ -488,17 +489,21 @@ def importar_pacote(env, pacote: dict, como_copia: bool = False) -> dict:
             continue
         for e in R3.validar_receita(item.get("receita")):
             erros.append(e | {"modelo": cod, "mensagem": f"{cod}: {e.get('mensagem')}"})
-        if not _codigo_livre(env, cod):
+        if cod in vistos or not _codigo_livre(env, cod):
             repetidos.append(cod)
+        vistos.add(cod)
     if erros:
         raise ValoresInvalidos(erros[:50])
     if repetidos and not como_copia:
-        raise DomainError("Já existem modelos com estes códigos: " + ", ".join(repetidos)
+        raise DomainError("Códigos já cadastrados ou repetidos no pacote: " + ", ".join(dict.fromkeys(repetidos))
                           + ". Importe como cópia para criar com outro código.")
     criados = []
     for item in pacote["modelos"]:
         cod = str(item["codigo"]).strip().lower()
-        cod = cod if _codigo_livre(env, cod) else _proximo_codigo(env, cod[:50] + "-copia")
+        if not _codigo_livre(env, cod):
+            if not como_copia:
+                raise DomainError(f"O código {cod} já existe. Nenhuma cópia foi criada.")
+            cod = _proximo_codigo(env, cod[:50] + "-copia")
         licenca = item.get("licenca") if item.get("licenca") in ("mooduo", "empresa", "cc_by", "cc_by_sa", "outra") else "outra"
         extra = {"licenca": licenca, "autor_nome": (str(item.get("autor") or "").strip()[:NOME_MAX] or None),
                  "descricao": (str(item.get("descricao") or "")[:2000] or None),

@@ -173,7 +173,20 @@ def _escolhas(env, item, escolhidos) -> tuple[list[dict], Decimal]:
 
 def adicionar_item(env, comanda_id, item_id, *, quantidade=1, modificadores=None, observacao: str = "", origem: str = "equipe"):
     """Lança o item na comanda gravando o preço e as escolhas do momento."""
-    comanda = _comanda_aberta(env, comanda_id)
+    from mooduo.orm.operacoes import modo_lab
+
+    args = dict(quantidade=quantidade, modificadores=modificadores, observacao=observacao, origem=origem)
+    if modo_lab(env.conn):
+        with env.conn.transaction():
+            return _adicionar_item(env, comanda_id, item_id, **args)
+    return _adicionar_item(env, comanda_id, item_id, **args)
+
+
+def _adicionar_item(env, comanda_id, item_id, *, quantidade, modificadores, observacao, origem):
+    from mooduo.orm.rest_comanda_lab import sem_pagamento_ativo, travar
+
+    comanda = travar(env, _comanda_aberta(env, comanda_id))
+    sem_pagamento_ativo(env, comanda)
     qtd = _d(quantidade)
     if qtd <= 0:
         raise RestauranteErro("A quantidade precisa ser maior que zero.")

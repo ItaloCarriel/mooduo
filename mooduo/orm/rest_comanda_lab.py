@@ -71,11 +71,13 @@ def _pais(model, rows):
         if not env.conn.execute("SELECT t.id FROM rest_comanda t WHERE " + where +
                                 " FOR UPDATE OF t", params).fetchone():
             raise AccessError(ESCOPO)
+    return ids
 
 
 def validar_itens_criacao(model, rows):
     if modo_lab(model.env.conn):
-        _pais(model, rows)
+        for oid in sorted(_pais(model, rows)):
+            _sem_pagamento_ativo_id(model.env, oid)
         for row in rows:
             if (row.get("estado", "novo") != "novo"
                     or row.get("enviado_em") is not None
@@ -329,10 +331,13 @@ def travar(env, comanda):
 
 
 def sem_pagamento_ativo(env, comanda):
-    if not modo_lab(env.conn):
-        return
+    if modo_lab(env.conn):
+        _sem_pagamento_ativo_id(env, comanda.id)
+
+
+def _sem_pagamento_ativo_id(env, oid):
     if env.conn.execute("""SELECT 1 FROM rest_pagamento WHERE company_id=%s AND comanda_id=%s
-            AND estado<>'cancelado' ORDER BY id LIMIT 1 FOR UPDATE""", (env.company_id, comanda.id)).fetchone():
+            AND estado<>'cancelado' ORDER BY id LIMIT 1 FOR UPDATE""", (env.company_id, oid)).fetchone():
         raise AccessError("Pagamento da comanda em revisão. Não cobre novamente; confira o pagamento com o responsável.")
 
 

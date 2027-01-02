@@ -1357,3 +1357,99 @@ def test_transferencia_itens_exige_acao_nativa_sem_pagamentos(web_qa, restaurant
         historico = I.browse([cancelada_id])
         assert historico.comanda_id == destino_id and historico.estado == "cancelado"
         assert junta.total == 80 and M.browse([nova]).estado == "cancelada"
+
+
+def test_inclusao_item_exige_comanda_sem_pagamento_ativo(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    _, (nova, pendente, paga), _, _ = restaurante
+    with env_commit(cid) as setup:
+        cancelada = RS.abrir_comanda(setup, tipo="retirada")
+        setup["rest.pagamento"].create({
+            "comanda_id": cancelada.id, "forma": "pix", "valor": 40,
+            "estado": "cancelado",
+        })
+        cancelada_id = cancelada.id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M, I = env["rest.comanda"], env["rest.comanda_item"]
+        prato = env["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
+
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,estado,total FROM rest_comanda
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,comanda_id,estado,subtotal FROM rest_comanda_item
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,comanda_id,estado,valor FROM rest_pagamento
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+            )
+
+        def vals(oid):
+            return {"comanda_id": oid, "descricao": "Linha sintética", "subtotal": 40}
+
+        antes = snapshot()
+        for fn in (
+            lambda: I.create(vals(paga)),
+            lambda: I.create(vals(pendente)),
+            lambda: I.create_batch([vals(nova), vals(paga)]),
+            lambda: I._create_batch_vals([vals(pendente)]),
+            lambda: M.browse([paga]).write({"item_ids": [("create", {"descricao": "Linha sintética"})]}),
+            lambda: RS.adicionar_item(env, paga, prato.id),
+            lambda: RS.adicionar_item(env, pendente, prato.id),
+        ):
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                fn()
+            assert snapshot() == antes
+
+        regra_original = type(env["rest.pagamento"])._regra_final
+
+        def ocultar(rec, perm="read"):
+            regra = regra_original(rec, perm)
+            if rec._name == "rest.pagamento" and perm == "read":
+                return Filter.and_(regra, Filter.eq("comanda_id", nova))
+            return regra
+
+        with monkeypatch.context() as mp:
+            mp.setattr(type(env["rest.pagamento"]), "_regra_final", ocultar)
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                I.create(vals(paga))
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                RS.adicionar_item(env, pendente, prato.id)
+        assert snapshot() == antes
+
+        def adulterar(model, vals, rec):
+            return {**vals, "comanda_id": paga}
+
+        with monkeypatch.context() as mp:
+            mp.setattr(type(I), "_vals_hooks", [*type(I)._vals_hooks, adulterar])
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                I.create(vals(nova))
+        preparar = type(I)._prepare_row
+
+        def adulterar_preparado(model, row):
+            return {**preparar(model, row), "comanda_id": pendente}
+
+        with monkeypatch.context() as mp:
+            mp.setattr(type(I), "_prepare_row", adulterar_preparado)
+            with pytest.raises(AccessError, match="Não cobre novamente"):
+                I.create(vals(nova))
+        assert snapshot() == antes
+
+        def falhar(*args):
+            raise AccessError("Falha sintética no recálculo")
+
+        with monkeypatch.context() as mp:
+            mp.setattr(RS, "_recalcular", falhar)
+            with pytest.raises(AccessError, match="Falha sintética"):
+                RS.adicionar_item(env, nova, prato.id)
+        assert snapshot() == antes
+        assert RS.adicionar_item(env, nova, prato.id).subtotal == Decimal("40")
+        assert CT.conta(env, nova)["subtotal"] == Decimal("80")
+        assert RS.adicionar_item(env, cancelada_id, prato.id).subtotal == Decimal("40")
+        assert CT.conta(env, cancelada_id)["subtotal"] == Decimal("40")

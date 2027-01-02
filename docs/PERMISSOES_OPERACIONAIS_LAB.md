@@ -1293,3 +1293,16 @@ a junção preserva linhas canceladas e nega conjuntos de origem incompletos.
 Não concede ACL nova nem altera comportamento fora do laboratório. A origem
 econômica de novos itens, outras mudanças de mesa e pagamentos permanecem
 recortes distintos.
+
+### Inclusão de itens em comanda com pagamento ativo (LAB)
+
+O operador Caixa + Garçom conseguia cadastrar uma linha adicional em uma
+comanda já paga, alterando o pedido após o recebimento. O cadastro verifica
+os pais travados em todas as fases do ORM e rejeita pagamentos ativos
+(inclusive Pix pendente e pagamentos ocultos por regra de leitura);
+pagamentos cancelados não bloqueiam. A inclusão nativa mantém a trava
+durante a formação da linha e o recálculo, revertendo ambos se ocorrer uma
+falha. Acesso, empresa ativa, estado aberto e demais guardas continuam
+obrigatórios; nenhum dado de pagamento oculto é devolvido.
+A formação econômica inicial de linhas sem pagamento permanece outro
+recorte. O comportamento fora do laboratório continua inalterado.

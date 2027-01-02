@@ -1101,3 +1101,59 @@ def test_comanda_total_exige_recalculo_nativo(web_qa, restaurante, monkeypatch):
         assert CT.conta(env, nova)["subtotal"] == Decimal("120")
         RS.cancelar_item(env, linha.id, motivo="Desistiu")
         assert CT.conta(env, nova)["subtotal"] == Decimal("40")
+
+
+def test_comanda_nasce_sem_total_arbitrario(web_qa, restaurante, monkeypatch):
+    from mooduo.orm import AccessError
+
+    cid, uid = web_qa.empresa.id, web_qa.empresa.user_id
+    with _admin() as adm:
+        adm.execute("""INSERT INTO acesso_usuario_grupo(user_id,grupo_id)
+            SELECT %s,id FROM acesso_grupo WHERE categoria='restaurante' AND nome='Garçom'
+            ON CONFLICT DO NOTHING""", (uid,))
+    monkeypatch.setenv("MOODUO_ACESSO_OPERACIONAL_LAB", "1")
+    with db.pooled_env(user_id=uid, company_id=cid, company_ids=[cid]) as env:
+        M = env["rest.comanda"]
+        env.acesso.exigir("rest.comanda", "create")
+        def snapshot():
+            return (
+                env.conn.execute("""SELECT id,nome,total FROM rest_comanda
+                    WHERE company_id=%s ORDER BY id""", (cid,)).fetchall(),
+                env.conn.execute("""SELECT id,proximo,periodo_atual FROM settings_sequencia
+                    WHERE company_id=%s AND codigo='rest.comanda'""", (cid,)).fetchall(),
+            )
+        antes = snapshot()
+        for fn in (
+            lambda: M.create({"tipo": "retirada", "total": 99}),
+            lambda: M.create({"tipo": "retirada", "total": "-5.00"}),
+            lambda: M.create({"tipo": "retirada", "total": None}),
+            lambda: M.create({"tipo": "retirada", "total": "NaN"}),
+            lambda: M.create_batch([{"tipo": "retirada"}, {"tipo": "retirada", "total": 1}]),
+            lambda: M._create_batch_vals([{"tipo": "retirada", "total": 1}]),
+            lambda: M.create({"tipo": "retirada", "total": 1,
+                              "item_ids": [("create", {"descricao": "Linha sintética"})]}),
+        ):
+            with pytest.raises(AccessError, match="Total da comanda"):
+                fn()
+            assert snapshot() == antes
+        def adulterar(model, vals, rec):
+            return {**vals, "total": 10}
+        with monkeypatch.context() as mp:
+            mp.setattr(type(M), "_vals_hooks", [*type(M)._vals_hooks, adulterar])
+            with pytest.raises(AccessError, match="Total da comanda"):
+                M.create({"tipo": "retirada"})
+        assert snapshot() == antes
+        preparar = type(M)._prepare_row
+        def adulterar_preparado(model, row):
+            return {**preparar(model, row), "total": Decimal("10")}
+        with monkeypatch.context() as mp:
+            mp.setattr(type(M), "_prepare_row", adulterar_preparado)
+            with pytest.raises(AccessError, match="Total da comanda"):
+                M.create({"tipo": "retirada"})
+        assert snapshot() == antes
+        aberta = RS.abrir_comanda(env, tipo="retirada")
+        explicitamente_zero = M.create({"tipo": "retirada", "total": "0.00", "item_ids": []})
+        assert aberta.total == explicitamente_zero.total == Decimal("0")
+        prato = env["rest.item"].search(Filter.eq("nome", "Prato"), limit=1)
+        RS.adicionar_item(env, aberta.id, prato.id)
+        assert CT.conta(env, aberta.id)["subtotal"] == Decimal("40")

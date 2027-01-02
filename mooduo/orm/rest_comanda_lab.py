@@ -1,7 +1,7 @@
 """Estado e vínculos fiscais da comanda: fronteira nativa somente de laboratório."""
 
 from contextvars import ContextVar
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID
 
 from .domain import Filter, compile_domain
@@ -36,6 +36,15 @@ def validar_criacao(model, vals):
     if (vals.get("estado", "aberta") != "aberta"
             or any(vals.get(k) is not None for k in CAMPOS - {"estado"})):
         raise AccessError(MENSAGEM)
+    # A comanda nasce sem saldo pré-fixado. O valor é apurado pelo
+    # serviço a partir das linhas; não aceite um valor fornecido no
+    # cadastro nem outro valor injetado após hooks ou preparação.
+    try:
+        zero = Decimal(str(vals.get("total", 0))).is_zero()
+    except (InvalidOperation, TypeError, ValueError):
+        zero = False
+    if not zero:
+        raise AccessError("Total da comanda deve iniciar em zero. Lance os itens para calcular a conta.")
 
 
 def _pais(model, rows):

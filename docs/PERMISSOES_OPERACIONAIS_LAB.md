@@ -1246,3 +1246,18 @@ Criação com total arbitrário, taxa de serviço, formação econômica inicial
 das linhas e transferência entre comandas ainda exigem recortes próprios.
 Não altera comportamento fora do LAB; recebimentos seguem bloqueados
 pelas proteções anteriores.
+
+### Total inicial da comanda (LAB)
+
+Um Caixa/Garçom com ACL de criação conseguia abrir comanda com total
+arbitrário sem nenhuma linha. O serviço normal e os dois importadores
+externos criam a comanda sem total informado. Exigido zero no cadastro
+(mesmo nas fases de execução privada, após hooks e na linha preparada);
+nulo explícito, valores não finitos e quantia diferente de zero são
+recusados. A abertura com valor padrão ou zero explícito permanece
+válida, inclusive grade vazia. Testes cobrem lote misto e rollback de
+sequência, tentativa direta, grade e hooks; inclusão nativa recalcula
+normalmente. O recorte não valida ainda composição econômica da grade
+ou criação direta das linhas: pode haver divergência se houver itens
+criados sem o serviço de recálculo. Taxa, transferências e demais
+pagamentos permanecem fora deste recorte. Sem mudança fora do LAB.
